@@ -322,7 +322,9 @@ stream with `too_large` rather than closing the channel. A follow's opening
 snapshot is held to 256 KiB (`SNAPSHOT_BYTES`, `newestRecords`), since the
 screen waits for it to cross the relay: tool output is shortened first, then
 the oldest records go whole, and replies are never shortened unless the
-newest record alone does not fit. A frame whose size bound (`sizeBound`,
+newest record alone does not fit. The current `todos` projection and live
+`todo/write` keep every task string whole; transcript content is shortened
+instead. A frame whose size bound (`sizeBound`,
 six bytes a character) is under the limit passes without being serialised to
 be measured, which is every stream delta in practice.
 

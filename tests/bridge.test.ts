@@ -460,6 +460,19 @@ describe('the phone bridge', () => {
       expect(frame.body.value.hasMore).toBe(true);
     });
 
+    it('keeps the current todo projection whole while fitting a snapshot and passes live writes through', async () => {
+      const { sent, mux } = await follow();
+      const todos = [{ content: big(100_000), status: 'in_progress' }, { content: 'Submit the release', status: 'pending' }];
+      const records = [userMessage(0, big(200_000))];
+      mux.emit('message', { data: JSON.stringify({ type: 'item', streamId: 'f', value: { type: 'snapshot', cursor: 0, hasMore: false, records, projections: { asOfSeq: 0, values: { todos } } } }) });
+      expect(bytes(sent.at(-1))).toBeLessThanOrEqual(SNAPSHOT_BYTES);
+      expect(sent.at(-1).body.value.projections.values.todos).toEqual(todos);
+
+      const update = { type: 'todo/write', seq: 1, data: { todos: [{ content: 'Verify the build', status: 'completed' }] } };
+      mux.emit('message', { data: JSON.stringify({ type: 'item', streamId: 'f', value: { type: 'event', event: update } }) });
+      expect(sent.at(-1).body.value).toEqual({ type: 'event', event: update });
+    });
+
     it('sends a snapshot within its budget untouched', async () => {
       const { sent, mux } = await follow();
       const records = Array.from({ length: 20 }, (_, i) => userMessage(i, `question ${i} ${big(5_000)}`));

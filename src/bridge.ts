@@ -516,9 +516,11 @@ const STRING_CAPS = [64 * 1024, 16 * 1024, 4 * 1024, 1024];
 export function fitFrame<T>(frame: T, limit = FRAME_BYTES): T | undefined {
   // Most frames (a stream's deltas) are far below the limit: a bound proves it without serialising them twice.
   if (sizeBound(frame, limit) <= limit || bytes(frame) <= limit) return frame;
+  // The current whole-list task state is not transcript output: never shorten one of its entries to fit history.
+  const todos = currentTodos(frame);
   let short = frame;
   for (const cap of STRING_CAPS) {
-    short = shorten(frame, cap) as T;
+    short = shorten(frame, cap, todos) as T;
     if (bytes(short) <= limit) return short;
   }
   // A window of history: a follow's snapshot, or a call's `session/page`.
@@ -533,6 +535,18 @@ export function fitFrame<T>(frame: T, limit = FRAME_BYTES): T | undefined {
   if (over > 0) return undefined;
   const kept = { ...history, records: records.slice(first), hasMore: true };
   return { ...short, body: history === body.value ? { ...body, value: kept } : { ...body, result: { ...body.result, value: kept } } };
+}
+
+/** The authoritative task array in a follow snapshot or a live todo/write, whose strings must stay whole. */
+function currentTodos(frame: unknown): unknown[] | undefined {
+  const value = (frame as { body?: { value?: {
+    type?: unknown;
+    projections?: { values?: { todos?: unknown } };
+    event?: { type?: unknown; data?: { todos?: unknown } };
+  } } }).body?.value;
+  const todos = value?.type === 'snapshot' ? value.projections?.values?.todos
+    : value?.type === 'event' && value.event?.type === 'todo/write' ? value.event.data?.todos : undefined;
+  return Array.isArray(todos) ? todos : undefined;
 }
 
 type History = { type?: unknown; records?: unknown[]; hasMore?: unknown };
@@ -593,15 +607,16 @@ export function sizeBound(value: unknown, stop: number): number {
   return walk(value) ? total : Infinity;
 }
 
-function shorten(value: unknown, cap: number): unknown {
+function shorten(value: unknown, cap: number, preserve?: unknown): unknown {
+  if (preserve !== undefined && value === preserve) return value;
   if (typeof value === 'string') {
     if (value.length <= cap) return value;
     // Never end on half of a surrogate pair.
     const end = /[\uD800-\uDBFF]/.test(value[cap - 1]!) ? cap - 1 : cap;
     return value.slice(0, end) + '…';
   }
-  if (Array.isArray(value)) return value.map(item => shorten(item, cap));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shorten(item, cap)]));
+  if (Array.isArray(value)) return value.map(item => shorten(item, cap, preserve));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shorten(item, cap, preserve)]));
   return value;
 }
 
