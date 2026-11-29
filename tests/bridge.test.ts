@@ -53,7 +53,8 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
 describe('the phone bridge', () => {
   it('holds the allow-list', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
-      '$events/result', 'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
+      '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
+      'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
       'session/prompt', 'session/rename', 'session/state', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
@@ -69,6 +70,18 @@ describe('the phone bridge', () => {
     const forwarded = own.asked.find(call => call.url.endsWith('/api/schedule/create'));
     expect(JSON.parse(String(forwarded?.init?.body))).toEqual({ type: 'client-request', rpcId: 'create', method: 'schedule/create', payload: { args: { request } } });
     expect(own.sent.at(-1)).toMatchObject({ id: 'create', status: 200, body: { result: { ok: true } } });
+  });
+
+  it('passes native goal reads and CAS mutations on unchanged', async () => {
+    const own = bridge();
+    const ref = { id: 'goal-1', revision: 3 };
+    own.b.handle({ t: 'call', pairingId: 'p', id: 'read', method: 'goals/get', body: { args: { agentId: 's1' } } });
+    own.b.handle({ t: 'call', pairingId: 'p', id: 'edit', method: 'goals/edit', body: { args: { agentId: 's1', ref, request: { objective: 'Ship and verify' } } } });
+    for (let i = 0; i < 8; i++) await tick();
+    const read = own.asked.find(call => call.url.endsWith('/api/goals/get'));
+    const edit = own.asked.find(call => call.url.endsWith('/api/goals/edit'));
+    expect(JSON.parse(String(read?.init?.body))).toEqual({ type: 'client-request', rpcId: 'read', method: 'goals/get', payload: { args: { agentId: 's1' } } });
+    expect(JSON.parse(String(edit?.init?.body))).toEqual({ type: 'client-request', rpcId: 'edit', method: 'goals/edit', payload: { args: { agentId: 's1', ref, request: { objective: 'Ship and verify' } } } });
   });
 
   it('changes a model through the session-only handler, never the default-saving native endpoint', async () => {
