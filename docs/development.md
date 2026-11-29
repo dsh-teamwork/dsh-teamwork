@@ -361,6 +361,13 @@ Ungrouped, so a client groups the list as DSH's sidebar does. A client hides
 the actions where an item has no mark, an older plugin's list. Forking
 and opening a session in another app stay on the desktop.
 
+The Web session browser also uses native `session/search` with exactly `{ query }`, a trimmed non-blank string of at
+most 500 code units, and `workspace/follow` on the stream allow-list. The former reads content without activating an
+Agent; the latter carries DSH's Workspace baseline and ordered upsert/remove/order/archive/pin increments, including
+empty Workspaces. Neither is implemented by the plugin itself: both pass through the same answering identity and
+end-to-end encrypted channel, and an older host's refusal leaves the console on its list-marks and local-search
+fallback.
+
 A computer's automation tasks, DSH's Schedule, are passed on unchanged
 (`SCHEDULE_CALLS` in `src/bridge.ts`): `schedule/catalog`, `history`,
 `create`, `edit` (update, pause, resume, delete) and `run`, with
