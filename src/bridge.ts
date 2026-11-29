@@ -38,7 +38,7 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
-  'session/list', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
+  'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
   'session/modelCatalog', 'teamwork/configuration', 'teamwork/selectModel', 'teamwork/selectPermission',
   'teamwork/listFiles', 'teamwork/searchFiles', 'teamwork/readFile', 'teamwork/readDocument', 'teamwork/readAttachment', 'teamwork/statFile',
   'teamwork/changes', 'teamwork/changeDiff',
@@ -51,9 +51,10 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Streams a phone may open on the mux. A test holds this list. */
-export const ALLOWED_STREAMS: ReadonlySet<string> = new Set(['session/follow', '$events']);
+export const ALLOWED_STREAMS: ReadonlySet<string> = new Set(['session/follow', 'workspace/follow', '$events']);
 
 const MUX_PATH = '/api/remote.mux';
+const SESSION_SEARCH = z.object({ query: z.string().trim().min(1).max(500) }).strict();
 
 /**
  * What a phone may do to a session from its list, as DSH's own sidebar does: rename it, pin it, archive it. Each is
@@ -243,6 +244,7 @@ export class Bridge {
       const operations = this.options.session;
       const request = (frame.body as { args?: { request?: unknown } } | null)?.args?.request;
       if (Object.hasOwn(SESSION_ACTIONS, frame.method) && !SESSION_ACTIONS[frame.method]!.safeParse(request).success) throw new PhoneSessionError('invalid_request');
+      if (frame.method === 'session/search' && !SESSION_SEARCH.safeParse(request).success) throw new PhoneSessionError('invalid_request');
       if (Object.hasOwn(uploadSchemas, frame.method)) {
         if (!operations) return answer(503, { error: 'configuration_unsupported' });
         const input = uploadSchemas[frame.method as keyof typeof uploadSchemas].safeParse(request);
