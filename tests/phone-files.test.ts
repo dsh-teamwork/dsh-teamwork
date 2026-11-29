@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { changeDiff, changeSummary, characterEnd, FILE_LIMITS, listDirectory, readDocument, readText, searchFiles, statFile, type WorkspaceChanges } from '../src/phone-files';
+import { AttachmentReader, changeDiff, changeSummary, characterEnd, FILE_LIMITS, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type WorkspaceChanges } from '../src/phone-files';
 import { PhoneSessionError } from '../src/phone-session';
 
 async function workspace() {
@@ -142,5 +142,29 @@ describe('a session\'s files from a phone', () => {
     await expect(changeDiff(changes, root, 's1', 7, 2)).rejects.toSatisfy(refused('not_found'));
     await expect(changeDiff(changes, root, 's1', 7, 9)).rejects.toSatisfy(refused('not_found'));
     expect(asked).toEqual([0]);
+  });
+
+  it('reads immutable message attachments in ranges and reuses their verified bytes', async () => {
+    const imageBytes = new Uint8Array([1, 2, 3]);
+    const fileBytes = new Uint8Array(128 * 1024 + 2).fill(9);
+    let images = 0, files = 0;
+    const store: AttachmentStoreReader = {
+      readImage: async (ref) => { images++; return { ref, data: imageBytes }; },
+      readFileStream: async function* () { files++; yield fileBytes.subarray(0, 65_536); yield fileBytes.subarray(65_536); },
+    };
+    const reader = new AttachmentReader(store);
+    const image = { kind: 'image' as const, attachmentId: 'sha256:image', name: 'photo.png', bytes: 3, mediaType: 'image/png' as const, width: 1, height: 1 };
+    expect(await reader.read(image, 0)).toEqual({ size: 3, offset: 0, data: 'AQID' });
+    expect(await reader.read(image, 1)).toEqual({ size: 3, offset: 1, data: 'AgM=' });
+    expect(images).toBe(1);
+
+    const file = { kind: 'file' as const, attachmentId: 'sha256:file', name: 'large.txt', bytes: fileBytes.length };
+    const first = await reader.read(file, 0);
+    const last = await reader.read(file, 128 * 1024);
+    expect(new Uint8Array(Buffer.from(first.data, 'base64'))).toEqual(fileBytes.subarray(0, 128 * 1024));
+    expect(new Uint8Array(Buffer.from(last.data, 'base64'))).toEqual(new Uint8Array([9, 9]));
+    expect(files).toBe(1);
+    await expect(reader.read(file, fileBytes.length + 1)).rejects.toSatisfy(refused('invalid_request'));
+    await expect(reader.read({ ...file, bytes: 16 * 1024 * 1024 + 1 }, 0)).rejects.toSatisfy(refused('document_too_large'));
   });
 });

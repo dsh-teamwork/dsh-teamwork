@@ -21,7 +21,7 @@
 import { z } from 'zod';
 import { PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
-import { changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile } from './phone-files.js';
+import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 import { ROUTE_PREFIX, type FetchRoute } from './panel.js';
@@ -35,7 +35,7 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   'session/list', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
   'session/modelCatalog', 'teamwork/configuration', 'teamwork/selectModel', 'teamwork/selectPermission',
-  'teamwork/listFiles', 'teamwork/searchFiles', 'teamwork/readFile', 'teamwork/readDocument', 'teamwork/statFile',
+  'teamwork/listFiles', 'teamwork/searchFiles', 'teamwork/readFile', 'teamwork/readDocument', 'teamwork/readAttachment', 'teamwork/statFile',
   'teamwork/changes', 'teamwork/changeDiff',
   'teamwork/uploadStart', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadCancel',
   'userQuestions/answer',
@@ -134,6 +134,8 @@ export interface BridgeOptions {
   log?: (message: string, error?: unknown) => void;
   /** Only these session operations supplement DSH's native calls. */
   session?: PhoneSessionOps;
+  /** DSH's own attachment store, absent on a host too old to provide it. */
+  attachments?: AttachmentStoreReader;
   /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
   marks?: () => SessionMarks | undefined;
   /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -154,8 +156,11 @@ export class Bridge {
   private links = new Map<string, Link>();
   private uploads = new PhoneUploads();
   private promptCalls = new Map<string, Promise<{ status: number; body: unknown }>>();
+  private attachments?: AttachmentReader;
 
-  constructor(private readonly options: BridgeOptions) {}
+  constructor(private readonly options: BridgeOptions) {
+    if (options.attachments) this.attachments = new AttachmentReader(options.attachments);
+  }
 
   handle(frame: Forwarded) {
     if (frame.t === 'call') return void this.call(frame);
@@ -274,6 +279,18 @@ export class Bridge {
             sessionId, path: z.string().min(1).max(4096), offset: z.number().int().nonnegative(),
             version: z.string().max(128).optional(),
           }).strict(),
+          'teamwork/readAttachment': z.object({
+            sessionId, offset: z.number().int().nonnegative(),
+            attachment: z.discriminatedUnion('kind', [
+              z.object({ kind: z.literal('file'), attachmentId: z.string().min(1).max(256), name: z.string().min(1).max(255), bytes: z.number().int().nonnegative() }).strict(),
+              z.object({
+                kind: z.literal('image'), attachmentId: z.string().min(1).max(256), name: z.string().max(255), bytes: z.number().int().nonnegative(),
+                mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+                width: z.number().int().positive(), height: z.number().int().positive(),
+                originalDimensions: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).strict().optional(),
+              }).strict(),
+            ]),
+          }).strict(),
           'teamwork/readFile': z.object({
             sessionId, path: z.string().min(1).max(4096), offset: z.number().int().nonnegative().optional(),
             version: z.string().max(128).optional(),
@@ -284,7 +301,7 @@ export class Bridge {
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
-        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number }>;
+        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: MessageAttachment }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
@@ -293,6 +310,13 @@ export class Bridge {
           if (!admission.ok || !body.result?.ok) return answer(admission.status, body);
         }
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+        if (frame.method === 'teamwork/readAttachment') {
+          if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
+          const value = await this.attachments.read(input.data.attachment!, input.data.offset!).catch((error: unknown) => {
+            throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found');
+          });
+          return answer(200, { result: { ok: true, value } });
+        }
         // A session's files, read only and under its working directory (src/phone-files.ts).
         if (FILE_CALLS.has(frame.method)) {
           const root = await operations.fileRoot(input.data.sessionId!);

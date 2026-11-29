@@ -392,6 +392,15 @@ gif, webp, bmp, ico, svg, avif) as it is, and a Word or PowerPoint file as the
 PDF DSH's Office Kit renders, with the font families it lacked
 (`missingFonts`), in 128 KiB ranges of one version.
 
+A message's durable attachments are read through `teamwork/readAttachment`
+(`{ sessionId, attachment, offset }`) after the same native session admission.
+`AttachmentReader` passes the complete reference to DSH's `readImage` or
+`readFileStream`, so its digest, size and image metadata are verified, then
+returns 128 KiB ranges at most 16 MiB in total. The latest immutable object is
+cached to keep its later ranges from reading and hashing it again. No storage
+path is exposed, and a host without `ctx.attachments` answers
+`configuration_unsupported`.
+
 What a turn changed is DSH's own record (its `workspaceChanges` service, which
 announces each summary with a `workspace/changes` event): `teamwork/changes`
 (`{ sessionId, seq }`, the event's sequence) answers the turn's files with

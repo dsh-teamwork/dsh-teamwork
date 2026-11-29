@@ -10,6 +10,7 @@ import { lstat, open, readdir, realpath, stat } from 'node:fs/promises';
 import { constants, type BigIntStats } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { PhoneSessionError } from './phone-session.js';
+import type { FileAttachmentRef, ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment';
 
 /** How much one answer carries, so it fits one message of the encrypted channel with room to spare. */
 export const FILE_LIMITS = { entries: 500, matches: 200, visited: 20_000, textBytes: 256 * 1024 };
@@ -289,4 +290,67 @@ export async function changeDiff(changes: WorkspaceChanges | undefined, root: st
     if (truncated) break;
   }
   return { kind: 'text' as const, path: diff.path, display: diff.display, before: diff.before, after: diff.after, coarse: diff.coarse, hunks, truncated };
+}
+
+/** A message attachment's durable reference, in the plain strings the encrypted wire carries. */
+export type MessageAttachment =
+  | { kind: 'file'; attachmentId: string; name: string; bytes: number }
+  | {
+    kind: 'image'; attachmentId: string; name: string; bytes: number;
+    mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; width: number; height: number;
+    originalDimensions?: { width: number; height: number };
+  };
+
+/** The DSH attachment service's verified reads, without exposing any storage path to a client. */
+export interface AttachmentStoreReader {
+  readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>;
+  readFileStream(ref: FileAttachmentRef, signal?: AbortSignal): AsyncIterable<Uint8Array>;
+}
+
+/**
+ * Verified immutable attachment reads, returned 128 KiB at a time. The latest object stays cached so a multi-range
+ * read does not repeatedly hash a whole file; a new object replaces it. Nothing but bytes crosses the bridge.
+ */
+export class AttachmentReader {
+  private cached?: { key: string; reading: Promise<Uint8Array> };
+  constructor(private readonly store: AttachmentStoreReader) {}
+
+  async read(attachment: MessageAttachment, offset: number) {
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > attachment.bytes) throw new PhoneSessionError('invalid_request');
+    const bytes = await this.bytes(attachment);
+    const end = Math.min(offset + DOCUMENT_CHUNK, bytes.length);
+    return { size: bytes.length, offset, data: Buffer.from(bytes.subarray(offset, end)).toString('base64') };
+  }
+
+  private bytes(attachment: MessageAttachment): Promise<Uint8Array> {
+    if (!Number.isSafeInteger(attachment.bytes) || attachment.bytes < 0 || attachment.bytes > DOCUMENT_LIMIT) {
+      throw new PhoneSessionError('document_too_large');
+    }
+    const key = JSON.stringify(attachment);
+    if (this.cached?.key === key) return this.cached.reading;
+    const reading = this.load(attachment);
+    this.cached = { key, reading };
+    reading.catch(() => { if (this.cached?.reading === reading) this.cached = undefined; });
+    return reading;
+  }
+
+  private async load(attachment: MessageAttachment): Promise<Uint8Array> {
+    const signal = AbortSignal.timeout(55_000);
+    let bytes: Uint8Array;
+    if (attachment.kind === 'image') {
+      const { kind: _, ...ref } = attachment;
+      bytes = (await this.store.readImage(ref as ImageAttachmentRef, signal)).data;
+    } else {
+      const { kind: _, ...ref } = attachment;
+      const chunks: Uint8Array[] = [];
+      // The provider verifies the exact byte count and digest only after the complete stream has been consumed.
+      for await (const chunk of this.store.readFileStream(ref as FileAttachmentRef, signal)) chunks.push(chunk);
+      const length = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+      bytes = new Uint8Array(length);
+      let at = 0;
+      for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+    }
+    if (bytes.length !== attachment.bytes) throw new PhoneSessionError('not_found');
+    return bytes;
+  }
 }

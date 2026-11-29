@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import { allConfigs, findConfig, ServerChoice, serverAddress, teamOf, TeamOverlay, TeamworkClient } from './client.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
+import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { PresetContext } from './preset-context.js';
@@ -268,6 +269,7 @@ export async function apply(ctx: Context, config: Config) {
   const teamDirectories = () => teamWorkspaces.defaults((client.current()?.teams ?? []).map(team => team.teamId), directories(), fallbackDirectory());
   const bridge = new Bridge({
     launchUrl: () => launchUrl?.(),
+    attachments: ctx.get('attachments'),
     // A registry that has not opened yet has no sets to read: the list goes unmarked, as from an older DSH.
     marks: () => {
       try {

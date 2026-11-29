@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ALLOWED_CALLS, ALLOWED_STREAMS, Bridge, bridgeRoute, SNAPSHOT_BYTES, sizeBound } from '../src/bridge';
-import { readDocument } from '../src/phone-files';
+import { readDocument, type AttachmentStoreReader } from '../src/phone-files';
 import { MAX_MESSAGE } from '../src/secure-channel';
 import { PhoneSessionError, type PhoneSessionOps } from '../src/phone-session';
 
@@ -20,7 +20,7 @@ class FakeSocket {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined } = {}) {
+function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined; attachments?: AttachmentStoreReader } = {}) {
   FakeSocket.made = [];
   const sent: any[] = [];
   const asked: Array<{ url: string; init?: RequestInit }> = [];
@@ -44,6 +44,7 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
     request,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     session: options.session,
+    attachments: options.attachments,
     workspaceAt: options.workspaceAt,
   });
   return { b, sent, asked };
@@ -54,7 +55,7 @@ describe('the phone bridge', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
       '$events/result', 'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/state', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/state', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow']);
@@ -112,6 +113,24 @@ describe('the phone bridge', () => {
     expect(sent).toContainEqual(expect.objectContaining({ id: 'list', body: { result: { ok: true, value: { path: '', entries: [{ name: 'notes.md', kind: 'file', bytes: 2 }], truncated: false } } } }));
     expect(sent).toContainEqual(expect.objectContaining({ id: 'read', body: { result: { ok: true, value: expect.objectContaining({ path: 'notes.md', text: 'hi', bytes: 2, truncated: false }) } } }));
     expect(sent).toContainEqual(expect.objectContaining({ id: 'out', body: { result: { ok: false, error: { code: 'teamwork/not_found' } } } }));
+  });
+
+  it('reads message attachments only after session admission', async () => {
+    const attachment = { kind: 'file' as const, attachmentId: 'sha256:abc', name: 'notes.txt', bytes: 3 };
+    const attachments: AttachmentStoreReader = {
+      readImage: async (ref) => ({ ref, data: new Uint8Array([1, 2, 3]) }),
+      readFileStream: async function* () { yield new Uint8Array([97, 98, 99]); },
+    };
+    const session: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
+    const { b, sent, asked } = bridge({ session, attachments });
+    const answer = await b.answer('p', 'a', 'teamwork/readAttachment', { args: { request: { sessionId: 's1', attachment, offset: 0 } } });
+    expect(answer.body).toEqual({ result: { ok: true, value: { size: 3, offset: 0, data: 'YWJj' } } });
+    expect(asked.filter(call => call.url.includes('/api/')).map(call => call.url)).toEqual(['http://127.0.0.1:3080/api/session/state']);
+    expect(sent).toEqual([]);
+
+    const denied = bridge({ session, attachments, denied: true });
+    const refused = await denied.b.answer('p', 'a', 'teamwork/readAttachment', { args: { request: { sessionId: 'hidden', attachment, offset: 0 } } });
+    expect(refused.body).toMatchObject({ result: { ok: false, error: { code: 'session/not-found' } } });
   });
 
   it('reads PDF ranges and converts Office through the Host while keeping the workspace boundary', async () => {

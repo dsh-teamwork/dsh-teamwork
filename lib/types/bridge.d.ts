@@ -20,6 +20,7 @@
  */
 import { z } from 'zod';
 import { type PhoneSessionOps } from './phone-session.js';
+import { type AttachmentStoreReader } from './phone-files.js';
 import { type FetchRoute } from './panel.js';
 /** Unary methods a phone may call. A test holds this list. */
 export declare const ALLOWED_CALLS: ReadonlySet<string>;
@@ -69,6 +70,8 @@ export interface BridgeOptions {
     log?: (message: string, error?: unknown) => void;
     /** Only these session operations supplement DSH's native calls. */
     session?: PhoneSessionOps;
+    /** DSH's own attachment store, absent on a host too old to provide it. */
+    attachments?: AttachmentStoreReader;
     /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
     marks?: () => SessionMarks | undefined;
     /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -79,6 +82,7 @@ export declare class Bridge {
     private links;
     private uploads;
     private promptCalls;
+    private attachments?;
     constructor(options: BridgeOptions);
     handle(frame: Forwarded): void;
     /** The relay connection ended: every phone is gone with it. */

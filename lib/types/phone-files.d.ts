@@ -1,3 +1,4 @@
+import type { FileAttachmentRef, ImageAttachmentRef, StoredImageAttachment } from '@deepseek-ai/dsh-attachment';
 /** How much one answer carries, so it fits one message of the encrypted channel with room to spare. */
 export declare const FILE_LIMITS: {
     entries: number;
@@ -168,5 +169,45 @@ export declare function changeDiff(changes: WorkspaceChanges | undefined, root: 
     }[];
     truncated: boolean;
 }>;
+/** A message attachment's durable reference, in the plain strings the encrypted wire carries. */
+export type MessageAttachment = {
+    kind: 'file';
+    attachmentId: string;
+    name: string;
+    bytes: number;
+} | {
+    kind: 'image';
+    attachmentId: string;
+    name: string;
+    bytes: number;
+    mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+    width: number;
+    height: number;
+    originalDimensions?: {
+        width: number;
+        height: number;
+    };
+};
+/** The DSH attachment service's verified reads, without exposing any storage path to a client. */
+export interface AttachmentStoreReader {
+    readImage(ref: ImageAttachmentRef, signal?: AbortSignal): Promise<StoredImageAttachment>;
+    readFileStream(ref: FileAttachmentRef, signal?: AbortSignal): AsyncIterable<Uint8Array>;
+}
+/**
+ * Verified immutable attachment reads, returned 128 KiB at a time. The latest object stays cached so a multi-range
+ * read does not repeatedly hash a whole file; a new object replaces it. Nothing but bytes crosses the bridge.
+ */
+export declare class AttachmentReader {
+    private readonly store;
+    private cached?;
+    constructor(store: AttachmentStoreReader);
+    read(attachment: MessageAttachment, offset: number): Promise<{
+        size: number;
+        offset: number;
+        data: string;
+    }>;
+    private bytes;
+    private load;
+}
 export {};
 //# sourceMappingURL=phone-files.d.ts.map

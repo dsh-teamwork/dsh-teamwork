@@ -2,6 +2,11 @@
 
 ## Next release
 
+- A phone or browser can read the images and files already attached to a DSH
+  message. `teamwork/readAttachment` verifies the durable reference after the
+  pairing's usual session admission and returns 128 KiB ranges, so image bytes
+  never get cut to fit one encrypted frame. A compatible client draws images
+  inline and opens or saves other attachments.
 - Phones and browsers reach this DSH in fewer trips through the relay. A
   device this computer already trusts reconnects in one round trip, with no
   commitments, and its first request goes with the handshake. Its PIN
