@@ -26,6 +26,11 @@ import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 import { ROUTE_PREFIX, type FetchRoute } from './panel.js';
 
+/** DSH's current goal and its native CAS lifecycle, passed on unchanged. */
+const GOAL_CALLS: ReadonlySet<string> = new Set([
+  'goals/get', 'goals/edit', 'goals/pause', 'goals/resume', 'goals/clear',
+]);
+
 /** DSH's automation tasks, passed on unchanged (the server's ADR 0066). */
 const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
   'schedule/catalog', 'schedule/history', 'schedule/create', 'schedule/edit', 'schedule/run',
@@ -41,6 +46,7 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   'userQuestions/answer',
   '$events/result',
   ...Object.keys(sessionActionSchemas()),
+  ...GOAL_CALLS,
   ...SCHEDULE_CALLS,
 ]);
 

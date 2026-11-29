@@ -217,6 +217,11 @@ never replays tools. Queued/guidance input is not bypassed. Cancellation keeps
 inbox/file changes; concurrent or cancelled preparation cannot dispatch a new turn.
 Errors report bounded categories without upstream response bodies.
 
+Goal reads and lifecycle mutations use DSH's native `goals/get`, `goals/edit`,
+`goals/pause`, `goals/resume` and `goals/clear` through the same bridge
+allow-list. The exact `{ id, revision }` CAS ref and edit request pass through
+unchanged; process-local `goal/activation-changed` notifications ride `$events`.
+
 ## Assistant and private resources
 
 Tools bind to the active preset's team and current account epoch. DSH's actual
