@@ -339,7 +339,6 @@ export const css = String.raw`
 .twui-account h3 { font-size: 15px; font-weight: 600; }
 .twui-account-identity { display: flex; align-items: center; gap: 12px; overflow-wrap: anywhere; }
 .twui-account-identity > :first-child { flex-shrink: 0; }
-.twui-account-language { border-top: 1px solid var(--twui-border); margin-top: 16px; padding-top: 16px; }
 .twui-account-teams { display: grid; margin: 0; padding: 0; list-style: none; }
 .twui-account-teams > li { display: flex; align-items: center; gap: 8px; }
 .twui-account-teams > li + li { border-top: 1px solid var(--twui-border); }
