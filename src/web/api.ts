@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -52,6 +52,10 @@ export const api = {
   prepareShare: (teamId: string, name: string, version: string) => call<PanelSharePreview>('prepare-share', { teamId, name, version }),
   sharePlugin: (input: PanelShareInput) => call<PanelShareResult>('share-plugin', { ...input }),
   discardShare: (previewId: string) => call<void>('discard-share', { previewId }),
+  localPresets: () => call<PanelLocalPreset[]>('local-presets'),
+  preparePresetShare: (teamId: string, localId: string) => call<PanelPresetPreview>('prepare-preset-share', { teamId, localId }),
+  sharePreset: (input: PanelPresetShareInput) => call<PanelShareResult>('share-preset', { ...input }),
+  discardPresetShare: (previewId: string) => call<void>('discard-preset-share', { previewId }),
   catalog: (teamId: string) => call<PanelCatalogItem[]>('catalog', { teamId }),
   here: (teamId: string, id: string, on: boolean) => call<void>('here', { teamId, id, on }),
   setOwnerPin: (pin: string | null) => call<void>('owner-pin', { pin }),

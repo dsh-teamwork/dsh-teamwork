@@ -48,8 +48,10 @@ tests cover an empty PATH, npm file selection and standard long paths; that is
 not a Windows Desktop GUI test.
 The fixture profile sets `npm_config_ignore_workspace_root_check=true` for its
 own workspace root and explicitly denies `@google/genai` and `protobufjs`
-through `allowBuilds: false`, which the committed plugin does not need. Successful runs clean
-up; failures retain diagnostics that
+through `allowBuilds: false`, which the committed plugin does not need. On a
+retry, `TEAMWORK_TEST_PNPM_HOME` and `TEAMWORK_TEST_XDG_CACHE_HOME` may name the
+retained run's cache directories to reuse partial downloads; their defaults
+remain unique per run. Successful runs clean up; failures retain diagnostics that
 can contain a local browser token. Do not publish raw host logs.
 
 ## Bundled skills
@@ -160,6 +162,12 @@ host, so the browser sends only package name and version. `prepare-share` packs 
 `share-plugin` publishes the retained preview after the member's confirmation,
 then attempts sync. Cancelling discards its temporary directory, account changes
 invalidate it, and a bounded host-owned map evicts abandoned previews.
+
+The Presets tab reads the native roster on demand. It filters the current
+default, installation/official bundle preset rows and every `team:` id, then
+uses the same `nativePresetDraft` conversion as the assistant. Only converted
+configs cross to the browser; publication retains a host preview and accepts
+only name, description, target and base version.
 
 The server selection persists beside the cache as `<cache>.server.json`. The owner's native Web switch (`NativeWebSwitch`, `src/web-relay.ts`) is `<cache>.web.json`, mode 0600, whose presence means on; signing out or changing server removes it. `WebTunnels` in the same file counts the tunnels it serves for the panel and status, and `disconnectNativeWeb` ends them and sends the relay `webRevoke`.
 Changing it revokes the old token at its server and clears old identity/resources.

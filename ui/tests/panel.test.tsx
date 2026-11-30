@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), here: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -34,7 +34,7 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
 </div> : null;
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); });
+beforeEach(() => { vi.resetAllMocks(); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -51,6 +51,46 @@ async function input(selector: string, value: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+test('offers local preset sharing with the same inline preview as plugins', async () => {
+  vi.mocked(api.localPresets).mockResolvedValue([
+    { id: 'local-reviewer', name: 'Local reviewer', description: 'Review locally', shareable: true },
+    { id: 'custom', name: 'Custom composition', description: '', shareable: false, problem: 'Custom plugins cannot be converted' },
+  ]);
+  vi.mocked(api.preparePresetShare).mockResolvedValue({
+    previewId: 'preset-preview', teamId: 'a', localId: 'local-reviewer', targetId: '', targets: [],
+    config: { kind: 'preset', name: 'Local reviewer', data: { description: 'Review locally', systemPrompt: 'Review the code', inheritModel: true } },
+  });
+  await mount();
+  await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await act(async () => { await Promise.resolve(); });
+  expect(document.body.textContent).toContain('本地预设');
+  expect(document.body.textContent).toContain('Custom plugins cannot be converted');
+  const localSection = [...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === '本地预设')!;
+  const share = [...localSection.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('分享到 Teamwork'));
+  expect(share).toHaveLength(2);
+  const enabled = share.filter(button => !button.disabled);
+  expect(enabled).toHaveLength(1);
+  await act(async () => { enabled[0].click(); await Promise.resolve(); });
+  expect(api.preparePresetShare).toHaveBeenCalledWith('a', 'local-reviewer');
+  expect(document.body.textContent).toContain('Review the code');
+  expect(document.body.textContent).toContain('把预设「Local reviewer」发布到「Alpha」？');
+});
+
+test('hides sharing for Teamwork-installed plugins but keeps it for manual installs', async () => {
+  vi.mocked(api.localPlugins).mockResolvedValue([
+    { name: 'team-plugin', title: 'Team plugin', version: '1.0.0', description: '', shareable: false, fromTeamwork: true },
+    { name: 'manual-plugin', title: 'Manual plugin', version: '1.0.0', description: '', shareable: true, fromTeamwork: false },
+  ]);
+  await mount();
+  await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent?.startsWith('插件'))!;
+  await act(async () => { tab.click(); await Promise.resolve(); });
+  expect(document.body.textContent).toContain('从 Teamwork 安装');
+  const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('分享到 Teamwork'));
+  expect(share).toHaveLength(1);
+  expect(share[0].closest('.twui-item')?.textContent).toContain('Manual plugin');
+});
 
 test('a slow profile never redirects someone who already opened the phone page', async () => {
   let resolve!: (value: typeof profile) => void;
@@ -286,6 +326,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   expect(document.body.textContent).not.toContain('Preset a');
   await click('设备连接'); expect(document.body.textContent).toContain('用手机 App 或网页「我的 DSH」操作');
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="返回预设和插件"]')!.click());
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['模型', '预设', '插件']);
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1].click());
   act(() => root.unmount());
   await mount();

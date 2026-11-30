@@ -139,9 +139,17 @@ on this DSH yet.
 
 For local plugins, the Teamwork panel's **Plugins** tab lists this profile's
 third-party bundles, excluding Teamwork itself, with **Share to Teamwork**.
+Bundles installed from Teamwork's own archive cache are labeled with their
+source and do not offer publication back to the team.
 Preparation runs npm's file selection in process, never runs scripts or a
 subprocess, and uploads nothing until the final preview is confirmed.
 Publication is followed by a sync attempt; installation remains separate.
+
+The Presets tab has the same local-management pattern. **Local presets** contain
+only user-authored native presets, never DSH's built-in modes or synchronized
+`team:` presets. A preset whose only behavioral change from the host default is
+its persona can be shared after an exact preview. Custom plugin compositions
+stay visible with their conversion diagnostic and cannot be uploaded.
 
 Choose **Add** beside an item in **Presets and plugins** to sync it to DSH; it
 follows the latest version unless you pin one. The team's recommendations are

@@ -20,6 +20,10 @@ const ops: PanelOps = {
   preparePluginShare: async (teamId, name, version) => { calls.push(['prepare-share', [teamId, name, version]]); return { previewId: 'preview', teamId, package: name, version, name, description: '', sha256: 'a'.repeat(64), size: 1, files: [], targetId: '', targets: [] }; },
   sharePlugin: async input => { calls.push(['share-plugin', [input]]); return { configId: 'config', configVersion: 1, selected: true, synced: true }; },
   discardPluginShare: async previewId => { calls.push(['discard-share', [previewId]]); },
+  localPresets: async () => [],
+  preparePresetShare: async (teamId, localId) => { calls.push(['prepare-preset-share', [teamId, localId]]); return { previewId: 'preset-preview', teamId, localId, config: { kind: 'preset', name: localId, data: {} }, targetId: '', targets: [] }; },
+  sharePreset: async input => { calls.push(['share-preset', [input]]); return { configId: 'preset-config', configVersion: 1, selected: true, synced: true }; },
+  discardPresetShare: async previewId => { calls.push(['discard-preset-share', [previewId]]); },
   catalog: async teamId => { calls.push(['catalog', [teamId]]); return []; },
   here: async (teamId, id, on) => { calls.push(['here', [teamId, id, on]]); },
 };
@@ -51,7 +55,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['authorize', 'catalog', 'decide-phone', 'discard-share', 'here', 'install', 'local-plugins', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'state', 'summary', 'sync', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'state', 'summary', 'sync', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 
@@ -94,6 +98,21 @@ describe('panel routes', () => {
     calls.length = 0;
     expect((await post('share-plugin', { previewId: 'preview', teamId: 'team', name: 'Local', description: '', baseVersion: -1 })).status).toBe(400);
     expect((await post('share-plugin', { previewId: 'preview', teamId: 'team', name: 'Local', description: 'x'.repeat(1001), baseVersion: 0 })).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('validates preset publication', async () => {
+    calls.length = 0;
+    await post('prepare-preset-share', { teamId: 'team', localId: 'reviewer' });
+    await post('share-preset', { previewId: 'preset-preview', teamId: 'team', name: 'Reviewer', description: '', baseVersion: 0 });
+    await post('discard-preset-share', { previewId: 'preset-preview' });
+    expect(calls).toEqual([
+      ['prepare-preset-share', ['team', 'reviewer']],
+      ['share-preset', [{ previewId: 'preset-preview', teamId: 'team', name: 'Reviewer', description: '', baseVersion: 0 }]],
+      ['discard-preset-share', ['preset-preview']],
+    ]);
+    calls.length = 0;
+    expect((await post('share-preset', { previewId: 'preset-preview', teamId: 'team', name: 'Reviewer', description: '', baseVersion: -1 })).status).toBe(400);
     expect(calls).toEqual([]);
   });
 

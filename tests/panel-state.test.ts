@@ -11,6 +11,7 @@ import type { FetchRoute, PanelState } from '../src/panel.js';
 test('a panel request reads one inventory for every preset and sees changes on the next request', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-panel-'));
   const cachePath = join(dir, 'cache.json');
+  const teamworkArchive = `file:${join(dir, 'teamwork-packages', `${'a'.repeat(64)}.tgz`)}`;
   const configs = [
     { id: 'plugin', kind: 'plugin', name: 'Plugin', version: 1, data: { package: 'fixture', version: '1.0.0' } },
     ...Array.from({ length: 8 }, (_, i) => ({ id: `preset-${i}`, kind: 'preset', name: `Preset ${i}`, version: 1,
@@ -20,10 +21,17 @@ test('a panel request reads one inventory for every preset and sees changes on t
   await writeFile(cachePath, JSON.stringify(snapshot));
   let enabled = true;
   const registry = { items: [] as { id: string; path: string; title: string }[], list() { return this.items; } };
+  const persona = (prefix: string) => ({ name: '@deepseek-ai/dsh-persona', config: { prefix } });
+  const presetEntry = (entryId: string, id: string, name: string, plugins: unknown[]) => ({ options: { id: entryId, name: '@deepseek-ai/dsh-agent-preset', config: { id, name, plugins } } });
   const manager = {
     listBundles: vi.fn(async () => [
       { name: '@dsh-teamwork/dsh-teamwork', version: '0.26.0', availability: 'profile', installed: true, enabled, meta: { title: 'DSH Teamwork', description: 'Teamwork itself' }, rows: [{ entryId: 'self' }] },
       { name: 'fixture', version: '1.0.0', availability: 'profile', installed: true, enabled, meta: { title: 'Local fixture', description: 'Local description' }, rows: [{ entryId: 'entry' }] },
+      { name: 'team-installed', version: '1.0.0', availability: 'profile', installed: true, enabled, source: teamworkArchive, meta: { title: 'Team installed' }, rows: [{ entryId: 'team-entry' }] },
+      { name: '@deepseek-ai/dsh-base', availability: 'installation', official: true, installed: true, rows: [
+        { rowId: 'preset-standard', moduleName: '@deepseek-ai/dsh-agent-preset' },
+        { rowId: 'preset-ptc', moduleName: '@deepseek-ai/dsh-agent-preset' },
+      ] },
     ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
   };
@@ -31,12 +39,28 @@ test('a panel request reads one inventory for every preset and sees changes on t
   const cleanup: Array<() => unknown> = [];
   const services: Record<string, any> = {
     pluginManager: manager,
-    pluginPackages: { packageOf: vi.fn(() => ({ name: 'fixture', version: '1.0.0', dir: '/private/plugin-directory', manifest: {} })) },
+    pluginPackages: { packageOf: vi.fn((name: string) => ({ name, version: '1.0.0', dir: `/private/${name}`, manifest: {} })) },
+    loader: { entries: () => [
+      presetEntry('preset-standard', 'standard', 'Standard', [persona('Host')]),
+      presetEntry('preset-ptc', 'ptc', 'PTC', [persona('Host')]),
+      presetEntry('local-review-row', 'local-review', 'Local review', [persona('Review the code')]),
+      presetEntry('custom-row', 'custom', 'Custom composition', []),
+    ] },
   };
   const ctx: any = {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
-    agentPresets: { register: async () => async () => {} },
+    agentPresets: {
+      config: { default: 'standard' },
+      register: async () => async () => {},
+      remoteExportList: async () => ({ presets: [
+        { id: 'standard', name: 'Standard', isDefault: true },
+        { id: 'ptc', name: 'PTC', isDefault: false },
+        { id: 'team:team:plugin', name: 'Synced team', isDefault: false },
+        { id: 'local-review', name: 'Local review', description: 'Review locally', isDefault: false },
+        { id: 'custom', name: 'Custom composition', isDefault: false },
+      ] }),
+    },
     agents: { get: () => undefined },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
@@ -104,7 +128,18 @@ test('a panel request reads one inventory for every preset and sees changes on t
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     }));
     expect(local.status).toBe(200);
-    expect(await local.json()).toEqual([{ name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true }]);
+    expect(await local.json()).toEqual([
+      { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false },
+      { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true },
+    ]);
+    const localPresets = await routes.get('/api/teamwork/local-presets')!.fetch(new Request('http://localhost/api/teamwork/local-presets', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    }));
+    expect(localPresets.status).toBe(200);
+    expect(await localPresets.json()).toEqual([
+      { id: 'local-review', name: 'Local review', description: 'Review locally', shareable: true },
+      expect.objectContaining({ id: 'custom', name: 'Custom composition', shareable: false, problem: expect.stringContaining('changes plugins') }),
+    ]);
   } finally {
     for (const dispose of cleanup.reverse()) await dispose();
     await rm(dir, { recursive: true, force: true });
@@ -165,7 +200,17 @@ test('native Web is off by default, refused while it cannot work, kept across a 
     const ctx: any = {
       llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
       sessionProjections: { register: async () => ({ dispose() {} }) },
-      agentPresets: { register: async () => async () => {} },
+      agentPresets: {
+      config: { default: 'standard' },
+      register: async () => async () => {},
+      remoteExportList: async () => ({ presets: [
+        { id: 'standard', name: 'Standard', isDefault: true },
+        { id: 'ptc', name: 'PTC', isDefault: false },
+        { id: 'team:team:plugin', name: 'Synced team', isDefault: false },
+        { id: 'local-review', name: 'Local review', description: 'Review locally', isDefault: false },
+        { id: 'custom', name: 'Custom composition', isDefault: false },
+      ] }),
+    },
       agents: { get: () => undefined },
       logger: { warn: vi.fn(), debug() {} },
       get: (name: string) => services[name],

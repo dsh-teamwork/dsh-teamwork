@@ -35,6 +35,8 @@ export interface PanelLocalPlugin {
   version: string;
   description: string;
   shareable: boolean;
+  /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
+  fromTeamwork: boolean;
 }
 
 export interface PanelShareTarget {
@@ -75,6 +77,39 @@ export interface PanelShareResult {
   configVersion: number;
   selected: boolean;
   synced: boolean;
+}
+
+export interface PanelLocalPreset {
+  id: string;
+  name: string;
+  description: string;
+  shareable: boolean;
+  problem?: string;
+}
+
+export interface PanelPresetTarget {
+  id: string;
+  name: string;
+  version: number;
+  description: string;
+}
+
+export interface PanelPresetPreview {
+  previewId: string;
+  teamId: string;
+  localId: string;
+  config: { kind: 'preset'; name: string; data: Record<string, unknown> };
+  targetId: string;
+  targets: PanelPresetTarget[];
+}
+
+export interface PanelPresetShareInput {
+  previewId: string;
+  teamId: string;
+  name: string;
+  description: string;
+  configId?: string;
+  baseVersion: number;
 }
 
 /** A team preset or plugin that does not sync to this computer, for the panel to offer installing here. */
@@ -266,6 +301,11 @@ export interface PanelOps {
   sharePlugin(input: PanelShareInput): Promise<PanelShareResult>;
   /** Discard a preview that the member cancelled. */
   discardPluginShare(previewId: string): Promise<void>;
+  /** User-authored native presets; DSH built-ins and synchronized team presets are excluded. */
+  localPresets(): Promise<PanelLocalPreset[]>;
+  preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
+  sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
+  discardPresetShare(previewId: string): Promise<void>;
   /** The team's presets and plugins that do not sync to this computer. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
   /** Puts a team preset or plugin on this computer alone, or takes it off this computer, then syncs. */
@@ -377,6 +417,20 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       return ops.sharePlugin(input);
     }),
     post('discard-share', (body) => ops.discardPluginShare(text(body.previewId, 'field.plugin'))),
+    post('local-presets', () => ops.localPresets()),
+    post('prepare-preset-share', (body) => ops.preparePresetShare(text(body.teamId, 'field.team'), text(body.localId, 'field.config'))),
+    post('share-preset', (body) => {
+      if (typeof body.description !== 'string' || [...body.description].length > 1000 || typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0)
+        throw new Error(say('request.invalid'));
+      const input: PanelPresetShareInput = {
+        previewId: text(body.previewId, 'field.config'), teamId: text(body.teamId, 'field.team'),
+        name: text(body.name, 'field.config'), description: body.description, baseVersion: body.baseVersion,
+      };
+      if ([...input.name].length > 120) throw new Error(say('request.invalid'));
+      if (body.configId !== undefined) input.configId = text(body.configId, 'field.config');
+      return ops.sharePreset(input);
+    }),
+    post('discard-preset-share', (body) => ops.discardPresetShare(text(body.previewId, 'field.config'))),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
     post('here', (body) => {
       if (typeof body.on !== 'boolean') throw new Error(say('request.invalid'));

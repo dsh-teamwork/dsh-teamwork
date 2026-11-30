@@ -5,7 +5,7 @@ import {
 } from '@dsh-teamwork/ui';
 import qrcode from 'qrcode-generator';
 import { pickLocale, type Locale } from '../locale.js';
-import type { PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPhone, PanelPlugin, PanelPreset, PanelSharePreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
@@ -251,7 +251,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   // The assistant leads the presets as its own card while nothing is searched; a search lists it with the rest.
   const assistants = query ? [] : presets.filter(p => p.assistant);
   const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'models' ? models : plugins).filter(matches);
-  const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'models' as const, label: t('tabs.models'), count: models.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length }];
+  const tabs = [{ id: 'models' as const, label: t('tabs.models'), count: models.length }, { id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length }];
   const choosing = page === 'choose' && state.teams.length > 1;
   return (
     <Words.Provider value={t}>
@@ -287,6 +287,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
                 synced={[...presets, ...plugins].map(p => p.id).sort().join(',')} />
             )}
             {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
+            {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
           </>}
         </>}
         {page === 'devices' && <Phones state={state} run={run} />}
@@ -1065,6 +1066,109 @@ function MoreFromTeam({ team, kind, query, synced, run }: { team: string; kind: 
   );
 }
 
+/** User-authored native presets with the same row, preview and confirmation pattern as local plugins. */
+function LocalPresets({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
+  const t = useT();
+  const [items, setItems] = useState<PanelLocalPreset[] | null>();
+  useEffect(() => {
+    let active = true;
+    api.localPresets().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, []);
+  if (items === undefined) return null;
+  if (items === null) return <Notice tone="warning">{t('localPreset.failed')}</Notice>;
+  const shown = items.filter(item => `${item.name} ${item.id} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  return (
+    <section className="twui-resource-list">
+      <div className="twui-stack" style={{ gap: 2, marginTop: 8 }}>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{t('localPreset.title')}</h3>
+        <p className="twui-subtle" style={{ margin: 0 }}>{t('localPreset.hint')}</p>
+      </div>
+      {!shown.length
+        ? <p className="twui-subtle">{t(query ? 'empty.noMatch' : 'localPreset.empty')}</p>
+        : shown.map(preset => <LocalPresetItem key={preset.id} preset={preset} team={team} teamName={teamName} run={run} />)}
+    </section>
+  );
+}
+
+function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPreset; team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const [preview, setPreview] = useState<PanelPresetPreview>();
+  const [target, setTarget] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    const id = preview.previewId;
+    return () => { void api.discardPresetShare(id).catch(() => { /* The host bounds and disposes abandoned previews. */ }); };
+  }, [preview?.previewId]);
+  const chooseTarget = (id: string) => {
+    const next = preview?.targets.find(item => item.id === id);
+    setTarget(id);
+    setName(next?.name ?? preview?.config.name ?? preset.name);
+    setDescription(next?.description ?? String(preview?.config.data.description ?? preset.description));
+  };
+  return (
+    <Item
+      media={<PresetAvatar name={preset.name} />}
+      title={preset.name}
+      description={preset.description || undefined}
+      tags={<>
+        <span className="twui-subtle twui-mono">{preset.id}</span>
+        {!preset.shareable && <Badge tone="warning">{t('localPreset.unavailable')}</Badge>}
+      </>}
+      actions={!preview && <>
+        <Button size="sm" icon="plus" busy={busy} disabled={!preset.shareable} onClick={() => {
+          setBusy(true);
+          void run(async () => {
+            const next = await api.preparePresetShare(team, preset.id);
+            setPreview(next); setTarget(next.targetId); setName(next.config.name); setDescription(String(next.config.data.description ?? ''));
+          }).finally(() => setBusy(false));
+        }}>{t('share.action')}</Button>
+      </>}
+    >
+      {preset.problem && !preview && <Notice tone="warning">{preset.problem}</Notice>}
+      {preview && <>
+        <div className="twui-stack">
+          <DefinitionList items={[
+            [t('share.target'), <Select key="target" label={t('share.target')} value={target} onChange={chooseTarget} options={[
+              { value: '', label: t('share.new') },
+              ...preview.targets.map(item => ({ value: item.id, label: `${item.name} · v${item.version}` })),
+            ]} />],
+            [t('share.name'), <Input key="name" aria-label={t('share.name')} value={name} maxLength={120} disabled={!!target} onChange={event => setName(event.target.value)} />],
+            [t('share.description'), <Input key="description" aria-label={t('share.description')} value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} />],
+          ]} />
+          <details open>
+            <summary>{t('presetShare.prompt')}</summary>
+            <pre className="twui-mono twui-subtle" style={{ maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{String(preview.config.data.systemPrompt ?? '')}</pre>
+          </details>
+        </div>
+        <Confirm
+          title={t('presetShare.previewTitle', { name: preview.config.name, team: teamName })}
+          description={t('presetShare.previewBody')}
+          confirmLabel={t('share.confirm')}
+          cancelLabel={t('common.cancel')}
+          busy={busy}
+          onCancel={() => setPreview(undefined)}
+          onConfirm={() => {
+            setBusy(true);
+            void run(async () => {
+              const selected = preview.targets.find(item => item.id === target);
+              const result = await api.sharePreset({
+                previewId: preview.previewId, teamId: team, name: name.trim(), description,
+                ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }),
+              });
+              setPreview(undefined);
+              return result;
+            }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+          }}
+        />
+      </>}
+    </Item>
+  );
+}
+
 /** Plugins installed in this profile, offered for sharing without entering an assistant session. */
 function LocalPlugins({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
   const t = useT();
@@ -1117,9 +1221,11 @@ function LocalPluginItem({ plugin, team, teamName, run }: { plugin: PanelLocalPl
       description={plugin.description || undefined}
       tags={<>
         <span className="twui-subtle twui-mono">{spec}</span>
-        {!plugin.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
+        {plugin.fromTeamwork
+          ? <Badge>{t('local.fromTeamwork')}</Badge>
+          : !plugin.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
       </>}
-      actions={!preview && <Button size="sm" icon="plus" busy={busy} disabled={!plugin.shareable} onClick={() => {
+      actions={!preview && !plugin.fromTeamwork && <Button size="sm" icon="plus" busy={busy} disabled={!plugin.shareable} onClick={() => {
         setBusy(true);
         void run(async () => {
           const next = await api.prepareShare(team, plugin.name, plugin.version);

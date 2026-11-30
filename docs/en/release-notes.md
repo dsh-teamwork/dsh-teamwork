@@ -45,9 +45,15 @@
   with **Share to Teamwork**. Preparation follows npm's package-file rules in
   process, without npm, lifecycle scripts or a subprocess, and its exact archive
   preview uploads nothing. One final confirmation publishes and attempts sync;
-  installation stays separate. Teamwork's own bundle is excluded. The host owns
-  previews and local directories, invalidates them on account changes and
-  discards them on cancellation.
+  installation stays separate. Teamwork's own bundle is excluded, and bundles
+  installed from its archive cache are labeled instead of offered back for
+  sharing. The host owns previews and local directories, invalidates them on
+  account changes and discards them on cancellation.
+- The Presets tab follows the same local-management pattern. Its **Local
+  presets** list contains user-authored native presets only: DSH's built-in
+  modes and synchronized team presets are excluded. Persona-only changes can be
+  shared after an exact preview; custom compositions remain visible with their
+  diagnostic.
 - Members publish their own presets and plugins straight from the DSH
   assistant, after the host confirms. The legacy approval actions and the
   review indicator are gone.

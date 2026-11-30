@@ -1,4 +1,6 @@
 import { readFile, rm } from 'node:fs/promises';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
 import { Context } from '@deepseek-ai/cordis';
@@ -20,7 +22,7 @@ import { modelData, modelLimitProblem, offlineModel, unsizedModel, inheritsModel
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelPreset, type PanelSharePreview, type PanelShareTarget } from './panel.js';
+import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -53,7 +55,7 @@ interface WorkspaceRegistry {
   readonly archivedSessionIds: readonly string[];
 }
 /** What the plugin reads of DSH's loader: native presets whose composition a team preset may inherit or convert. */
-interface LoaderEntries { entries(): Iterable<{ options: { name: string; config?: { id?: unknown; name?: unknown; description?: unknown; plugins?: unknown } } }> }
+interface LoaderEntries { entries(): Iterable<{ options: { id?: string; name: string; config?: { id?: unknown; name?: unknown; description?: unknown; plugins?: unknown } } }> }
 function profilePreset(ctx: Context, id: string): NativePresetDefinition | undefined {
   for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
     const config = options.config;
@@ -80,6 +82,20 @@ function hostComposition(ctx: Context): unknown[] {
 function localText(value: string | Readonly<Record<string, string>> | undefined, locale: 'en' | 'zh-CN'): string {
   if (typeof value === 'string') return value;
   return value?.[locale] ?? value?.[locale.toLowerCase()] ?? value?.en ?? '';
+}
+
+/** Whether a bundle was installed from Teamwork's verified content-addressed archive cache. */
+function installedFromTeamwork(source: string | undefined, cachePath: string): boolean {
+  if (!source?.startsWith('file:')) return false;
+  let file: string;
+  try { file = fileURLToPath(source); }
+  catch {
+    try { file = decodeURIComponent(source.slice(5)); }
+    catch { return false; }
+  }
+  const archiveDirectory = join(dirname(cachePath), 'teamwork-packages');
+  const name = relative(archiveDirectory, resolve(file));
+  return dirname(name) === '.' && /^[a-f0-9]{64}\.tgz$/.test(name);
 }
 
 export interface Config { apiEndpoint: string; cachePath: string; autoSync?: boolean; syncIntervalMs?: number; tokenFile?: string; mcpServers?: Record<string, { command: string; args: string[] }>; }
@@ -138,16 +154,42 @@ export async function apply(ctx: Context, config: Config) {
       .filter(bundle => bundle.name !== '@dsh-teamwork/dsh-teamwork' && bundle.installed && bundle.availability === 'profile')
       .map(bundle => {
         const pkg = packages?.packageOf(bundle.name, ctx.baseUrl ?? import.meta.url);
+        const fromTeamwork = installedFromTeamwork(bundle.source, config.cachePath);
         return {
           name: bundle.name,
           title: localText(bundle.meta?.title, locale) || bundle.name,
           version: bundle.version ?? pkg?.version ?? '',
           description: localText(bundle.meta?.description, locale) || bundle.description || '',
-          shareable: !bundle.error && !!bundle.version && pkg?.version === bundle.version,
+          shareable: !fromTeamwork && !bundle.error && !!bundle.version && pkg?.version === bundle.version,
+          fromTeamwork,
           directory: pkg?.dir,
         };
       })
       .sort((a, b) => a.title.localeCompare(b.title));
+  };
+  const localPresetDraft = (id: string) => {
+    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
+    return nativePresetDraft(local, host);
+  };
+  /** Native user presets only: installation-provided DSH modes and synchronized team presets never appear here. */
+  const readLocalPresets = async (): Promise<PanelLocalPreset[]> => {
+    const manager = ctx.get('pluginManager');
+    const [roster, bundles] = await Promise.all([ctx.agentPresets.remoteExportList(), manager ? manager.listBundles() : []]);
+    const builtInRows = new Set(bundles.filter(bundle => bundle.official || bundle.availability === 'installation')
+      .flatMap(bundle => bundle.rows.filter(row => row.moduleName === '@deepseek-ai/dsh-agent-preset').map(row => row.rowId)));
+    const builtInIds = new Set<string>();
+    for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
+      if (options.id && builtInRows.has(options.id) && typeof options.config?.id === 'string') builtInIds.add(options.config.id);
+    }
+    return roster.presets.filter(row => !row.isDefault && !row.id.startsWith('team:') && !builtInIds.has(row.id)).map(row => {
+      let problem = row.broken;
+      if (!problem) {
+        try { localPresetDraft(row.id); }
+        catch (error) { problem = (error as Error).message; }
+      }
+      return { id: row.id, name: row.name ?? row.id, description: row.description ?? '', shareable: !problem, ...(problem ? { problem } : {}) };
+    });
   };
   const plugins = async (preset?: PresetContext, readInventory = readPluginInventory) => {
     const snapshot = client.current();
@@ -587,6 +629,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   const sessionAgent = (sessionId: string | undefined) => sessionId ? ctx.agents.get(sessionId as SessionId) : undefined;
   const panelPreviews = new Map<string, { plugin: PreparedPlugin; epoch: number; teamId: string }>();
+  const panelPresetPreviews = new Map<string, { config: ReturnType<typeof nativePresetDraft>; epoch: number; teamId: string; localId: string }>();
   const discardPanelPreview = async (id: string) => {
     const saved = panelPreviews.get(id);
     if (!saved) return;
@@ -596,6 +639,7 @@ export async function apply(ctx: Context, config: Config) {
   ctx.effect(() => async () => {
     await Promise.all([...panelPreviews.values()].map(preview => rm(preview.plugin.directory, { recursive: true, force: true })));
     panelPreviews.clear();
+    panelPresetPreviews.clear();
   });
   const panel: PanelOps = {
     summary: teamId => client.summary(teamId),
@@ -674,6 +718,47 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
     },
     discardPluginShare: discardPanelPreview,
+    localPresets: readLocalPresets,
+    async preparePresetShare(teamId, localId) {
+      const team = client.current()?.teams.find(item => item.teamId === teamId);
+      if (!client.authenticated() || !team) throw new Error(say('summary.team'));
+      const local = (await readLocalPresets()).find(preset => preset.id === localId);
+      if (!local?.shareable) throw new Error(local?.problem ?? say('preset.localUnavailable'));
+      const config = localPresetDraft(localId), epoch = client.sessionRevision();
+      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      if (epoch !== client.sessionRevision()) throw new Error(say('auth.changed'));
+      const text = (value: unknown) => typeof value === 'string' ? value : '';
+      const targets: PanelPresetTarget[] = catalog.configs
+        .filter(item => item.kind === 'preset' && (item.assetOwnerId === profile.id || team.role === 'admin' && !item.assetOwnerId))
+        .map(item => ({ id: item.id, name: item.name, version: item.version, description: text(item.data.description) }));
+      const target = targets.find(item => item.name === config.name);
+      if (panelPresetPreviews.size >= 20) {
+        const oldest = panelPresetPreviews.keys().next().value;
+        if (typeof oldest === 'string') panelPresetPreviews.delete(oldest);
+      }
+      const previewId = crypto.randomUUID();
+      panelPresetPreviews.set(previewId, { config, epoch, teamId, localId });
+      return {
+        previewId, teamId, localId, targetId: target?.id ?? '', targets,
+        config: { ...config, name: target?.name ?? config.name, data: { ...config.data, description: target?.description ?? config.data.description } },
+      } satisfies PanelPresetPreview;
+    },
+    async sharePreset(input) {
+      const saved = panelPresetPreviews.get(input.previewId);
+      if (!saved || saved.teamId !== input.teamId || saved.epoch !== client.sessionRevision()) throw new Error(say('preset.previewUnavailable'));
+      const config = {
+        ...saved.config, name: input.name, memberAsset: true,
+        data: { ...saved.config.data, description: input.description },
+      };
+      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
+        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
+      panelPresetPreviews.delete(input.previewId);
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
+    },
+    discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
     async here(teamId, id, on) {
       await client.setHere(teamId, id, on);
       await configSync.sync();

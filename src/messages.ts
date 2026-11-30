@@ -60,6 +60,8 @@ const en = {
   'share.changed': 'The installed plugin changed. Refresh the local list and try again.',
   'share.unavailable': 'This local plugin cannot be shared in its current state. Check its package and compatibility diagnostics.',
   'share.previewUnavailable': 'The prepared plugin is no longer available. Prepare it again before publishing.',
+  'preset.localUnavailable': 'This local preset cannot be converted without losing capabilities.',
+  'preset.previewUnavailable': 'The prepared preset is no longer available. Prepare it again before publishing.',
   'workspace.unknownTeam': 'This DSH has not synced that team. Sync, then try again.',
   'workspace.unknownDirectory': 'That folder is not one of this DSH’s workspaces. Add it as a workspace in DSH first.',
 };
@@ -115,6 +117,8 @@ const zhCN: Record<keyof typeof en, string> = {
   'share.changed': '本机插件已变化，请刷新本地列表后重试。',
   'share.unavailable': '这个本地插件当前无法分享，请检查包信息和兼容性诊断。',
   'share.previewUnavailable': '准备好的插件已不可用，请重新检查后再发布。',
+  'preset.localUnavailable': '这个本地预设无法在不丢失能力的情况下转换。',
+  'preset.previewUnavailable': '准备好的预设已不可用，请重新检查后再发布。',
   'workspace.unknownTeam': '这台 DSH 还没有同步该团队，请先同步再试。',
   'workspace.unknownDirectory': '该文件夹不是这台 DSH 的工作区，请先在 DSH 中添加为工作区。',
 };

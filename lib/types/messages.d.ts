@@ -57,6 +57,8 @@ declare const en: {
     'share.changed': string;
     'share.unavailable': string;
     'share.previewUnavailable': string;
+    'preset.localUnavailable': string;
+    'preset.previewUnavailable': string;
     'workspace.unknownTeam': string;
     'workspace.unknownDirectory': string;
 };

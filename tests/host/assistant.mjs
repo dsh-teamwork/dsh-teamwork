@@ -1,7 +1,7 @@
 import { reportResult } from './result.mjs';
 // Real-host feasibility checks for inherited models, approval and private archives.
 import assert from 'node:assert/strict';
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 export const inject = [
@@ -285,7 +285,9 @@ export function apply(ctx) {
         createHash('sha256').update(bytes).digest('hex'),
         createHash('sha256').update(archive).digest('hex'),
       );
-      const path = `${process.env.TEAMWORK_TEST_CWD}/private-fixture.tgz`;
+      const archiveDirectory = `${process.env.TEAMWORK_TEST_CWD}/teamwork-packages`;
+      await mkdir(archiveDirectory, { recursive: true });
+      const path = `${archiveDirectory}/${createHash('sha256').update(bytes).digest('hex')}.tgz`;
       await writeFile(path, bytes, { mode: 0o600 });
       const installed = await ctx.pluginManager.installBundle(path, {
         saveExact: true,
@@ -318,8 +320,13 @@ export function apply(ctx) {
       assert.equal(localResponse.status, 200);
       const local = await localResponse.json();
       const localFixture = local.find((plugin) => plugin.name === '@teamwork-test/fixture');
-      assert(localFixture?.shareable, 'The real host lists the installed local plugin as shareable');
+      assert(localFixture?.fromTeamwork && !localFixture.shareable, 'A Teamwork-installed plugin is not offered back for sharing');
       assert(!('directory' in localFixture), 'The browser response never carries a local directory');
+      const localPresetResponse = await panelCall('local-presets', {});
+      assert.equal(localPresetResponse.status, 200);
+      const localPresets = await localPresetResponse.json();
+      assert(localPresets.every((preset) => !['standard', 'cordis', 'ptc', 'creator'].includes(preset.id) && !preset.id.startsWith('team:')),
+        'DSH built-in modes and synchronized team presets stay out of local presets');
       const unauthenticated = await panelCall('prepare-share', { teamId: 'host-smoke', name: '@teamwork-test/fixture', version: '1.0.0' });
       assert.equal(unauthenticated.status, 400, 'Local preparation still requires a signed-in team');
       await reportResult({
@@ -335,6 +342,8 @@ export function apply(ctx) {
             'local archive installation disabled',
             'installed package survives source deletion',
             'panel lists local plugins without paths',
+            'Teamwork-installed plugins are not shared back',
+            'DSH built-in and team presets are excluded from local presets',
             'local share requires a signed-in team',
             'native preset draft outside a team session',
             'ordinary session publication approval and immediate sync',
