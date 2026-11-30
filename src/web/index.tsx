@@ -8,7 +8,7 @@
  * taken from the host.
  */
 import { PANEL_ID, currentSessionTracker, type Host, type RenderFactorySlot } from './host.js';
-import { BRAND_FLUKE, BRAND_SURFACE, BRAND_SWELL } from '@dsh-teamwork/ui';
+import { BRAND_FLUKE, BRAND_SEA, BRAND_SURFACE, BRAND_SWELL } from '@dsh-teamwork/ui';
 import { TeamworkPanel } from './TeamworkPanel.js';
 
 interface Slots {
@@ -29,8 +29,8 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
     get workspaces() { return ctx.workspaces; },
   };
   ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label: 'Teamwork' }, (owner: { active?: boolean; size?: number }) => (
-      <TeamIcon size={owner?.size || 16} active={!!owner?.active} />
+    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label: 'Teamwork' }, (owner: { size?: number }) => (
+      <TeamIcon size={owner?.size || 16} />
     )),
   );
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
@@ -38,11 +38,35 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
   )));
 }
 
-/** The sidebar's one-colour glyph: the mark's fluke, surface and swell without the plate or the deep sea. */
-function TeamIcon({ size, active }: { size: number; active: boolean }) {
+/** The sidebar's neutral glyph, with a deeper sea and inverted contrast in DSH's dark theme. */
+function TeamIcon({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 400 400" role="img" aria-label="DSH Teamwork" style={{ flex: 'none', display: 'block', color: active ? 'var(--dsw-alias-state-business-primary)' : 'inherit' }}>
-      <path fill="currentColor" d={`${BRAND_FLUKE}${BRAND_SURFACE}${BRAND_SWELL}`} />
+    <svg data-teamwork-icon="" width={size} height={size} viewBox="0 0 400 400" role="img" aria-label="DSH Teamwork" style={{ flex: 'none', display: 'block' }}>
+      <style>{`
+        [data-teamwork-icon] {
+          --teamwork-plate: #E5E7EB;
+          --teamwork-sea: color-mix(in srgb, var(--teamwork-plate) 90%, #000000);
+        }
+        body[data-ds-dark-theme] [data-teamwork-icon] {
+          --teamwork-plate: #1F2937;
+          --teamwork-sea: color-mix(in srgb, var(--teamwork-plate) 90%, #FFFFFF);
+        }
+      `}</style>
+      <defs>
+        <clipPath id="teamwork-sidebar-plate">
+          <rect x="40" y="40" width="320" height="320" rx="64" />
+        </clipPath>
+      </defs>
+      <rect x="40" y="40" width="320" height="320" rx="64" fill="var(--teamwork-plate)" />
+      <g clipPath="url(#teamwork-sidebar-plate)">
+        <g transform="translate(40 40) scale(0.8)" fill="currentColor">
+          <path d={BRAND_FLUKE} />
+          <path d={BRAND_SEA} fill="var(--teamwork-sea)" />
+          <path d={BRAND_SURFACE} />
+          <path d={BRAND_SWELL} />
+        </g>
+      </g>
+      <rect x="40" y="40" width="320" height="320" rx="64" fill="none" stroke="currentColor" strokeWidth="24" />
     </svg>
   );
 }
