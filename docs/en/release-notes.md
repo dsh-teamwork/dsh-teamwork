@@ -1,6 +1,6 @@
 # Release notes
 
-## Next release
+## 0.26.1
 
 - Any signed-in session can prepare and publish a team preset through
   `teamwork_prepare_preset` and `teamwork_share_preset`, with the same team
