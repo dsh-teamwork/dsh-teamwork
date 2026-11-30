@@ -50,6 +50,7 @@ declare const en: {
     'install.exists': string;
     'install.changed': string;
     'install.incomplete': string;
+    'install.diagnostic': string;
     'install.notEnabled': string;
     'install.restart': string;
     'install.done': string;

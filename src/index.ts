@@ -17,6 +17,7 @@ import { PresetStamps, presetStampPath, sameRevision, toolReport, assertBlank } 
 import { modelData, modelLimitProblem, offlineModel, unsizedModel, inheritsModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
+import { installFailureMessage } from './install-error.js';
 import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelOps, type PanelPreset } from './panel.js';
 import { registerAssistantTools } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -527,7 +528,7 @@ export async function apply(ctx: Context, config: Config) {
     const target=item.data.packageId ? await client.downloadPackage(teamId!,item.data.packageId,item.data.sha256!) : spec;
     if(epoch!==client.sessionRevision() || JSON.stringify(pinnedPlugin(client.current(),item.id,item.data.version))!==signature)throw new Error(say('install.changed'));
     const installed = await manager.installBundle(target, { saveExact: true, enabled: false });
-    if (installed.error || ['failed', 'cancelled', 'overridden'].includes(installed.application)) throw new Error(say('install.incomplete', { reason: installed.error?.code ?? installed.application }));
+    if (installed.error || ['failed', 'cancelled', 'overridden'].includes(installed.application)) throw new Error(installFailureMessage(installed));
     const bundle = (await manager.listBundles()).find(bundle => bundle.name === item.data.package);
     if (!bundle || bundle.error || bundle.version !== item.data.version || bundle.overrides.length || bundle.rows.some(row => row.entryId !== undefined)) {
       throw new Error(say('install.notEnabled'));
