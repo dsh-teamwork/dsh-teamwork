@@ -18,17 +18,18 @@ test('team model uses platform only, with session credential and opaque config I
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as {port:number}).port;
   const dir = await mkdtemp(join(tmpdir(), 'platform-adapter-'));
+  const contextWindow = 1048576;
   const configs = [
-    { id: 'config1', kind: 'model', name: 'Team Kimi', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow: 131072, maxTokens: 8192, vision: true, reasoningEfforts: ['low', 'max'] } },
+    { id: 'config1', kind: 'model', name: 'Team Kimi', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow, maxTokens: contextWindow, vision: true, reasoningEfforts: ['low', 'max'] } },
     { id: 'preset1', kind: 'preset', name: 'Writer', version: 1, data: { modelConfigId: 'config1' } },
-    { id: 'legacy1', kind: 'preset', name: 'Legacy writer', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow: 131072, maxTokens: 8192 } },
+    { id: 'legacy1', kind: 'preset', name: 'Legacy writer', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow, maxTokens: contextWindow } },
   ];
   const client = new TeamworkClient(`http://127.0.0.1:${port}`, join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'platform-session-only'} : {teams:[{teamId:'t', teamName:'T', role:'member', configs}]}));
   try {
     client.beginLogin(); await client.completeLogin('code'); await client.sync();
     const adapter = platformAdapter(client);
     const info = await adapter.resolveModel(teamProvider('t'), 'config1');
-    expect(info.context?.contextWindow).toBe(131072);
+    expect(info.context?.contextWindow).toBe(contextWindow);
     expect(info.reasoning?.efforts.map(({ id }) => id)).toEqual(['low', 'max']);
     expect(info.inputModalities).toEqual(['text', 'image']);
     expect(client.current()?.teams[0]?.configs[0]?.data).toMatchObject({ vision: true });
@@ -38,7 +39,8 @@ test('team model uses platform only, with session credential and opaque config I
     expect((await adapter.listModels(provider)).map(({ name, description }) => ({ name, description }))).toEqual([{ name: 'Team Kimi', description: 'kimi-for-coding' }]);
     for (const model of ['config1', 'preset1', 'legacy1']) {
       const call = await adapter.prepareCall(provider, model);
-      expect(call.model).toMatchObject({ id: model, context: { contextWindow: 131072 }, defaultMaxTokens: 8192 });
+      expect(call.model).toMatchObject({ id: model, context: { contextWindow } });
+      expect(call.model.defaultMaxTokens).toBeUndefined();
       let text = '';
       for await (const chunk of call.stream({ provider, model, messages: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }] })) {
         if (chunk.type === 'text-delta') text += chunk.text;
@@ -47,8 +49,16 @@ test('team model uses platform only, with session credential and opaque config I
       expect(path).toBe('/api/llm/chat/completions');
       expect(authorization).toBe('Bearer platform-session-only');
       expect(wire.model).toBe(model);
-      expect(wire.max_tokens ?? wire.max_completion_tokens).toBe(8192);
+      expect(wire.max_tokens).toBeUndefined();
+      expect(wire.max_completion_tokens).toBeUndefined();
     }
+    for await (const chunk of adapter.stream({
+      provider, model: 'config1', maxTokens: 8192,
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Hello' }] }],
+    })) {
+      if (chunk.type === 'finish') expect(chunk.reason.kind).not.toBe('error');
+    }
+    expect(wire.max_tokens ?? wire.max_completion_tokens).toBe(8192);
     expect(wire.reasoning_effort).toBeUndefined();
     for await (const chunk of adapter.stream({
       provider: teamProvider('t'), model: 'config1', reasoningEffort: ReasoningEffortId('max'),

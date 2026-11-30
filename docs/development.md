@@ -180,7 +180,11 @@ does not offer it; selection, readiness, `agent/request` and sync report
 `modelLimitProblem` (`say('model.noContextWindow')`), and the panel words
 `contextWindowMissing` itself. (A guessed 32K window left DSH's compaction,
 which reserves 64K headroom by default, no budget: `MODEL_SWITCH_COMPACTION_FAILED`.)
-A missing output limit uses 4096, bounded by the context window.
+A synced `maxTokens` is only the model's output capability, not a request default:
+`configuredMaxTokens` stays empty, and the payload hook removes the cap pi-ai's
+`streamSimple` synthesizes only when the caller omitted one. An explicit cap is
+forwarded and the gateway rejects one above the capability. A missing output
+limit uses 4096, bounded by the context window, to size the model only.
 A hosted model its service took out of service carries `offline: true` in its
 `data` and stays in the team: the adapter does not offer it, or a preset on it,
 `modelLimitProblem` says `model.offline` first, and the panel words
