@@ -72,11 +72,11 @@ export const Config: z<Config> = z.object({ apiEndpoint: z.string().default(DEFA
   // A host that provides the token (a cloud computer) may also provide local MCP servers, such as its desktop's browser.
   mcpServers: z.dict(z.object({ command: z.string().required(), args: z.array(z.string()).default([]) })).default({}) });
 export async function apply(ctx: Context, config: Config) {
-  const client = new TeamworkClient(config.apiEndpoint, config.cachePath);
   const serverChoice = ServerChoice.beside(config.cachePath);
+  // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.
   const chosen = config.tokenFile ? undefined : await serverChoice.read();
-  if (chosen) await client.setEndpoint(chosen);
+  const client = new TeamworkClient(chosen ?? config.apiEndpoint, config.cachePath);
   const providers = teamRoutes(ctx.llm, client, platformAdapter(client, ctx));
   ctx.effect(() => () => providers.dispose());
   const taskState = await ctx.sessionProjections.register(taskProjection);
