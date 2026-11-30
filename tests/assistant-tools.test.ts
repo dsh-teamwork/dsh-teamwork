@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFilters } from '../src/assistant-tools.js';
+import { checkFilters, nativePresetDraft, presetUrl } from '../src/assistant-tools.js';
 
 describe('assistant read filters', () => {
   it('takes the names the server reads for a period of usage', () => {
@@ -10,5 +10,37 @@ describe('assistant read filters', () => {
   it('refuses a filter the route would silently ignore, naming the ones it takes', () => {
     expect(() => checkFilters('usage', { from: '2026-11-01' })).toThrow(/usage takes no filter from; it takes userId, configId, since, until/);
     expect(() => checkFilters('budgets', { since: '2026-11-01' })).toThrow(/it takes none/);
+  });
+});
+
+describe('native preset conversion', () => {
+  const host = {
+    id: 'standard', name: 'Standard', plugins: [
+      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'Default persona' } },
+      { id: 'files', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: false } },
+    ],
+  };
+  it('carries the display fields and persona without copying the host composition', () => {
+    expect(nativePresetDraft({ ...host, id: 'deputy', name: 'Deputy', description: 'Gets work done', plugins: [
+      { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'My role' } },
+      host.plugins[1],
+    ] }, host)).toEqual({
+      kind: 'preset', name: 'Deputy',
+      data: {
+        inheritModel: true, description: 'Gets work done', systemPrompt: 'My role', outputDescription: '', instructions: '',
+        requiredTools: [], optionalTools: [], pluginDependencies: [],
+      },
+    });
+  });
+  it('refuses changed plugin configuration instead of silently losing it', () => {
+    expect(() => nativePresetDraft({ ...host, plugins: [host.plugins[0], { id: 'files', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: true } }] }, host))
+      .toThrow(/changes plugins or their configuration/);
+  });
+  it('refuses a missing or replaced persona', () => {
+    expect(() => nativePresetDraft({ ...host, plugins: [host.plugins[1], host.plugins[0]] }, { ...host, plugins: [host.plugins[0]] })).toThrow(/changes plugins/);
+    expect(() => nativePresetDraft({ ...host, plugins: [{ id: 'persona', name: '@deepseek-ai/dsh-persona', config: {} }, host.plugins[1]] }, host)).toThrow(/no persona prefix/);
+  });
+  it('links to the exact preset in the console', () => {
+    expect(presetUrl('https://team.example', 'team one', 'preset/one')).toBe('https://team.example/teams/team%20one/presets?item=preset%2Fone');
   });
 });

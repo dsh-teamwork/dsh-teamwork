@@ -50,6 +50,51 @@ export function apply(ctx) {
       });
       await writeFile(process.env.TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
       await ctx.dshTeamwork.reload();
+      const publisherId = `publisher-${process.pid}`;
+      await ctx.agents.create({
+        sessionId: publisherId, meta: { cwd: process.env.TEAMWORK_TEST_CWD, agentPreset: preset },
+        setup: async child => { await ctx.agentPresets.mount(child, preset); },
+      });
+      const publisher = ctx.agents.get(publisherId);
+      publisher.model.select({ provider: 'local-fixture', model: 'local-model' });
+      await ctx.agentPresets.select(publisher, preset);
+      const nativeTools = await ctx.tools.resolve({ agent: publisher, modelSelection: publisher.model.current(), signal: new AbortController().signal });
+      const prepared = await ctx.tools.execute({
+        agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
+        calls: [{ type: 'tool-call', id: 'prepare-native', name: 'teamwork_prepare_preset', arguments: '{"localPresetId":"standard"}' }],
+      });
+      assert(JSON.stringify(prepared).includes('published":false'), 'A native preset can be drafted outside a team session');
+      const tokenPath = process.env.TEAMWORK_TEST_CACHE.replace(/\.json$/, '.token.json');
+      await writeFile(tokenPath, JSON.stringify({ server: process.env.TEAMWORK_TEST_SERVER, token: 'host-token' }), { mode: 0o600 });
+      await ctx.dshTeamwork.reload();
+      publisher.session.append('turn/start', { turn: 1 });
+      publisher.session.append('approval/policy', { policy: 'ask' });
+      const approveShare = ctx.on('approval/request', async (req, next) => req.toolName === 'teamwork_share_preset' ? 'allowed-once' : next(), { prepend: true });
+      const publishNative = async (name) => JSON.stringify(await ctx.tools.execute({
+        agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
+        calls: [{
+          type: 'tool-call', id: `publish-${name}`, name: 'teamwork_share_preset',
+          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { inheritModel: true, description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [], pluginDependencies: [] } }, baseVersion: 0 }),
+        }],
+      }));
+      try {
+        const published = await publishNative('Native shared');
+        assert(published.includes('published":true') && published.includes('synced":true'), published);
+        assert(published.includes('configVersion":1') && published.includes('/presets?item=shared-1'), published);
+        assert(!published.includes('host-token'), 'The tool result never exposes the platform token');
+        assert((await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-1'), 'Publication sync immediately registers the team preset');
+        assert.equal(ctx.agentPresets.presetForSession(publisher.session), preset, 'Publishing does not change the native session preset');
+        await fetch(`${process.env.TEAMWORK_TEST_SERVER}/__test/fail-next-sync`, { method: 'POST' });
+        const unsynced = await publishNative('Native unsynced');
+        assert(unsynced.includes('published":true') && unsynced.includes('synced":false'), unsynced);
+        assert(!(await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-2'), 'A failed sync never claims the new preset is available');
+      } finally {
+        approveShare(); nativeTools.dispose();
+      }
+      const signedOut = await ctx.commands.execute(publisher, '/teamwork logout', [], new AbortController().signal);
+      assert.equal(signedOut.result.kind, 'success', signedOut.result.text);
+      await writeFile(process.env.TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
+      await ctx.dshTeamwork.reload();
       const selection = await ctx.commands.execute(
         agent,
         '/teamwork use assistant',
@@ -291,6 +336,9 @@ export function apply(ctx) {
             'installed package survives source deletion',
             'panel lists local plugins without paths',
             'local share requires a signed-in team',
+            'native preset draft outside a team session',
+            'ordinary session publication approval and immediate sync',
+            'publication survives sync failure without an availability claim',
           ],
         });
     } catch (error) {

@@ -81,7 +81,9 @@ becomes available to its members; it does not install code on their computers.
 The Teamwork panel's **Plugins** tab lists local plugins and offers **Share to
 Teamwork**. Preparation uses npm's package-file rules without running npm,
 lifecycle scripts or any subprocess. The final preview publishes and syncs only
-after confirmation.
+after confirmation. Any signed-in session can also publish a complete preset;
+persona-only native presets can be converted without dropping custom plugin
+behavior.
 
 ## Install
 

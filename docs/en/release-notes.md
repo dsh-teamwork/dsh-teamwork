@@ -2,6 +2,13 @@
 
 ## Next release
 
+- Any signed-in session can prepare and publish a team preset through
+  `teamwork_prepare_preset` and `teamwork_share_preset`, with the same team
+  resolution and host approval as artifact publication. Persona-only native
+  presets convert without dropping custom plugin behavior. Publication returns
+  the version and console link and attempts sync, reporting a failed sync
+  separately instead of repeating the write. The console exports portable
+  preset JSON and opens imports in the complete editor with field-level errors.
 - A phone or browser can read the images and files already attached to a DSH
   message. `teamwork/readAttachment` verifies the durable reference after the
   pairing's usual session admission and returns 128 KiB ranges, so image bytes

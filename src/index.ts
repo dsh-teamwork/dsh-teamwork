@@ -22,7 +22,7 @@ import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelPreset, type PanelSharePreview, type PanelShareTarget } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
-import { registerAssistantTools } from './assistant-tools.js';
+import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
@@ -52,8 +52,16 @@ interface WorkspaceRegistry {
   readonly pinnedSessionIds: readonly string[];
   readonly archivedSessionIds: readonly string[];
 }
-/** What the plugin reads of DSH's loader: the profile's entries, to find the default preset's composition. */
-interface LoaderEntries { entries(): Iterable<{ options: { name: string; config?: { id?: unknown; plugins?: unknown } } }> }
+/** What the plugin reads of DSH's loader: native presets whose composition a team preset may inherit or convert. */
+interface LoaderEntries { entries(): Iterable<{ options: { name: string; config?: { id?: unknown; name?: unknown; description?: unknown; plugins?: unknown } } }> }
+function profilePreset(ctx: Context, id: string): NativePresetDefinition | undefined {
+  for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
+    const config = options.config;
+    if (options.name === '@deepseek-ai/dsh-agent-preset' && config?.id === id && Array.isArray(config.plugins))
+      return { id, name: typeof config.name === 'string' ? config.name : undefined, description: typeof config.description === 'string' ? config.description : undefined, plugins: [...config.plugins] };
+  }
+  return undefined;
+}
 /**
  * The plugin rows of the profile's declared default preset (DSH's `standard`). A team preset composes them before
  * its own context, so a team session has the tools (read, write, bash, web and the rest), persona, compaction and
@@ -62,9 +70,8 @@ interface LoaderEntries { entries(): Iterable<{ options: { name: string; config?
  */
 function hostComposition(ctx: Context): unknown[] {
   const id = ctx.agentPresets.config.default;
-  for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
-    if (options.name === '@deepseek-ai/dsh-agent-preset' && options.config?.id === id && Array.isArray(options.config.plugins)) return [...options.config.plugins];
-  }
+  const preset = profilePreset(ctx, id);
+  if (preset) return preset.plugins;
   ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id);
   return [];
 }
@@ -209,7 +216,11 @@ export async function apply(ctx: Context, config: Config) {
     }
     return next();
   });
-  ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
+  ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, id => {
+    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
+    return nativePresetDraft(local, host);
+  }, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
   // The relay admits an account in at least one team; one it refused for being in none rejoins once a sync finds one.
   // Teamwork search (src/web-search.ts) is offered while the signed-in server searches; each sync asks it again.
   const search = teamworkSearch(client);

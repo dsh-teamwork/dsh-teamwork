@@ -4,7 +4,9 @@ import type { PresetContext } from './preset-context.js';
 import type { TeamworkClient } from './client.js';
 import { readFile, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { preparePlugin, type PreparedPlugin } from './local-share.js';
+import { artifactTeam } from './artifact-tool.js';
 import { z } from 'zod';
 
 /** Each read's query parameters, as the server names them (api/openapi.yaml in the platform repository). */
@@ -77,9 +79,68 @@ const presetConfig = {
   properties: {
     kind: { type: 'string', enum: ['preset'] },
     name: { type: 'string', maxLength: 120 },
+    memberAsset: { type: 'boolean', description: 'Accepted in an imported file; the host always sets it' },
     data: presetData,
   },
 };
+const sharePresetInput = z.object({
+  teamId: z.string().min(1).optional(),
+  config: z.object({
+    kind: z.literal('preset'),
+    name: z.string().min(1).max(120),
+    memberAsset: z.boolean().optional(),
+    data: z.record(z.string(), z.unknown()),
+  }).strict(),
+  configId: z.string().max(32).optional(),
+  baseVersion: z.number().int().min(0),
+}).strict().superRefine((input, context) => {
+  const data = input.config.data;
+  if ('provider' in data || 'model' in data) context.addIssue({ code: 'custom', message: 'Select a team model or inherit the session model' });
+  const inherited = data.inheritModel === true;
+  const linked = typeof data.modelConfigId === 'string' && !!data.modelConfigId;
+  if (inherited === linked) context.addIssue({ code: 'custom', message: 'Choose exactly one model mode: modelConfigId, or inheritModel true' });
+  if (/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|sk-[A-Za-z0-9_-]{20,}/.test(JSON.stringify(input.config)))
+    context.addIssue({ code: 'custom', message: 'Remove potential credentials before sharing' });
+});
+
+export interface NativePresetDefinition {
+  id: string;
+  name?: string;
+  description?: string;
+  plugins: unknown[];
+}
+/** A local preset is convertible only when its sole behavioral change from the host default is the persona prefix. */
+export function nativePresetDraft(local: NativePresetDefinition, host: NativePresetDefinition) {
+  const comparable = (preset: NativePresetDefinition) => preset.plugins.map(plugin => {
+    if (!plugin || typeof plugin !== 'object' || (plugin as { name?: unknown }).name !== '@deepseek-ai/dsh-persona') return plugin;
+    const entry = plugin as { config?: unknown };
+    if (!entry.config || typeof entry.config !== 'object') return plugin;
+    return { ...plugin, config: Object.fromEntries(Object.entries(entry.config).filter(([key]) => key !== 'prefix')) };
+  });
+  if (!isDeepStrictEqual(comparable(local), comparable(host)))
+    throw Error('This preset changes plugins or their configuration. Only a preset that changes the host default persona can be converted without losing capabilities');
+  const persona = local.plugins.find(plugin => plugin && typeof plugin === 'object' && (plugin as { name?: unknown }).name === '@deepseek-ai/dsh-persona') as { config?: { prefix?: unknown } } | undefined;
+  if (typeof persona?.config?.prefix !== 'string' || !persona.config.prefix.trim())
+    throw Error('This preset has no persona prefix to publish');
+  return {
+    kind: 'preset' as const,
+    name: local.name ?? local.id,
+    data: {
+      inheritModel: true,
+      description: local.description ?? '',
+      systemPrompt: persona.config.prefix,
+      outputDescription: '',
+      instructions: '',
+      requiredTools: [],
+      optionalTools: [],
+      pluginDependencies: [],
+    },
+  };
+}
+/** The published preset in the console, independent of the member's sync choices. */
+export function presetUrl(server: string, teamId: string, configId: string) {
+  return `${server}/teams/${encodeURIComponent(teamId)}/presets?item=${encodeURIComponent(configId)}`;
+}
 const query = z
   .object({
     filters: filters.optional(),
@@ -96,17 +157,18 @@ const query = z
     ]),
   })
   .strict();
-/** The server is authoritative for access; the active preset fixes the destination. */
+/** The server is authoritative for access; a team preset fixes the destination, otherwise the member chooses among their teams. */
 export function registerAssistantTools(
   ctx: Context,
   client: TeamworkClient,
   preset: (agent: Agent) => PresetContext | undefined,
+  nativePreset: (id: string) => ReturnType<typeof nativePresetDraft>,
   sync: () => Promise<unknown>,
   install: (id: string, version: string) => Promise<string>,
 ) {
   const bindings = new Map<
     symbol,
-    { epoch: number; teamId: string; presetId: string; version: number }
+    { epoch: number; teamId: string; presetId?: string; version?: number }
   >();
   const previews = new Map<
     string,
@@ -126,12 +188,19 @@ export function registerAssistantTools(
     const policy = await next();
     if (policy.kind === 'deny' || policy.kind === 'cancel') return policy;
     const bound = exec.agent && preset(exec.agent);
-    if (!bound) return { kind: 'deny' as const, reason: 'A team-bound preset is required' };
+    if (!bound && exec.name !== 'teamwork_share_preset') return { kind: 'deny' as const, reason: 'A team-bound preset is required' };
+    let teamId: string;
+    try {
+      const requested = exec.name === 'teamwork_share_preset' ? sharePresetInput.parse(exec.arguments).teamId : undefined;
+      teamId = bound && exec.name !== 'teamwork_share_preset' ? bound.teamId : artifactTeam(client.current(), bound?.teamId, requested);
+    } catch (error) {
+      return { kind: 'deny' as const, reason: (error as Error).message };
+    }
     bindings.set(exec.token, {
       epoch: client.sessionRevision(),
-      teamId: bound.teamId,
-      presetId: bound.id,
-      version: bound.version,
+      teamId,
+      presetId: bound?.id,
+      version: bound?.version,
     });
     let preview = '';
     if (exec.name === 'teamwork_share_plugin') {
@@ -140,7 +209,7 @@ export function registerAssistantTools(
       if (
         !saved ||
         saved.agentId !== String(exec.agent?.id) ||
-        saved.teamId !== bound.teamId ||
+        saved.teamId !== teamId ||
         saved.epoch !== client.sessionRevision()
       )
         return { kind: 'deny' as const, reason: 'Prepared package is unavailable' };
@@ -154,7 +223,7 @@ export function registerAssistantTools(
     }
     return {
       kind: 'ask' as const,
-      reason: `Team ${bound.teamId}: review the exact ${exec.name} arguments before permitting this operation. ${preview}`,
+      reason: `Team ${teamId}: review the exact ${exec.name} arguments before permitting this operation. ${preview}`,
     };
   });
   ctx.on('tools/result', (exec) => {
@@ -185,6 +254,7 @@ export function registerAssistantTools(
       signal: AbortSignal,
       teamId: string,
     ) => Promise<unknown>,
+    memberTool = false,
   ) => {
     ctx.effect(() =>
       ctx.tools.register(
@@ -194,22 +264,24 @@ export function registerAssistantTools(
           parameters: schema,
           output,
           async execute(input, exec) {
-            const bound = exec.agent && preset(exec.agent),
-              binding = bindings.get(exec.token);
+            if (!exec.agent) throw Error('An agent session is required');
+            const bound = preset(exec.agent);
+            if (memberTool && !writes.has(name)) {
+              const requested = (input as { teamId?: string }).teamId;
+              return execute(input, exec.agent, exec.signal, artifactTeam(client.current(), bound?.teamId, requested));
+            }
+            const binding = bindings.get(exec.token);
             if (
-              !exec.agent ||
-              !bound ||
               !binding ||
               binding.epoch !== client.sessionRevision() ||
-              binding.teamId !== bound.teamId ||
-              binding.presetId !== bound.id ||
-              binding.version !== bound.version
+              (bound && (binding.teamId !== bound.teamId || binding.presetId !== bound.id || binding.version !== bound.version)) ||
+              (!bound && !memberTool)
             )
               throw Error('Approval expired because the account or team preset changed');
-            return execute(input, exec.agent, exec.signal, bound.teamId);
+            return execute(input, exec.agent, exec.signal, binding.teamId);
           },
         },
-        { when: ({ agent }) => !!preset(agent) },
+        memberTool ? {} : { when: ({ agent }) => !!preset(agent) },
       ),
     );
   };
@@ -306,11 +378,30 @@ export function registerAssistantTools(
     },
   );
   add(
-    'teamwork_share_preset',
-    'Publish a complete preset to the bound team. A configId and baseVersion update your own existing preset. Use a team model or inherit the session model. New assets are selected for the author. Updates keep existing version selections. Remove local paths and secrets before publishing.',
+    'teamwork_prepare_preset',
+    'Convert a native preset into a team preset draft without uploading. Only a preset whose behavior differs from the host default by its persona prefix is convertible; custom plugin compositions are refused rather than dropping capabilities. Review the returned config, then publish with teamwork_share_preset.',
     {
       type: 'object',
       properties: {
+        localPresetId: { type: 'string', description: "The native preset's id, for example standard or team-deputy" },
+        teamId: { type: 'string', description: "Only when asked to choose: one of the member's teams" },
+      },
+      required: ['localPresetId'],
+      additionalProperties: false,
+    },
+    async (input, _agent, _signal, teamId) => {
+      const data = z.object({ localPresetId: z.string().min(1), teamId: z.string().min(1).optional() }).strict().parse(input);
+      return { teamId, config: nativePreset(data.localPresetId), baseVersion: 0, published: false };
+    },
+    true,
+  );
+  add(
+    'teamwork_share_preset',
+    'Publish a complete agent preset to Teamwork from any signed-in session; never use teamwork_artifact for a preset. teamId is required only with multiple teams and no team-bound preset. A configId and baseVersion update your own existing preset. Use a team model or inherit the session model. New assets are selected for the author. Updates keep existing version selections. The result separates publication, selection and sync. Host approval is required; when approval is disabled, use the console\'s Import a preset instead. Never read the Teamwork token or call the API through a shell. Remove local paths and secrets before publishing.',
+    {
+      type: 'object',
+      properties: {
+        teamId: { type: 'string', description: "Only when asked to choose: one of the member's teams" },
         config: presetConfig,
         configId: { type: 'string', description: 'The team preset this changes; omit for a new one' },
         baseVersion: { type: 'integer', minimum: 0, description: '0 for a new preset, else the version read from configs' },
@@ -319,33 +410,19 @@ export function registerAssistantTools(
       additionalProperties: false,
     },
     async (input, _agent, signal, teamId) => {
-      const data = z
-        .object({
-          config: z
-            .object({
-              kind: z.literal('preset'),
-              name: z.string().min(1).max(120),
-              data: z.record(z.string(), z.unknown()),
-            })
-            .strict(),
-          configId: z.string().max(32).optional(),
-          baseVersion: z.number().int().min(0),
-        })
-        .strict()
-        .parse(input);
-      if ('provider' in data.config.data || 'model' in data.config.data)
-        throw Error('Select a team model or inherit the session model');
-      if (
-        /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|sk-[A-Za-z0-9_-]{20,}/.test(
-          JSON.stringify(data.config),
-        )
-      )
-        throw Error('Remove potential credentials before sharing');
+      const data = sharePresetInput.parse(input);
       const config = { ...data.config, memberAsset: true };
       const result = await client.assistantChange(teamId, data.configId ? 'updateConfig' : 'createConfig',
         data.configId ? { ...config, id: data.configId, version: data.baseVersion } : config, signal);
-      return { teamId, result, published: true, ...(!data.configId ? { selected: true } : {}) };
+      const published = z.object({ id: z.string().min(1), version: z.number().int().positive() }).parse(result);
+      let synced = true;
+      try { await sync(); } catch { synced = false; }
+      return {
+        teamId, result, published: true, synced, ...(!data.configId ? { selected: true } : {}),
+        configId: published.id, configVersion: published.version, url: presetUrl(client.endpoint, teamId, published.id),
+      };
     },
+    true,
   );
   add(
     'teamwork_manage',

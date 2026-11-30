@@ -237,10 +237,25 @@ unchanged; process-local `goal/activation-changed` notifications ride `$events`.
 
 ## Assistant and private resources
 
-Tools bind to the active preset's team and current account epoch. DSH's actual
-approval pipeline gates mutations, even in permissive sessions. Review reads
-frozen server contents and checks revisions. Provider secrets and initial account
-passwords use the console's forms. Server membership/role checks remain authoritative.
+Management tools bind to the active preset's team and current account epoch.
+Preset preparation and publication are also available to any signed-in session:
+the active team wins, otherwise the member's only team is inferred or an explicit
+`teamId` is checked against actual memberships, exactly as artifact publication
+resolves its destination. DSH's actual approval pipeline gates mutations, even in
+permissive sessions. An approval is bound to the account and destination, and to
+the active preset generation when one exists. Review reads frozen server contents
+and checks revisions. Provider secrets and initial account passwords use the
+console's forms. Server membership/role checks remain authoritative.
+
+`teamwork_prepare_preset` reads the native and default declarations from DSH's
+loader. Conversion is allowed only when every plugin entry and configuration is
+identical except the persona prefix; anything else is refused rather than
+presenting a team preset as equivalent while dropping behavior. Publication
+accepts the console's portable JSON (ownership is always set by the host), then
+attempts sync and returns the config id, version, console URL and separate
+publication/selection/sync outcomes. A failed sync is not retried as a new
+publication. The real-host assistant suite drives this complete path over a
+fixture Teamwork server, including the failed-sync case.
 
 The tools' parameter schemas spell out a preset's fields (`PresetData`) and each
 read's filters under the server's own names (`since`/`until` for usage), and a

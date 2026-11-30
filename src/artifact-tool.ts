@@ -135,7 +135,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
     ctx.tools.register({
       name: 'teamwork_artifact',
       description:
-        'Publish an artifact you made for the member to see (a report, a deck, a dashboard, a diagram) to their Teamwork team, where they can open it on any device. ' +
+        'Publish an artifact you made for the member to see (a report, a deck, a dashboard, a diagram) to their Teamwork team, where they can open it on any device. Not for agent presets or plugin packages. ' +
         'kind html: an index.html and the files it loads (relative paths; scripts and styles may also come from cdnjs, jsdelivr or unpkg); svg: one index.svg. ' +
         'Give content for a single file, or directory for a folder in this workspace. create makes a new artifact, private to the member; update adds a version on top of baseVersion; ' +
         'open writes a version of an artifact the member may read into a new folder of this workspace, to change it and update it. ' +

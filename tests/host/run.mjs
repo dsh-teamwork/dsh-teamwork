@@ -69,16 +69,42 @@ const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member',
 ] };
 const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
+let teamEndpoint = 'http://localhost:3000', teamServer;
+if (assistantOnly) {
+  const publications = [];
+  teamServer = createServer(async (req, res) => {
+    const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
+      teamServer.failNextSync = true; json(200, {}); return;
+    }
+    if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
+    if (req.headers.authorization !== 'Bearer host-token') { json(401, { error: 'unauthenticated' }); return; }
+    if (req.method === 'GET' && req.url === '/api/configs') {
+      if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
+      json(200, { teams: [{ ...snapshot, configs: [...snapshot.configs, ...publications] }] }); return;
+    }
+    if (req.method === 'POST' && req.url === '/api/teams/host-smoke/configs') {
+      let raw = ''; for await (const chunk of req) raw += chunk;
+      const body = JSON.parse(raw);
+      if (body.kind !== 'preset' || body.memberAsset !== true || !body.name || body.data?.inheritModel !== true) { json(400, { error: 'invalid_request' }); return; }
+      const config = { id: `shared-${publications.length + 1}`, kind: 'preset', name: body.name, version: 1, data: body.data, updatedAt: new Date().toISOString() };
+      publications.push(config); json(201, config); return;
+    }
+    json(404, { error: 'not_found' });
+  });
+  await new Promise(resolve => teamServer.listen(0, '127.0.0.1', resolve));
+  teamEndpoint = `http://127.0.0.1:${teamServer.address().port}`;
+}
 await writeFile(localArchive, packages.get('fixture').tarball);
 await writeFile(expectedSnapshot, JSON.stringify(snapshot));
 await writeFile(cache, 'invalid-cache-json');
 const patch = join(work, 'patch.yml');
-await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: http://localhost:3000\n    cachePath: ${JSON.stringify(cache)}\n${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : assistantOnly ? 'tests/host/assistant.mjs' : presetsOnly ? 'tests/host/presets.mjs' : 'tests/host/validate.mjs'))}\n`);
+await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: ${teamEndpoint}\n    cachePath: ${JSON.stringify(cache)}\n${assistantOnly ? '    autoSync: false\n' : ''}${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : assistantOnly ? 'tests/host/assistant.mjs' : presetsOnly ? 'tests/host/presets.mjs' : 'tests/host/validate.mjs'))}\n`);
 // Every cache and store the host writes stays under `work`. pnpm puts its store under
 // $PNPM_HOME before $XDG_DATA_HOME, and CI sets PNPM_HOME and caches that store, so the
 // store directory is named explicitly; otherwise a fixture left there by an earlier run
 // is reused and the tarball is never downloaded.
-const env = { ...process.env, DSH_HOME: home, PNPM_HOME: join(work,'pnpm-home'), XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: join(work, 'cache'), npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), TEAMWORK_TEST_ARCHIVE: localArchive, TEAMWORK_TEST_CACHE: cache, TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, TEAMWORK_TEST_RESULT: result, TEAMWORK_TEST_CWD: work };
+const env = { ...process.env, DSH_HOME: home, PNPM_HOME: join(work,'pnpm-home'), XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: join(work, 'cache'), npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), TEAMWORK_TEST_ARCHIVE: localArchive, TEAMWORK_TEST_CACHE: cache, TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, TEAMWORK_TEST_RESULT: result, TEAMWORK_TEST_CWD: work, TEAMWORK_TEST_SERVER: teamEndpoint };
 if (cloudOnly) await writeFile(join(work, 'token'), 'host-written-token');
 let child, logs = '';
 let success = false;
@@ -109,6 +135,7 @@ try {
     if (child.exitCode === null && child.signalCode === null) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }
   }
   registry.closeAllConnections(); await new Promise(resolve => registry.close(resolve));
+  if (teamServer) { teamServer.closeAllConnections(); await new Promise(resolve => teamServer.close(resolve)); }
   if (success) await rm(work, { recursive: true, force: true });
   else { await writeFile(join(work, 'host.log'), logs, { mode: 0o600 }); console.error(`Failure diagnostics retained at ${work}; logs may contain a local browser token.`); }
 }
