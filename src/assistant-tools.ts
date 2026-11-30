@@ -299,8 +299,10 @@ export function registerAssistantTools(
         signal,
       );
       previews.delete(data.previewId);
-      await rm(saved.plugin.directory, { recursive: true, force: true });
-      return { teamId, result, published: true, ...(!data.configId ? { selected: true } : {}) };
+      await rm(saved.plugin.directory, { recursive: true, force: true }).catch(error => ctx.logger.warn('Could not discard a published plugin: %s', (error as Error).message));
+      let synced = true;
+      try { await sync(); } catch { synced = false; }
+      return { teamId, result, published: true, synced, ...(!data.configId ? { selected: true } : {}) };
     },
   );
   add(

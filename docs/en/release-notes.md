@@ -34,6 +34,13 @@
   (`PUT /asset-choices/{id}/here`); **Remove from this DSH** keeps one off it.
   The team assistant stays. Installing and removing need a Teamwork server
   with per-DSH choices; an older one answers 404.
+- The panel's Plugins tab also lists readable profile-installed local plugins,
+  with **Share to Teamwork**. Preparation follows npm's package-file rules in
+  process, without npm, lifecycle scripts or a subprocess, and its exact archive
+  preview uploads nothing. One final confirmation publishes and attempts sync;
+  installation stays separate. Teamwork's own bundle is excluded. The host owns
+  previews and local directories, invalidates them on account changes and
+  discards them on cancellation.
 - Members publish their own presets and plugins straight from the DSH
   assistant, after the host confirms. The legacy approval actions and the
   review indicator are gone.

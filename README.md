@@ -61,14 +61,11 @@ ends confirm.
 
 ## As a team
 
-- ✅ **A good preset or plugin, submitted once, for everyone.** A member submits
-  a preset or a local plugin package; an administrator reviews the frozen
-  content and publishes it; every member's DSH syncs it. Every publication is
-  versioned, so it can be compared, exported as a backup and, after review,
-  restored. Publishing never installs code on a member's computer: installing
-  a plugin stays their choice.
-
-  ![Administrator review of a demonstration preset submission](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/review-and-publish.png)
+- ✅ **A good preset or plugin, shared once, for everyone.** A member publishes
+  a preset or a local plugin package to the team catalog; an administrator can
+  recommend a version to the team. Every publication is versioned, so it can be
+  compared, exported as a backup and restored. Publishing never installs code
+  on a member's computer: installing a plugin stays their choice.
 
 - ✅ **Provider keys stay on the server.** Team-model calls go through the
   chosen server's model gateway; provider keys are entered in the console's
@@ -79,8 +76,12 @@ ends confirm.
   and the budgets that apply; administrators also get their authorized
   management operations.
 
-Sharing and review happen inside the selected team. A publication becomes
-available to its members; it does not install code on their computers.
+Publishing and recommendation happen inside the selected team. A publication
+becomes available to its members; it does not install code on their computers.
+The Teamwork panel's **Plugins** tab lists local plugins and offers **Share to
+Teamwork**. Preparation uses npm's package-file rules without running npm,
+lifecycle scripts or any subprocess. The final preview publishes and syncs only
+after confirmation.
 
 ## Install
 
@@ -136,8 +137,8 @@ to act; inheriting a model does not configure a team gateway route.
 | Member | Team administrator |
 | --- | --- |
 | Read shared resources and personal usage; inspect applicable budgets. | Read authorized team usage and manage team/member/provider budgets. |
-| Submit presets and local plugin packages, including updates. | Review frozen submissions and publish or reject them. |
-| Use published presets and explicitly install approved plugins. | Manage team configuration and prepare historical restorations. |
+| Publish presets and local plugin packages, including updates. | Recommend member assets and manage team-owned versions. |
+| Use published presets and explicitly install plugins. | Manage team configuration and prepare historical restorations. |
 
 Mutations use DSH's real approval flow and the server rechecks permissions.
 Enter provider keys and account passwords through the console's secure forms.

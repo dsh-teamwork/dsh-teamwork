@@ -2,8 +2,8 @@
  * The host's errors and results that the Teamwork panel can show. Everything
  * the host prints is English: `/teamwork` output, logs, the sign-in callback
  * page. Only while it answers one of the panel's requests (`speaking`) does it
- * word these in the panel's language: the Teamwork account's once the host has
- * read the profile, the system's before that (`setLocale`, `src/index.ts`).
+ * word these in DSH's active locale, supplied by the browser for each request;
+ * the machine locale is only a fallback when no request locale is available.
  */
 import { type Locale } from './locale.js';
 declare const en: {
@@ -54,14 +54,16 @@ declare const en: {
     'install.notEnabled': string;
     'install.restart': string;
     'install.done': string;
+    'share.changed': string;
+    'share.unavailable': string;
+    'share.previewUnavailable': string;
     'workspace.unknownTeam': string;
     'workspace.unknownDirectory': string;
 };
 export type HostMessage = keyof typeof en;
-/** The language of the machine DSH runs on, which the panel speaks until the account's is known. */
+/** The machine locale, used only when a panel caller did not supply DSH's active locale. */
 export declare function systemLocale(): Locale;
-/** The host has one member, so the panel has one language: the account's once read, the system's otherwise. */
-export declare function setLocale(locale: Locale | null | undefined): void;
+/** DSH's request locale, with the machine locale only as a fallback for callers that did not provide one. */
 export declare function panelLocale(): Locale;
 /** Runs one panel request, so what it says is in the panel's language. */
 export declare function speaking<T>(locale: Locale, answer: () => T): T;

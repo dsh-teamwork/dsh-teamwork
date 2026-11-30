@@ -4,9 +4,9 @@ import {
   Skeleton, Tabs, Toast, Select, Monogram, type Tone,
 } from '@dsh-teamwork/ui';
 import qrcode from 'qrcode-generator';
-import type { Locale } from '../locale.js';
-import type { PanelCatalogItem, PanelPairingOffer, PanelPhone, PanelPlugin, PanelPreset, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
-import { api, HostUnreachable } from './api.js';
+import { pickLocale, type Locale } from '../locale.js';
+import type { PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPhone, PanelPlugin, PanelPreset, PanelSharePreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
@@ -113,9 +113,12 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   context.current = sessionId;
   const [toast, setToast] = useState<{ message: string; tone: 'neutral' | 'danger' }>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
-  // Before the host answers, the browser's language; after, the account's (or the system's) as the host reports it.
-  const locale: Locale = state?.locale ?? (navigator.language?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
+  const subscribeDshLocale = useCallback((listener: () => void) => dsh.locale?.subscribe(listener) ?? (() => {}), [dsh.locale]);
+  const dshLanguage = useSyncExternalStore(subscribeDshLocale, () => dsh.locale?.getSnapshot().active);
+  // DSH owns the panel language; host/browser locales are only fallbacks when its locale service is unavailable.
+  const locale: Locale = (dshLanguage ? pickLocale(dshLanguage) : undefined) ?? state?.locale ?? (navigator.language?.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en');
   const t = useMemo(() => words(locale), [locale]);
+  useEffect(() => { setRequestLocale(locale); }, [locale]);
 
   const refresh = useCallback(() => {
     if (request.current) return request.current;
@@ -151,8 +154,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     void api.profile().then(next => {
       if (cancelled) return;
       setProfile(next);
-      // Reading the profile set the host's language; show it now rather than at the next poll.
-      void refresh();
       const key = `teamwork:team:${server}:${next.id}`;
       if (identity.current === key) return;
       identity.current = key;
@@ -285,6 +286,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
               <MoreFromTeam key={`more:${team}:${tab}`} team={team} kind={tab === 'presets' ? 'preset' : 'plugin'} query={query} run={run}
                 synced={[...presets, ...plugins].map(p => p.id).sort().join(',')} />
             )}
+            {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
           </>}
         </>}
         {page === 'devices' && <Phones state={state} run={run} />}
@@ -293,17 +295,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           // A team left or deleted meanwhile has no settings to show: back to the list.
           const settings = state.teams.find(x => x.id === settingsTeam);
           return settings
-            ? <TeamSettings key={settings.id} team={settings} locale={state.locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} browse={() => selectTeam(settings.id)} />
+            ? <TeamSettings key={settings.id} team={settings} locale={locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} browse={() => selectTeam(settings.id)} />
             : <><PageTitle title={t('teams.title')}>{t('teams.body')}</PageTitle><div><Button onClick={() => navigate('teams')}>{t('nav.teams')}</Button></div></>;
         })()}
-        {page === 'profile' && <Account state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} selectTeam={selectTeam}
-          onLocaleChange={async locale => {
-            if (!profile) return;
-            await run(async () => {
-              const next = await api.updateProfile({ locale });
-              if (identity.current === `teamwork:team:${state.server}:${next.id}`) setProfile(next);
-            }, words(locale)('account.languageSaved'));
-          }} />}
+        {page === 'profile' && <Account state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} selectTeam={selectTeam} />}
         {page === 'connection' && <Connection state={state} run={run} />}
         {toastNode}
       </Panel>
@@ -524,11 +519,10 @@ function TeamChooser({ state, select }: { state: PanelState; select(id: string):
   return <><PageTitle title={t('choose.title')}>{t('choose.body')}</PageTitle>{state.teams.map(x => <Item key={x.id} icon="layers" title={x.name} tags={<Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge>} actions={<Button onClick={() => select(x.id)}>{t('choose.pick')}</Button>} />)}</>;
 }
 
-function Account({ state, profile, error, retry, run, selectTeam, onLocaleChange }: {
-  state: PanelState; profile?: PanelProfile; error?: unknown; retry(): void; run: Run; selectTeam(id: string): void; onLocaleChange(locale: Locale): Promise<void>;
+function Account({ state, profile, error, retry, run, selectTeam }: {
+  state: PanelState; profile?: PanelProfile; error?: unknown; retry(): void; run: Run; selectTeam(id: string): void;
 }) {
   const t = useT();
-  const [savingLanguage, setSavingLanguage] = useState(false);
   return <div className="twui-account">
     <div className="twui-row twui-account-heading">
       <h2 className="twui-page-title">{t('account.title')}</h2>
@@ -540,16 +534,6 @@ function Account({ state, profile, error, retry, run, selectTeam, onLocaleChange
       <div className="twui-account-identity">
         <Monogram text={profile.name || profile.email || 'T'} size={44} />
         <div><strong>{profile.name || t('account.unnamed')}</strong><p className="twui-muted">{profile.email || t('account.noEmail')}</p></div>
-      </div>
-      <div className="twui-account-language">
-        <Field label={t('account.language')} htmlFor="teamwork-locale">
-          <Select id="teamwork-locale" label={t('account.language')} value={profile.locale ?? t.locale} disabled={savingLanguage}
-            options={[{ value: 'en', label: 'English' }, { value: 'zh-CN', label: '简体中文' }]}
-            onChange={async locale => {
-              setSavingLanguage(true);
-              try { await onLocaleChange(locale as Locale); } finally { setSavingLanguage(false); }
-            }} />
-        </Field>
       </div>
     </Card>}
     <section className="twui-stack" aria-labelledby="teamwork-account-teams">
@@ -1078,6 +1062,110 @@ function MoreFromTeam({ team, kind, query, synced, run }: { team: string; kind: 
         />
       ))}
     </section>
+  );
+}
+
+/** Plugins installed in this profile, offered for sharing without entering an assistant session. */
+function LocalPlugins({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
+  const t = useT();
+  const [items, setItems] = useState<PanelLocalPlugin[] | null>();
+  useEffect(() => {
+    let active = true;
+    api.localPlugins().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, []);
+  if (items === undefined) return null;
+  if (items === null) return <Notice tone="warning">{t('local.failed')}</Notice>;
+  const shown = items.filter(item => `${item.title} ${item.name} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  return (
+    <section className="twui-resource-list">
+      <div className="twui-stack" style={{ gap: 2, marginTop: 8 }}>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{t('local.title')}</h3>
+        <p className="twui-subtle" style={{ margin: 0 }}>{t('local.hint')}</p>
+      </div>
+      {!shown.length
+        ? <p className="twui-subtle">{t(query ? 'empty.noMatch' : 'local.empty')}</p>
+        : shown.map(plugin => <LocalPluginItem key={`${plugin.name}@${plugin.version}`} plugin={plugin} team={team} teamName={teamName} run={run} />)}
+    </section>
+  );
+}
+
+/** One local package: local preparation, exact preview, then one user-confirmed publication. */
+function LocalPluginItem({ plugin, team, teamName, run }: { plugin: PanelLocalPlugin; team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const [preview, setPreview] = useState<PanelSharePreview>();
+  const [target, setTarget] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const spec = `${plugin.name}@${plugin.version}`;
+  useEffect(() => {
+    if (!preview) return;
+    const id = preview.previewId;
+    return () => { void api.discardShare(id).catch(() => { /* The host bounds and disposes abandoned previews. */ }); };
+  }, [preview?.previewId]);
+  const chooseTarget = (id: string) => {
+    const next = preview?.targets.find(item => item.id === id);
+    setTarget(id);
+    setName(next?.name ?? preview?.name ?? plugin.title);
+    setDescription(next?.description ?? preview?.description ?? plugin.description);
+  };
+  return (
+    <Item
+      icon="puzzle"
+      title={plugin.title}
+      description={plugin.description || undefined}
+      tags={<>
+        <span className="twui-subtle twui-mono">{spec}</span>
+        {!plugin.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
+      </>}
+      actions={!preview && <Button size="sm" icon="plus" busy={busy} disabled={!plugin.shareable} onClick={() => {
+        setBusy(true);
+        void run(async () => {
+          const next = await api.prepareShare(team, plugin.name, plugin.version);
+          setPreview(next); setTarget(next.targetId); setName(next.name); setDescription(next.description);
+        }).finally(() => setBusy(false));
+      }}>{t('share.action')}</Button>}
+    >
+      {preview && <>
+        <div className="twui-stack">
+          <DefinitionList items={[
+            [t('share.target'), <Select key="target" label={t('share.target')} value={target} onChange={chooseTarget} options={[
+              { value: '', label: t('share.new') },
+              ...preview.targets.map(item => ({ value: item.id, label: `${item.name} · v${item.version}` })),
+            ]} />],
+            [t('share.name'), <Input key="name" aria-label={t('share.name')} value={name} maxLength={120} disabled={!!target} onChange={event => setName(event.target.value)} />],
+            [t('share.description'), <Input key="description" aria-label={t('share.description')} value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} />],
+          ]} />
+          <p className="twui-subtle" style={{ margin: 0 }}>{t('share.size', { size: (preview.size / 1048576).toFixed(2) })}</p>
+          <p className="twui-mono twui-subtle" style={{ margin: 0, overflowWrap: 'anywhere' }}>SHA-256 {preview.sha256}</p>
+          <details>
+            <summary>{t('share.files', { count: preview.files.length })}</summary>
+            <pre className="twui-mono twui-subtle" style={{ maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{preview.files.join('\n')}</pre>
+          </details>
+        </div>
+        <Confirm
+          title={t('share.previewTitle', { spec: `${preview.package}@${preview.version}`, team: teamName })}
+          description={t('share.previewBody')}
+          confirmLabel={t('share.confirm')}
+          cancelLabel={t('common.cancel')}
+          busy={busy}
+          onCancel={() => { setPreview(undefined); }}
+          onConfirm={() => {
+            setBusy(true);
+            void run(async () => {
+              const selected = preview.targets.find(item => item.id === target);
+              const result = await api.sharePlugin({
+                previewId: preview.previewId, teamId: team, name: name.trim(), description,
+                ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }),
+              });
+              setPreview(undefined);
+              return result;
+            }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+          }}
+        />
+      </>}
+    </Item>
   );
 }
 

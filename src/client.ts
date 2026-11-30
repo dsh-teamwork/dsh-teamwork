@@ -289,8 +289,20 @@ export class TeamworkClient {
       memberAsset: true,
       data: { package: uploaded.package, version: uploaded.version, packageId: uploaded.id, sha256, description },
     };
-    return this.assistantChange(teamId, configId ? 'updateConfig' : 'createConfig',
-      configId ? { ...config, id: configId, version: baseVersion } : config, signal);
+    try {
+      return await this.assistantChange(teamId, configId ? 'updateConfig' : 'createConfig',
+        configId ? { ...config, id: configId, version: baseVersion } : config, signal);
+    } catch (error) {
+      if (epoch !== this.epoch) throw error;
+      // A lost acknowledgement can follow a committed config write. Only the exact
+      // immutable package id and digest prove that this publication actually landed.
+      try {
+        const current = await this.catalog(teamId);
+        const landed = current.configs.find(item => item.kind === 'plugin' && (!configId || item.id === configId) && item.data.packageId === uploaded.id && item.data.sha256 === sha256);
+        if (landed) return landed;
+      } catch { /* Keep the original publication failure when reconciliation cannot read it. */ }
+      throw error;
+    }
   }
   async assistantChange(teamId:string,action:string,input:Record<string,unknown>,signal:AbortSignal):Promise<unknown> {
     if(!this.token)throw new Error('Sign in first');const epoch=this.epoch;
@@ -331,7 +343,7 @@ export class TeamworkClient {
     const [configs, choices, team] = await Promise.all([get('/configs'), get('/asset-choices'), get('')]);
     if (epoch !== this.epoch) throw new Error('Account changed during the catalog read');
     return {
-      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
+      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
       choices: z.object({ defaults: z.record(z.string(), z.object({ version: z.number() })), users: z.record(z.string(), z.number()) }).parse(choices),
       members: z.object({ members: z.array(z.object({ userId: z.string(), email: z.string().nullable().optional(), name: z.string().nullable().optional() })) }).parse(team).members,
     };

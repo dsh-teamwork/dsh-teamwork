@@ -43,10 +43,13 @@ pnpm test:presets
 pnpm test:assistant
 ```
 
-CI repeats this on DSH rc.1, rc.2 and rc.3 on Linux. Windows-safe argument
-packing is covered by the archive tests; that is not a Windows Desktop GUI test.
+CI repeats this on DSH rc.1, rc.2 and rc.3 on Linux. The in-process packer's
+tests cover an empty PATH, npm file selection and standard long paths; that is
+not a Windows Desktop GUI test.
 The fixture profile sets `npm_config_ignore_workspace_root_check=true` for its
-own workspace root. Successful runs clean up; failures retain diagnostics that
+own workspace root and explicitly denies `@google/genai` and `protobufjs`
+through `allowBuilds: false`, which the committed plugin does not need. Successful runs clean
+up; failures retain diagnostics that
 can contain a local browser token. Do not publish raw host logs.
 
 ## Bundled skills
@@ -150,7 +153,13 @@ load the package's patch automatically and must not duplicate that entry.
 DSH admits only its owner. The platform token remains in the host. Commands and
 panel actions reuse operations. Session continuation/retry/cancellation are commands.
 State polls wait for the previous request, failures preserve the displayed data,
-and dependency inventory is shared only within one state request.
+and dependency inventory is shared only within one state request. The Plugins
+tab reads profile-installed third-party local bundles on demand, excluding
+Teamwork itself. `pluginPackages.packageOf` resolves their directories in the
+host, so the browser sends only package name and version. `prepare-share` packs and inspects exact bytes without uploading;
+`share-plugin` publishes the retained preview after the member's confirmation,
+then attempts sync. Cancelling discards its temporary directory, account changes
+invalidate it, and a bounded host-owned map evicts abandoned previews.
 
 The server selection persists beside the cache as `<cache>.server.json`. The owner's native Web switch (`NativeWebSwitch`, `src/web-relay.ts`) is `<cache>.web.json`, mode 0600, whose presence means on; signing out or changing server removes it. `WebTunnels` in the same file counts the tunnels it serves for the panel and status, and `disconnectNativeWeb` ends them and sends the relay `webRevoke`.
 Changing it revokes the old token at its server and clears old identity/resources.
@@ -243,8 +252,9 @@ prompt: it is proactive, acts within the member's role, drafts a complete preset
 before proposing or changing one, and uses only the Teamwork tools. It ships
 with the plugin, so teams created before it get it too.
 
-Local packages are prepared without lifecycle scripts and inspected before upload.
-After review, private downloads authenticate to the service, verify SHA-256 and
+Local packages use npm's packlist rules in process, without npm, lifecycle
+scripts or any subprocess, and their actual archives are inspected before upload.
+After publication, private downloads authenticate to the service, verify SHA-256 and
 persist a private content-addressed archive before installing disabled and checking
 conflicts. Exact historical pins remain installable. Existing local plugins use
 the host's separate update flow. See the community server's

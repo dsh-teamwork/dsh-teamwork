@@ -56,6 +56,11 @@ const registry = createServer(async (req, res) => {
 await new Promise(resolve => registry.listen(0, '127.0.0.1', resolve));
 const home = join(work, 'home'), cache = join(work, 'cache.json'), result = join(work, 'result.json');
 await mkdir(home); const registryUrl = `http://127.0.0.1:${registry.address().port}/`;
+// The committed plugin needs no dependency build. Explicitly deny the two known
+// pending groups instead of letting pnpm turn them into an interactive approval.
+const fixtureProfile = join(home, 'profiles', 'web');
+await mkdir(fixtureProfile, { recursive: true });
+await writeFile(join(fixtureProfile, 'pnpm-workspace.yaml'), 'allowBuilds:\n  "@google/genai": false\n  protobufjs: false\n');
 // One team; the host scripts write it to the cache as `{ teams: [snapshot] }`.
 const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member', configs: [
   { id: 'review', kind: 'preset', name: 'Review', version: 1, data: { provider: 'deepseek', model: 'deepseek-chat', contextWindow: 131072, systemPrompt: 'Review {{literal_team_token}}.' } },

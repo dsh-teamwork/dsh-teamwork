@@ -3,12 +3,12 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel } from '../../src/web/TeamworkPanel.js';
-import { api } from '../../src/web/api.js';
+import { api, setRequestLocale } from '../../src/web/api.js';
 import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), updateProfile: vi.fn(), logout: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), here: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), here: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -272,7 +272,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   await click('我的账号');
   const account = document.querySelector('.twui-account')!;
   expect(account.textContent).toContain(profile.email);
-  expect(account.textContent).toContain('简体中文');
+  expect(account.querySelector('#teamwork-locale')).toBeNull();
   expect(account.querySelector('input, form')).toBeNull();
   expect(account.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(`${state.server}/account`);
   const memberships = [...account.querySelectorAll('.twui-account-team')].map(row => row.textContent);
@@ -292,17 +292,10 @@ test('chooses a team, filters its resources without changing sessions, and shows
   expect(document.querySelectorAll('[role="tab"]')[1].getAttribute('aria-selected')).toBe('true');
 });
 
-test('saves the selected language immediately and keeps the account identity', async () => {
-  vi.mocked(api.updateProfile).mockImplementation(async input => {
-    vi.mocked(api.state).mockResolvedValue({ ...state, locale: input.locale });
-    return { ...profile, locale: input.locale };
-  });
+test('keeps language settings in DSH rather than duplicating them in the account panel', async () => {
   await mount(); await click('我的账号');
-  await act(async () => document.querySelector<HTMLButtonElement>('#teamwork-locale')!.click());
-  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent === 'English')!.click());
-  expect(api.updateProfile).toHaveBeenCalledWith({ locale: 'en' });
-  expect(document.querySelector('.twui-account h2')?.textContent).toBe('Account');
-  expect(document.querySelector('#teamwork-locale')?.textContent).toBe('English');
+  expect(document.querySelector('#teamwork-locale')).toBeNull();
+  expect(document.querySelector('.twui-account-language')).toBeNull();
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
 });
 
@@ -328,7 +321,7 @@ test('switching resource teams discards a late summary and does not block resour
   expect(api.use).not.toHaveBeenCalled();
 });
 
-test('speaks the language the host reports, and every word follows when it changes', async () => {
+test('falls back to the host language only when DSH locale is unavailable', async () => {
   vi.useFakeTimers();
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
   await mount();
@@ -517,4 +510,25 @@ test('a page has no back link: the brand mark and the team menu lead back to pre
   expect([...document.querySelectorAll('button')].some(b => b.textContent === '返回预设和插件')).toBe(false);
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="返回预设和插件"]')!.click());
   expect(document.querySelector('[role="tab"]')).not.toBeNull();
+});
+
+test('follows DSH locale when the account has no explicit preference', async () => {
+  let active = 'zh';
+  const dshLocaleListeners = new Set<() => void>();
+  host.locale = {
+    getSnapshot: () => ({ active }),
+    subscribe: listener => { dshLocaleListeners.add(listener); return () => { dshLocaleListeners.delete(listener); }; },
+  };
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  vi.mocked(api.profile).mockResolvedValue({ ...profile, locale: 'en' });
+  try {
+    await mount();
+    expect(document.body.textContent).toContain('设备连接');
+    active = 'en';
+    act(() => { dshLocaleListeners.forEach(listener => listener()); });
+    expect(document.body.textContent).toContain('Devices');
+    expect(vi.mocked(setRequestLocale).mock.calls.at(-1)).toEqual(['en']);
+  } finally {
+    delete host.locale;
+  }
 });

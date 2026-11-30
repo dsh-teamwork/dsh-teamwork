@@ -16,11 +16,15 @@ const ops: PanelOps = {
   setServer: async (server) => { calls.push(['server', [server]]); },
   use: async (sessionId, id) => `used ${id} in ${sessionId}`,
   install: async (id, version) => { calls.push(['install', [id, version]]); return 'installed'; },
+  localPlugins: async () => [],
+  preparePluginShare: async (teamId, name, version) => { calls.push(['prepare-share', [teamId, name, version]]); return { previewId: 'preview', teamId, package: name, version, name, description: '', sha256: 'a'.repeat(64), size: 1, files: [], targetId: '', targets: [] }; },
+  sharePlugin: async input => { calls.push(['share-plugin', [input]]); return { configId: 'config', configVersion: 1, selected: true, synced: true }; },
+  discardPluginShare: async previewId => { calls.push(['discard-share', [previewId]]); },
   catalog: async teamId => { calls.push(['catalog', [teamId]]); return []; },
   here: async (teamId, id, on) => { calls.push(['here', [teamId, id, on]]); },
 };
 let locale: 'en' | 'zh-CN' = 'en';
-const routes = new Map(panelRoutes(ops, { say, speak: answer => speaking(locale, answer) }).map((r) => [r.path, r]));
+const routes = new Map(panelRoutes(ops, { say, speak: (answer, requested) => speaking(requested ?? locale, answer) }).map((r) => [r.path, r]));
 const post = (name: string, body?: unknown) =>
   routes.get(`${ROUTE_PREFIX}/${name}`)!.fetch(new Request(`http://dsh.local${ROUTE_PREFIX}/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body ?? {}) }));
 
@@ -47,7 +51,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['authorize', 'catalog', 'decide-phone', 'here', 'install', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'profile', 'revoke-phone', 'server', 'state', 'summary', 'sync', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['authorize', 'catalog', 'decide-phone', 'discard-share', 'here', 'install', 'local-plugins', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'state', 'summary', 'sync', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 
@@ -75,6 +79,22 @@ describe('panel routes', () => {
     expect(calls).toEqual([]);
     expect(await (await post('install', { id: 'lint', version: '2.3.1' })).json()).toEqual({ message: 'installed' });
     expect(calls).toEqual([['install', ['lint', '2.3.1']]]);
+  });
+
+  it('prepares and publishes a local package by identity, never a browser-supplied path', async () => {
+    calls.length = 0;
+    await post('prepare-share', { teamId: 'team', name: '@example/local', version: '1.2.3', directory: '/ignored' });
+    await post('share-plugin', { previewId: 'preview', teamId: 'team', name: 'Local', description: 'Description', baseVersion: 0 });
+    await post('discard-share', { previewId: 'preview' });
+    expect(calls).toEqual([
+      ['prepare-share', ['team', '@example/local', '1.2.3']],
+      ['share-plugin', [{ previewId: 'preview', teamId: 'team', name: 'Local', description: 'Description', baseVersion: 0 }]],
+      ['discard-share', ['preview']],
+    ]);
+    calls.length = 0;
+    expect((await post('share-plugin', { previewId: 'preview', teamId: 'team', name: 'Local', description: '', baseVersion: -1 })).status).toBe(400);
+    expect((await post('share-plugin', { previewId: 'preview', teamId: 'team', name: 'Local', description: 'x'.repeat(1001), baseVersion: 0 })).status).toBe(400);
+    expect(calls).toEqual([]);
   });
 
   it('answers a failure as 400 with the message the panel shows', async () => {
@@ -113,5 +133,13 @@ describe('panel routes', () => {
     locale = 'en';
     expect(await (await post('state', '{')).json()).toEqual({ error: 'The request could not be read.' });
     expect(await (await post('authorize', {})).json()).toEqual({ error: 'Authorization code is missing.' });
+  });
+  it('uses the browser-resolved locale for host messages', async () => {
+    locale = 'en';
+    const response = await routes.get(`${ROUTE_PREFIX}/update-profile`)!.fetch(new Request(`http://dsh.local${ROUTE_PREFIX}/update-profile`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-teamwork-locale': 'zh' }, body: JSON.stringify({ locale: 'invalid' }),
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: '请选择 English 或简体中文。' });
   });
 });

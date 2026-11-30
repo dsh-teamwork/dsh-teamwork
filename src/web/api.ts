@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelPairingOffer, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -8,13 +8,17 @@ export class HostUnreachable extends Error {
 
 // Relative to the page, like the host's own calls, so a DSH served under a path still reaches it.
 const base = ROUTE_PREFIX.slice(1) + '/';
+let requestLocale: Locale | undefined;
+
+/** The panel's resolved language, so host responses follow the same account-or-DSH choice as the visible UI. */
+export function setRequestLocale(locale: Locale) { requestLocale = locale; }
 
 async function call<T>(route: string, payload: Record<string, unknown> = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(base + route, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(requestLocale ? { 'x-teamwork-locale': requestLocale } : {}) },
       body: JSON.stringify(payload),
       credentials: 'same-origin',
     });
@@ -35,7 +39,6 @@ export const api = {
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
   teamUsage: (teamId: string) => call<PanelTeamUsage>('team-usage', { teamId }),
   profile: () => call<PanelProfile>('profile'),
-  updateProfile: (input: { name?: string | null; locale: Locale }) => call<PanelProfile>('update-profile', input),
   state: (sessionId: string | undefined) => call<PanelState>('state', { sessionId }),
   login: () => call<{ url: string; automatic: boolean }>('login'),
   authorize: (code: string) => call('authorize', { code }),
@@ -45,6 +48,10 @@ export const api = {
   setServer: (server: string | null) => call('server', { server }),
   use: (sessionId: string, id: string) => call<{ message: string }>('use', { sessionId, id }),
   install: (id: string, version: string) => call<{ message: string }>('install', { id, version }),
+  localPlugins: () => call<PanelLocalPlugin[]>('local-plugins'),
+  prepareShare: (teamId: string, name: string, version: string) => call<PanelSharePreview>('prepare-share', { teamId, name, version }),
+  sharePlugin: (input: PanelShareInput) => call<PanelShareResult>('share-plugin', { ...input }),
+  discardShare: (previewId: string) => call<void>('discard-share', { previewId }),
   catalog: (teamId: string) => call<PanelCatalogItem[]>('catalog', { teamId }),
   here: (teamId: string, id: string, on: boolean) => call<void>('here', { teamId, id, on }),
   setOwnerPin: (pin: string | null) => call<void>('owner-pin', { pin }),

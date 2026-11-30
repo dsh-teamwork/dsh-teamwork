@@ -11,6 +11,7 @@ export const inject = [
   'pluginManager',
   'dshTeamwork',
   'commands',
+  'connection',
 ];
 export function apply(ctx) {
   const timer = setTimeout(async () => {
@@ -258,6 +259,24 @@ export function apply(ctx) {
         ),
         'Installed package survives source deletion',
       );
+      const origin = ctx.get('webServer').getOrigin();
+      const launch = new URL(ctx.connection.authenticatedUrl(origin));
+      const exchange = await fetch(launch, { redirect: 'manual' });
+      const cookie = exchange.headers.get('set-cookie')?.split(';', 1)[0];
+      assert(cookie, 'The root launch token exchanges for the owner browser cookie');
+      const panelCall = async (route, body) => {
+        const url = new URL(origin);
+        url.pathname = `/api/teamwork/${route}`;
+        return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) });
+      };
+      const localResponse = await panelCall('local-plugins', {});
+      assert.equal(localResponse.status, 200);
+      const local = await localResponse.json();
+      const localFixture = local.find((plugin) => plugin.name === '@teamwork-test/fixture');
+      assert(localFixture?.shareable, 'The real host lists the installed local plugin as shareable');
+      assert(!('directory' in localFixture), 'The browser response never carries a local directory');
+      const unauthenticated = await panelCall('prepare-share', { teamId: 'host-smoke', name: '@teamwork-test/fixture', version: '1.0.0' });
+      assert.equal(unauthenticated.status, 400, 'Local preparation still requires a signed-in team');
       await reportResult({
           passed: true,
           checks: [
@@ -270,6 +289,8 @@ export function apply(ctx) {
             'digest verification',
             'local archive installation disabled',
             'installed package survives source deletion',
+            'panel lists local plugins without paths',
+            'local share requires a signed-in team',
           ],
         });
     } catch (error) {

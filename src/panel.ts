@@ -10,7 +10,7 @@
  */
 
 import type { PluginState } from './plugin-status.js';
-import type { Locale } from './locale.js';
+import { pickLocale, type Locale } from './locale.js';
 export type { PluginState };
 
 export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
@@ -26,6 +26,55 @@ export interface PanelPlugin {
   /** The version installed locally, if any. */
   localVersion?: string;
   state: PluginState;
+}
+
+/** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
+export interface PanelLocalPlugin {
+  name: string;
+  title: string;
+  version: string;
+  description: string;
+  shareable: boolean;
+}
+
+export interface PanelShareTarget {
+  id: string;
+  name: string;
+  version: number;
+  description: string;
+  package: string;
+  packageVersion: string;
+}
+
+/** Exact packed bytes' metadata and the assets the member may update. */
+export interface PanelSharePreview {
+  previewId: string;
+  teamId: string;
+  package: string;
+  version: string;
+  name: string;
+  description: string;
+  sha256: string;
+  size: number;
+  files: string[];
+  targetId: string;
+  targets: PanelShareTarget[];
+}
+
+export interface PanelShareInput {
+  previewId: string;
+  teamId: string;
+  name: string;
+  description: string;
+  configId?: string;
+  baseVersion: number;
+}
+
+export interface PanelShareResult {
+  configId: string;
+  configVersion: number;
+  selected: boolean;
+  synced: boolean;
 }
 
 /** A team preset or plugin that does not sync to this computer, for the panel to offer installing here. */
@@ -209,6 +258,14 @@ export interface PanelOps {
   use(sessionId: string, id: string): Promise<string>;
   /** Installs a pinned plugin at exactly the version the member confirmed. */
   install(id: string, version: string): Promise<string>;
+  /** Readable plugins installed in this profile, without local paths. */
+  localPlugins(): Promise<PanelLocalPlugin[]>;
+  /** Pack and inspect one installed version; no bytes leave this computer. */
+  preparePluginShare(teamId: string, name: string, version: string): Promise<PanelSharePreview>;
+  /** Publish a prepared preview after the panel's explicit confirmation, then try to sync. */
+  sharePlugin(input: PanelShareInput): Promise<PanelShareResult>;
+  /** Discard a preview that the member cancelled. */
+  discardPluginShare(previewId: string): Promise<void>;
   /** The team's presets and plugins that do not sync to this computer. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
   /** Puts a team preset or plugin on this computer alone, or takes it off this computer, then syncs. */
@@ -242,8 +299,8 @@ const json = (value: unknown, status = 200) =>
 /** The host's words the routes themselves use, and the request scope that sets their language. */
 export interface RouteVoice {
   say(key: 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
-  /** Runs one request in the panel's language. */
-  speak<T>(answer: () => T): T;
+  /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
+  speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace';
 
@@ -258,27 +315,30 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     path: `${ROUTE_PREFIX}/${name}`,
     methods: ['POST'],
     requestBody: 'buffered',
-    fetch: (request) => voice.speak(async () => {
-      const origin = request.headers.get('origin');
-      const site = request.headers.get('sec-fetch-site');
-      if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
-        || (site && site !== 'same-origin')
-        || (origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
-        return json({ error: say('request.invalid') }, 403);
-      }
-      let body: Record<string, unknown> = {};
-      try {
-        const raw = await request.text();
-        if (raw) body = JSON.parse(raw);
-      } catch {
-        return json({ error: say('request.invalid') }, 400);
-      }
-      try {
-        return json((await handle(body)) ?? {});
-      } catch (error) {
-        return json({ error: (error as Error).message || say('request.failed') }, 400);
-      }
-    }),
+    fetch: (request) => {
+      const locale = request.headers.get('x-teamwork-locale');
+      return voice.speak(async () => {
+        const origin = request.headers.get('origin');
+        const site = request.headers.get('sec-fetch-site');
+        if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
+          || (site && site !== 'same-origin')
+          || (origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
+          return json({ error: say('request.invalid') }, 403);
+        }
+        let body: Record<string, unknown> = {};
+        try {
+          const raw = await request.text();
+          if (raw) body = JSON.parse(raw);
+        } catch {
+          return json({ error: say('request.invalid') }, 400);
+        }
+        try {
+          return json((await handle(body)) ?? {});
+        } catch (error) {
+          return json({ error: (error as Error).message || say('request.failed') }, 400);
+        }
+      }, locale ? pickLocale(locale) : undefined);
+    },
   });
   const session = (body: Record<string, unknown>) => (typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : undefined);
   return [
@@ -303,6 +363,20 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('server', (body) => ops.setServer(body.server === null ? null : text(body.server, 'field.server'))),
     post('use', async (body) => ({ message: await ops.use(text(body.sessionId, 'field.session'), text(body.id, 'field.config')) })),
     post('install', async (body) => ({ message: await ops.install(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
+    post('local-plugins', () => ops.localPlugins()),
+    post('prepare-share', (body) => ops.preparePluginShare(text(body.teamId, 'field.team'), text(body.name, 'field.plugin'), text(body.version, 'field.version'))),
+    post('share-plugin', (body) => {
+      if (typeof body.description !== 'string' || [...body.description].length > 1000 || typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0)
+        throw new Error(say('request.invalid'));
+      const input: PanelShareInput = {
+        previewId: text(body.previewId, 'field.plugin'), teamId: text(body.teamId, 'field.team'),
+        name: text(body.name, 'field.config'), description: body.description, baseVersion: body.baseVersion as number,
+      };
+      if ([...input.name].length > 120) throw new Error(say('request.invalid'));
+      if (body.configId !== undefined) input.configId = text(body.configId, 'field.config');
+      return ops.sharePlugin(input);
+    }),
+    post('discard-share', (body) => ops.discardPluginShare(text(body.previewId, 'field.plugin'))),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
     post('here', (body) => {
       if (typeof body.on !== 'boolean') throw new Error(say('request.invalid'));

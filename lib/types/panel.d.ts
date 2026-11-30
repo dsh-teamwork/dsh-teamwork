@@ -9,7 +9,7 @@
  * `panelRoutes` is handed the host's words (`src/messages.ts`) by its caller.
  */
 import type { PluginState } from './plugin-status.js';
-import type { Locale } from './locale.js';
+import { type Locale } from './locale.js';
 export type { PluginState };
 export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
 export interface PanelPlugin {
@@ -23,6 +23,50 @@ export interface PanelPlugin {
     /** The version installed locally, if any. */
     localVersion?: string;
     state: PluginState;
+}
+/** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
+export interface PanelLocalPlugin {
+    name: string;
+    title: string;
+    version: string;
+    description: string;
+    shareable: boolean;
+}
+export interface PanelShareTarget {
+    id: string;
+    name: string;
+    version: number;
+    description: string;
+    package: string;
+    packageVersion: string;
+}
+/** Exact packed bytes' metadata and the assets the member may update. */
+export interface PanelSharePreview {
+    previewId: string;
+    teamId: string;
+    package: string;
+    version: string;
+    name: string;
+    description: string;
+    sha256: string;
+    size: number;
+    files: string[];
+    targetId: string;
+    targets: PanelShareTarget[];
+}
+export interface PanelShareInput {
+    previewId: string;
+    teamId: string;
+    name: string;
+    description: string;
+    configId?: string;
+    baseVersion: number;
+}
+export interface PanelShareResult {
+    configId: string;
+    configVersion: number;
+    selected: boolean;
+    synced: boolean;
 }
 /** A team preset or plugin that does not sync to this computer, for the panel to offer installing here. */
 export interface PanelCatalogItem {
@@ -257,6 +301,14 @@ export interface PanelOps {
     use(sessionId: string, id: string): Promise<string>;
     /** Installs a pinned plugin at exactly the version the member confirmed. */
     install(id: string, version: string): Promise<string>;
+    /** Readable plugins installed in this profile, without local paths. */
+    localPlugins(): Promise<PanelLocalPlugin[]>;
+    /** Pack and inspect one installed version; no bytes leave this computer. */
+    preparePluginShare(teamId: string, name: string, version: string): Promise<PanelSharePreview>;
+    /** Publish a prepared preview after the panel's explicit confirmation, then try to sync. */
+    sharePlugin(input: PanelShareInput): Promise<PanelShareResult>;
+    /** Discard a preview that the member cancelled. */
+    discardPluginShare(previewId: string): Promise<void>;
     /** The team's presets and plugins that do not sync to this computer. */
     catalog(teamId: string): Promise<PanelCatalogItem[]>;
     /** Puts a team preset or plugin on this computer alone, or takes it off this computer, then syncs. */
@@ -284,8 +336,8 @@ export interface FetchRoute {
 /** The host's words the routes themselves use, and the request scope that sets their language. */
 export interface RouteVoice {
     say(key: 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
-    /** Runs one request in the panel's language. */
-    speak<T>(answer: () => T): T;
+    /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
+    speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace';
 export declare function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[];

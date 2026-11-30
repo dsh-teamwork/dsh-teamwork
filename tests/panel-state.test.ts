@@ -21,12 +21,18 @@ test('a panel request reads one inventory for every preset and sees changes on t
   let enabled = true;
   const registry = { items: [] as { id: string; path: string; title: string }[], list() { return this.items; } };
   const manager = {
-    listBundles: vi.fn(async () => [{ name: 'fixture', version: '1.0.0', availability: 'profile', enabled, rows: [{ entryId: 'entry' }] }]),
+    listBundles: vi.fn(async () => [
+      { name: '@dsh-teamwork/dsh-teamwork', version: '0.26.0', availability: 'profile', installed: true, enabled, meta: { title: 'DSH Teamwork', description: 'Teamwork itself' }, rows: [{ entryId: 'self' }] },
+      { name: 'fixture', version: '1.0.0', availability: 'profile', installed: true, enabled, meta: { title: 'Local fixture', description: 'Local description' }, rows: [{ entryId: 'entry' }] },
+    ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
   };
   const routes = new Map<string, FetchRoute>();
   const cleanup: Array<() => unknown> = [];
-  const services: Record<string, any> = { pluginManager: manager };
+  const services: Record<string, any> = {
+    pluginManager: manager,
+    pluginPackages: { packageOf: vi.fn(() => ({ name: 'fixture', version: '1.0.0', dir: '/private/plugin-directory', manifest: {} })) },
+  };
   const ctx: any = {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
@@ -94,6 +100,11 @@ test('a panel request reads one inventory for every preset and sees changes on t
     expect((await read()).plugins).toEqual([]);
     expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
+    const local = await routes.get('/api/teamwork/local-plugins')!.fetch(new Request('http://localhost/api/teamwork/local-plugins', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    }));
+    expect(local.status).toBe(200);
+    expect(await local.json()).toEqual([{ name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true }]);
   } finally {
     for (const dispose of cleanup.reverse()) await dispose();
     await rm(dir, { recursive: true, force: true });

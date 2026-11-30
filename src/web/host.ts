@@ -14,6 +14,8 @@ export interface Observable<T> {
 }
 
 export interface Host {
+  /** DSH's active interface language (`ctx.locale`), independent of the machine and Teamwork account locales. */
+  locale?: Observable<{ active: string }>;
   /** Tracked for the entire client plugin lifetime, including while the panel is closed. */
   currentSession?(): string | undefined;
   /** `ctx.sessions` (`@deepseek-ai/dsh-api-session-controller`). */

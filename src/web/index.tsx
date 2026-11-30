@@ -16,13 +16,14 @@ interface Slots {
   register(owner: Record<string, unknown>, render: (props: any) => unknown): unknown;
 }
 
-export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces'];
+export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale'];
 
 export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => void)): void }) {
   const trackSession = currentSessionTracker(ctx.sessions.list);
   trackSession();
   ctx.effect(() => ctx.sessions.list.subscribe(() => { trackSession(); }));
   const host: Host = {
+    locale: ctx.locale,
     currentSession: trackSession,
     get sessions() { return ctx.sessions; },
     get uiWorkspace() { return ctx.uiWorkspace; },

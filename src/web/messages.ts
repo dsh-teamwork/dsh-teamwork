@@ -1,7 +1,7 @@
 /**
  * Every word the Teamwork panel shows, in English and Simplified Chinese. The
- * panel speaks `PanelState.locale` (the Teamwork account's language once the
- * host has read it), and `@dsh-teamwork/ui` takes all of its words from here.
+ * panel follows DSH's active locale, with `PanelState.locale` only as a
+ * fallback, and `@dsh-teamwork/ui` takes all of its words from here.
  */
 
 import { createContext, useContext } from 'react';
@@ -174,6 +174,23 @@ const en = {
   'plugin.confirmTitle': 'Install and enable {spec}?',
   'plugin.confirmBody': 'This runs the plugin’s code on your computer. The team fixes the version, and a plugin of the same name you already have is never overwritten.',
   'plugin.confirm': 'Install and enable',
+  'local.title': 'Local plugins',
+  'local.hint': 'Installed in this DSH profile. Sharing packs and checks the exact local version first; nothing uploads before your final confirmation.',
+  'local.empty': 'No readable third-party plugins are installed in this profile.',
+  'local.failed': 'Could not read the local plugin list.',
+  'local.unavailable': 'Check its diagnostics before sharing',
+  'share.action': 'Share to Teamwork',
+  'share.target': 'Share as',
+  'share.new': 'A new team plugin',
+  'share.name': 'Name',
+  'share.description': 'Description',
+  'share.previewTitle': 'Publish {spec} to {team}?',
+  'share.previewBody': 'The archive was checked locally. Publishing makes it visible in the team catalog; it does not install it on anyone’s computer.',
+  'share.confirm': 'Publish to team',
+  'share.size': 'Compressed size: {size} MiB',
+  'share.files': '{count} files in the archive',
+  'share.publishedSynced': 'Published team asset v{version} and synced. Installation remains a separate confirmation.',
+  'share.publishedNotSynced': 'Published team asset v{version}, but sync failed. Retry sync before installing.',
 
   // Footer budget
   'budget.loading': 'Loading budget…',
@@ -195,8 +212,6 @@ const en = {
   'account.readFailed': 'Could not read your profile',
   'account.unnamed': 'Teamwork user',
   'account.noEmail': 'No email',
-  'account.language': 'Language',
-  'account.languageSaved': 'Language updated',
   'account.connection': 'DSH connection',
   'account.restartNote': 'Restarting DSH requires authorization again.',
   'account.signOut': 'Sign out',
@@ -490,6 +505,23 @@ const zhCN: Record<PanelMessage, string> = {
   'plugin.confirmTitle': '安装并启用 {spec}？',
   'plugin.confirmBody': '这会在你的电脑上运行该插件的代码。版本由团队固定；已经装过的同名插件不会被覆盖。',
   'plugin.confirm': '安装并启用',
+  'local.title': '本地插件',
+  'local.hint': '这个 DSH profile 中安装的插件。分享时会先打包并检查确切的本地版本，最终确认前不会上传任何内容。',
+  'local.empty': '这个 profile 没有可读取的第三方插件。',
+  'local.failed': '无法读取本地插件列表。',
+  'local.unavailable': '请先检查诊断再分享',
+  'share.action': '分享到 Teamwork',
+  'share.target': '分享为',
+  'share.new': '新的团队插件',
+  'share.name': '名称',
+  'share.description': '描述',
+  'share.previewTitle': '把 {spec} 发布到「{team}」？',
+  'share.previewBody': '压缩包已在本地完成检查。发布后会出现在团队目录中，但不会安装到任何人的电脑上。',
+  'share.confirm': '发布到团队',
+  'share.size': '压缩后大小：{size} MiB',
+  'share.files': '压缩包中有 {count} 个文件',
+  'share.publishedSynced': '已发布团队资产 v{version} 并同步。安装仍需单独确认。',
+  'share.publishedNotSynced': '已发布团队资产 v{version}，但同步失败。请先重试同步再安装。',
 
   'budget.loading': '预算加载中…',
   'budget.unavailable': '预算暂不可用',
@@ -509,8 +541,6 @@ const zhCN: Record<PanelMessage, string> = {
   'account.readFailed': '暂时无法读取个人资料',
   'account.unnamed': 'Teamwork 用户',
   'account.noEmail': '未设置邮箱',
-  'account.language': '语言',
-  'account.languageSaved': '语言已更新',
   'account.connection': 'DSH 连接',
   'account.restartNote': '重启 DSH 后需要重新授权。',
   'account.signOut': '退出登录',

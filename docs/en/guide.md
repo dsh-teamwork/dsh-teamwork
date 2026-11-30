@@ -124,7 +124,12 @@ that inherits a local model keeps that model instead.
 Open **Presets and plugins** in the web console to share a preset or plugin.
 After validation, everyone on the team can see it, and it is on your own DSH.
 For locally prepared content, the assistant previews the preset or the plugin
-archive before asking for your confirmation to publish.
+archive before the host asks for your publication confirmation. Alternatively,
+the Teamwork panel's **Plugins** tab lists this profile's third-party local
+plugins, excluding Teamwork itself, with **Share to Teamwork**. Local preparation runs npm's file selection in process,
+never runs scripts or a subprocess, and uploads nothing until the final preview
+is confirmed. Publication is followed by a sync attempt; installation remains
+separate.
 
 Choose **Add** beside an item in **Presets and plugins** to sync it to DSH; it
 follows the latest version unless you pin one. The team's recommendations are

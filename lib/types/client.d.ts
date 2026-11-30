@@ -395,6 +395,7 @@ export declare class TeamworkClient {
             id: string;
             kind: string;
             name: string;
+            version: number;
             data: Record<string, unknown>;
             builtin?: string | undefined;
             assetOwnerId?: string | undefined;

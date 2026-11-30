@@ -1,7 +1,9 @@
+import { readFile, rm } from 'node:fs/promises';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
 import { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+import { z as zod } from 'zod';
 import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
@@ -18,7 +20,8 @@ import { modelData, modelLimitProblem, offlineModel, unsizedModel, inheritsModel
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelOps, type PanelPreset } from './panel.js';
+import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelPreset, type PanelSharePreview, type PanelShareTarget } from './panel.js';
+import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { registerAssistantTools } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { KnowledgeSync } from './knowledge-sync.js';
@@ -38,7 +41,7 @@ import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { startDirectories, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
-import { panelLocale, say, setLocale, speaking } from './messages.js';
+import { panelLocale, say, speaking } from './messages.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
 export const name = 'dsh-teamwork';
 export const inject = ['agentPresets', 'agents', 'llm', 'sessionProjections'];
@@ -65,6 +68,13 @@ function hostComposition(ctx: Context): unknown[] {
   ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id);
   return [];
 }
+
+/** Package display metadata in the panel's language, with npm's description as the host's fallback. */
+function localText(value: string | Readonly<Record<string, string>> | undefined, locale: 'en' | 'zh-CN'): string {
+  if (typeof value === 'string') return value;
+  return value?.[locale] ?? value?.[locale.toLowerCase()] ?? value?.en ?? '';
+}
+
 export interface Config { apiEndpoint: string; cachePath: string; autoSync?: boolean; syncIntervalMs?: number; tokenFile?: string; mcpServers?: Record<string, { command: string; args: string[] }>; }
 /** The hosted service. A member can pick another server in the panel; the profile's `apiEndpoint` sets the default. */
 export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
@@ -109,6 +119,28 @@ export async function apply(ctx: Context, config: Config) {
     const bundles = manager ? await manager.listBundles() : [];
     const entries = manager ? await manager.listPlugins() : [];
     return { manager, bundles, entries };
+  };
+  type LocalPluginRecord = PanelLocalPlugin & { directory?: string };
+  /** The host resolves packages itself; the browser only ever receives their names and display metadata. */
+  const readLocalPlugins = async (): Promise<LocalPluginRecord[]> => {
+    const manager = ctx.get('pluginManager'), packages = ctx.get('pluginPackages');
+    if (!manager) return [];
+    const locale = panelLocale();
+    return (await manager.listBundles())
+      // Teamwork is the publication channel, not a third-party bundle a member can republish.
+      .filter(bundle => bundle.name !== '@dsh-teamwork/dsh-teamwork' && bundle.installed && bundle.availability === 'profile')
+      .map(bundle => {
+        const pkg = packages?.packageOf(bundle.name, ctx.baseUrl ?? import.meta.url);
+        return {
+          name: bundle.name,
+          title: localText(bundle.meta?.title, locale) || bundle.name,
+          version: bundle.version ?? pkg?.version ?? '',
+          description: localText(bundle.meta?.description, locale) || bundle.description || '',
+          shareable: !bundle.error && !!bundle.version && pkg?.version === bundle.version,
+          directory: pkg?.dir,
+        };
+      })
+      .sort((a, b) => a.title.localeCompare(b.title));
   };
   const plugins = async (preset?: PresetContext, readInventory = readPluginInventory) => {
     const snapshot = client.current();
@@ -466,7 +498,7 @@ export async function apply(ctx: Context, config: Config) {
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
   const restore = async () => { await client.restore(); await knowledge.restore(); await overlay.apply(client.current()); relay.refresh(); };
-  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); try { await client.logout(); } finally { setLocale(null); await nativeWeb.set(false); await overlay.apply(); relay.refresh(); } };
+  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); } };
   ctx.provide('dshTeamwork', {
     beginLogin, completeLogin: authorize,
     sync: () => configSync.sync(),
@@ -543,6 +575,17 @@ export async function apply(ctx: Context, config: Config) {
     return [say(result.application === 'restart-required' ? 'install.restart' : 'install.done'), refreshed?.text ?? '', toolSummary].filter(Boolean).join('\n');
   };
   const sessionAgent = (sessionId: string | undefined) => sessionId ? ctx.agents.get(sessionId as SessionId) : undefined;
+  const panelPreviews = new Map<string, { plugin: PreparedPlugin; epoch: number; teamId: string }>();
+  const discardPanelPreview = async (id: string) => {
+    const saved = panelPreviews.get(id);
+    if (!saved) return;
+    panelPreviews.delete(id);
+    await rm(saved.plugin.directory, { recursive: true, force: true });
+  };
+  ctx.effect(() => async () => {
+    await Promise.all([...panelPreviews.values()].map(preview => rm(preview.plugin.directory, { recursive: true, force: true })));
+    panelPreviews.clear();
+  });
   const panel: PanelOps = {
     summary: teamId => client.summary(teamId),
     teamUsage: teamId => client.teamUsage(teamId),
@@ -565,13 +608,67 @@ export async function apply(ctx: Context, config: Config) {
         })
         .sort((a, b) => b.users - a.users || a.name.localeCompare(b.name));
     },
+    async localPlugins() {
+      return (await readLocalPlugins()).map(({ directory: _directory, ...plugin }) => plugin);
+    },
+    async preparePluginShare(teamId, name, version) {
+      const team = client.current()?.teams.find(item => item.teamId === teamId);
+      if (!client.authenticated() || !team) throw new Error(say('summary.team'));
+      const local = (await readLocalPlugins()).find(plugin => plugin.name === name && plugin.version === version);
+      if (!local) throw new Error(say('share.changed'));
+      if (!local.shareable || !local.directory) throw new Error(say('share.unavailable'));
+      const epoch = client.sessionRevision();
+      const plugin = await preparePackage(local.directory, new AbortController().signal);
+      try {
+        if (plugin.package !== name || plugin.version !== version) throw new Error(say('share.changed'));
+        const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+        if (epoch !== client.sessionRevision() || client.current()?.teams.find(item => item.teamId === teamId)?.role !== team.role)
+          throw new Error(say('auth.changed'));
+        const text = (value: unknown) => typeof value === 'string' ? value : '';
+        const targets: PanelShareTarget[] = catalog.configs
+          .filter(config => config.kind === 'plugin' && (config.assetOwnerId === profile.id || team.role === 'admin' && !config.assetOwnerId))
+          .map(config => ({
+            id: config.id, name: config.name, version: config.version, description: text(config.data.description),
+            package: text(config.data.package), packageVersion: text(config.data.version),
+          }));
+        const target = targets.find(item => item.package === plugin.package);
+        if (panelPreviews.size >= 20) {
+          const oldest = panelPreviews.keys().next().value;
+          if (typeof oldest === 'string') await discardPanelPreview(oldest);
+        }
+        const previewId = crypto.randomUUID();
+        panelPreviews.set(previewId, { plugin, epoch, teamId });
+        return {
+          previewId, teamId, package: plugin.package, version: plugin.version, sha256: plugin.sha256, size: plugin.size, files: plugin.files,
+          name: target?.name ?? local.title, description: target?.description ?? local.description, targetId: target?.id ?? '', targets,
+        } satisfies PanelSharePreview;
+      } catch (error) {
+        await rm(plugin.directory, { recursive: true, force: true }).catch(cleanupError => ctx.logger.warn('Could not discard a prepared plugin: %s', (cleanupError as Error).message));
+        throw error;
+      }
+    },
+    async sharePlugin(input) {
+      const saved = panelPreviews.get(input.previewId);
+      if (!saved || saved.teamId !== input.teamId || saved.epoch !== client.sessionRevision()) throw new Error(say('share.previewUnavailable'));
+      const bytes = await readFile(saved.plugin.path);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(await client.publishPlugin(
+        input.teamId, bytes, saved.plugin.sha256,
+        { name: input.name, description: input.description, configId: input.configId, baseVersion: input.baseVersion },
+        new AbortController().signal,
+      ));
+      panelPreviews.delete(input.previewId);
+      await rm(saved.plugin.directory, { recursive: true, force: true }).catch(error => ctx.logger.warn('Could not discard a published plugin: %s', (error as Error).message));
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
+    },
+    discardPluginShare: discardPanelPreview,
     async here(teamId, id, on) {
       await client.setHere(teamId, id, on);
       await configSync.sync();
     },
-    // The panel reads the profile as it opens, so the host speaks the account's language from then on.
-    profile: async () => { const profile = await client.profile(); setLocale(profile.locale); return profile; },
-    updateProfile: async (input) => { const profile = await client.updateProfile(input); setLocale(profile.locale); return profile; },
+    profile: () => client.profile(),
+    updateProfile: input => client.updateProfile(input),
     async state(sessionId) {
       const status = configSync.status(), snapshot = client.current(), agent = sessionAgent(sessionId);
       // Inventory scans read the whole host. Share one within this response, never across requests.
@@ -643,7 +740,7 @@ export async function apply(ctx: Context, config: Config) {
       try {
         await client.setEndpoint(next);
         await serverChoice.write(next === serverAddress(config.apiEndpoint) ? undefined : next);
-      } finally { setLocale(null); await nativeWeb.set(false); await overlay.apply(client.current()); relay.refresh(); }
+      } finally { await nativeWeb.set(false); await overlay.apply(client.current()); relay.refresh(); }
     },
     async setNativeWeb(on) {
       if (config.tokenFile) throw new Error('Personal desktop DSH only.');
@@ -698,7 +795,7 @@ export async function apply(ctx: Context, config: Config) {
       return installPlugin(item);
     },
   };
-  const routes = panelRoutes(panel, { say, speak: answer => speaking(panelLocale(), answer) });
+  const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) });
   // The panel's routes exist only where a browser reaches the host (DSH web and desktop), like the panel itself.
   ctx.inject(['connection'], (scoped) => {
     const { connection } = scoped as unknown as { connection: { fetch: { register(route: FetchRoute): () => Promise<void> } } };
