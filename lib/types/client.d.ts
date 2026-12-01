@@ -24,6 +24,7 @@ export declare const snapshotSchema: z.ZodObject<{
         }, z.core.$strip>>>;
         configs: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
             kind: z.ZodLiteral<"model">;
+            modelId: z.ZodString;
             data: z.ZodObject<{
                 vision: z.ZodOptional<z.ZodBoolean>;
                 reasoningEfforts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
@@ -87,6 +88,7 @@ export type TeamConfig = TeamSnapshot['configs'][number];
 export declare const allConfigs: (snapshot?: Snapshot) => TeamConfig[];
 export declare const findConfig: (snapshot: Snapshot | undefined, id: string) => {
     kind: "model";
+    modelId: string;
     data: {
         provider: string;
         model: string;
@@ -135,12 +137,31 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     builtin?: "team-assistant" | undefined;
 } | undefined;
 /** The team a configuration belongs to. */
+/** A team's model by the id DSH selects it by. */
+export declare const teamModel: (snapshot: Snapshot | undefined, teamId: string, modelId: string) => {
+    kind: "model";
+    modelId: string;
+    data: {
+        provider: string;
+        model: string;
+        vision?: boolean | undefined;
+        reasoningEfforts?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | undefined;
+        offline?: boolean | undefined;
+        contextWindow?: number | undefined;
+        maxTokens?: number | undefined;
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+} | undefined;
 export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) => {
     teamId: string;
     teamName: string;
     role: "admin" | "member";
     configs: ({
         kind: "model";
+        modelId: string;
         data: {
             provider: string;
             model: string;
@@ -405,6 +426,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;
@@ -475,6 +497,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;
@@ -555,6 +578,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;

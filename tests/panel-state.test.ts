@@ -150,8 +150,8 @@ test('a team model without its context window is shown as not ready and stops a 
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-limits-'));
   const cachePath = join(dir, 'cache.json');
   const configs = [
-    { id: 'sized', kind: 'model', name: 'Sized', version: 1, data: { provider: 'kimi', model: 'k2', contextWindow: 131072, maxTokens: 8192, vision: true } },
-    { id: 'unsized', kind: 'model', name: 'DeepSeek Flash', version: 1, data: { provider: 'hosted:billing', model: 'deepseek-flash' } },
+    { id: 'sized', kind: 'model', modelId:'sized', name: 'Sized', version: 1, data: { provider: 'kimi', model: 'k2', contextWindow: 131072, maxTokens: 8192, vision: true } },
+    { id: 'unsized', kind: 'model', modelId:'unsized', name: 'DeepSeek Flash', version: 1, data: { provider: 'hosted:billing', model: 'deepseek-flash' } },
     { id: 'writer', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
   ];
   await writeFile(cachePath, JSON.stringify({ teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] }));

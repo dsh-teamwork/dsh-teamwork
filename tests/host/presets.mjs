@@ -41,7 +41,7 @@ export function apply(ctx) {
       const blockedDependency=await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal);assert.equal(blockedDependency.result.kind,'error');assert.match(blockedDependency.result.text,/not installed/);
       snapshot.configs[1].data.version='2.0.0';await save();assert.match((await execute('/teamwork plugins review')).result.text,/missing from the catalog or its version changed/);
       // The session runs on a team model it chose itself; a preset never chose one for it.
-      snapshot.configs.push({id:'m1',kind:'model',name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
+      snapshot.configs.push({id:'m1',kind:'model',modelId:'m1', name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
       assert.equal((await execute('/teamwork use m1')).result.kind,'success');
       const overview=await execute('/teamwork session');assert.equal(overview.result.kind,'success');assert.match(overview.result.text,/Session: /);assert.match(overview.result.text,/teamwork-platform/);assert.match(overview.result.text,/Not signed in/);
       const continued=await execute('/teamwork continue Continue testing');assert.equal(continued.result.kind,'error');assert.match(continued.result.text,/Not signed in/);

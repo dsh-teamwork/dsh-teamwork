@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A team model's ID in DSH is its readable model ID (platform ADR 0080), such
+  as `deepseek-v4-pro`, in place of the configuration's random ID, so session
+  logs and usage tools name the model. Team models are called at
+  `/api/llm/teams/<teamId>/chat/completions`. **This needs a Teamwork server
+  from 2026-11-30 or later**; a session saved with an older team model ID asks
+  for a model again.
+
 - A team preset names no model, as DSH's own presets do (platform ADR 0079).
   Choosing one, starting a session on one, `/teamwork use` and `/teamwork new`
   leave the session's model as it is, and a preset's ID is no longer a model
