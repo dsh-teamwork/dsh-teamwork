@@ -1,11 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { Bridge } from '../src/bridge.js';
 import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
+import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
 test('a panel request reads one inventory for every preset and sees changes on the next request', async () => {
@@ -195,6 +196,8 @@ test('a team model without its context window is shown as not ready and stops a 
     listeners.get('agent-preset/selected')!('chosen');
     listeners.get('agent/created')!({ agent: chosen, source: 'new' });
     expect(select).not.toHaveBeenCalled();
+    // Choosing the preset stamps the session in the background; that write lands before the directory goes.
+    await vi.waitFor(() => expect(existsSync(presetStampPath(cachePath))).toBe(true));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
