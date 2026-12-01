@@ -27,7 +27,8 @@ export function apply(ctx) {
       const created=await execute('/teamwork new review');assert.equal(created.result.kind,'success',created.result.text);
       const newId=created.result.text.match(/Created session ([a-z0-9-]+)/)[1];
       const fresh=ctx.agents.get(newId);assert.equal(ctx.agentPresets.serviceFor(fresh,'teamworkPreset').version,2);
-      assert.deepEqual(fresh.model.current(),{provider:'teamwork-platform-host-smoke',model:'review'});
+      // A preset names no model (platform ADR 0079): the new session keeps the one it was created from.
+      assert.deepEqual(fresh.model.current(),agent.model.current());assert.notEqual(fresh.model.current()?.model,'review');
       const hostTools=(await ctx.commands.execute(fresh,'/teamwork tools',[],new AbortController().signal)).result.text;
       for(const tool of ['read','write','edit','bash','glob','web_fetch'])assert.match(hostTools,new RegExp(`^${tool} · `,'m'),`Team preset session lacks the host tool ${tool}`);
       preset.version=3; preset.data.requiredTools=['missing-required-fixture']; await save();
@@ -39,6 +40,9 @@ export function apply(ctx) {
       const dependencies=await execute('/teamwork plugins review');assert.equal(dependencies.result.kind,'success');assert.match(dependencies.result.text,/not installed/);assert.match(dependencies.result.text,/teamwork install fixture/);
       const blockedDependency=await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal);assert.equal(blockedDependency.result.kind,'error');assert.match(blockedDependency.result.text,/not installed/);
       snapshot.configs[1].data.version='2.0.0';await save();assert.match((await execute('/teamwork plugins review')).result.text,/missing from the catalog or its version changed/);
+      // The session runs on a team model it chose itself; a preset never chose one for it.
+      snapshot.configs.push({id:'m1',kind:'model',name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
+      assert.equal((await execute('/teamwork use m1')).result.kind,'success');
       const overview=await execute('/teamwork session');assert.equal(overview.result.kind,'success');assert.match(overview.result.text,/Session: /);assert.match(overview.result.text,/teamwork-platform/);assert.match(overview.result.text,/Not signed in/);
       const continued=await execute('/teamwork continue Continue testing');assert.equal(continued.result.kind,'error');assert.match(continued.result.text,/Not signed in/);
       agent.session.append('turn/end',{turn:1,reason:{kind:'aborted',reason:{kind:'user'}}});

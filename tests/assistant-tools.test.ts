@@ -27,7 +27,7 @@ describe('native preset conversion', () => {
     ] }, host)).toEqual({
       kind: 'preset', name: 'Deputy',
       data: {
-        inheritModel: true, description: 'Gets work done', systemPrompt: 'My role', outputDescription: '', instructions: '',
+        description: 'Gets work done', systemPrompt: 'My role', outputDescription: '', instructions: '',
         requiredTools: [], optionalTools: [], pluginDependencies: [],
       },
     });

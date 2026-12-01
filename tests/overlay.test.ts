@@ -3,7 +3,7 @@ import { TeamOverlay, TeamworkClient, type Snapshot } from '../src/client.js';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const team1 = { teamId: 'team1', teamName: 'Team one', role: 'member' as const, configs: [{ id: 'p1', name: 'Same name', kind: 'preset' as const, version: 1, data: { provider: 'deepseek', model: 'chat', systemPrompt: 'Review' } }] };
+const team1 = { teamId: 'team1', teamName: 'Team one', role: 'member' as const, configs: [{ id: 'p1', name: 'Same name', kind: 'preset' as const, version: 1, data: { systemPrompt: 'Review' } }] };
 const snapshot: Snapshot = { teams: [team1] };
 test('team updates and removal never touch a same-named local registration', async () => {
   const registrations = new Map<string, string>([['local', 'Same name']]); let count = 0;

@@ -116,8 +116,8 @@ guidance.
 
 Required tools and pinned plugin dependencies must be available. Optional
 missing tools are warnings. A registered tool still follows DSH's authorization
-and runtime conditions. Team model routes go through your service; a preset
-that inherits a local model keeps that model instead.
+and runtime conditions. Team model routes go through your service. A preset
+names no model, as DSH's own presets do: choosing one keeps the session's model.
 
 ## Share and add presets and plugins
 

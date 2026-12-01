@@ -131,8 +131,8 @@ Try asking:
 
 > Sync my team's configuration and show my usage for this month.
 
-The assistant may inherit your session's local model. It needs a working model
-to act; inheriting a model does not configure a team gateway route.
+The assistant runs on your session's model, like every preset. It needs a
+working model to act: choose a team model or one of your own.
 
 ## Members and administrators
 

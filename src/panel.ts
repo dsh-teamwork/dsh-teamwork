@@ -137,16 +137,8 @@ export interface PanelPreset {
   /** Its avatar's id in the platform's shared library, which the console and the phone draw; none when the admin chose none. */
   avatar?: string;
   description: string;
-  /** The team model the preset calls, or its own provider/model; null when it runs on the session's own model. */
-  model: string | null;
   /** The assistant every team is given (`builtin: team-assistant`), shown first. */
   assistant: boolean;
-  /** False when the model it references is gone from the team, or cannot run here (`contextWindowMissing`, `modelOffline`). */
-  modelAvailable: boolean;
-  /** The model it calls has no context window configured, so it is not offered (`unsizedModel`, `src/client.ts`). */
-  contextWindowMissing: boolean;
-  /** The hosted model it calls is taken out of service, so it is not offered (`offlineModel`, `src/client.ts`). */
-  modelOffline: boolean;
   /** Checked against the current session; `unknown` without one. */
   tools: Array<{ name: string; required: boolean; state: ToolState }>;
   plugins: PanelPlugin[];

@@ -18,7 +18,9 @@ export function apply(ctx) {
    await ctx.agents.create({ sessionId: id, meta: { cwd: process.env.TEAMWORK_TEST_CWD, agentPreset: 'team:host-smoke:review' }, setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'team:host-smoke:review'); } });
    const agent = ctx.agents.get(id);
    assert(ctx.commands.list(agent).some(c => c.name === 'teamwork'));
-   assert.deepEqual(agent.model.current(), { provider: 'teamwork-platform-host-smoke', model: 'review' });
+   // A preset names no model (platform ADR 0079): a session created under one keeps the host's choice.
+   const hostModel = agent.model.current();
+   assert.notEqual(hostModel?.provider, 'teamwork-platform-host-smoke');
    const require = createRequire(process.env.DSH_CLI);
    const { renderPrompt } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-system-prompt')).href);
    const promptAssembly = await agent.ctx.systemPrompt.assemble({ agent, scope: agent, modelSelection: agent.model.current() });
@@ -58,12 +60,12 @@ export function apply(ctx) {
    assert.equal(ctx.get('teamworkOverride'), undefined, 'Override bundle code must never run');
    const afterPlugins = await ctx.pluginManager.listPlugins();
    for (const before of originalPlugins) { const after = afterPlugins.find(p => p.entryId === before.entryId); assert.equal(after?.enabled, before.enabled, `Changed local plugin ${before.entryId}`); }
-   snapshot.configs[0].version = 2; snapshot.configs[0].name = 'Updated review'; snapshot.configs[0].data.model = 'deepseek-reasoner';
+   snapshot.configs[0].version = 2; snapshot.configs[0].name = 'Updated review';
    await writeFile(cache, JSON.stringify({ teams: [snapshot] })); await ctx.dshTeamwork.reload();
    const updated = await ctx.agentPresets.list(); assert(updated.some(p => p.id === 'team:host-smoke:review' && p.name === '[Host smoke] Updated review'));
    assert(updated.some(p => p.id === 'local-review'));
    const use = await execute('/teamwork use review'); assert.equal(use.result.kind, 'success', use.result.text);
-   assert.deepEqual(agent.model.current(), { provider: 'teamwork-platform-host-smoke', model: 'review' });
+   assert.deepEqual(agent.model.current(), hostModel, 'Choosing a preset leaves the session model as it is');
    const login = await execute('/teamwork login'); assert.equal(login.result.kind, 'success', login.result.text);
    const callback = new URL(login.result.text.match(/https?:\/\/\S+/)[0]).searchParams.get('redirect_uri');
    assert.match(callback ?? '', /^http:\/\/127\.0\.0\.1:\d+\/callback$/, 'Login must listen on loopback inside the real host');

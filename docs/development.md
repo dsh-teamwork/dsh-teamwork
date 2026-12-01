@@ -192,7 +192,7 @@ place of the configuration ID. The routes follow the synced teams (`teamRoutes`)
 `src/platform-models.ts` adapts text, tool calls and streamed output to the chosen
 service's `/api/llm/chat/completions`. There is no provider-direct fallback or
 local provider-key lookup. Model capability values come from team configuration.
-A model, or a preset's model, without `contextWindow` is not guessed: the adapter
+A model without `contextWindow` is not guessed: the adapter
 does not offer it; selection, readiness, `agent/request` and sync report
 `modelLimitProblem` (`say('model.noContextWindow')`), and the panel words
 `contextWindowMissing` itself. (A guessed 32K window left DSH's compaction,
@@ -215,8 +215,9 @@ A team preset composes the plugin rows of the profile's declared default preset
 loader as the preset registers) and then its own team context, so a template's
 required tools such as `read`, `bash` or `web_search` are DSH's own. A profile
 whose default is not a `dsh-agent-preset` row gives team presets no host rows,
-and the plugin logs a warning. A preset has one of inherited selection, same-team model reference, or legacy
-explicit provider/model. Human-readable instructions/output notes are not system
+and the plugin logs a warning. A preset names no model, as DSH's own do (platform ADR 0079): selecting one,
+or creating a session under one, leaves the session's model as it is, and a preset's ID is never a model of
+the team's provider. Human-readable instructions/output notes are not system
 instructions; behavior belongs in `systemPrompt`. Team prompts are additive.
 Required tools and pinned plugin dependencies are checked when selecting and
 before team inference; optional tools warn. Tool registration is not permission.

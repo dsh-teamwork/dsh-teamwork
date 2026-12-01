@@ -828,8 +828,7 @@ function presetState(t: Translate, preset: PanelPreset, state: PanelState) {
   const missing = missingTools(preset);
   const plugins = pluginsNotReady(preset);
   const list = (names: string[]) => names.join(t('list.separator'));
-  const blocked = !preset.modelAvailable ? preset.modelOffline ? t('model.offline', { name: preset.model ?? '' }) : preset.contextWindowMissing ? t('model.noContextWindow', { name: preset.model ?? '' }) : t('preset.modelGone')
-    : plugins.length ? t('preset.pluginsNotReady', { plugins: list(plugins.map((p) => p.name)) })
+  const blocked = plugins.length ? t('preset.pluginsNotReady', { plugins: list(plugins.map((p) => p.name)) })
     : missing.length && state.session ? t('preset.toolsMissing', { tools: list(missing.map((x) => x.name)) })
     : undefined;
   return { missing, plugins, blocked };
@@ -879,7 +878,6 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
   const t = useT();
   const [expanded, setExpanded] = useState(false);
   const { missing, plugins, blocked } = presetState(t, preset, state);
-  const model = preset.model ?? t('preset.sessionModel');
   return (
     <Item
       media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
@@ -887,7 +885,6 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
       description={preset.description || undefined}
       tags={
         <>
-          <Badge><Icon name="cpu" size={12} />{model}</Badge>
           {!blocked ? <Badge tone={!state.session && missing.length ? 'neutral' : 'success'} dot>{!state.session && missing.length ? t('preset.checkOnStart') : t('preset.ready')}</Badge> : <Badge tone="warning" dot>{t('preset.notReady')}</Badge>}
         </>
       }
@@ -907,7 +904,6 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
       {expanded && (
         <ItemBody>
           <DefinitionList items={[
-            [t('preset.model'), model],
             [t('preset.tools'), preset.tools.length ? (
               <span className="twui-row" style={{ gap: 6 }}>{preset.tools.map((x) => (
                 <Badge key={x.name} tone={toolText[x.state][1]} title={x.required ? t('preset.required') : t('preset.optional')}>

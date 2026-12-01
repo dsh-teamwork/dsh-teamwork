@@ -152,17 +152,18 @@ test('a team model without its context window is shown as not ready and stops a 
   const configs = [
     { id: 'sized', kind: 'model', name: 'Sized', version: 1, data: { provider: 'kimi', model: 'k2', contextWindow: 131072, maxTokens: 8192, vision: true } },
     { id: 'unsized', kind: 'model', name: 'DeepSeek Flash', version: 1, data: { provider: 'hosted:billing', model: 'deepseek-flash' } },
-    { id: 'writer', kind: 'preset', name: 'Writer', version: 1, data: { modelConfigId: 'unsized' } },
+    { id: 'writer', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
   ];
   await writeFile(cachePath, JSON.stringify({ teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] }));
   const routes = new Map<string, FetchRoute>();
   const listeners = new Map<string, (...args: any[]) => unknown>();
   const services: Record<string, any> = {};
+  let active: unknown, chosen: unknown;
   const ctx: any = {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
-    agentPresets: { register: async () => async () => {}, presetForSession: () => undefined, serviceFor: () => undefined },
-    agents: { get: () => undefined },
+    agentPresets: { register: async () => async () => {}, presetForSession: () => undefined, serviceFor: () => active },
+    agents: { get: () => chosen },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
     provide: (name: string, service: unknown) => { services[name] = service; },
@@ -177,7 +178,8 @@ test('a team model without its context window is shown as not ready and stops a 
     const state: PanelState = await response.json();
     expect(state.models.find(m => m.id === 'sized')).toMatchObject({ contextWindow: 131072, maxTokens: 8192, vision: true, contextWindowMissing: false });
     expect(state.models.find(m => m.id === 'unsized')?.contextWindowMissing).toBe(true);
-    expect(state.presets[0]).toMatchObject({ model: 'DeepSeek Flash', modelAvailable: false, contextWindowMissing: true });
+    // A preset names no model (platform ADR 0079), so the panel shows none for it.
+    expect(state.presets[0]).not.toHaveProperty('model');
 
     const request = listeners.get('agent/request')!;
     const agent = (model: string) => ({ id: 's', model: { current: () => ({ provider: 'teamwork-platform-team', model }) }, session: {} });
@@ -185,6 +187,14 @@ test('a team model without its context window is shown as not ready and stops a 
     await expect(request({ agent: agent('unsized') }, next)).rejects.toThrow('“DeepSeek Flash” has no context window');
     expect(next).not.toHaveBeenCalled();
     await expect(request({ agent: agent('sized') }, next)).resolves.toBe('config');
+
+    // Choosing a team preset, or a session created under one, leaves the session's model as it is, as DSH's own do.
+    const select = vi.fn();
+    chosen = { id: 'chosen', status: 'idle', model: { current: () => ({ provider: 'kimi', model: 'k2' }), select }, session: {} };
+    active = { teamId: 'team', id: 'writer', name: 'Writer', version: 1, description: '', instructions: '', outputDescription: '', systemPrompt: 'Write', requiredTools: [], optionalTools: [] };
+    listeners.get('agent-preset/selected')!('chosen');
+    listeners.get('agent/created')!({ agent: chosen, source: 'new' });
+    expect(select).not.toHaveBeenCalled();
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

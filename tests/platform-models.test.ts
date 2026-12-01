@@ -21,8 +21,7 @@ test('team model uses platform only, with session credential and opaque config I
   const contextWindow = 1048576;
   const configs = [
     { id: 'config1', kind: 'model', name: 'Team Kimi', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow, maxTokens: contextWindow, vision: true, reasoningEfforts: ['low', 'max'] } },
-    { id: 'preset1', kind: 'preset', name: 'Writer', version: 1, data: { modelConfigId: 'config1' } },
-    { id: 'legacy1', kind: 'preset', name: 'Legacy writer', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow, maxTokens: contextWindow } },
+    { id: 'preset1', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
   ];
   const client = new TeamworkClient(`http://127.0.0.1:${port}`, join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'platform-session-only'} : {teams:[{teamId:'t', teamName:'T', role:'member', configs}]}));
   try {
@@ -37,7 +36,9 @@ test('team model uses platform only, with session credential and opaque config I
     expect((await adapter.listModels(provider)).map(model => model.id)).toEqual(['config1']);
     // Named by its configuration's id, and described by the model it calls: what DSH, the console and the phone show.
     expect((await adapter.listModels(provider)).map(({ name, description }) => ({ name, description }))).toEqual([{ name: 'Team Kimi', description: 'kimi-for-coding' }]);
-    for (const model of ['config1', 'preset1', 'legacy1']) {
+    // A preset names no model (platform ADR 0079): its id is never a model of the team's provider.
+    await expect(async () => adapter.prepareCall(provider, 'preset1')).rejects.toThrow('no configured model "preset1"');
+    for (const model of ['config1']) {
       const call = await adapter.prepareCall(provider, model);
       expect(call.model).toMatchObject({ id: model, context: { contextWindow } });
       expect(call.model.defaultMaxTokens).toBeUndefined();
@@ -77,9 +78,7 @@ test('a team model without its context window is not offered, and says why', asy
   const configs = [
     {id:'sized',kind:'model',name:'Sized',version:1,data:{provider:'kimi',model:'kimi-for-coding',contextWindow:131072}},
     {id:'unsized',kind:'model',name:'DeepSeek Flash',version:1,data:{provider:'hosted:billing',model:'deepseek-flash'}},
-    {id:'uses-unsized',kind:'preset',name:'Writer',version:1,data:{modelConfigId:'unsized',systemPrompt:''}},
-    {id:'legacy',kind:'preset',name:'Legacy',version:1,data:{provider:'openai',model:'gpt',systemPrompt:''}},
-    {id:'inherits',kind:'preset',name:'Inherits',version:1,data:{inheritModel:true,systemPrompt:''}},
+    {id:'writer',kind:'preset',name:'Writer',version:1,data:{systemPrompt:''}},
   ];
   const client = new TeamworkClient('http://127.0.0.1:9', join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'t'} : {teams:[{teamId:'t',teamName:'T',role:'member',configs}]}));
   try {
@@ -88,12 +87,10 @@ test('a team model without its context window is not offered, and says why', asy
     expect((await adapter.listModels(teamProvider('t'))).map(m => m.id)).toEqual(['sized']);
     expect((await adapter.resolveModel(teamProvider('t'), 'sized')).context?.contextWindow).toBe(131072);
     const snapshot = client.current()!, config = (id: string) => findConfig(snapshot, id)!;
-    expect(modelLimitProblem(snapshot, config('sized'))).toBeUndefined();
-    expect(modelLimitProblem(snapshot, config('inherits'))).toBeUndefined();
-    expect(unsizedModel(snapshot, config('unsized'))).toBe('DeepSeek Flash');
-    expect(unsizedModel(snapshot, config('uses-unsized'))).toBe('DeepSeek Flash');
-    expect(unsizedModel(snapshot, config('legacy'))).toBe('openai/gpt');
-    expect(modelLimitProblem(snapshot, config('unsized'))).toContain('“DeepSeek Flash” has no context window');
+    expect(modelLimitProblem(config('sized'))).toBeUndefined();
+    expect(modelLimitProblem(config('writer'))).toBeUndefined();
+    expect(unsizedModel(config('unsized'))).toBe('DeepSeek Flash');
+    expect(modelLimitProblem(config('unsized'))).toContain('“DeepSeek Flash” has no context window');
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 test('a hosted model taken offline stays in the team but is not offered, and says why; back in service it is offered again', async () => {
@@ -102,7 +99,6 @@ test('a hosted model taken offline stays in the team but is not offered, and say
   const configs = () => [
     {id:'live',kind:'model',name:'Live',version:1,data:{provider:'hosted:billing',model:'live',contextWindow:131072}},
     {id:'opus',kind:'model',name:'Opus',version:offline ? 2 : 3,data:{provider:'hosted:billing',model:'opus',contextWindow:200000,...(offline ? {offline:true} : {})}},
-    {id:'uses-opus',kind:'preset',name:'Reviewer',version:1,data:{modelConfigId:'opus',systemPrompt:''}},
   ];
   const client = new TeamworkClient('http://127.0.0.1:9', join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'t'} : {teams:[{teamId:'t',teamName:'T',role:'member',configs:configs()}]}));
   try {
@@ -110,14 +106,13 @@ test('a hosted model taken offline stays in the team but is not offered, and say
     const adapter = platformAdapter(client);
     expect((await adapter.listModels(teamProvider('t'))).map(m => m.id)).toEqual(['live']);
     const snapshot = client.current()!, config = (id: string) => findConfig(snapshot, id)!;
-    expect(offlineModel(snapshot, config('opus'))).toBe('Opus');
-    expect(offlineModel(snapshot, config('uses-opus'))).toBe('Opus');
-    expect(offlineModel(snapshot, config('live'))).toBeUndefined();
-    expect(modelLimitProblem(snapshot, config('uses-opus'))).toContain('“Opus” has been taken offline');
+    expect(offlineModel(config('opus'))).toBe('Opus');
+    expect(offlineModel(config('live'))).toBeUndefined();
+    expect(modelLimitProblem(config('opus'))).toContain('“Opus” has been taken offline');
     offline = false; await client.sync();
     expect((await adapter.listModels(teamProvider('t'))).map(m => m.id)).toEqual(['live', 'opus']);
-    expect((await adapter.resolveModel(teamProvider('t'), 'uses-opus')).context?.contextWindow).toBe(200000);
-    expect(modelLimitProblem(client.current()!, findConfig(client.current()!, 'uses-opus')!)).toBeUndefined();
+    expect((await adapter.resolveModel(teamProvider('t'), 'opus')).context?.contextWindow).toBe(200000);
+    expect(modelLimitProblem(findConfig(client.current()!, 'opus')!)).toBeUndefined();
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 test('each team is its own provider, headed Teamwork and the team’s name, and the routes follow the teams', async () => {
