@@ -33,11 +33,15 @@ with `dsh-hmr` reloading it, and boots `dsh web`; arguments after `pnpm dev` rea
 its sign-in cache. On exit the browser bundle is rebuilt without source maps.
 
 The real-host suites install the packed plugin in temporary profiles and use
-an isolated local fixture registry and package store:
+an isolated local fixture registry and package store. DSH installs with the
+pnpm on `PATH`, and its profiles need pnpm 11 (a `pnpm-workspace.yaml` holding
+only `allowBuilds`; pnpm 9 refuses it with "packages field missing or empty"),
+so put pnpm 11 ahead of the repository's own:
 
 ```sh
-npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.2.2-rc.3
+npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.2.2-rc.3 pnpm@11
 export DSH_CLI=/tmp/dsh-test-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js
+export PATH=/tmp/dsh-test-runtime/node_modules/.bin:$PATH
 pnpm test:host
 pnpm test:presets
 pnpm test:assistant
@@ -185,14 +189,15 @@ retain the previous snapshot. Sync never installs plugins or uploads conversatio
 
 Each team is its own provider, `teamwork-platform-<teamId>`, named `Teamwork <team>`
 (`teamGroupName`), so DSH's model menu groups a team's models under that heading,
-apart from the member's own providers; the configuration
-ID is the wire model. Each team model is described by the model its configuration
-calls (`data.model`), which DSH, the console and the phone show under its name in
-place of the configuration ID. The routes follow the synced teams (`teamRoutes`).
-`src/platform-models.ts` adapts text, tool calls and streamed output to the chosen
-service's `/api/llm/chat/completions`. There is no provider-direct fallback or
+apart from the member's own providers. A team model's DSH id and wire model is
+its `modelId` (platform ADR 0080): readable, close to the upstream model, and
+unique only in its team, so the team rides in the path. Each team model is
+described by the upstream model its configuration calls (`data.model`); the
+console and the phone show its id under its name, as for any other model. The routes follow the synced teams
+(`teamRoutes`). `src/platform-models.ts` adapts text, tool calls and streamed
+output to the chosen service's `/api/llm/teams/<teamId>/chat/completions`. There is no provider-direct fallback or
 local provider-key lookup. Model capability values come from team configuration.
-A model, or a preset's model, without `contextWindow` is not guessed: the adapter
+A model without `contextWindow` is not guessed: the adapter
 does not offer it; selection, readiness, `agent/request` and sync report
 `modelLimitProblem` (`say('model.noContextWindow')`), and the panel words
 `contextWindowMissing` itself. (A guessed 32K window left DSH's compaction,
@@ -215,8 +220,9 @@ A team preset composes the plugin rows of the profile's declared default preset
 loader as the preset registers) and then its own team context, so a template's
 required tools such as `read`, `bash` or `web_search` are DSH's own. A profile
 whose default is not a `dsh-agent-preset` row gives team presets no host rows,
-and the plugin logs a warning. A preset has one of inherited selection, same-team model reference, or legacy
-explicit provider/model. Human-readable instructions/output notes are not system
+and the plugin logs a warning. A preset names no model, as DSH's own do (platform ADR 0079): selecting one,
+or creating a session under one, leaves the session's model as it is, and a preset's ID is never a model of
+the team's provider. Human-readable instructions/output notes are not system
 instructions; behavior belongs in `systemPrompt`. Team prompts are additive.
 Required tools and pinned plugin dependencies are checked when selecting and
 before team inference; optional tools warn. Tool registration is not permission.

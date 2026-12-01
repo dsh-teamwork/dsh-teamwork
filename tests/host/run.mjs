@@ -63,7 +63,7 @@ await mkdir(fixtureProfile, { recursive: true });
 await writeFile(join(fixtureProfile, 'pnpm-workspace.yaml'), 'allowBuilds:\n  "@google/genai": false\n  protobufjs: false\n');
 // One team; the host scripts write it to the cache as `{ teams: [snapshot] }`.
 const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member', configs: [
-  { id: 'review', kind: 'preset', name: 'Review', version: 1, data: { provider: 'deepseek', model: 'deepseek-chat', contextWindow: 131072, systemPrompt: 'Review {{literal_team_token}}.' } },
+  { id: 'review', kind: 'preset', name: 'Review', version: 1, data: { systemPrompt: 'Review {{literal_team_token}}.' } },
   { id: 'fixture', kind: 'plugin', name: 'Fixture', version: 1, data: { package: '@teamwork-test/fixture', version: '1.0.0', description: 'Local install fixture' } },
   { id: 'override', kind: 'plugin', name: 'Override fixture', version: 1, data: { package: '@teamwork-test/override', version: '1.0.0', description: 'Must remain disabled' } },
 ] };
@@ -86,7 +86,7 @@ if (assistantOnly) {
     if (req.method === 'POST' && req.url === '/api/teams/host-smoke/configs') {
       let raw = ''; for await (const chunk of req) raw += chunk;
       const body = JSON.parse(raw);
-      if (body.kind !== 'preset' || body.memberAsset !== true || !body.name || body.data?.inheritModel !== true) { json(400, { error: 'invalid_request' }); return; }
+      if (body.kind !== 'preset' || body.memberAsset !== true || !body.name || !body.data || 'inheritModel' in body.data || 'modelConfigId' in body.data) { json(400, { error: 'invalid_request' }); return; }
       const config = { id: `shared-${publications.length + 1}`, kind: 'preset', name: body.name, version: 1, data: body.data, updatedAt: new Date().toISOString() };
       publications.push(config); json(201, config); return;
     }

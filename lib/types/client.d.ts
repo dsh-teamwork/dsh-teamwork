@@ -24,6 +24,7 @@ export declare const snapshotSchema: z.ZodObject<{
         }, z.core.$strip>>>;
         configs: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
             kind: z.ZodLiteral<"model">;
+            modelId: z.ZodString;
             data: z.ZodObject<{
                 vision: z.ZodOptional<z.ZodBoolean>;
                 reasoningEfforts: z.ZodOptional<z.ZodArray<z.ZodEnum<{
@@ -47,10 +48,6 @@ export declare const snapshotSchema: z.ZodObject<{
         }, z.core.$strip>, z.ZodObject<{
             kind: z.ZodLiteral<"preset">;
             data: z.ZodObject<{
-                inheritModel: z.ZodOptional<z.ZodBoolean>;
-                provider: z.ZodOptional<z.ZodString>;
-                model: z.ZodOptional<z.ZodString>;
-                modelConfigId: z.ZodOptional<z.ZodString>;
                 avatar: z.ZodOptional<z.ZodString>;
                 description: z.ZodOptional<z.ZodString>;
                 instructions: z.ZodOptional<z.ZodString>;
@@ -62,8 +59,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 requiredTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 optionalTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 systemPrompt: z.ZodDefault<z.ZodString>;
-                contextWindow: z.ZodOptional<z.ZodNumber>;
-                maxTokens: z.ZodOptional<z.ZodNumber>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -93,6 +88,7 @@ export type TeamConfig = TeamSnapshot['configs'][number];
 export declare const allConfigs: (snapshot?: Snapshot) => TeamConfig[];
 export declare const findConfig: (snapshot: Snapshot | undefined, id: string) => {
     kind: "model";
+    modelId: string;
     data: {
         provider: string;
         model: string;
@@ -110,10 +106,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     kind: "preset";
     data: {
         systemPrompt: string;
-        inheritModel?: boolean | undefined;
-        provider?: string | undefined;
-        model?: string | undefined;
-        modelConfigId?: string | undefined;
         avatar?: string | undefined;
         description?: string | undefined;
         instructions?: string | undefined;
@@ -124,8 +116,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         }[] | undefined;
         requiredTools?: string[] | undefined;
         optionalTools?: string[] | undefined;
-        contextWindow?: number | undefined;
-        maxTokens?: number | undefined;
     };
     id: string;
     name: string;
@@ -147,12 +137,31 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     builtin?: "team-assistant" | undefined;
 } | undefined;
 /** The team a configuration belongs to. */
+/** A team's model by the id DSH selects it by. */
+export declare const teamModel: (snapshot: Snapshot | undefined, teamId: string, modelId: string) => {
+    kind: "model";
+    modelId: string;
+    data: {
+        provider: string;
+        model: string;
+        vision?: boolean | undefined;
+        reasoningEfforts?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | undefined;
+        offline?: boolean | undefined;
+        contextWindow?: number | undefined;
+        maxTokens?: number | undefined;
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+} | undefined;
 export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) => {
     teamId: string;
     teamName: string;
     role: "admin" | "member";
     configs: ({
         kind: "model";
+        modelId: string;
         data: {
             provider: string;
             model: string;
@@ -170,10 +179,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         kind: "preset";
         data: {
             systemPrompt: string;
-            inheritModel?: boolean | undefined;
-            provider?: string | undefined;
-            model?: string | undefined;
-            modelConfigId?: string | undefined;
             avatar?: string | undefined;
             description?: string | undefined;
             instructions?: string | undefined;
@@ -184,8 +189,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             }[] | undefined;
             requiredTools?: string[] | undefined;
             optionalTools?: string[] | undefined;
-            contextWindow?: number | undefined;
-            maxTokens?: number | undefined;
         };
         id: string;
         name: string;
@@ -423,6 +426,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;
@@ -440,10 +444,6 @@ export declare class TeamworkClient {
                 kind: "preset";
                 data: {
                     systemPrompt: string;
-                    inheritModel?: boolean | undefined;
-                    provider?: string | undefined;
-                    model?: string | undefined;
-                    modelConfigId?: string | undefined;
                     avatar?: string | undefined;
                     description?: string | undefined;
                     instructions?: string | undefined;
@@ -454,8 +454,6 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
-                    contextWindow?: number | undefined;
-                    maxTokens?: number | undefined;
                 };
                 id: string;
                 name: string;
@@ -499,6 +497,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;
@@ -516,10 +515,6 @@ export declare class TeamworkClient {
                 kind: "preset";
                 data: {
                     systemPrompt: string;
-                    inheritModel?: boolean | undefined;
-                    provider?: string | undefined;
-                    model?: string | undefined;
-                    modelConfigId?: string | undefined;
                     avatar?: string | undefined;
                     description?: string | undefined;
                     instructions?: string | undefined;
@@ -530,8 +525,6 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
-                    contextWindow?: number | undefined;
-                    maxTokens?: number | undefined;
                 };
                 id: string;
                 name: string;
@@ -585,6 +578,7 @@ export declare class TeamworkClient {
             role: "admin" | "member";
             configs: ({
                 kind: "model";
+                modelId: string;
                 data: {
                     provider: string;
                     model: string;
@@ -602,10 +596,6 @@ export declare class TeamworkClient {
                 kind: "preset";
                 data: {
                     systemPrompt: string;
-                    inheritModel?: boolean | undefined;
-                    provider?: string | undefined;
-                    model?: string | undefined;
-                    modelConfigId?: string | undefined;
                     avatar?: string | undefined;
                     description?: string | undefined;
                     instructions?: string | undefined;
@@ -616,8 +606,6 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
-                    contextWindow?: number | undefined;
-                    maxTokens?: number | undefined;
                 };
                 id: string;
                 name: string;
@@ -685,49 +673,20 @@ export declare class TeamOverlay {
 export declare function pinnedPlugin(snapshot: Snapshot | undefined, id: string, version: string): Extract<TeamConfig, {
     kind: 'plugin';
 }> | undefined;
-export declare const inheritsModel: (config: TeamConfig) => boolean;
-/** References resolve within the configuration's own team only; never across teams, never to local models. */
-export declare function modelData(snapshot: Snapshot, config: TeamConfig): {
-    systemPrompt: string;
-    inheritModel?: boolean | undefined;
-    provider?: string | undefined;
-    model?: string | undefined;
-    modelConfigId?: string | undefined;
-    avatar?: string | undefined;
-    description?: string | undefined;
-    instructions?: string | undefined;
-    outputDescription?: string | undefined;
-    pluginDependencies?: {
-        pluginConfigId: string;
-        version: string;
-    }[] | undefined;
-    requiredTools?: string[] | undefined;
-    optionalTools?: string[] | undefined;
-    contextWindow?: number | undefined;
-    maxTokens?: number | undefined;
-} | {
-    provider: string;
-    model: string;
-    vision?: boolean | undefined;
-    reasoningEfforts?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | undefined;
-    offline?: boolean | undefined;
-    contextWindow?: number | undefined;
-    maxTokens?: number | undefined;
-} | undefined;
 /**
- * The name of the team model, or of the model a preset calls, that cannot run here. Without its `contextWindow`
- * the adapter cannot size it: a guessed window either overstates the model or leaves the host's
- * compaction, which reserves its headroom out of the window, no room at all. Nothing is guessed;
- * the model stays unusable until the team configures the real window.
+ * The name of the team model that cannot run here for want of its `contextWindow`. Without it the adapter cannot
+ * size it: a guessed window either overstates the model or leaves the host's compaction, which reserves its headroom
+ * out of the window, no room at all. Nothing is guessed; the model stays unusable until the team configures the real
+ * window.
  */
-export declare function unsizedModel(snapshot: Snapshot, config: TeamConfig): string | undefined;
+export declare function unsizedModel(config: TeamConfig): string | undefined;
 /**
- * The name of the hosted model, or of the one a preset calls, that its service has taken out of service (`offline`):
- * offered to no session until it is back, when the team's configuration still names it.
+ * The name of the hosted model its service has taken out of service (`offline`): offered to no session until it is
+ * back, when the team's configuration still names it.
  */
-export declare function offlineModel(snapshot: Snapshot, config: TeamConfig): string | undefined;
-/** Why a team model, or the model a preset calls, cannot run here, as the member reads it; the panel words its own. */
-export declare function modelLimitProblem(snapshot: Snapshot, config: TeamConfig): string | undefined;
+export declare function offlineModel(config: TeamConfig): string | undefined;
+/** Why a team model cannot run here, as the member reads it; the panel words its own. */
+export declare function modelLimitProblem(config: TeamConfig): string | undefined;
 /**
  * The server the member picked in the panel, kept beside the configuration cache
  * (`teamwork-cache.json` → `teamwork-cache.server.json`). Absent, the profile's

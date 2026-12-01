@@ -15,7 +15,6 @@ export declare function nativePresetDraft(local: NativePresetDefinition, host: N
     kind: "preset";
     name: string;
     data: {
-        inheritModel: boolean;
         description: string;
         systemPrompt: string;
         outputDescription: string;

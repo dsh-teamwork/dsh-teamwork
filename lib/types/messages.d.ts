@@ -37,7 +37,6 @@ declare const en: {
     'phone.relayBusy': string;
     'phone.relayOff': string;
     'use.pick': string;
-    'use.modelGone': string;
     'model.noContextWindow': string;
     'model.offline': string;
     'use.missingTools': string;

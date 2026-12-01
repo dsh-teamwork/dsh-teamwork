@@ -42,7 +42,6 @@ export function apply(ctx) {
         name: 'Team assistant',
         version: 1,
         data: {
-          inheritModel: true,
           systemPrompt: 'Help the team',
           requiredTools: [],
           optionalTools: [],
@@ -74,7 +73,7 @@ export function apply(ctx) {
         agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
         calls: [{
           type: 'tool-call', id: `publish-${name}`, name: 'teamwork_share_preset',
-          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { inheritModel: true, description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [], pluginDependencies: [] } }, baseVersion: 0 }),
+          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [], pluginDependencies: [] } }, baseVersion: 0 }),
         }],
       }));
       try {
@@ -152,7 +151,7 @@ export function apply(ctx) {
             name: 'teamwork_manage',
             arguments: JSON.stringify({
               action: 'createConfig',
-              input: { kind: 'preset', name: 'Never publish', data: { inheritModel: true } },
+              input: { kind: 'preset', name: 'Never publish', data: { systemPrompt: '' } },
             }),
           },
         ],

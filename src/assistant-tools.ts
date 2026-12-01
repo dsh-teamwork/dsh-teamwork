@@ -50,10 +50,8 @@ const HOST_TOOLS = 'read, write, edit, apply_patch, glob, grep, bash, web_search
 const presetData = {
   type: 'object',
   additionalProperties: false,
-  description: 'Exactly one model choice: modelConfigId, or inheritModel true.',
+  description: "No model: as with DSH's own presets, a session chooses its model apart from its preset.",
   properties: {
-    modelConfigId: { type: 'string', description: "The id of one of this team's models (configs)" },
-    inheritModel: { type: 'boolean', description: "Use the session's own model instead of a team model" },
     description: { type: 'string', description: 'One line shown in the preset list' },
     systemPrompt: { type: 'string', description: 'Persona, method and deliverable, in the language the team works in' },
     outputDescription: { type: 'string', description: 'What a session under the preset delivers' },
@@ -94,11 +92,6 @@ const sharePresetInput = z.object({
   configId: z.string().max(32).optional(),
   baseVersion: z.number().int().min(0),
 }).strict().superRefine((input, context) => {
-  const data = input.config.data;
-  if ('provider' in data || 'model' in data) context.addIssue({ code: 'custom', message: 'Select a team model or inherit the session model' });
-  const inherited = data.inheritModel === true;
-  const linked = typeof data.modelConfigId === 'string' && !!data.modelConfigId;
-  if (inherited === linked) context.addIssue({ code: 'custom', message: 'Choose exactly one model mode: modelConfigId, or inheritModel true' });
   if (/-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|sk-[A-Za-z0-9_-]{20,}/.test(JSON.stringify(input.config)))
     context.addIssue({ code: 'custom', message: 'Remove potential credentials before sharing' });
 });
@@ -126,7 +119,6 @@ export function nativePresetDraft(local: NativePresetDefinition, host: NativePre
     kind: 'preset' as const,
     name: local.name ?? local.id,
     data: {
-      inheritModel: true,
       description: local.description ?? '',
       systemPrompt: persona.config.prefix,
       outputDescription: '',
@@ -397,7 +389,7 @@ export function registerAssistantTools(
   );
   add(
     'teamwork_share_preset',
-    'Publish a complete agent preset to Teamwork from any signed-in session; never use teamwork_artifact for a preset. teamId is required only with multiple teams and no team-bound preset. A configId and baseVersion update your own existing preset. Use a team model or inherit the session model. New assets are selected for the author. Updates keep existing version selections. The result separates publication, selection and sync. Host approval is required; when approval is disabled, use the console\'s Import a preset instead. Never read the Teamwork token or call the API through a shell. Remove local paths and secrets before publishing.',
+    'Publish a complete agent preset to Teamwork from any signed-in session; never use teamwork_artifact for a preset. teamId is required only with multiple teams and no team-bound preset. A configId and baseVersion update your own existing preset. A preset names no model. New assets are selected for the author. Updates keep existing version selections. The result separates publication, selection and sync. Host approval is required; when approval is disabled, use the console\'s Import a preset instead. Never read the Teamwork token or call the API through a shell. Remove local paths and secrets before publishing.',
     {
       type: 'object',
       properties: {
@@ -438,7 +430,7 @@ export function registerAssistantTools(
             version: { type: 'integer', minimum: 1, description: 'updateConfig: the version read from configs' },
             kind: { type: 'string', enum: ['model', 'preset', 'plugin'] },
             name: { type: 'string', maxLength: 120 },
-            data: { ...presetData, additionalProperties: true, description: `${presetData.description} A model's data is {provider, model, contextWindow, maxTokens}.` },
+            data: { ...presetData, additionalProperties: true, description: `A preset's: ${presetData.description} A model's data is {provider, model, contextWindow, maxTokens}.` },
             revision: { type: 'integer', minimum: 0, description: "setBudget: the policy's revision from budgets, 0 for a new one" },
             scope: { type: 'string', enum: ['team', 'member', 'default_member', 'provider'], description: 'setBudget: whose spend it limits' },
             subjectId: { type: 'string', description: "setBudget: a member's user id for member, a provider's name for provider, empty for team and default_member" },

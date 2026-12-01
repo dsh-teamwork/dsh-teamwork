@@ -15,7 +15,7 @@ const state: PanelState = {
   locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
   sync: { auto: true, running: false }, relay: 'connected', phones: [], session: null,
   teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }, { id: 'b', name: 'Beta', role: 'member', consoleUrl: 'https://example.com/teams/b', workspace: '/home/ada' }],
-  presets: ['a', 'b'].map(id => ({ id: `preset-${id}`, teamId: id, teamName: id, name: `Preset ${id}`, version: 1, description: 'Review', model: 'Model', assistant: false, modelAvailable: true, contextWindowMissing: false, modelOffline: false, tools: [], plugins: [] })),
+  presets: ['a', 'b'].map(id => ({ id: `preset-${id}`, teamId: id, teamName: id, name: `Preset ${id}`, version: 1, description: 'Review', assistant: false, tools: [], plugins: [] })),
   models: [], plugins: [],
 };
 /** DSH's workspaces: '/home/ada/work' is one, '/home/ada' (where DSH started) is not. */
@@ -59,7 +59,7 @@ test('offers local preset sharing with the same inline preview as plugins', asyn
   ]);
   vi.mocked(api.preparePresetShare).mockResolvedValue({
     previewId: 'preset-preview', teamId: 'a', localId: 'local-reviewer', targetId: '', targets: [],
-    config: { kind: 'preset', name: 'Local reviewer', data: { description: 'Review locally', systemPrompt: 'Review the code', inheritModel: true } },
+    config: { kind: 'preset', name: 'Local reviewer', data: { description: 'Review locally', systemPrompt: 'Review the code' } },
   });
   await mount();
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -448,10 +448,10 @@ test('offers the team’s presets that do not sync here and installs one on this
   expect(api.here).toHaveBeenCalledWith('a', 'x', true);
 });
 
-test('marks a team model without its context window, and a preset on it, as not ready with the reason', async () => {
+test('marks a team model without its context window as not ready with the reason, and no preset with it', async () => {
   const session = { id: 's', model: null, preset: null, started: false };
   const model = (id: string, name: string, contextWindowMissing: boolean) => ({ id, teamId: 'a', teamName: 'a', name, version: 1, model: id, contextWindowMissing, modelOffline: false });
-  const preset = { ...state.presets[0], model: 'Flash', modelAvailable: false, contextWindowMissing: true };
+  const preset = state.presets[0];
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session, presets: [preset], models: [
     { ...model('sized', 'Sized', false), contextWindow: 131072, maxTokens: 8192, vision: true },
     model('flash', 'Flash', true),
@@ -460,7 +460,8 @@ test('marks a team model without its context window, and a preset on it, as not 
   await mount(); await click('Choose');
   const reason = 'The team model “Flash” has no context window (contextWindow) configured';
   const row = (title: string) => [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === title)!;
-  expect(row('Preset a').textContent).toContain(reason);
+  // A preset names no model (platform ADR 0079), so a team model's limit never blocks one.
+  expect(row('Preset a').textContent).not.toContain(reason);
   const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.startsWith('Models'))!;
   await act(async () => tab.click());
   expect(row('Flash').textContent).toContain(reason);
@@ -478,15 +479,15 @@ test('marks a team model without its context window, and a preset on it, as not 
   expect(row('Sized').querySelector('button:disabled')).toBeNull();
 });
 
-test('marks a hosted model taken offline, and a preset on it, as not ready with the reason', async () => {
+test('marks a hosted model taken offline as not ready with the reason, and no preset with it', async () => {
   const session = { id: 's', model: null, preset: null, started: false };
   const model = (id: string, name: string, modelOffline: boolean) => ({ id, teamId: 'a', teamName: 'a', name, version: 1, model: id, contextWindowMissing: false, modelOffline });
-  const preset = { ...state.presets[0], model: 'Opus', modelAvailable: false, modelOffline: true };
+  const preset = state.presets[0];
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session, presets: [preset], models: [model('live', 'Live', false), model('opus', 'Opus', true)] });
   await mount(); await click('Choose');
   const reason = 'The team model “Opus” has been taken offline by the service that hosts it';
   const row = (title: string) => [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === title)!;
-  expect(row('Preset a').textContent).toContain(reason);
+  expect(row('Preset a').textContent).not.toContain(reason);
   const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.startsWith('Models'))!;
   await act(async () => tab.click());
   expect(row('Opus').textContent).toContain(reason);

@@ -10,14 +10,15 @@ const route = { provider: z.string().min(1), model: z.string().min(1), contextWi
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
 const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
-  z.object({ ...common, kind: z.literal('model'), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
+  // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
+  z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
+  // A preset names no model, as DSH's own agent presets do (platform ADR 0079): the session chooses its model.
   z.object({ ...common, kind: z.literal('preset'), data: z.object({
-    ...route, inheritModel: z.boolean().optional(), provider: route.provider.optional(), model: route.model.optional(), modelConfigId: z.string().min(1).optional(),
     avatar: z.string().optional(), description: z.string().optional(), instructions: z.string().optional(), outputDescription: z.string().optional(),
     pluginDependencies: z.array(z.object({pluginConfigId:z.string().min(1),version:z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/)})).max(30).optional(),
     requiredTools: z.array(z.string().min(1)).optional(), optionalTools: z.array(z.string().min(1)).optional(),
     systemPrompt: z.string().default(''),
-  }).refine(d => d.inheritModel ? !d.modelConfigId && !d.provider && !d.model && d.contextWindow === undefined && d.maxTokens === undefined : d.modelConfigId ? !d.provider && !d.model && d.contextWindow === undefined && d.maxTokens === undefined : !!d.provider && !!d.model, 'Invalid preset model reference') }),
+  }) }),
   z.object({ ...common, kind: z.literal('plugin'), data: pluginDataSchema }),
 ])) });
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
@@ -29,6 +30,9 @@ export type TeamConfig = TeamSnapshot['configs'][number];
 export const allConfigs = (snapshot?: Snapshot): TeamConfig[] => (snapshot?.teams ?? []).flatMap(team => team.configs);
 export const findConfig = (snapshot: Snapshot | undefined, id: string) => allConfigs(snapshot).find(c => c.id === id);
 /** The team a configuration belongs to. */
+/** A team's model by the id DSH selects it by. */
+export const teamModel = (snapshot: Snapshot | undefined, teamId: string, modelId: string) =>
+  snapshot?.teams.find(team => team.teamId === teamId)?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && c.modelId === modelId);
 export const teamOf = (snapshot: Snapshot | undefined, configId: string) => snapshot?.teams.find(team => team.configs.some(c => c.id === configId) || team.pluginVersions?.some(p=>p.configId===configId));
 /**
  * A server address as the plugin stores and calls it: https anywhere, plain http only on
@@ -517,45 +521,27 @@ export function pinnedPlugin(snapshot:Snapshot|undefined,id:string,version:strin
  const old=team?.pluginVersions?.find(p=>p.configId===id&&p.data.version===version);
  return old ? {id,kind:'plugin',name:old.name,version:1,data:old.data} : undefined;
 }
-export const inheritsModel = (config: TeamConfig) => config.kind === 'preset' && config.data.inheritModel === true;
-
-/** References resolve within the configuration's own team only; never across teams, never to local models. */
-export function modelData(snapshot: Snapshot, config: TeamConfig) {
-  if (config.kind === 'plugin' || config.kind === 'preset' && config.data.inheritModel) return undefined;
-  if (config.kind === 'preset' && config.data.modelConfigId) {
-    const model = teamOf(snapshot, config.id)?.configs.find(c => c.id === config.data.modelConfigId && c.kind === 'model');
-    return model?.kind === 'model' ? model.data : undefined;
-  }
-  return config.data;
-}
-
 /**
- * The name of the team model, or of the model a preset calls, that cannot run here. Without its `contextWindow`
- * the adapter cannot size it: a guessed window either overstates the model or leaves the host's
- * compaction, which reserves its headroom out of the window, no room at all. Nothing is guessed;
- * the model stays unusable until the team configures the real window.
+ * The name of the team model that cannot run here for want of its `contextWindow`. Without it the adapter cannot
+ * size it: a guessed window either overstates the model or leaves the host's compaction, which reserves its headroom
+ * out of the window, no room at all. Nothing is guessed; the model stays unusable until the team configures the real
+ * window.
  */
-export function unsizedModel(snapshot: Snapshot, config: TeamConfig): string | undefined {
-  const data = modelData(snapshot, config);
-  if (!data || data.contextWindow !== undefined) return undefined;
-  const model = config.kind === 'preset' && config.data.modelConfigId ? findConfig(snapshot, config.data.modelConfigId) : undefined;
-  return model?.name ?? (config.kind === 'preset' ? `${data.provider}/${data.model}` : config.name);
+export function unsizedModel(config: TeamConfig): string | undefined {
+  return config.kind === 'model' && config.data.contextWindow === undefined ? config.name : undefined;
 }
 /**
- * The name of the hosted model, or of the one a preset calls, that its service has taken out of service (`offline`):
- * offered to no session until it is back, when the team's configuration still names it.
+ * The name of the hosted model its service has taken out of service (`offline`): offered to no session until it is
+ * back, when the team's configuration still names it.
  */
-export function offlineModel(snapshot: Snapshot, config: TeamConfig): string | undefined {
-  const data = modelData(snapshot, config);
-  if (!data || !('offline' in data) || !data.offline) return undefined;
-  const model = config.kind === 'preset' && config.data.modelConfigId ? findConfig(snapshot, config.data.modelConfigId) : undefined;
-  return model?.name ?? config.name;
+export function offlineModel(config: TeamConfig): string | undefined {
+  return config.kind === 'model' && config.data.offline ? config.name : undefined;
 }
-/** Why a team model, or the model a preset calls, cannot run here, as the member reads it; the panel words its own. */
-export function modelLimitProblem(snapshot: Snapshot, config: TeamConfig): string | undefined {
-  const offline = offlineModel(snapshot, config);
+/** Why a team model cannot run here, as the member reads it; the panel words its own. */
+export function modelLimitProblem(config: TeamConfig): string | undefined {
+  const offline = offlineModel(config);
   if (offline !== undefined) return say('model.offline', { name: offline });
-  const name = unsizedModel(snapshot, config);
+  const name = unsizedModel(config);
   return name === undefined ? undefined : say('model.noContextWindow', { name });
 }
 

@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
-import { allConfigs, findConfig, ServerChoice, serverAddress, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { allConfigs, findConfig, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
@@ -18,7 +18,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { PresetContext } from './preset-context.js';
 import { PresetStamps, presetStampPath, sameRevision, toolReport, assertBlank } from './preset-session.js';
-import { modelData, modelLimitProblem, offlineModel, unsizedModel, inheritsModel, pinnedPlugin, type TeamConfig } from './client.js';
+import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
@@ -31,7 +31,7 @@ import { registerKnowledgeTool } from './knowledge-tool.js';
 import { knowledgeGuide } from './preset-context.js';
 import { registerBundledSkills } from './bundled-skills.js';
 import { teamworkSearch } from './web-search.js';
-import { isTeamProvider, platformAdapter, teamProvider, teamRoutes } from './platform-models.js';
+import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
 import { Bridge, bridgeRoute } from './bridge.js';
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import { PhoneSessionError, phonePresets } from './phone-session.js';
@@ -121,10 +121,9 @@ export async function apply(ctx: Context, config: Config) {
   const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
-      inheritModel: item.data.inheritModel, builtin: item.builtin, description: item.data.description ?? '', instructions: item.data.instructions ?? '', outputDescription: item.data.outputDescription ?? '',
+      builtin: item.builtin, description: item.data.description ?? '', instructions: item.data.instructions ?? '', outputDescription: item.data.outputDescription ?? '',
       pluginDependencies: item.data.pluginDependencies ?? [],
       requiredTools: item.data.requiredTools ?? [], optionalTools: item.data.optionalTools ?? [], systemPrompt: item.data.systemPrompt,
-      ...(item.data.modelConfigId ? {modelConfigId: item.data.modelConfigId} : {}),
       teamId: team.teamId, id: item.id, name: item.name, version: item.version,
     } }] }],
   }), () => {
@@ -223,32 +222,30 @@ export async function apply(ctx: Context, config: Config) {
     const saved = preview ? null : stamps.get(String(agent.id));
     const revision = latest ? latest.version === preset.version ? 'Up to date' : `Version v${latest.version} is available; a started session needs a new session to use it` : 'This preset is no longer in the team configuration';
     return [`${preset.name} · v${preset.version}`, `Source: team ${team?.teamName ?? preset.teamId} / preset ${preset.id}`, revision,
-      latest && snapshot && !inheritsModel(latest) && !modelData(snapshot,latest) ? 'The linked model is no longer available. Ask an admin to link a team model again.' : '',
-      latest && snapshot ? modelLimitProblem(snapshot,latest) ?? '' : '',
       saved && !sameRevision(saved,preset) ? `This session recorded v${saved.version}, which differs from the loaded version; inference is blocked. Start a new session.` : '',
       `Session model: ${agent.model.current()?.provider ?? "none"}/${agent.model.current()?.model ?? "none"}`,
-      `Preset model: ${preset.inheritModel ? 'the session’s model' : preset.modelConfigId ?? 'legacy own model'} · through the platform; the server always applies its current model policy`,
       `Description: ${preset.description || 'not set'}`, `Instructions: ${preset.instructions || 'not set'}`, `Deliverable: ${preset.outputDescription || 'not set'}`,
       'Prompt: your local prompt, followed by the team text below', preset.systemPrompt || '(no team text)',
       ...tools.map(t=>{ const declared=(team?.configs ?? []).filter(c=>c.kind==='plugin' && c.data.providesTools?.includes(t.name)); return `${t.required?'Required':'Optional'} tool ${t.name}: ${labels[t.state]}${declared.length ? '; declared by team plugin '+declared.map(c=>`${c.name} (/teamwork install ${c.id})`).join(', ') : ''}`; }),
       'Install or enable a missing tool in the local plugin manager; a preset never installs a plugin or grants a permission.',
     ].filter(Boolean).join('\n');
   };
-  /** Selects a team model, or a preset's own model, for this session only: under its team's provider. */
-  const selectTeamModel = (agent: Agent, id: string) => {
-    const team = teamOf(client.current(), id);
-    if (team) agent.model.select({ provider: teamProvider(team.teamId), model: id });
+  /** Selects a team model for this session only, under its team's provider, by its model id. */
+  const selectTeamModel = (agent: Agent, model: Extract<TeamConfig, { kind: 'model' }>) => {
+    const team = teamOf(client.current(), model.id);
+    if (team) agent.model.select({ provider: teamProvider(team.teamId), model: model.modelId });
   };
-  /** The reason a team model or preset id cannot run here (see modelLimitProblem), if any. */
-  const limitProblem = (id: string) => { const snapshot = client.current(), item = findConfig(snapshot, id); return snapshot && item ? modelLimitProblem(snapshot, item) : undefined; };
+  /** The team model a session's selection names, if it is still the team's. */
+  const selectedModel = (selection: { provider: string; model: string }) => teamModel(client.current(), teamIdOf(selection.provider), selection.model);
+  /** The reason a team model cannot run here (see modelLimitProblem), if any. */
+  const limitProblem = (selection: { provider: string; model: string }) => { const item = selectedModel(selection); return item ? modelLimitProblem(item) : undefined; };
   // Runs inside the host's model-switch compaction check, so a model without its window gets this reason, not that failure.
   ctx.on('agent/request', async ({agent}, next) => {
     const selection = agent.model.current();
-    const limit = selection && isTeamProvider(selection.provider) ? limitProblem(selection.model) : undefined;
+    const limit = selection && isTeamProvider(selection.provider) ? limitProblem(selection) : undefined;
     if (limit) throw new Error(limit);
     const preset = activePreset(agent);
     if (preset) {
-      if(preset.inheritModel && !agent.model.current())throw new Error('Choose a working local model first, or ask an admin to link a team model to the assistant.');
       if (preset.pluginDependencies?.length) await checkPlugins(preset);
       const saved = stamps.get(String(agent.id));
       if (saved && !sameRevision(saved,preset)) throw new Error('The team preset changed version since this session started. Start a new session.');
@@ -284,8 +281,8 @@ export async function apply(ctx: Context, config: Config) {
     if (!config.tokenFile || agent.status !== 'idle') return;
     const current = agent.model.current(), snapshot = client.current();
     if (isTeamProvider(current?.provider) || (current && await localCallable(current)) || !snapshot) return;
-    const fallback = allConfigs(snapshot).find(c => c.kind === 'model' && modelData(snapshot, c) && !modelLimitProblem(snapshot, c));
-    if (fallback && agent.status === 'idle') selectTeamModel(agent, fallback.id);
+    const fallback = allConfigs(snapshot).find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && !modelLimitProblem(c));
+    if (fallback && agent.status === 'idle') selectTeamModel(agent, fallback);
   };
   const readiness = async (agent:Agent, fresh=false) => {
     const selection=agent.model.current();
@@ -294,9 +291,9 @@ export async function apply(ctx: Context, config: Config) {
     if(isTeamProvider(selection.provider)) {
       if(!client.authenticated()) throw new PhoneSessionError('not_authenticated', 'Not signed in to the team model, or the sign-in expired. Run /teamwork login.');
       if(fresh) { try {await configSync.sync();} catch {throw new PhoneSessionError('unavailable', 'Could not verify team access. Check the connection and /teamwork status, and sign in again if needed.');} }
-      const snapshot=client.current(), item=findConfig(snapshot, selection.model);
-      if(!snapshot || !item || !modelData(snapshot,item)) throw new PhoneSessionError('model_unavailable', 'The team model was removed or its link is broken. Choose an available model; for a changed preset, start a new session.');
-      const limit=modelLimitProblem(snapshot,item);
+      const item=selectedModel(selection);
+      if(!item) throw new PhoneSessionError('model_unavailable', 'The team model was removed. Choose an available model.');
+      const limit=modelLimitProblem(item);
       if(limit) throw new PhoneSessionError('model_unavailable', limit);
     }
     const preset=activePreset(agent);
@@ -560,23 +557,18 @@ export async function apply(ctx: Context, config: Config) {
     list: () => client.current(),
     logout,
   });
-  // Selecting a team preset chooses a model for that session only, never the local default.
+  // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
   ctx.on('agent-preset/selected', (sessionId) => {
     const agent = ctx.agents.get(sessionId);
     if (!agent) return;
     const active = activePreset(agent);
     if (active) {
-      if (!active.inheritModel) selectTeamModel(agent, active.id);
       if (!sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
     } else keep(stamps.clear(String(agent.id)));
   });
-  ctx.on('agent/created', ({ agent, source }) => {
-    const snapshot = client.current();
-    const selected = ctx.agentPresets.presetForSession(agent.session);
-    const item = snapshot?.teams.flatMap(team => team.configs.filter(c => `team:${team.teamId}:${c.id}` === selected))[0];
+  ctx.on('agent/created', ({ agent }) => {
     const preset = activePreset(agent);
     if (preset && !stamps.get(String(agent.id))) stamp(agent,preset);
-    if (source !== 'resume' && item?.kind === 'preset' && !inheritsModel(item)) selectTeamModel(agent, item.id);
     adoptTeamModel(agent).catch(error => ctx.logger.warn('Could not choose a team model: %s', (error as Error).message));
     return undefined;
   });
@@ -586,8 +578,7 @@ export async function apply(ctx: Context, config: Config) {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
     if (!item || !team || item.kind === 'plugin') throw new Error(say('use.pick'));
-    if (!inheritsModel(item) && !modelData(snapshot!,item)) throw new Error(say('use.modelGone'));
-    const limit = modelLimitProblem(snapshot!, item);
+    const limit = modelLimitProblem(item);
     if (limit) throw new Error(limit);
     if (item.kind === 'preset') {
       assertBlank(ctx.agents.turnBoundaryOf(agent.session));
@@ -598,7 +589,7 @@ export async function apply(ctx: Context, config: Config) {
       await ctx.agentPresets.select(agent, `team:${team.teamId}:${item.id}`);
       const active = activePreset(agent); if (active && !sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
     }
-    if (!inheritsModel(item)) selectTeamModel(agent, item.id);
+    else selectTeamModel(agent, item);
     return { preset: item.kind === 'preset', text: say('use.done', { name: item.name }) };
   };
   /** Installs a pinned plugin disabled, enables it only when it adds configuration and overrides nothing. Callers confirm first. */
@@ -773,15 +764,10 @@ export async function apply(ctx: Context, config: Config) {
       const presets: PanelPreset[] = [];
       for (const team of snapshot?.teams ?? []) for (const item of team.configs) {
         if (item.kind !== 'preset') continue;
-        const linked = item.data.modelConfigId ? team.configs.find(c => c.id === item.data.modelConfigId) : undefined;
         const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []} as PresetContext;
         presets.push({
           id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
-          model: item.data.inheritModel ? null : item.data.modelConfigId ? linked?.name ?? item.data.modelConfigId : `${item.data.provider}/${item.data.model}`,
           assistant: item.builtin === 'team-assistant',
-          modelAvailable: inheritsModel(item) || !!modelData(snapshot!, item) && !unsizedModel(snapshot!, item) && !offlineModel(snapshot!, item),
-          contextWindowMissing: !!unsizedModel(snapshot!, item),
-          modelOffline: !!offlineModel(snapshot!, item),
           tools: agent ? requirements(agent, candidate) : toolReport(candidate, () => 'unknown'),
           plugins: item.data.pluginDependencies?.length ? await plugins({teamId:team.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext, readInventory) : [],
         });
@@ -812,7 +798,7 @@ export async function apply(ctx: Context, config: Config) {
             id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, version: c.version,
             model: c.data.model,
             contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision,
-            contextWindowMissing: !!unsizedModel(snapshot!, c), modelOffline: !!offlineModel(snapshot!, c),
+            contextWindowMissing: !!unsizedModel(c), modelOffline: !!offlineModel(c),
           }] : [])),
         plugins: (await plugins(undefined, readInventory)).map(plugin => {
           const team = teamOf(snapshot, plugin.id);
@@ -951,7 +937,7 @@ export async function apply(ctx: Context, config: Config) {
           if (action === 'authorize') { await authorize(id ?? ''); return { kind: 'success', text: 'Authorized. Run /teamwork status to see the sync status.' }; }
           if (action === 'sync') {
             await configSync.sync();
-            const synced = client.current(), problems = [...new Set(allConfigs(synced).filter(c => c.kind === 'model').flatMap(c => modelLimitProblem(synced!, c) ?? []))];
+            const synced = client.current(), problems = [...new Set(allConfigs(synced).filter(c => c.kind === 'model').flatMap(c => modelLimitProblem(c) ?? []))];
             return { kind: 'success', text: ['Team configuration synced; your local configuration is unchanged.', ...problems].join('\n') };
           }
           if (action === 'pin' && requestedId === 'reset') {
@@ -988,12 +974,9 @@ export async function apply(ctx: Context, config: Config) {
           }
           if (action === 'new') {
             if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
-            if (!inheritsModel(item) && !modelData(snapshot!,item)) throw new Error(say('use.modelGone'));
-            const limit = modelLimitProblem(snapshot!, item);
-            if (limit) throw new Error(limit);
             const sessionId = `team-${crypto.randomUUID()}` as SessionId;
             const agentPreset = `team:${team!.teamId}:${item.id}`;
-            await child.agents.create({sessionId, meta:{cwd:agent.session.header.cwd,agentPreset}, setup:async agentCtx=>{await child.agentPresets.mount(agentCtx,agentPreset);}, ...(inheritsModel(item) && agent.model.current() ? {agentOptions:agent.model.current()} : {})});
+            await child.agents.create({sessionId, meta:{cwd:agent.session.header.cwd,agentPreset}, setup:async agentCtx=>{await child.agentPresets.mount(agentCtx,agentPreset);}, ...(agent.model.current() ? {agentOptions:agent.model.current()} : {})});
             return {kind:'success',text:`Created session ${sessionId} with ${item.name} v${item.version}. Open it from the session list; the original session and its history are unchanged.`};
           }
           if (action === 'use') {

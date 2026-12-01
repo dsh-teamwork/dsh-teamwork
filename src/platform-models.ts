@@ -4,11 +4,13 @@ import { resolveImageAttachmentAccess, resolveRetryPolicy } from '@deepseek-ai/d
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import type { Model } from '@earendil-works/pi-ai';
 import type { AdapterRegistrationHandle, LlmAdapter } from '@deepseek-ai/dsh-llm';
-import { modelData, type TeamworkClient, type Snapshot } from './client.js';
+import type { TeamworkClient, Snapshot } from './client.js';
 const prefix = 'teamwork-platform-';
 /** Each team is its own provider route, so DSH's model menu groups a team's models under the team's name. */
 export const teamProvider = (teamId: string) => prefix + teamId;
 export const isTeamProvider = (provider: string | undefined) => !!provider?.startsWith(prefix);
+/** The team a team provider's route belongs to. */
+export const teamIdOf = (provider: string) => provider.slice(prefix.length);
 /** Provider credentials never exist here: the adapter authenticates only to platform. */
 /** How DSH's model picker heads a team's models: `Teamwork <team>`, apart from the member's own providers. */
 export const teamGroupName = (teamName: string) => `Teamwork ${teamName}`;
@@ -21,9 +23,8 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
     override async listModels(provider: string) {
       const models = await super.listModels(provider);
       const team = client.current()?.teams.find(team => teamProvider(team.teamId) === provider);
-      const configs = new Map(team?.configs.flatMap(config => config.kind === 'model' ? [[config.id, config.data.model] as const] : []));
-      // A team model's id is its configuration's, which names nothing a person recognises; the model it calls does.
-      // DSH, the console and the phone show it under the name (relay-client's modelDetail).
+      const configs = new Map(team?.configs.flatMap(config => config.kind === 'model' ? [[config.modelId, config.data.model] as const] : []));
+      // The description is the upstream model it calls, which its readable id is derived from (platform ADR 0080).
       return models.filter(model => configs.has(model.id)).map(model => ({ ...model, description: configs.get(model.id) }));
     }
   }
@@ -32,15 +33,17 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
       const snapshot = client.current();
       if (snapshot === previous) return profiles;
       previous = snapshot;
-      const baseUrl = `${client.endpoint.replace(/\/$/, '')}/api/llm`;
       profiles = new Map((snapshot?.teams ?? []).map(team => {
         const provider = teamProvider(team.teamId);
-        // A model without its contextWindow, or one taken offline, is not offered at all (see modelLimitProblem); the
-        // plugin says why.
+        // The gateway takes the team from the path and the model by its id in that team (platform ADR 0080).
+        const baseUrl = `${client.endpoint.replace(/\/$/, '')}/api/llm/teams/${encodeURIComponent(team.teamId)}`;
+        // Only a team model is a model: a preset names none (platform ADR 0079). One without its contextWindow, or
+        // taken offline, is not offered at all (see modelLimitProblem); the plugin says why.
         const models: Model<'openai-completions'>[] = team.configs.flatMap(c => {
-          const data = c.kind === 'plugin' ? undefined : modelData(snapshot!, c);
-          if (data?.contextWindow === undefined || ('offline' in data && data.offline)) return [];
-          const efforts = 'reasoningEfforts' in data ? data.reasoningEfforts ?? [] : [];
+          if (c.kind !== 'model') return [];
+          const { data } = c, contextWindow = data.contextWindow;
+          if (contextWindow === undefined || data.offline) return [];
+          const efforts = data.reasoningEfforts ?? [];
           const thinkingLevelMap = {
             off: null,
             minimal: efforts.includes('minimal') ? 'minimal' : null,
@@ -54,8 +57,8 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
           // OpenAI reasoning_effort (the gateway translates it) and a system role every upstream
           // accepts. Without efforts, `reasoning: false` keeps the effort out of the request.
           return [{
-            id: c.id, name: c.name, provider, api: 'openai-completions' as const, baseUrl,
-            reasoning: efforts.length > 0, thinkingLevelMap, compat: { supportsDeveloperRole: false, supportsReasoningEffort: true, thinkingFormat: 'openai' }, input: 'vision' in data && data.vision ? ['text' as const, 'image' as const] : ['text' as const], contextWindow: data.contextWindow, maxTokens: data.maxTokens ?? Math.min(4096, data.contextWindow),
+            id: c.modelId, name: c.name, provider, api: 'openai-completions' as const, baseUrl,
+            reasoning: efforts.length > 0, thinkingLevelMap, compat: { supportsDeveloperRole: false, supportsReasoningEffort: true, thinkingFormat: 'openai' }, input: data.vision ? ['text' as const, 'image' as const] : ['text' as const], contextWindow, maxTokens: data.maxTokens ?? Math.min(4096, contextWindow),
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           }];
         });
@@ -70,7 +73,6 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
           configuredMaxTokens: new Map(),
           piProvider: { id: provider, name: teamGroupName(team.teamName), baseUrl,
             auth: { apiKey: { name: 'Platform session', resolve: async ({ credential }) => ({ auth: { apiKey: credential?.key }, source: 'Platform session' }) } },
-            // Preset IDs remain resolvable for active and saved sessions.
             getModels: () => models,
             stream: (model, context, options) => api.stream(model, context, options),
             streamSimple: (model, context, options) => api.streamSimple(model, context, {

@@ -1,10 +1,12 @@
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai';
 import type { Context } from '@deepseek-ai/cordis';
 import type { AdapterRegistrationHandle, LlmAdapter } from '@deepseek-ai/dsh-llm';
-import { type TeamworkClient } from './client.js';
+import type { TeamworkClient } from './client.js';
 /** Each team is its own provider route, so DSH's model menu groups a team's models under the team's name. */
 export declare const teamProvider: (teamId: string) => string;
 export declare const isTeamProvider: (provider: string | undefined) => boolean;
+/** The team a team provider's route belongs to. */
+export declare const teamIdOf: (provider: string) => string;
 /** Provider credentials never exist here: the adapter authenticates only to platform. */
 /** How DSH's model picker heads a team's models: `Teamwork <team>`, apart from the member's own providers. */
 export declare const teamGroupName: (teamName: string) => string;
