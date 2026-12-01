@@ -33,11 +33,15 @@ with `dsh-hmr` reloading it, and boots `dsh web`; arguments after `pnpm dev` rea
 its sign-in cache. On exit the browser bundle is rebuilt without source maps.
 
 The real-host suites install the packed plugin in temporary profiles and use
-an isolated local fixture registry and package store:
+an isolated local fixture registry and package store. DSH installs with the
+pnpm on `PATH`, and its profiles need pnpm 11 (a `pnpm-workspace.yaml` holding
+only `allowBuilds`; pnpm 9 refuses it with "packages field missing or empty"),
+so put pnpm 11 ahead of the repository's own:
 
 ```sh
-npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.2.2-rc.3
+npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.2.2-rc.3 pnpm@11
 export DSH_CLI=/tmp/dsh-test-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js
+export PATH=/tmp/dsh-test-runtime/node_modules/.bin:$PATH
 pnpm test:host
 pnpm test:presets
 pnpm test:assistant

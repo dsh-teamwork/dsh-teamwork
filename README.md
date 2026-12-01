@@ -113,7 +113,8 @@ Replace `web` with your custom profile name where appropriate.
 | CI host versions | `0.2.2-rc.1`, `0.2.2-rc.2`, `0.2.2-rc.3` |
 | Node.js | Follow your DSH runtime's requirement; the current RC line requires Node.js 24.9+. Desktop supplies its runtime. |
 
-CI uses Linux and pnpm 9.15.9. Other host and package-manager combinations
+CI uses Linux, builds with pnpm 9.15.9 and runs the DSH host with pnpm 11.
+Other host and package-manager combinations
 follow their own build-script and installation policies. See
 [installation troubleshooting](docs/en/guide.md#installation-and-updates).
 
