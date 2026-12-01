@@ -256,7 +256,7 @@ export class TeamworkClient {
   /** Proposes `text` as a document's next version on `baseVersion`. A plugin's change is always a proposal: an editor accepts it. */
   async proposeKnowledge(teamId:string,documentId:string,input:{baseVersion:number;text:string;note:string;computer:string;sessionId:string},signal:AbortSignal) {
     const epoch=this.epoch;
-    const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),baseVersion:z.number().int(),state:z.string()})
+    const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),baseVersion:z.number().int(),state:z.string(),version:z.number().int()})
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}/proposals`,{method:'POST',body:JSON.stringify(input)},signal));
     if(epoch!==this.epoch)throw new Error('Account changed during the proposal');
     return proposal;

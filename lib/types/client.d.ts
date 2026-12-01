@@ -375,6 +375,7 @@ export declare class TeamworkClient {
         documentTitle: string;
         baseVersion: number;
         state: string;
+        version: number;
     }>;
     /** The files of an artifact's version, fetched through a view address minted for this member, as the console's frame fetches them. */
     readArtifact(teamId: string, artifactId: string, version: number, signal: AbortSignal): Promise<{

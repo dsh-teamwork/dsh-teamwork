@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+- In a knowledge space that takes changes directly (platform ADR 0081), the
+  agent of a member who edits it saves its change as the next version at once,
+  and `teamwork_knowledge` says so; the space's owner is told and can undo it.
+  Elsewhere the change is still a proposal for an editor. The knowledge guide
+  in every session says which happens. Older servers answer every change as a
+  proposal, as before.
+
 ## 0.27.0
 
 - A team model's ID in DSH is its readable model ID (platform ADR 0080), such

@@ -1,8 +1,9 @@
 /**
- * `teamwork_knowledge`: the agent proposes a change to a team knowledge document (docs/tech/knowledge.md in the
- * platform repository). Reading needs no tool, since the agent searches the synced copy (src/knowledge-sync.ts) with
- * its own file tools. The one action is `propose`: a plugin's change is always a proposal, recorded as the agent's,
- * and only an editor of the document's space makes it a version. Nothing here writes a version or changes access.
+ * `teamwork_knowledge`: the agent changes a team knowledge document (docs/tech/knowledge.md in the platform
+ * repository). Reading needs no tool, since the agent searches the synced copy (src/knowledge-sync.ts) with its own
+ * file tools. The one action is `propose`, recorded as the agent's: in a space that takes an editor's agent's changes
+ * directly, and for a member who edits it, the server saves it as the next version at once and tells the space's
+ * owner (platform ADR 0081); otherwise it is a proposal an editor accepts or declines. Nothing here changes access.
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
  */
 import type { Context } from '@deepseek-ai/cordis';
