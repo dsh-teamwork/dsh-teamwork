@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.27.1
 
 - In a knowledge space that takes changes directly (platform ADR 0081), the
   agent of a member who edits it saves its change as the next version at once,
