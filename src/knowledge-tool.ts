@@ -1,8 +1,9 @@
 /**
- * `teamwork_knowledge`: the agent proposes a change to a team knowledge document (docs/tech/knowledge.md in the
- * platform repository). Reading needs no tool, since the agent searches the synced copy (src/knowledge-sync.ts) with
- * its own file tools. The one action is `propose`: a plugin's change is always a proposal, recorded as the agent's,
- * and only an editor of the document's space makes it a version. Nothing here writes a version or changes access.
+ * `teamwork_knowledge`: the agent changes a team knowledge document (docs/tech/knowledge.md in the platform
+ * repository). Reading needs no tool, since the agent searches the synced copy (src/knowledge-sync.ts) with its own
+ * file tools. The one action is `propose`, recorded as the agent's: in a space that takes an editor's agent's changes
+ * directly, and for a member who edits it, the server saves it as the next version at once and tells the space's
+ * owner (platform ADR 0081); otherwise it is a proposal an editor accepts or declines. Nothing here changes access.
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
  */
 import type { Context } from '@deepseek-ai/cordis';
@@ -90,11 +91,11 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     ctx.tools.register({
       name: 'teamwork_knowledge',
       description:
-        "Propose a change to one of the team's knowledge documents (pages), which you read in the read-only synced copy. " +
+        "Change one of the team's knowledge documents (pages), which you read in the read-only synced copy. " +
         'Give its documentId and, as baseVersion, the version your change starts from: both are in the copy\'s front matter line knowledge: {documentId}@{version}. ' +
         'Give the complete new Markdown text as content, or as path, a file in this workspace holding it (a copy of the synced file with your change is fine; its knowledge: line is removed). ' +
         'To attach images or files, name each in the text as ![[name]] (an image, shown) or [[name]] (a file, linked) and pass the files as attachments; they are uploaded under their file names before the proposal. ' +
-        'The proposal is not a new version: an editor of the document\'s space reviews the difference and accepts or declines it. You cannot write a version or change who may read a document.',
+        'When the member edits the document\'s space and the space takes changes directly, your change is saved as the next version at once and the space\'s owner is told; otherwise it is a proposal that an editor of the space accepts or declines. The result says which. You cannot change who may read a document.',
       parameters: {
         type: 'object',
         properties: {
@@ -114,18 +115,20 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           type: 'object',
           properties: {
             teamId: { type: 'string' }, documentId: { type: 'string' }, title: { type: 'string' }, proposalId: { type: 'string' },
-            baseVersion: { type: 'integer' }, stale: { type: 'boolean' }, version: { type: 'integer' }, text: { type: 'string' },
+            baseVersion: { type: 'integer' }, saved: { type: 'boolean' }, stale: { type: 'boolean' }, version: { type: 'integer' }, text: { type: 'string' },
             attachments: { type: 'array', items: { type: 'string' } },
           },
           required: ['teamId', 'documentId'],
           additionalProperties: false,
         },
         render: (_args, value) => {
-          const v = value as { documentId: string; title?: string; proposalId?: string; baseVersion?: number; stale?: boolean; version?: number; text?: string; attachments?: string[] };
+          const v = value as { documentId: string; title?: string; proposalId?: string; baseVersion?: number; saved?: boolean; stale?: boolean; version?: number; text?: string; attachments?: string[] };
           const attached = v.attachments?.length ? ` Attached ${v.attachments.join(', ')}.` : '';
           const text = v.stale
             ? `Not proposed: document ${v.documentId} is at version ${v.version} now, not the version your change started from. Its current text follows. Reapply your change to it, then propose again with baseVersion ${v.version}.\n\n${v.text}`
-            : `Proposed a change to "${v.title}" (document ${v.documentId}, on version ${v.baseVersion}) as proposal ${v.proposalId}.${attached} It is not in the document yet: an editor of its space reviews the difference and accepts or declines it. Tell the member so.`;
+            : v.saved
+              ? `Saved your change to "${v.title}" (document ${v.documentId}) as version ${v.version}.${attached} The space takes an editor's agent's changes directly, so it is in the document now, and the space's owner is told and can undo it. Tell the member so.`
+              : `Proposed a change to "${v.title}" (document ${v.documentId}, on version ${v.baseVersion}) as proposal ${v.proposalId}.${attached} It is not in the document yet: an editor of its space reviews the difference and accepts or declines it. Tell the member so.`;
           return [{ type: 'text', text }];
         },
         // Only a sent proposal is a card in the conversation; a stale answer is the agent's to act on.
@@ -153,7 +156,8 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           const proposal = await client.proposeKnowledge(synced.teamId, args.documentId, {
             baseVersion: args.baseVersion, text, note: args.note, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '',
           }, exec.signal);
-          return { teamId: synced.teamId, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
+          const saved = proposal.state === 'accepted';
+          return { teamId: synced.teamId, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, ...(saved ? { saved, version: proposal.version } : {}), ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
         } catch (error) {
           if (!(error instanceof KnowledgeError)) throw error;
           if (error.code === 'knowledge_stale') {

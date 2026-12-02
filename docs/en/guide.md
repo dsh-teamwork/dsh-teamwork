@@ -193,10 +193,12 @@ documents are downloaded, and a document you may no longer read is deleted from
 the copy on the next sync. A document's images and files are beside it, in a
 `{title}.files` folder; its text names them as `![[name]]` or `[[name]]`.
 
-An agent never changes a document. Its `teamwork_knowledge` tool sends a
-proposal, with any new image or file it names attached (at most 20 MiB each),
-and an editor of the document's space accepts or declines it in the
-console; until then the document is unchanged. Signing out removes the copy.
+An agent changes a document with its `teamwork_knowledge` tool, with any new
+image or file the text names attached (at most 20 MiB each). In a space that
+takes changes directly, your agent's change is saved as the next version at
+once if you edit that space, and the space's owner is told and can undo it.
+Otherwise it is a proposal, which an editor of the space accepts or declines in
+the console; until then the document is unchanged. Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
 ## Commands

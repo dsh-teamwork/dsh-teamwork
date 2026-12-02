@@ -156,6 +156,8 @@ function server(teams: () => KnowledgeManifest) {
   const files = new Map<string, string>();
   const fetched: string[] = [];
   const proposals: unknown[] = [];
+  /** Whether the space takes the member's agent's changes directly, as the server decides (platform ADR 0081). */
+  const space = { direct: false };
   const request = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url));
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -182,7 +184,8 @@ function server(teams: () => KnowledgeManifest) {
         const body = JSON.parse(String(init!.body));
         if (body.baseVersion !== versions.length) return json(409, { error: 'knowledge_stale' });
         proposals.push(body);
-        return json(201, { id: 'p1', documentId: document[1], documentTitle: 'T', baseVersion: body.baseVersion, state: 'pending' });
+        if (space.direct) versions.push(body.text);
+        return json(201, { id: 'p1', documentId: document[1], documentTitle: 'T', baseVersion: body.baseVersion, state: space.direct ? 'accepted' : 'pending', version: space.direct ? versions.length : 0 });
       }
       const n = Number(searchParams.get('version') || versions.length);
       fetched.push(`${document[1]}@${n}`);
@@ -190,7 +193,7 @@ function server(teams: () => KnowledgeManifest) {
     }
     return json(404, { error: 'not_found' });
   });
-  return { texts, files, fetched, proposals, request };
+  return { texts, files, fetched, proposals, space, request };
 }
 
 async function signedIn(request: typeof fetch) {
@@ -315,6 +318,12 @@ test('the tool proposes to the synced document\'s team without front matter, and
     expect(tool.output.render({}, stale)[0].text).toMatch(/at version 2 now[\s\S]*baseVersion 2\.\n\n# v2$/);
     await expect(tool.execute({ action: 'propose', documentId: 'nope', baseVersion: 1, note: 'x', content: '#' }, exec)).rejects.toThrow(/not in this member's synced knowledge/);
     await expect(tool.execute({ action: 'write', documentId: 'd1', baseVersion: 1, note: 'x', content: '#' }, exec)).rejects.toThrow();
+
+    // In a space that takes the editor's agent's changes directly, the server saves the version at once, and the answer says so.
+    s.space.direct = true;
+    const saved = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 2, note: 'Direct', content: '# v3' }, exec);
+    expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, saved: true, version: 3 });
+    expect(tool.output.render({}, saved)[0].text).toMatch(/as version 3[\s\S]*in the document now/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
