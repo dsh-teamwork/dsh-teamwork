@@ -10,8 +10,9 @@ export declare function teamIconAddress(icon: string | null | undefined, endpoin
  * An account's picture as the panel loads it (platform ADR 0085, 0087). The server keeps an uploaded picture, and now
  * Google's, in its own avatar storage and names it by path, which becomes this server's full address. An account made
  * earlier may still hold Google's `https` address until its owner next signs in with Google; the panel shows that too,
- * as the web console does, and loads it without a referrer. Anything else is dropped, and the panel draws the face
- * the account's id picks.
+ * as the web console does, and loads it without a referrer. A drawn face the person chose, `pf:` and its name
+ * (platform ADR 0089), is kept as it is for `PersonAvatar` to draw. Anything else is dropped, and the panel draws the
+ * face the account's id picks.
  */
 export declare function accountImage(image: string | null | undefined, endpoint: string): string | null;
 //# sourceMappingURL=team-icon.d.ts.map
