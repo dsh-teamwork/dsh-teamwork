@@ -16,11 +16,13 @@ export function teamIconAddress(icon: string | null | undefined, endpoint: strin
  * An account's picture as the panel loads it (platform ADR 0085, 0087). The server keeps an uploaded picture, and now
  * Google's, in its own avatar storage and names it by path, which becomes this server's full address. An account made
  * earlier may still hold Google's `https` address until its owner next signs in with Google; the panel shows that too,
- * as the web console does, and loads it without a referrer. Anything else is dropped, and the panel draws the face
- * the account's id picks.
+ * as the web console does, and loads it without a referrer. A drawn face the person chose, `pf:` and its name
+ * (platform ADR 0089), is kept as it is for `PersonAvatar` to draw. Anything else is dropped, and the panel draws the
+ * face the account's id picks.
  */
 export function accountImage(image: string | null | undefined, endpoint: string): string | null {
   if (!image) return null;
+  if (/^pf:[a-z][a-z0-9-]{0,39}\.(short|bun|long)\.(left|right)$/.test(image)) return image;
   if (/^\/api\/avatars\/[A-Za-z0-9_-]{1,32}$/.test(image)) return `${endpoint.replace(/\/+$/, '')}${image}`;
   try { return new URL(image).protocol === 'https:' ? image : null; } catch { return null; }
 }
