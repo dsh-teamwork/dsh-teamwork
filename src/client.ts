@@ -443,7 +443,8 @@ export class TeamworkClient {
     return {
       configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
       choices: z.object({ defaults: z.record(z.string(), z.object({ version: z.number() })), users: z.record(z.string(), z.number()) }).parse(choices),
-      members: z.object({ members: z.array(z.object({ userId: z.string(), email: z.string().nullable().optional(), handle: z.string().nullable().optional(), name: z.string().nullable().optional() })) }).parse(team).members,
+      // A teammate is named by name and handle; the server gives their email to the team's admin alone (platform ADR 0088).
+      members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional() })) }).parse(team).members,
     };
   }
   /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */

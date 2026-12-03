@@ -460,8 +460,7 @@ export declare class TeamworkClient {
         };
         members: {
             userId: string;
-            email?: string | null | undefined;
-            handle?: string | null | undefined;
+            handle?: string | undefined;
             name?: string | null | undefined;
         }[];
     }>;
