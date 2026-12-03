@@ -647,7 +647,7 @@ export async function apply(ctx: Context, config: Config) {
             id: c.id, kind: c.kind as PanelCatalogItem['kind'], name: c.name,
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
-            author: c.assetOwnerId ? member?.name || member?.email || '' : '',
+            author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             users: choices.users[c.id] ?? 0,
             recommended: !c.assetOwnerId || (choices.defaults[c.id]?.version ?? 0) > 0,
           };
