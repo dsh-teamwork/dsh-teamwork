@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Avatar, Badge, Button, Disclosure, StepMark, Checkbox, Confirm, Panel, SegmentedTabs, Select, STYLE_ELEMENT_ID, Switch, Tabs, css, ensureStyles } from '../src/index.js';
+import { Avatar, Badge, Button, DetailHeader, DetailSection, Disclosure, Icon, Input, Monogram, PageHeader, SettingRow, StepMark, Checkbox, Confirm, Panel, SegmentedTabs, Select, STYLE_ELEMENT_ID, Switch, Tabs, css, ensureStyles } from '../src/index.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -210,6 +210,58 @@ describe('@dsh-teamwork/ui', () => {
     act(() => { details.open = true; });
     expect(shown('closed')).toBe(false); expect(shown('open')).toBe(true);
     expect(container.querySelector('summary')!.textContent).toBe('Files (3)');
+  });
+
+  it('heads a detail page and names its sections and settings rows', () => {
+    const { container } = render(<>
+      <DetailHeader icon="layers" title="Alpha" meta={<Badge>Admin</Badge>} actions={<Button>Open</Button>} />
+      <DetailSection title="Usage" count={3} action={<Button>More</Button>}>
+        <ul className="twui-setting-rows"><SettingRow title="Sync" description="Every minute"><Button>Refresh</Button></SettingRow></ul>
+      </DetailSection>
+    </>);
+    expect(container.querySelector('.twui-detail-title')!.tagName).toBe('H2');
+    expect(container.querySelector('.twui-detail-actions')!.textContent).toBe('Open');
+    const section = container.querySelector('section')!;
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)!.textContent).toBe('Usage');
+    expect(section.querySelector('.twui-section-count')!.textContent).toBe('3');
+    const row = section.querySelector('.twui-setting-row')!;
+    expect(row.querySelector('.twui-setting-title')!.textContent).toBe('Sync');
+    expect(row.querySelector('.twui-setting-desc')!.textContent).toBe('Every minute');
+  });
+
+  it('heads a page with its intro and actions, and opens a settings row below its line', () => {
+    const { container } = render(<>
+      <PageHeader title="Devices" description="Use this DSH elsewhere" actions={<Button>Pair</Button>} />
+      <ul className="twui-setting-rows"><SettingRow title="PIN" below={<p>form</p>}><Button>Change</Button></SettingRow></ul>
+    </>);
+    expect(container.querySelector('.twui-page-title')!.textContent).toBe('Devices');
+    expect(container.querySelector('.twui-page-intro')!.textContent).toBe('Use this DSH elsewhere');
+    expect(container.querySelector('.twui-page-toolbar')!.textContent).toBe('Pair');
+    expect(container.querySelector('.twui-setting-control')!.textContent).toBe('Change');
+    expect(container.querySelector('.twui-setting-below')!.textContent).toBe('form');
+  });
+
+  it('draws a search field with its glyph inside the frame and the props on the input', () => {
+    const typed: string[] = [];
+    const { container } = render(<Input type="search" icon="search" className="wide" aria-label="Search" value="" onChange={e => typed.push(e.target.value)} />);
+    const frame = container.firstElementChild!;
+    expect(frame.className).toBe('twui-input twui-input-framed wide');
+    expect(frame.querySelector('.twui-input-icon svg')).not.toBeNull();
+    const input = frame.querySelector('input')!;
+    expect(input.getAttribute('aria-label')).toBe('Search');
+    expect(input.type).toBe('search');
+    expect(container.querySelectorAll('input.twui-input')).toHaveLength(0);
+  });
+
+  it('draws the web platform’s feature glyphs with the same line as DSH’s control glyphs, and its team initials', () => {
+    const { container } = render(<><Icon name="library" /><Icon name="check" /><Monogram text="Acme Infra" /><Monogram text="design" /></>);
+    const [library, check] = [...container.querySelectorAll('svg')];
+    expect(library!.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(library!.getAttribute('stroke-width')).toBe('1.5');
+    expect(library!.getAttribute('stroke-linecap')).toBe('round');
+    expect(check!.getAttribute('viewBox')).toBe('0 0 16 16');
+    expect(check!.getAttribute('stroke-width')).toBe('1');
+    expect([...container.querySelectorAll('.twui-monogram')].map(m => m.textContent)).toEqual(['AI', 'D']);
   });
 
   it('draws focus with DSH’s ring tokens without reshaping the control, and skins scrollbars with DSH’s tokens', () => {

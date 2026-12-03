@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel,
-  SegmentedTabs, Shell, Skeleton, Switch, Tabs, Toast, Tooltip, Select, Monogram, StepMark, Avatar, UIRoot, type Tone,
+  Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel,
+  DetailHeader, DetailSection, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type Tone,
 } from '@dsh-teamwork/ui';
 import qrcode from 'qrcode-generator';
+import { PersonAvatar } from './PersonAvatar.js';
+import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelArtifactList, PanelArtifactListName, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelArtifactList, PanelArtifactListName, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
@@ -182,8 +184,10 @@ function useTeamworkHost(dsh: Host) {
   }, [notify, refresh, t]);
 
   const toastNode = toast && <Toast tone={toast.tone}>{toast.message}</Toast>;
-  const retry = <Button size="sm" icon="refresh" onClick={() => void refresh()}>{t('common.retry')}</Button>;
-  return { state, loadError, refresh, locale, t, notify, run, toastNode, retry };
+  // As DSH's lists: an outlined Retry, small beside a notice and full size on a page that failed.
+  const retry = <Button size="sm" onClick={() => void refresh()}>{t('common.retry')}</Button>;
+  const retryPage = <Button onClick={() => void refresh()}>{t('common.retry')}</Button>;
+  return { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage };
 }
 
 /** The account's profile, read once signed in and again on `retry`; undefined while it loads. */
@@ -203,7 +207,7 @@ function useProfile(authenticated: boolean | undefined, server: string | undefin
 
 /** The Teamwork screen in DSH's main column: sign-in, or a navigation column and the browsed team's pages. */
 export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; renderFactorySlot: RenderFactorySlot }) {
-  const { state, loadError, refresh, locale, t, notify, run, toastNode, retry } = useTeamworkHost(dsh);
+  const { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const inWindow = useSyncExternalStore(settingsWindow.subscribe, settingsWindow.getSnapshot);
   const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
@@ -293,8 +297,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   if (!state) {
     return (
       <Words.Provider value={t}>
-        <Panel label="Teamwork" header={loadError ? undefined : <HeaderSkeleton />}>
-          {loadError ? <Banner tone="danger" title={t('load.failed')} action={retry}>{describe(t, loadError)}</Banner> : <ListSkeleton />}
+        <Panel label="Teamwork" header={loadError ? undefined : <HeaderSkeleton />} centered={!!loadError}>
+          {loadError ? <ErrorState title={t('load.failed')} action={retryPage}>{describe(t, loadError)}</ErrorState> : <ListSkeleton />}
         </Panel>
       </Words.Provider>
     );
@@ -315,7 +319,12 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const shown: Page = choosing ? 'choose' : page === 'choose' ? 'home' : page;
   const pending = state.phones.filter(p => p.status === 'pending').length;
   const manage = (next: Tab = 'presets') => { setTab(next); navigate('resources'); };
-  const noTeam = <EmptyState icon="layers" title={t('noTeam.title')} action={<div className="twui-row"><Button trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('noTeam.open')}</Button><Button icon="refresh" onClick={() => run(() => api.sync(), t('noTeam.refreshed'))}>{t('noTeam.refresh')}</Button></div>}>{t('noTeam.body')}</EmptyState>;
+  const noTeam = <Onboarding title={t('noTeam.title')} subtitle={t('noTeam.body')}>
+    <div className="twui-onboarding-start">
+      <Button variant="primary" size="lg" block trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('noTeam.open')}</Button>
+      <Button size="lg" block icon="refresh" onClick={() => run(() => api.sync(), t('noTeam.refreshed'))}>{t('noTeam.refresh')}</Button>
+    </div>
+  </Onboarding>;
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
   const title: Record<Page, string> = {
     home: t('page.home'), knowledge: t('knowledge.title'), artifacts: t('artifacts.title'), resources: t('settings.resources'),
@@ -328,14 +337,14 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon="book" label={t('knowledge.title')} current={shown === 'knowledge'} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
+          <NavItem icon="library" label={t('knowledge.title')} current={shown === 'knowledge'} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
             signal={!!state.knowledge.lastError} onClick={() => navigate('knowledge')} />
-          <NavItem icon="box" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
+          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
         </>}
         navFoot={<NavFoot state={state} budget={browsed ? (summary === undefined ? undefined : summary?.budget ?? null) : false} run={run}
           settings={<NavItem icon="settings" label={t('settings.title')} current={shown === 'settings'} signal={!!pending} count={pending || undefined} onClick={() => { if (!(inWindow && settingsWindow.open())) openSettings(section); }} />} />}>
-        {loadError !== undefined && <Banner tone="danger" title={t('load.stale')} action={retry}>{describe(t, loadError)}</Banner>}
+        {loadError !== undefined && <StatusNotice action={retry}>{t('load.staleLine', { reason: describe(t, loadError) })}</StatusNotice>}
         {state.sync.lastError && (
           <Banner tone="warning" title={t('sync.failedTitle')} action={<Button size="sm" icon="refresh" onClick={() => run(() => api.sync(), t('sync.done'))}>{t('common.retry')}</Button>}>
             {/* The host's own text is English for the terminal (/teamwork status); the panel words it. */}
@@ -385,7 +394,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
  * devices that reach this DSH. It reads the host's state itself; `close` leaves the window.
  */
 export function TeamworkSettings({ host: dsh, renderFactorySlot, close }: { host: Host; renderFactorySlot: RenderFactorySlot; close(): void }) {
-  const { state, loadError, locale, t, run, toastNode, retry } = useTeamworkHost(dsh);
+  const { state, loadError, locale, t, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const [section, setSection] = useState<Section>('account');
   const { profile, error, retry: retryProfile } = useProfile(state?.authenticated, state?.server);
   const [picked, setPicked] = useState('');
@@ -395,10 +404,10 @@ export function TeamworkSettings({ host: dsh, renderFactorySlot, close }: { host
   const teams = state?.authenticated ? state.teams : [];
   const team = (teams.find(x => x.id === picked) ?? teams.find(x => x.id === saved) ?? teams[0])?.id ?? '';
   const remember = (id: string) => { if (key) try { localStorage.setItem(key, id); } catch { /* Memory retains the selection. */ } };
-  const body = !state ? (loadError ? <Banner tone="danger" title={t('load.failed')} action={retry}>{describe(t, loadError)}</Banner> : <ListSkeleton />)
+  const body = !state ? (loadError ? <ErrorState title={t('load.failed')} action={retryPage}>{describe(t, loadError)}</ErrorState> : <ListSkeleton />)
     : !state.authenticated ? <SignIn state={state} run={run} />
     : <>
-        {loadError !== undefined && <Banner tone="danger" title={t('load.stale')} action={retry}>{describe(t, loadError)}</Banner>}
+        {loadError !== undefined && <StatusNotice action={retry}>{t('load.staleLine', { reason: describe(t, loadError) })}</StatusNotice>}
         <Tabs<Section> label={t('settings.sections')} value={section} onChange={setSection} items={[
           { id: 'account', label: t('settings.account') },
           { id: 'teams', label: t('settings.teams') },
@@ -439,7 +448,7 @@ function TeamSwitcher({ state, team, selectTeam, choose }: { state: PanelState; 
   const t = useT();
   const shown = state.teams.find(x => x.id === team);
   if (!shown) return <div className="twui-nav-team"><BrandMark size={30} title="DSH Teamwork" /><div className="twui-nav-team-text"><strong>Teamwork</strong></div></div>;
-  const mark = <Monogram text={shown.name} size={30} />;
+  const mark = <TeamIcon team={shown} size={30} />;
   return <div className="twui-nav-team">
     <Tooltip label={shown.name} side="right">{state.teams.length > 1 ? <button type="button" className="twui-nav-team-mark" aria-label={t('nav.chooseTeam')} onClick={choose}>{mark}</button> : <span className="twui-nav-team-mark">{mark}</span>}</Tooltip>
     <div className="twui-nav-team-text">
@@ -488,7 +497,7 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
     <div className="twui-resource-toolbar">
       <SegmentedTabs<Tab> label={t('tabs.label')} items={tabs} value={tab} onChange={setTab} />
       <div className="twui-resource-toolbar-actions">
-        <Input aria-label={t('search.label')} placeholder={t('search.placeholder')} value={query} onChange={e => setQuery(e.target.value)} />
+        <Input type="search" icon="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={query} onChange={e => setQuery(e.target.value)} />
       </div>
     </div>
     {tab === 'presets' && assistants.map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
@@ -505,9 +514,9 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
 }
 
 function SectionTitle({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children?: ReactNode }) {
-  return <div className="twui-stack" style={{ gap: 4 }}>
-    <div className="twui-row" style={{ justifyContent: 'space-between', gap: 8 }}><h3 id={id} style={{ fontSize: 15, fontWeight: 600 }}>{title}</h3>{action}</div>
-    {children && <p className="twui-muted">{children}</p>}
+  return <div className="twui-group-head">
+    <div className="twui-group-line"><h3 id={id} className="twui-group-title">{title}</h3>{action && <div className="twui-group-more">{action}</div>}</div>
+    {children && <p className="twui-group-desc">{children}</p>}
   </div>;
 }
 
@@ -519,20 +528,22 @@ function TeamKnowledge({ state, team, dsh, run, choose }: { state: PanelState; t
   const documents = held.reduce((count, space) => count + space.documents, 0);
   const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
   return <section className="twui-stack" aria-labelledby="teamwork-knowledge-local">
-    <SectionTitle id="teamwork-knowledge-local" title={t('knowledge.local')} action={spaces.length ? <Button size="sm" variant="ghost" onClick={choose}>{t('knowledge.choose')}</Button> : undefined} />
+    <SectionTitle id="teamwork-knowledge-local" title={t('knowledge.local')} action={<>
+      {consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge`)}>{t('knowledge.console')}</Button>}
+      {!!spaces.length && <Button size="sm" variant="ghost" onClick={choose}>{t('knowledge.choose')}</Button>}
+    </>} />
     {k.lastError && <Banner tone="warning" title={t('knowledge.failedTitle')} action={<Button size="sm" icon="refresh" onClick={() => run(() => api.sync(), t('sync.done'))}>{t('common.retry')}</Button>}>
       {k.lastSuccess ? t('knowledge.failedBody', { time: new Date(k.lastSuccess).toLocaleString(t.locale) }) : t('knowledge.failedNever')}
     </Banner>}
     <Card>
-      <div className="twui-stack" style={{ gap: 6 }}>
-        {!spaces.length ? <p className="twui-muted">{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-          : !held.length ? <p className="twui-muted">{t('knowledge.noneSynced')}</p>
+      <div className="twui-knowledge-summary">
+        {!spaces.length ? <p>{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
+          : !held.length ? <p>{t('knowledge.noneSynced')}</p>
           : <>
               <strong>{t('knowledge.summary', { spaces: held.length, documents })}</strong>
-              <span className="twui-subtle">{held.map(space => space.name).join(t('list.separator'))} · {synced(t, k.lastSuccess)}</span>
-              <span className="twui-subtle">{t('knowledge.scope')}</span>
+              <span>{held.map(space => space.name).join(t('list.separator'))} · {synced(t, k.lastSuccess)}</span>
+              <span>{t('knowledge.scope')}</span>
             </>}
-        {consoleUrl && <div><Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge`)}>{t('knowledge.console')}</Button></div>}
       </div>
     </Card>
     {!!spaces.length && <KnowledgeSearch key={team} state={state} team={team} dsh={dsh} run={run} />}
@@ -548,10 +559,10 @@ function KnowledgeCard({ state, team, more }: { state: PanelState; team: string;
   return <section className="twui-stack" aria-labelledby="teamwork-home-knowledge">
     <SectionTitle id="teamwork-home-knowledge" title={t('knowledge.title')} action={<Button size="sm" variant="ghost" onClick={more}>{t('knowledge.searchOpen')}</Button>} />
     <Card>
-      <div className="twui-stack" style={{ gap: 6 }}>
-        {!spaces.length ? <p className="twui-muted">{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-          : !held.length ? <p className="twui-muted">{t('knowledge.noneSynced')}</p>
-          : <><strong>{t('knowledge.summary', { spaces: held.length, documents })}</strong><span className="twui-subtle">{synced(t, k.lastSuccess)}</span></>}
+      <div className="twui-knowledge-summary">
+        {!spaces.length ? <p>{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
+          : !held.length ? <p>{t('knowledge.noneSynced')}</p>
+          : <><strong>{t('knowledge.summary', { spaces: held.length, documents })}</strong><span>{synced(t, k.lastSuccess)}</span></>}
         {k.lastError && <Notice tone="warning">{t('knowledge.failedTitle')}</Notice>}
       </div>
     </Card>
@@ -580,14 +591,14 @@ function KnowledgeSearch({ state, team, dsh, run }: { state: PanelState; team: s
   const presets = state.presets.filter(p => p.teamId === team);
   const preset = presets.find(p => p.assistant) ?? presets[0];
   const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
-  return <div className="twui-stack" style={{ gap: 8 }}>
-    <Input type="search" aria-label={t('knowledge.search')} placeholder={t('knowledge.search')} value={query} onChange={e => setQuery(e.target.value)} />
-    {hits === null && <p className="twui-muted">{t('knowledge.searchFailed')}</p>}
-    {hits && !hits.length && <p className="twui-muted">{t('knowledge.noHits')}</p>}
+  return <div className="twui-stack" style={{ gap: 12 }}>
+    <Input type="search" icon="search" size="lg" aria-label={t('knowledge.search')} placeholder={t('knowledge.search')} value={query} onChange={e => setQuery(e.target.value)} />
+    {hits === null && <p className="twui-status-line" role="status">{t('knowledge.searchFailed')}</p>}
+    {hits && !hits.length && <p className="twui-status-line" role="status">{t('knowledge.noHits')}</p>}
     {hits && !!hits.length && <div className="twui-resource-list" aria-label={t('knowledge.hits', { count: hits.length })}>
       {hits.map(hit => {
         const citation = `knowledge:${hit.documentId}@${hit.version}`;
-        return <Item key={hit.documentId} icon="text" title={hit.title}
+        return <Item key={hit.documentId} icon="fileText" title={hit.title}
           description={hit.snippet || undefined}
           tags={<>{hit.online && <Badge outline title={t('knowledge.onlineHint')}>{t('knowledge.online')}</Badge>}<span className="twui-subtle">{[...hit.place, `v${hit.version}`].join(' · ')}</span></>}
           actions={hit.online ? (consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge/${encodeURIComponent(hit.documentId)}`)}>{t('knowledge.open')}</Button>) : <>
@@ -647,26 +658,31 @@ function TeamInbox({ state, team }: { state: PanelState; team: string }) {
     {inbox === null && <p className="twui-muted">{t('inbox.failed')}</p>}
     {empty && <p className="twui-muted">{t('inbox.empty')}</p>}
     {inbox && !empty && <div className="twui-resource-list">
-      {inbox.mentions.map(m => <Item key={`m:${m.documentId}`} icon="text" title={m.title}
+      {inbox.mentions.map(m => <Item key={`m:${m.documentId}`} icon="atSign" title={m.title}
         subtitle={t('inbox.mentioned', { when: ago(t, m.updatedAt) })}
         description={[m.heading, m.snippet].filter(Boolean).join(' · ') || undefined}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => doc(m.documentId)}>{t('knowledge.open')}</Button>} />)}
-      {inbox.toReview.map(p => <Item key={`r:${p.id}`} icon="text" title={p.title}
-        subtitle={t(p.source === 'agent' ? 'inbox.reviewAgent' : 'inbox.review', { who: person(p.author), when: ago(t, p.createdAt) })}
+      {inbox.toReview.map(p => <Item key={`r:${p.id}`} icon="pullRequest" title={p.title}
+        subtitle={<Byline person={p.author}>{t(p.source === 'agent' ? 'inbox.reviewAgent' : 'inbox.review', { who: person(p.author), when: ago(t, p.createdAt) })}</Byline>}
         description={p.note || undefined}
         tags={<><Badge dot tone="warning">{t('inbox.toReview')}</Badge>{p.stale && <Badge tone="warning" title={t('inbox.staleHint')}>{t('inbox.stale')}</Badge>}</>}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => proposal(p.id)}>{t('inbox.decide')}</Button>} />)}
-      {inbox.proposals.map(p => <Item key={`p:${p.id}`} icon="text" title={p.title}
+      {inbox.proposals.map(p => <Item key={`p:${p.id}`} icon="pullRequest" title={p.title}
         subtitle={t('inbox.proposed', { when: ago(t, p.decidedAt ?? p.createdAt) })}
         description={p.reason || undefined}
         tags={<><Badge dot tone={tone(p.state)}>{t(`inbox.state.${p.state}`)}</Badge>{p.stale && p.state === 'pending' && <Badge tone="warning" title={t('inbox.staleHint')}>{t('inbox.stale')}</Badge>}</>}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => proposal(p.id)}>{t('knowledge.open')}</Button>} />)}
-      {inbox.changes.map(c => <Item key={`c:${c.documentId}:${c.version}`} icon="text" title={c.title}
-        subtitle={t(c.source === 'agent' ? 'inbox.changedByAgent' : 'inbox.changed', { who: person(c.author), version: c.version, when: ago(t, c.createdAt) })}
+      {inbox.changes.map(c => <Item key={`c:${c.documentId}:${c.version}`} icon={c.source === 'agent' ? 'bot' : 'fileText'} title={c.title}
+        subtitle={<Byline person={c.author}>{t(c.source === 'agent' ? 'inbox.changedByAgent' : 'inbox.changed', { who: person(c.author), version: c.version, when: ago(t, c.createdAt) })}</Byline>}
         description={c.note || undefined}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => doc(c.documentId)}>{t('knowledge.open')}</Button>} />)}
     </div>}
   </section>;
+}
+
+/** A line that starts with who did something, led by their face: their picture, or the one their id picks. */
+function Byline({ person, children }: { person: PanelPerson; children: ReactNode }) {
+  return <span className="twui-byline"><PersonAvatar id={person.id} name={person.name} image={person.image} size={16} />{children}</span>;
 }
 
 /** The browsed team's artifacts, the member's own or those shared with them, newest change first; each opens in the console. */
@@ -706,8 +722,9 @@ function TeamArtifacts({ state, team }: { state: PanelState; team: string }) {
     {page === null && <p className="twui-muted">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {page && !items.length && <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.none')}</p>}
     {!!items.length && <div className="twui-resource-list">
-      {items.map(a => <Item key={a.id} icon={a.kind === 'svg' ? 'image' : 'monitor'} title={a.title}
-        subtitle={t(list === 'mine' ? 'artifacts.updated' : 'artifacts.updatedBy', { who: a.owner.name ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}
+      {items.map(a => <Item key={a.id} icon="shapes" title={a.title}
+        subtitle={list === 'mine' ? t('artifacts.updated', { version: a.currentVersion, when: ago(t, a.updatedAt) })
+          : <Byline person={a.owner}>{t('artifacts.updatedBy', { who: a.owner.name ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}</Byline>}
         tags={a.via === 'team' ? <Badge outline>{t('artifacts.viaTeam')}</Badge> : a.via === 'you' ? <Badge outline>{t('artifacts.viaYou')}</Badge> : undefined}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/artifacts/${encodeURIComponent(a.id)}`)}>{t('knowledge.open')}</Button>} />)}
     </div>}
@@ -755,46 +772,43 @@ function TeamsSettings({ state, team, locale, dsh, renderFactorySlot, run, selec
   const t = useT();
   const [busy, setBusy] = useState(false);
   const shown = state.teams.find(x => x.id === team);
-  return <>
-    <SectionTitle id="teamwork-settings-sync" title={t('syncCard.title')}>{t('syncCard.body')}</SectionTitle>
-    <Card>
-      <div className="twui-row" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div className="twui-stack" style={{ gap: 4 }}>
-          <strong>{state.sync.auto ? t('syncCard.auto') : t('syncCard.manual')}</strong>
-          <span className="twui-subtle">{t('syncCard.last', { when: state.sync.running ? t('sync.running') : synced(t, state.sync.lastSuccess), teams: state.teams.length, documents: state.knowledge.documents })}</span>
-        </div>
-        <Button icon="refresh" busy={busy || state.sync.running} onClick={async () => { setBusy(true); await run(() => api.sync(), t('sync.done')); setBusy(false); }}>{t('sync.refresh')}</Button>
-      </div>
-    </Card>
-    <SectionTitle id="teamwork-settings-teams" title={t('nav.teams')} action={<Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('teams.joinOrCreate')}</Button>}>{t('teams.body')}</SectionTitle>
-    {state.teams.length ? <div className="twui-list">{state.teams.map(x => <Item key={x.id} icon="layers" title={x.name}
-      tags={<><Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge>{x.id === team && <Badge tone="success">{t('teams.showing')}</Badge>}</>}
-      actions={<>{x.id !== team && <Button onClick={() => selectTeam(x.id)}>{t('teams.show')}</Button>}
-        <Button variant="ghost" trailingIcon="external" onClick={() => open(x.consoleUrl)}>{t(x.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>
-        {x.role === 'member' && <Button variant="ghost" trailingIcon="external" title={t('account.leaveTeamHint')} aria-label={t('account.leaveTeamLabel', { team: x.name })} onClick={() => open(x.consoleUrl)}>{t('account.leaveTeam')}</Button>}</>} />)}</div>
-      : <p className="twui-muted">{t('account.noTeams')}</p>}
+  return <div className="twui-detail-sections twui-settings-sections">
+    <DetailSection title={t('syncCard.title')} description={t('syncCard.body')}>
+      <ul className="twui-setting-rows">
+        <SettingRow title={state.sync.auto ? t('syncCard.auto') : t('syncCard.manual')}
+          description={t('syncCard.last', { when: state.sync.running ? t('sync.running') : synced(t, state.sync.lastSuccess), teams: state.teams.length, documents: state.knowledge.documents })}>
+          <Button icon="refresh" busy={busy || state.sync.running} onClick={async () => { setBusy(true); await run(() => api.sync(), t('sync.done')); setBusy(false); }}>{t('sync.refresh')}</Button>
+        </SettingRow>
+      </ul>
+    </DetailSection>
+    <DetailSection title={t('nav.teams')} count={state.teams.length || undefined} description={t('teams.body')}
+      action={<Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('teams.joinOrCreate')}</Button>}>
+      {state.teams.length ? <div className="twui-list">{state.teams.map(x => <Item key={x.id} media={<TeamIcon team={x} size={40} />} title={x.name}
+        tags={<><Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge>{x.id === team && <Badge tone="success">{t('teams.showing')}</Badge>}</>}
+        actions={<>{x.id !== team && <Button onClick={() => selectTeam(x.id)}>{t('teams.show')}</Button>}
+          <Button variant="ghost" trailingIcon="external" onClick={() => open(x.consoleUrl)}>{t(x.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>
+          {x.role === 'member' && <Button variant="ghost" trailingIcon="external" title={t('account.leaveTeamHint')} aria-label={t('account.leaveTeamLabel', { team: x.name })} onClick={() => open(x.consoleUrl)}>{t('account.leaveTeam')}</Button>}</>} />)}</div>
+        : <p className="twui-muted">{t('account.noTeams')}</p>}
+    </DetailSection>
     {shown && <TeamSettings key={shown.id} team={shown} locale={locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} browse={() => browse(shown.id)}
       knowledge={<KnowledgeSpaces state={state} team={shown.id} run={run} />} />}
-  </>;
+  </div>;
 }
 
 /** The team's knowledge spaces with a box each: ticked ones sync to this computer for agents to search. */
 function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string; run: Run }) {
   const t = useT();
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
-  return <Card>
-    <div className="twui-stack" style={{ gap: 8 }}>
-      <p className="twui-muted">{t('knowledge.spacesBody')}</p>
-      {!spaces.length ? <p className="twui-subtle">{state.knowledge.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-        : <ul className="twui-setting-rows" aria-label={t('knowledge.spacesTitle')}>
-            {spaces.map(space => <li key={space.id} className="twui-setting-row">
-              <div><span>{space.name}</span><span className="twui-subtle">{t(space.synced ? 'knowledge.spaceDocs' : 'knowledge.spaceOff', { count: space.documents })}</span></div>
-              <Switch checked={space.synced} label={t('knowledge.syncSpace', { space: space.name })}
-                onChange={on => void run(() => api.chooseKnowledgeSpace(space.id, on), t(on ? 'knowledge.spaceOn' : 'knowledge.spaceOffDone', { space: space.name }))} />
-            </li>)}
-          </ul>}
-    </div>
-  </Card>;
+  return <>
+    <p className="twui-section-desc">{t('knowledge.spacesBody')}</p>
+    {!spaces.length ? <p className="twui-muted">{state.knowledge.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
+      : <ul className="twui-setting-rows" aria-label={t('knowledge.spacesTitle')}>
+          {spaces.map(space => <SettingRow key={space.id} title={space.name} description={t(space.synced ? 'knowledge.spaceDocs' : 'knowledge.spaceOff', { count: space.documents })}>
+            <Switch checked={space.synced} label={t('knowledge.syncSpace', { space: space.name })}
+              onChange={on => void run(() => api.chooseKnowledgeSpace(space.id, on), t(on ? 'knowledge.spaceOn' : 'knowledge.spaceOffDone', { space: space.name }))} />
+          </SettingRow>)}
+        </ul>}
+  </>;
 }
 
 /**
@@ -843,59 +857,50 @@ function TeamSettings({ team, locale, dsh, renderFactorySlot, run, browse, knowl
     return () => { alive = false; };
   }, [team.id]);
   const unavailable = <div className="twui-stack" style={{ gap: 4 }}><p className="twui-muted">{t('team.usageUnavailable')}</p>{failure && <p className="twui-subtle">{failure}</p>}</div>;
-  const section = (title: string) => <h3 style={{ fontSize: 15, fontWeight: 600 }}>{title}</h3>;
   return (
-    <>
-      <div className="twui-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-        <div className="twui-stack" style={{ minWidth: 0, flex: '1 1 240px', gap: 6 }}>
-          <h2 className="twui-page-title">{team.name}</h2>
-          <div><Badge tone={team.role === 'admin' ? 'brand' : 'neutral'}>{role(t, team.role)}</Badge></div>
-        </div>
-        <div className="twui-row" style={{ gap: 8 }}>
+    <article className="twui-detail" aria-label={team.name}>
+      <DetailHeader media={<TeamIcon team={team} size={48} />} title={team.name} meta={<Badge tone={team.role === 'admin' ? 'brand' : 'neutral'}>{role(t, team.role)}</Badge>}
+        actions={<>
           <Button onClick={browse}>{t('teams.browse')}</Button>
           <Button variant="ghost" trailingIcon="external" onClick={() => open(team.consoleUrl)}>{t(team.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>
-        </div>
+        </>} />
+      <div className="twui-detail-sections">
+        {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></DetailSection>}
+
+        {knowledge && <DetailSection title={t('knowledge.spacesTitle')}>{knowledge}</DetailSection>}
+
+        <DetailSection title={t('team.usageTitle')}
+          action={usage ? <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${team.consoleUrl}/my-usage`)}>{t('team.usageDetail')}</Button> : undefined}>
+          {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
+            : usage === null ? unavailable
+            : <><UsageTotals usage={usage} /><UsageDaily usage={usage} /></>}
+        </DetailSection>
+
+        {usage && <DetailSection title={t('team.byModel')} count={usage.sources.length || undefined}>
+          {usage.sources.length === 0
+            ? <p className="twui-muted">{t('team.noUsage')}</p>
+            : <DefinitionList items={usage.sources.slice(0, 8).map(source => [
+                source.labels[locale] ?? source.name,
+                <span key="value" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('team.pointsCount', { points: formatPoints(source.points, t.locale) })} <span className="twui-subtle">· {t('team.callsCount', { count: source.calls })}</span></span>,
+              ] as const)} />}
+        </DetailSection>}
+
+        <DetailSection title={t('team.budgetTitle')}>
+          {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
+            : usage === null ? unavailable
+            : <ul className="twui-setting-rows">
+                <SettingRow title={budgetLabel(t, usage.budget)} description={usage.budget.resetAt ? t('team.budgetReset', { time: shortTime(t, usage.budget.resetAt) }) : undefined} />
+                {usage.nearLimit.length > 0 && <li className="twui-stack" style={{ gap: 8, paddingTop: 12 }}>
+                  {usage.nearLimit.map(limit => (
+                    <Notice key={`${limit.scope}:${limit.period}:${limit.threshold}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>
+                      {t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}
+                    </Notice>
+                  ))}
+                </li>}
+              </ul>}
+        </DetailSection>
       </div>
-
-      {team.workspace && <>{section(t('team.workspaceTitle'))}<Card><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></Card></>}
-
-      {knowledge && <>{section(t('knowledge.spacesTitle'))}{knowledge}</>}
-
-      {section(t('team.usageTitle'))}
-      {usage === undefined ? <Card><p className="twui-muted">{t('team.usageLoading')}</p></Card>
-        : usage === null ? <Card>{unavailable}</Card>
-        : <>
-            <UsageTotals usage={usage} />
-            <UsageDaily usage={usage} />
-            <Card>
-              <div className="twui-stack" style={{ gap: 12 }}>
-                <h4 style={{ fontSize: 14, fontWeight: 600 }}>{t('team.byModel')}</h4>
-                {usage.sources.length === 0
-                  ? <span className="twui-muted">{t('team.noUsage')}</span>
-                  : <DefinitionList items={usage.sources.slice(0, 8).map(source => [
-                      source.labels[locale] ?? source.name,
-                      <span key="value" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('team.pointsCount', { points: formatPoints(source.points, t.locale) })} <span className="twui-subtle">· {t('team.callsCount', { count: source.calls })}</span></span>,
-                    ] as const)} />}
-                <div><Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${team.consoleUrl}/my-usage`)}>{t('team.usageDetail')}</Button></div>
-              </div>
-            </Card>
-          </>}
-
-      {section(t('team.budgetTitle'))}
-      <Card>
-        {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
-          : usage === null ? unavailable
-          : <div className="twui-stack" style={{ gap: 8 }}>
-              <span style={{ fontWeight: 600 }}>{budgetLabel(t, usage.budget)}</span>
-              {usage.budget.resetAt && <span className="twui-subtle">{t('team.budgetReset', { time: shortTime(t, usage.budget.resetAt) })}</span>}
-              {usage.nearLimit.map(limit => (
-                <Notice key={`${limit.scope}:${limit.period}:${limit.threshold}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>
-                  {t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}
-                </Notice>
-              ))}
-            </div>}
-      </Card>
-    </>
+    </article>
   );
 }
 
@@ -999,13 +1004,9 @@ function workspacePath(dsh: Host, workspaceId: string) {
   });
 }
 
-function PageTitle({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="twui-stack"><h2 className="twui-page-title">{title}</h2><p className="twui-muted">{children}</p></div>;
-}
-
 function TeamChooser({ state, select }: { state: PanelState; select(id: string): void }) {
   const t = useT();
-  return <><PageTitle title={t('choose.title')}>{t('choose.body')}</PageTitle><div className="twui-list">{state.teams.map(x => <Item key={x.id} icon="layers" title={x.name} tags={<Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge>} actions={<Button onClick={() => select(x.id)}>{t('choose.pick')}</Button>} />)}</div></>;
+  return <Onboarding title={t('choose.title')} subtitle={t('choose.body')}><div className="twui-onboarding-card twui-list">{state.teams.map(x => <Item key={x.id} media={<TeamIcon team={x} size={40} />} title={x.name} tags={<Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge>} actions={<Button onClick={() => select(x.id)}>{t('choose.pick')}</Button>} />)}</div></Onboarding>;
 }
 
 function Account({ state, profile, error, retry, run }: {
@@ -1013,15 +1014,13 @@ function Account({ state, profile, error, retry, run }: {
 }) {
   const t = useT();
   return <div className="twui-account">
-    <div className="twui-row twui-account-heading">
-      <h2 className="twui-page-title">{t('account.title')}</h2>
+    <PageHeader title={t('account.title')} actions={
       <a className="twui-btn" href={`${state.server}/account`} target="_blank" rel="noopener noreferrer">
         {t('account.editOnWeb')} <Icon name="external" size={14} />
-      </a>
-    </div>
-    {error !== undefined ? <Banner tone="warning" title={t('account.readFailed')} action={<Button onClick={retry}>{t('common.retry')}</Button>}>{describe(t, error)}</Banner> : !profile ? <ListSkeleton /> : <Card>
+      </a>} />
+    {error !== undefined ? <ErrorState title={t('account.readFailed')} action={<Button onClick={retry}>{t('common.retry')}</Button>}>{describe(t, error)}</ErrorState> : !profile ? <ListSkeleton /> : <Card>
       <div className="twui-account-identity">
-        <Avatar src={profile.image} size={32} />
+        <PersonAvatar id={profile.id} name={profile.name} email={profile.email} image={profile.image} size={32} />
         <div><strong>{profile.name || t('account.unnamed')}</strong><p>{profile.email || t('account.noEmail')}</p></div>
       </div>
     </Card>}
@@ -1032,7 +1031,7 @@ function Account({ state, profile, error, retry, run }: {
 function Connection({ state, run }: { state: PanelState; run: Run }) {
   const t = useT();
   return <div className="twui-account">
-    <h2 className="twui-page-title">{t('account.connection')}</h2>
+    <PageHeader title={t('account.connection')} />
     <div className="twui-stack">
       <ServerSetting state={state} run={run} />
       <p className="twui-subtle">{t('account.restartNote')}</p>
@@ -1111,7 +1110,7 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
   // `automatic`: the code comes back to this DSH by itself once the member confirms; pasting is the way round.
   const [opened, setOpened] = useState<{ automatic: boolean; url: string; expiresAt: number } | null>(null);
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'begin' | 'authorize' | null>(null);
   const [error, setError] = useState<unknown>();
   const [expired, setExpired] = useState(false);
   const locked = useRef(false);
@@ -1122,7 +1121,7 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
   }, [opened]);
   const begin = async () => {
     if (locked.current) return;
-    locked.current = true; setBusy(true); setError(undefined);
+    locked.current = true; setBusy('begin'); setError(undefined);
     try {
       await run(async () => {
         try {
@@ -1131,63 +1130,75 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
           open(url);
         } catch (failure) { setError(failure); throw failure; }
       });
-    } finally { locked.current = false; setBusy(false); }
+    } finally { locked.current = false; setBusy(null); }
   };
   const authorize = async () => {
     if (locked.current) return;
     locked.current = true; setError(undefined);
-    setBusy(true);
+    setBusy('authorize');
     try {
       await run(async () => { try { await api.authorize(code.trim()); } catch (failure) { setError(failure); throw failure; } }, t('signIn.done'));
-    } finally { locked.current = false; setBusy(false); }
+    } finally { locked.current = false; setBusy(null); }
   };
-  const pasteForm = (
-    <form style={{ display: 'grid', gap: 12 }} onSubmit={(e) => { e.preventDefault(); if (code.trim()) void authorize(); }}>
+  const restart = <Button busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.restart')}</Button>;
+  const pasteForm = (extra?: ReactNode) => (
+    <form className="twui-stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); if (code.trim()) void authorize(); }}>
       <Field label={opened?.automatic ? t('signIn.pasteAuto') : t('signIn.paste')} htmlFor="teamwork-code">
-        <Input id="teamwork-code" size="lg" className="twui-mono" value={code} onChange={(e) => setCode(e.target.value)}
+        <Input id="teamwork-code" className="twui-mono" value={code} onChange={(e) => setCode(e.target.value)}
           placeholder="/teamwork authorize eyJhbGci…" autoComplete="off" spellCheck={false} autoFocus={!opened?.automatic} />
       </Field>
-      <Button type="submit" variant={opened?.automatic ? 'secondary' : 'primary'} size="lg" block busy={busy} disabled={!code.trim() || expired}>{t('signIn.finish')}</Button>
+      <div className="twui-onboarding-actions">
+        {extra}
+        <Button type="submit" variant={opened?.automatic ? 'secondary' : 'primary'} busy={busy === 'authorize'} disabled={!code.trim() || expired}>{t('signIn.finish')}</Button>
+      </div>
     </form>
   );
+  // One card that reads like DSH's own sign-in dialog: a title for where the sign-in stands, a line under it, actions on the right.
+  const [heading, body] = expired ? [t('signIn.expiredTitle'), t('signIn.expiredBody')]
+    : !opened ? [t('signIn.cardTitle'), t('signIn.cardBody')]
+    : opened.automatic ? [t('signIn.waitingTitle'), t('signIn.waiting')]
+    : [t('signIn.pasteTitle'), t('signIn.step2Paste')];
   return (
-    <div style={{ width: '100%', maxWidth: 440, margin: '0 auto', display: 'grid', gap: 24, padding: '24px 0' }}>
-      <div style={{ display: 'grid', justifyItems: 'center', gap: 12, textAlign: 'center' }}>
-        <BrandMark size={56} title="DSH Teamwork" />
-        <div style={{ display: 'grid', gap: 6 }}>
-          <h1 style={{ fontSize: 20, fontWeight: 650, letterSpacing: '-0.01em' }}>{state.teams.length ? t('signIn.reconnect') : t('signIn.title')}</h1>
-          <p className="twui-muted">{t('signIn.lede')}</p>
-        </div>
-      </div>
+    <Onboarding title={state.teams.length ? t('signIn.reconnect') : t('signIn.title')} subtitle={t('signIn.lede')} brand>
+      <section className="twui-onboarding-card" aria-labelledby="teamwork-sign-in-title">
+        <h2 id="teamwork-sign-in-title" className="twui-onboarding-card-title">{heading}</h2>
+        <p className="twui-onboarding-card-body" role={opened && !expired ? 'status' : undefined}>
+          {body}
+          {opened && !expired && <> <a className="twui-link" href={opened.url} target="_blank" rel="noopener noreferrer">{t('signIn.openPage')}</a></>}
+        </p>
+        {error !== undefined && <Notice tone="danger"><span role="alert">{describe(t, error)}</span></Notice>}
+        {expired ? <div className="twui-onboarding-actions"><Button variant="primary" busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.restart')}</Button></div>
+          : !opened ? <div className="twui-onboarding-actions"><Button variant="primary" trailingIcon="external" busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.start')}</Button></div>
+          : opened.automatic ? <>
+            <Disclosure title={t('signIn.useCode')}>{pasteForm()}</Disclosure>
+            <div className="twui-onboarding-actions">{restart}<Button variant="primary" busy disabled>{t('signIn.waitingTitle')}</Button></div>
+          </> : pasteForm(restart)}
+      </section>
 
-      <Card padding={20}>
-        <div style={{ display: 'grid', gap: 16 }}>
-          <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }}>
-            <Step state={opened ? 'done' : 'active'}>{t('signIn.step1')}</Step>
-            {opened?.automatic === false ? (
-              <Step state="active">{t('signIn.step2Paste')}</Step>
-            ) : (
-              <Step state={opened ? 'active' : 'todo'}>{t('signIn.step2Auto')}</Step>
-            )}
-          </ol>
-          {error !== undefined && <Notice tone="danger"><span role="alert">{describe(t, error)}</span></Notice>}
-          {expired ? <Banner tone="warning" title={t('signIn.expiredTitle')} action={<Button busy={busy} onClick={() => void begin()}>{t('signIn.restart')}</Button>}>{t('signIn.expiredBody')}</Banner>
-            : opened ? <>
-              {opened.automatic && <p role="status" className="twui-muted">{t('signIn.waiting')}</p>}
-              <a className="twui-link" href={opened.url} target="_blank" rel="noopener noreferrer">{t('signIn.openPage')}</a>
-              {opened.automatic ? <Disclosure title={t('signIn.useCode')}>{pasteForm}</Disclosure> : pasteForm}
-              <Button variant="ghost" size="sm" busy={busy} onClick={() => void begin()}>{t('signIn.restart')}</Button>
-            </> : <Button variant="primary" size="lg" block trailingIcon="external" busy={busy} onClick={() => void begin()}>{t('signIn.start')}</Button>}
-        </div>
-      </Card>
-
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
-        <Point icon="shield" title={t('signIn.keysTitle')}>{t('signIn.keysBody')}</Point>
+      <ul className="twui-onboarding-points">
+        <Point icon="shieldCheck" title={t('signIn.keysTitle')}>{t('signIn.keysBody')}</Point>
         <Point icon="layers" title={t('signIn.sideTitle')}>{t('signIn.sideBody')}</Point>
-        <Point icon="sync" title={t('signIn.syncTitle')}>{t('signIn.syncBody')}</Point>
+        <Point icon="refresh" title={t('signIn.syncTitle')}>{t('signIn.syncBody')}</Point>
       </ul>
 
       <ServerSetting state={state} run={run} />
+    </Onboarding>
+  );
+}
+
+/**
+ * A first-run page laid out as DSH lays out its own onboarding: a centred light
+ * heading with a quiet line under it, then the step's content in one column.
+ */
+function Onboarding({ title, subtitle, brand = false, children }: { title: string; subtitle: ReactNode; brand?: boolean; children: ReactNode }) {
+  return (
+    <div className="twui-onboarding">
+      <header className="twui-onboarding-hero">
+        {brand && <BrandMark size={48} title="DSH Teamwork" />}
+        <h1 className="twui-onboarding-title">{title}</h1>
+        <p className="twui-onboarding-subtitle">{subtitle}</p>
+      </header>
+      {children}
     </div>
   );
 }
@@ -1202,14 +1213,11 @@ function Step({ state, children }: { state: 'todo' | 'active' | 'done'; children
   );
 }
 
-function Point({ icon, title, children }: { icon: 'shield' | 'layers' | 'sync'; title: string; children: ReactNode }) {
+function Point({ icon, title, children }: { icon: 'shieldCheck' | 'layers' | 'refresh'; title: string; children: ReactNode }) {
   return (
-    <li style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-      <span className="twui-tile" style={{ width: 32, height: 32 }}><Icon name={icon} size={16} /></span>
-      <div style={{ display: 'grid', gap: 2 }}>
-        <strong style={{ fontWeight: 600 }}>{title}</strong>
-        <span className="twui-muted">{children}</span>
-      </div>
+    <li>
+      <span className="twui-onboarding-point-icon"><Icon name={icon} size={16} /></span>
+      <div><strong>{title}</strong><p>{children}</p></div>
     </li>
   );
 }
@@ -1467,12 +1475,8 @@ function MoreFromTeam({ team, kind, query, synced, run }: { team: string; kind: 
   const shown = items.filter(i => i.kind === kind && `${i.name} ${i.description} ${i.author}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   if (!shown.length) return null;
   return (
-    <section className="twui-resource-list">
-      {/* A section of the list, not a page: its heading sits at the size of the rows' own titles. */}
-      <div className="twui-stack" style={{ gap: 2, marginTop: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{t(kind === 'preset' ? 'more.presets' : 'more.plugins')}</h3>
-        <p className="twui-subtle" style={{ margin: 0 }}>{t('more.hint')}</p>
-      </div>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-more">
+      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : 'more.plugins')}>{t('more.hint')}</SectionTitle>
       {shown.map(item => (
         <Item
           key={item.id}
@@ -1503,13 +1507,10 @@ function LocalPresets({ team, teamName, query, run }: { team: string; teamName: 
   if (items === null) return <Notice tone="warning">{t('localPreset.failed')}</Notice>;
   const shown = items.filter(item => `${item.name} ${item.id} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return (
-    <section className="twui-resource-list">
-      <div className="twui-stack" style={{ gap: 2, marginTop: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{t('localPreset.title')}</h3>
-        <p className="twui-subtle" style={{ margin: 0 }}>{t('localPreset.hint')}</p>
-      </div>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-presets">
+      <SectionTitle id="teamwork-local-presets" title={t('localPreset.title')}>{t('localPreset.hint')}</SectionTitle>
       {!shown.length
-        ? <p className="twui-subtle">{t(query ? 'empty.noMatch' : 'localPreset.empty')}</p>
+        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'localPreset.empty')}</p>
         : shown.map(preset => <LocalPresetItem key={preset.id} preset={preset} team={team} teamName={teamName} run={run} />)}
     </section>
   );
@@ -1606,13 +1607,10 @@ function LocalPlugins({ team, teamName, query, run }: { team: string; teamName: 
   if (items === null) return <Notice tone="warning">{t('local.failed')}</Notice>;
   const shown = items.filter(item => `${item.title} ${item.name} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return (
-    <section className="twui-resource-list">
-      <div className="twui-stack" style={{ gap: 2, marginTop: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{t('local.title')}</h3>
-        <p className="twui-subtle" style={{ margin: 0 }}>{t('local.hint')}</p>
-      </div>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-plugins">
+      <SectionTitle id="teamwork-local-plugins" title={t('local.title')}>{t('local.hint')}</SectionTitle>
       {!shown.length
-        ? <p className="twui-subtle">{t(query ? 'empty.noMatch' : 'local.empty')}</p>
+        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'local.empty')}</p>
         : shown.map(plugin => <LocalPluginItem key={`${plugin.name}@${plugin.version}`} plugin={plugin} team={team} teamName={teamName} run={run} />)}
     </section>
   );
@@ -1732,7 +1730,8 @@ const relayText: Record<Exclude<PanelState['relay'], 'connected'>, [PanelMessage
 };
 
 /** A paired device's kind, as it said when it paired; one paired before devices said shows none. */
-const deviceIcon = (device: PanelPhone) => (device.deviceKind === 'web' ? 'monitor' : 'smartphone');
+// As the web platform's device list: a phone app is a phone, a browser the computer it runs on.
+const deviceIcon = (device: PanelPhone) => (device.deviceKind === 'web' ? 'laptop' : 'smartphone');
 /** A device's kind, then the rest; a device named after its kind (the default name) says it once, in its title. */
 const deviceLine = (t: Translate, device: PanelPhone, rest: string) => {
   const kind = device.deviceKind ? t(`devices.kind.${device.deviceKind}`) : undefined;
@@ -1759,22 +1758,17 @@ function NativeWeb({ state, busy, perform }: {
   const use = active.tunnels > 0 ? t('phones.webInUse', { count: active.tunnels })
     : active.lastActivity ? t('phones.webLastUsed', { time: shortTime(t, active.lastActivity) }) : undefined;
   return (
-    <Item
-      icon="external"
+    <SettingRow
       title={t('phones.webTitle')}
       description={blocked ? t(blocked === 'pin' ? 'phones.webBlockedPin' : 'phones.webBlockedWeb') : enabled && use ? `${t('phones.webHint')} ${use}` : t('phones.webHint')}
-      actions={<>
-        {enabled && <Button size="sm" disabled={!!busy} busy={busy === 'native-web-disconnect'} onClick={disconnect}>{t('phones.webDisconnect')}</Button>}
-        {/* On asks first, so the switch stays off until that is confirmed; off takes effect at once. */}
-        <Switch checked={enabled} label={t('phones.webTitle')} disabled={!!busy || confirming || (!enabled && !!blocked)}
-          onChange={on => { if (on) setConfirming(true); else set(false); }} />
-      </>}
+      below={confirming && <Confirm title={t('phones.webEnableTitle')} description={t('phones.webEnableBody')} confirmLabel={t('phones.webEnable')} cancelLabel={t('common.cancel')}
+          busy={busy === 'native-web'} onConfirm={() => set(true)} onCancel={() => setConfirming(false)} />}
       >
-      {confirming && <ItemBody>
-        <Confirm title={t('phones.webEnableTitle')} description={t('phones.webEnableBody')} confirmLabel={t('phones.webEnable')} cancelLabel={t('common.cancel')}
-          busy={busy === 'native-web'} onConfirm={() => set(true)} onCancel={() => setConfirming(false)} />
-      </ItemBody>}
-    </Item>
+      {enabled && <Button size="sm" disabled={!!busy} busy={busy === 'native-web-disconnect'} onClick={disconnect}>{t('phones.webDisconnect')}</Button>}
+      {/* On asks first, so the switch stays off until that is confirmed; off takes effect at once. */}
+      <Switch checked={enabled} label={t('phones.webTitle')} disabled={!!busy || confirming || (!enabled && !!blocked)}
+        onChange={on => { if (on) setConfirming(true); else set(false); }} />
+    </SettingRow>
   );
 }
 
@@ -1798,19 +1792,11 @@ function OwnerPin({ enabled, busy, perform }: {
   const save = () => void perform('pin', async () => { await api.setOwnerPin(pin); close(); }, t(enabled ? 'phones.pinChanged' : 'phones.pinTurnedOn'));
   const off = () => void perform('pin', async () => { await api.setOwnerPin(null); setTurningOff(false); }, t('phones.pinTurnedOff'));
   return (
-    <Item
-      icon="key"
-      title={t('phones.pinTitle')}
-      tags={<Badge tone={enabled ? 'success' : 'neutral'} dot>{t(enabled ? 'phones.pinOn' : 'phones.pinOff')}</Badge>}
+    <SettingRow
+      title={<>{t('phones.pinTitle')}<Badge tone={enabled ? 'success' : 'neutral'} dot>{t(enabled ? 'phones.pinOn' : 'phones.pinOff')}</Badge></>}
       description={t('phones.pinHint')}
-      actions={!editing && !turningOff && <>
-        <Button size="sm" variant={enabled ? 'secondary' : 'primary'} disabled={!!busy} onClick={() => setEditing(true)}>
-          {t(enabled ? 'phones.pinChange' : 'phones.pinEnable')}
-        </Button>
-        {enabled && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setTurningOff(true)}>{t('phones.pinDisable')}</Button>}
-      </>}
-      >
-      {editing && <ItemBody>
+      below={(editing || turningOff) && <>
+      {editing && <>
         <form className="twui-row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }} onSubmit={event => { event.preventDefault(); if (pin.length === 4 && pin === again) save(); }}>
           <Field label={t('phones.pin')} htmlFor="teamwork-owner-pin">
             <Input id="teamwork-owner-pin" className="twui-mono" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" autoFocus
@@ -1823,13 +1809,19 @@ function OwnerPin({ enabled, busy, perform }: {
           <Button type="submit" variant="primary" busy={busy === 'pin'} disabled={!!busy || pin.length !== 4 || pin !== again}>{t('phones.pinSave')}</Button>
           <Button variant="ghost" disabled={!!busy} onClick={close}>{t('phones.pinCancel')}</Button>
         </form>
-        <p className="twui-subtle" style={{ marginTop: 8 }}>{t('phones.pinChangeNote')}</p>
-      </ItemBody>}
-      {turningOff && <ItemBody>
-        <Confirm tone="warning" title={t('phones.pinDisableTitle')} description={t('phones.pinDisableBody')} confirmLabel={t('phones.pinDisable')} cancelLabel={t('phones.pinCancel')}
-          busy={busy === 'pin'} onConfirm={off} onCancel={() => setTurningOff(false)} />
-      </ItemBody>}
-    </Item>
+        <p className="twui-setting-desc" style={{ marginTop: 8 }}>{t('phones.pinChangeNote')}</p>
+      </>}
+      {turningOff && <Confirm tone="warning" title={t('phones.pinDisableTitle')} description={t('phones.pinDisableBody')} confirmLabel={t('phones.pinDisable')} cancelLabel={t('phones.pinCancel')}
+          busy={busy === 'pin'} onConfirm={off} onCancel={() => setTurningOff(false)} />}
+      </>}
+      >
+      {!editing && !turningOff && <>
+        <Button size="sm" variant={enabled ? 'secondary' : 'primary'} disabled={!!busy} onClick={() => setEditing(true)}>
+          {t(enabled ? 'phones.pinChange' : 'phones.pinEnable')}
+        </Button>
+        {enabled && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setTurningOff(true)}>{t('phones.pinDisable')}</Button>}
+      </>}
+    </SettingRow>
   );
 }
 
@@ -1879,15 +1871,11 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
   const relayBanner = state.relay !== 'connected' && <Banner tone={state.relay === 'connecting' ? 'neutral' : 'warning'} title={t(relayText[state.relay][0])}>{t(relayText[state.relay][1])}</Banner>;
 
   return (
-    <>
-      <div className="twui-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-        <div className="twui-stack" style={{ minWidth: 0, flex: '1 1 260px' }}>
-          <h2 className="twui-page-title">{t('phones.title')}</h2>
-          <p className="twui-muted">{t('phones.body')}</p>
-        </div>
-        {/* A code on screen is its own way forward; otherwise, with any device or request, a new code is one click. */}
-        {(paired.length > 0 || pending.length > 0) && !offer && !expired && pairButton}
-      </div>
+    <div className="twui-detail-sections twui-settings-sections">
+      <div className="twui-stack" style={{ gap: 16 }}>
+      {/* A code on screen is its own way forward; otherwise, with any device or request, a new code is one click. */}
+      <PageHeader title={t('phones.title')} description={t('phones.body')}
+        actions={(paired.length > 0 || pending.length > 0) && !offer && !expired ? pairButton : undefined} />
       {relayBanner}
       {error !== undefined && <Banner tone="warning" title={t('phones.failed')}>{describe(t, error)}</Banner>}
 
@@ -1911,7 +1899,7 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
             <PairSteps at={2} />
             <div className="twui-row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: '4px 10px' }}>
               <span className="twui-tile" aria-hidden="true"><Icon name={deviceIcon(phone)} size={18} /></span>
-              <strong style={{ fontWeight: 600 }}>{t('phones.requestTitle', { device: phone.deviceName })}</strong>
+              <strong style={{ fontWeight: 500 }}>{t('phones.requestTitle', { device: phone.deviceName })}</strong>
               <span className="twui-subtle">{deviceLine(t, phone, t('phones.requested', { time: shortTime(t, phone.createdAt) }))}</span>
               <Badge tone="warning" dot>{t('phones.waiting')}</Badge>
             </div>
@@ -1934,7 +1922,7 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
 
       {paired.length === 0 && !pairing && connected && (
         <Card><div className="twui-stack" style={{ gap: 16 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 600 }}>{t('phones.emptyTitle')}</h3>
+          <h3 className="twui-section-title">{t('phones.emptyTitle')}</h3>
           {/* What to do, in order: read as instructions, not as steps not yet reached. */}
           <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 8 }}>
             <li>{t('phones.how1')}</li>
@@ -1945,8 +1933,9 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
         </div></Card>
       )}
 
-      {paired.length > 0 && <>
-        <h3 style={{ fontSize: 15, fontWeight: 600 }}>{t('phones.pairedCount', { count: paired.length })}</h3>
+      </div>
+
+      {paired.length > 0 && <DetailSection title={t('phones.paired')} count={paired.length}>
         {/* While the relay reconnects, the devices it last listed stay, dimmed: their pairings are intact. */}
         <div className="twui-list" style={{ opacity: connected ? 1 : 0.55 }}>
           {paired.map((phone) => (
@@ -1959,7 +1948,7 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
               </>} />
           ))}
         </div>
-      </>}
+      </DetailSection>}
       {revoking && (
         <Confirm tone="warning" title={t('phones.unpairTitle', { device: revoking.deviceName })} description={t('phones.unpairBody')}
           confirmLabel={t('phones.unpair')} cancelLabel={t('common.cancel')}
@@ -1968,12 +1957,13 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
           onConfirm={async () => { if (await perform(`revoke:${revoking.id}`, () => api.revokePhone(revoking.id), t('phones.unpaired'))) setRevoking(undefined); }} />
       )}
 
-      {state.ownerPinEnabled !== undefined && <>
-        <h3 style={{ fontSize: 15, fontWeight: 600 }}>{t('phones.security')}</h3>
-        <OwnerPin enabled={state.ownerPinEnabled} busy={busy} perform={perform} />
-        {state.nativeWeb && <NativeWeb state={state.nativeWeb} busy={busy} perform={perform} />}
-      </>}
-    </>
+      {state.ownerPinEnabled !== undefined && <DetailSection title={t('phones.security')}>
+        <ul className="twui-setting-rows">
+          <OwnerPin enabled={state.ownerPinEnabled} busy={busy} perform={perform} />
+          {state.nativeWeb && <NativeWeb state={state.nativeWeb} busy={busy} perform={perform} />}
+        </ul>
+      </DetailSection>}
+    </div>
   );
 }
 
@@ -1998,7 +1988,7 @@ function PairingCode({ offer, onCancel, onExpire }: { offer: PanelPairingOffer; 
     <div style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
       <QrCode value={offer.link} size={168} label={t('phones.qr')} />
       <div style={{ display: 'grid', gap: 6, minWidth: 200, flex: '1 1 200px' }}>
-        <h2 style={{ fontSize: 15, fontWeight: 650 }}>{t('phones.scan')}</h2>
+        <h2 className="twui-onboarding-card-title">{t('phones.scan')}</h2>
         <span className="twui-subtle">{t('phones.manual')}</span>
         <span className="twui-mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: '0.16em' }}>{offer.code.slice(0, 3)} {offer.code.slice(3)}</span>
         <span className="twui-subtle">{t('phones.expires', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}</span>

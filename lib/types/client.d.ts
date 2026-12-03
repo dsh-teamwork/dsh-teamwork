@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
+/**
+ * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the
+ * computer's name, as the server keeps it (control characters dropped, trimmed, at most 64 characters), or nothing
+ * when it has none. A server from before the field ignores it.
+ */
+export declare function deviceName(computer: string): string | undefined;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
     teams: z.ZodArray<z.ZodObject<{
         teamId: z.ZodString;
         teamName: z.ZodString;
+        teamIcon: z.ZodOptional<z.ZodNullable<z.ZodString>>;
         role: z.ZodEnum<{
             admin: "admin";
             member: "member";
@@ -209,6 +216,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         version: number;
         builtin?: "team-assistant" | undefined;
     })[];
+    teamIcon?: string | null | undefined;
     pluginVersions?: {
         configId: string;
         name: string;
@@ -396,6 +404,8 @@ export declare class TeamworkClient {
     teamInbox(teamId: string, signal?: AbortSignal, now?: number): Promise<PanelInbox>;
     /** One page of team `teamId`'s artifacts: the member's own, those shared with them, or an administrator's all. */
     listArtifacts(teamId: string, list: PanelArtifactListName, before?: string, signal?: AbortSignal): Promise<PanelArtifactList>;
+    /** A person with their picture as an address the panel can load from anywhere (`accountImage`). */
+    private person;
     /**
      * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0087). In a
      * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
@@ -513,6 +523,7 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
             })[];
+            teamIcon?: string | null | undefined;
             pluginVersions?: {
                 configId: string;
                 name: string;
@@ -584,6 +595,7 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
             })[];
+            teamIcon?: string | null | undefined;
             pluginVersions?: {
                 configId: string;
                 name: string;
@@ -610,6 +622,8 @@ export declare class TeamworkClient {
         name?: string | null;
         locale: Locale;
     }): Promise<PanelProfile>;
+    /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
+    private withImage;
     current(): {
         teams: {
             teamId: string;
@@ -665,6 +679,7 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
             })[];
+            teamIcon?: string | null | undefined;
             pluginVersions?: {
                 configId: string;
                 name: string;
@@ -679,6 +694,8 @@ export declare class TeamworkClient {
             }[] | undefined;
         }[];
     } | undefined;
+    /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
+    private provided;
     /**
      * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
      * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the

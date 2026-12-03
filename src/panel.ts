@@ -194,6 +194,11 @@ export interface PanelState {
    */
   teams: Array<{
     id: string; name: string; role: 'admin' | 'member'; consoleUrl: string;
+    /**
+     * The team's icon as the web console draws it (platform ADR 0086): `tw:{id}`, one of the shared backgrounds under
+     * its initials; an uploaded picture's full address on this server; or null (or absent), the background its id picks.
+     */
+    icon?: string | null;
     /** Where a session started for this team from a phone or the web console lands (src/team-workspaces.ts). */
     workspace: string | null;
   }>;
@@ -253,8 +258,11 @@ export interface KnowledgeHit {
   online?: true;
 }
 
-/** Who did something, as the platform names a member. */
-export interface PanelPerson { id: string; name: string | null }
+/**
+ * Who did something, as the platform names a member: their picture's full address on this server, or null (or absent)
+ * for one they have none of, drawn as the face their id picks.
+ */
+export interface PanelPerson { id: string; name: string | null; image?: string | null }
 /**
  * What waits for the member in one team's knowledge: documents that mention them, proposals they review, their own
  * proposals (pending, or decided in the last 14 days), and other members' recent changes. Each list holds at most 10.

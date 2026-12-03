@@ -594,13 +594,13 @@ test('the inbox keeps the member’s own proposals that are open or recently dec
       { id: 'p1', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'pending', stale: true, reason: '', createdAt: at(30), decidedAt: null },
       { id: 'p2', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'declined', stale: false, reason: 'No', createdAt: at(20), decidedAt: at(2) },
       { id: 'p3', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'accepted', stale: false, reason: '', createdAt: at(40), decidedAt: at(15) },
-      { id: 'p4', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'other', name: null }, source: 'agent', note: 'Fix', state: 'pending', stale: false, reason: '', createdAt: at(1), decidedAt: null },
+      { id: 'p4', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'other', name: null, image: '/api/avatars/other' }, source: 'agent', note: 'Fix', state: 'pending', stale: false, reason: '', createdAt: at(1), decidedAt: null },
       // The member's agent saved this directly: accepted as it was made, so a change rather than a decision.
       { id: 'p5', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'accepted', stale: false, reason: '', createdAt: at(1), decidedAt: new Date(now - day + 1000).toISOString() },
       { id: 'p6', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'other', name: null }, state: 'declined', stale: false, reason: '', createdAt: at(3), decidedAt: at(2) },
     ] },
     '/api/teams/t1/knowledge/changes': { changes: [
-      { documentId: 'd3', title: 'Pricing', spaceId: 's1', number: 7, author: { id: 'other', name: null, email: 'o@example.com' }, source: 'agent', computer: 'pc', sessionId: 'x', note: 'Tiers', createdAt: at(1) },
+      { documentId: 'd3', title: 'Pricing', spaceId: 's1', number: 7, author: { id: 'other', name: null, email: 'o@example.com', image: 'javascript:alert(1)' }, source: 'agent', computer: 'pc', sessionId: 'x', note: 'Tiers', createdAt: at(1) },
       { documentId: 'd4', title: 'Mine', spaceId: 's1', number: 2, author: { id: 'me', name: 'Me' }, source: 'web', computer: '', sessionId: '', note: '', createdAt: at(1) },
     ] },
   };
@@ -612,8 +612,8 @@ test('the inbox keeps the member’s own proposals that are open or recently dec
     const inbox = await client.teamInbox('t1', undefined, now);
     expect(inbox.mentions).toEqual([{ documentId: 'd1', title: 'Onboarding', version: 3, heading: 'Owners', snippet: '@[Me](me)', updatedAt: at(1) }]);
     expect(inbox.proposals.map(p => [p.id, p.state, p.stale])).toEqual([['p1', 'pending', true], ['p2', 'declined', false]]);
-    expect(inbox.toReview).toEqual([{ id: 'p4', documentId: 'd2', title: 'Runbook', author: { id: 'other', name: null }, source: 'agent', note: 'Fix', stale: false, createdAt: at(1) }]);
-    expect(inbox.changes).toEqual([{ documentId: 'd3', title: 'Pricing', version: 7, author: { id: 'other', name: null }, source: 'agent', note: 'Tiers', createdAt: at(1) }]);
+    expect(inbox.toReview).toEqual([{ id: 'p4', documentId: 'd2', title: 'Runbook', author: { id: 'other', name: null, image: `${client.endpoint}/api/avatars/other` }, source: 'agent', note: 'Fix', stale: false, createdAt: at(1) }]);
+    expect(inbox.changes).toEqual([{ documentId: 'd3', title: 'Pricing', version: 7, author: { id: 'other', name: null, image: null }, source: 'agent', note: 'Tiers', createdAt: at(1) }]);
   } finally { await rm(dir, { recursive: true, force: true }); }
   // A server without knowledge has nothing waiting.
   const bare = await signedIn(async (url) => new URL(String(url)).pathname === '/api/profile' ? Response.json({ id: 'me' }) : new Response('{}', { status: 404 }));

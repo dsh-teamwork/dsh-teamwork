@@ -272,6 +272,29 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
 }
 
 /**
+ * A page that could not load, as DSH's own lists say so when they have nothing
+ * to show yet: the empty state's quiet centred column with DSH's warning
+ * glyph, what failed as an alert, why, and one outlined way to try again.
+ */
+export function ErrorState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
+  return <EmptyState icon="warning" title={title} action={action} alert>{children}</EmptyState>;
+}
+
+/**
+ * A refresh that failed while the page still shows what it had, as DSH notes
+ * it above a list it keeps: a soft sidebar-tinted strip in secondary ink, the
+ * sentence and a small outlined retry.
+ */
+export function StatusNotice({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="twui-status-notice">
+      <p role="alert">{children}</p>
+      {action}
+    </div>
+  );
+}
+
+/**
  * A section the reader opens for more, as DSH's disclosure rows: a quiet 24px
  * line in tertiary ink, a chevron before the title (down while closed, up
  * once open), and the content below. Built on `<details>`, so the browser
@@ -293,16 +316,18 @@ export function Disclosure({ title, defaultOpen = false, children }: { title: Re
 }
 
 /** What an empty list means and, when there is one, what to do about it. */
-export function EmptyState({ icon = 'info', title, children, action }: {
+export function EmptyState({ icon = 'info', title, children, action, alert = false }: {
   icon?: IconName;
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** Announce the title as an alert, for a page that failed rather than one with nothing in it. */
+  alert?: boolean;
 }) {
   return (
     <section className="twui-empty">
       <span className="twui-empty-icon"><Icon name={icon} size={24} /></span>
-      <p className="twui-empty-title">{title}</p>
+      <p className="twui-empty-title" role={alert ? 'alert' : undefined}>{title}</p>
       {children && <p className="twui-empty-text">{children}</p>}
       {action && <div className="twui-empty-action">{action}</div>}
     </section>
@@ -322,4 +347,84 @@ export function Toast({ tone = 'neutral', children }: { tone?: 'neutral' | 'dang
     </div>
   );
   return typeof document === 'undefined' ? toast : createPortal(toast, document.body);
+}
+
+/**
+ * The head of a detail page, as DSH heads a plugin's page: the subject's tile (or
+ * its own `media`, such as a team's mark) at
+ * one edge and its actions at the other, then a 20px name with anything that
+ * qualifies it (a role, a version) beside it and a secondary line under it.
+ */
+export function DetailHeader({ icon, media, title, meta, description, actions }: {
+  icon?: IconName; media?: ReactNode; title: ReactNode; meta?: ReactNode; description?: ReactNode; actions?: ReactNode;
+}) {
+  return (
+    <header className="twui-detail-head">
+      {(icon || media || actions) && <div className="twui-detail-top">
+        {media ? <span className="twui-detail-media" aria-hidden="true">{media}</span>
+          : icon ? <span className="twui-tile twui-detail-icon" aria-hidden="true"><Icon name={icon} size={20} /></span> : <span />}
+        {actions && <div className="twui-detail-actions">{actions}</div>}
+      </div>}
+      <div className="twui-detail-main">
+        <div className="twui-detail-title-row"><h2 className="twui-detail-title">{title}</h2>{meta}</div>
+        {description && <p className="twui-detail-desc">{description}</p>}
+      </div>
+    </header>
+  );
+}
+
+/**
+ * One part of a detail or settings page: a 14px medium title, an optional count
+ * beside it and an action at the end, then the content. Sections stand 32px
+ * apart inside `.twui-detail-sections`.
+ */
+export function DetailSection({ title, count, action, description, children }: {
+  title: ReactNode; count?: ReactNode; action?: ReactNode; description?: ReactNode; children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="twui-detail-section" aria-labelledby={id}>
+      <div className="twui-section-head">
+        <h3 id={id} className="twui-section-title">{title}</h3>
+        {count !== undefined && <span className="twui-section-count">{count}</span>}
+        {action && <div className="twui-section-action">{action}</div>}
+      </div>
+      {description && <p className="twui-section-desc">{description}</p>}
+      {children}
+    </section>
+  );
+}
+
+/**
+ * A settings row as DSH draws one: a 14px label over a 12px tertiary line,
+ * kept 48px clear of the control at the end, and a hairline under it. Put
+ * rows in a `ul.twui-setting-rows`; `below` holds what the row opens, such as a form.
+ */
+export function SettingRow({ title, description, children, below }: { title: ReactNode; description?: ReactNode; children?: ReactNode; below?: ReactNode }) {
+  return (
+    <li className="twui-setting-row">
+      <div className="twui-setting-line">
+        <div><span className="twui-setting-title">{title}</span>{description && <span className="twui-setting-desc">{description}</span>}</div>
+        {children && <div className="twui-setting-control">{children}</div>}
+      </div>
+      {below && <div className="twui-setting-below">{below}</div>}
+    </li>
+  );
+}
+
+/**
+ * The head of a page, as DSH heads its plugin page: a 20px title over a 13px
+ * secondary line, the page's actions at the other end. In the settings window
+ * the title drops to the window's 16px.
+ */
+export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="twui-page-head">
+      <div className="twui-page-heading">
+        <h2 className="twui-page-title">{title}</h2>
+        {description && <p className="twui-page-intro">{description}</p>}
+      </div>
+      {actions && <div className="twui-page-toolbar">{actions}</div>}
+    </div>
+  );
 }

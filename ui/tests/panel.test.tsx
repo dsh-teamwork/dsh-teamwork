@@ -418,7 +418,7 @@ test('words a request that never reached the host in the panel’s language', as
   vi.mocked(api.sync).mockRejectedValue(new HostUnreachable('offline'));
   await mount(); await click('Choose'); await press('Refresh');
   expect(document.querySelector('.twui-toast')?.textContent).toContain('Cannot reach DSH.');
-  expect(document.querySelector('.twui-banner')?.textContent).toContain('Restart DSH.');
+  expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
 test('leads with the team assistant, starts a session with it, and displays only the selected team', async () => {
@@ -645,7 +645,7 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   const now = Date.now(), iso = (minutesAgo: number) => new Date(now - minutesAgo * 60000).toISOString();
   vi.mocked(api.inbox).mockResolvedValue({
     mentions: [{ documentId: 'doc_1', title: 'Onboarding', version: 3, heading: 'Owners', snippet: '@[You](user) reviews this', updatedAt: iso(5) }],
-    toReview: [{ id: 'p7', documentId: 'doc_4', title: 'Glossary', author: { id: 'u3', name: 'Kim' }, source: 'agent', note: 'Add SLA', stale: false, createdAt: iso(90) }],
+    toReview: [{ id: 'p7', documentId: 'doc_4', title: 'Glossary', author: { id: 'u3', name: 'Kim', image: 'https://example.com/api/avatars/kim' }, source: 'agent', note: 'Add SLA', stale: false, createdAt: iso(90) }],
     proposals: [{ id: 'p1', documentId: 'doc_2', title: 'Runbook', state: 'declined', stale: false, reason: 'Covered elsewhere', createdAt: iso(600), decidedAt: iso(120) }],
     changes: [{ documentId: 'doc_3', title: 'Pricing', version: 7, author: { id: 'u2', name: 'Lee' }, source: 'agent', note: 'New tiers', createdAt: iso(60 * 30) }],
   });
@@ -657,6 +657,10 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   expect(api.inbox).toHaveBeenCalledWith('a');
   const section = (title: string) => [...document.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title || s.querySelector('h3')?.textContent === title)!;
   const inbox = section('与你相关').textContent!;
+  // Each person's line carries their face: their picture, or the drawn face when they have none.
+  const byline = (text: string) => [...document.querySelectorAll('.twui-byline')].find(b => b.textContent!.includes(text))!;
+  expect(byline('Kim').querySelector('img.twui-person-avatar')?.getAttribute('src')).toBe('https://example.com/api/avatars/kim');
+  expect(byline('Lee').querySelector('svg.twui-person-avatar')).not.toBeNull();
   for (const shown of ['Onboarding', '提及了你 · 5 分钟前', 'Owners · @[You](user) reviews this', 'Glossary', '待你审核', 'Kim 的智能体提交了修改建议 · 2 小时前', 'Add SLA', 'Runbook', '已拒绝', 'Covered elsewhere', 'Pricing', 'Lee 的智能体保存了 v7 · 1 天前', 'New tiers']) expect(inbox).toContain(shown);
   await navTo('产物');
   expect(api.artifacts).toHaveBeenCalledWith('a', 'mine');
@@ -672,6 +676,8 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   const shared = section('产物').textContent!;
   expect(shared).toContain('Roadmap');
   expect(shared).toContain('Lee · v2 · 30 分钟前');
+  expect(byline('Lee · v2').querySelector('.twui-person-avatar')).not.toBeNull();
+  expect(section('产物').querySelector('.twui-byline')).toBe(byline('Lee · v2'));
   expect(shared).not.toContain('Q4 report');
   // An administrator also has the team's every artifact.
   expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('全部');
@@ -692,6 +698,34 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
+test('draws each team’s icon as the web console does: its background and initials, or its picture until that fails', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, teams: [
+    { ...state.teams[0]!, name: 'Acme Infra', icon: 'tw:dawn' },
+    { ...state.teams[1]!, icon: 'https://example.com/api/avatars/pic' },
+  ] });
+  // Two teams and none chosen yet: the chooser lists them, each with its icon.
+  await mount();
+  expect(document.body.textContent).toContain('先从哪个团队开始');
+  const marks = [...document.querySelectorAll('.twui-list .twui-item')].map(item => item.querySelector('.twui-team-icon')!);
+  expect(marks[0]!.tagName.toLowerCase()).toBe('svg');
+  expect(marks[0]!.querySelector('rect[fill="#A2441F"]')).not.toBeNull();
+  expect(marks[0]!.querySelector('text')!.textContent).toBe('AI');
+  expect(marks[1]!.getAttribute('src')).toBe('https://example.com/api/avatars/pic');
+  await act(async () => { marks[1]!.dispatchEvent(new Event('error')); });
+  const fallback = [...document.querySelectorAll('.twui-list .twui-item')][1]!.querySelector('.twui-team-icon')!;
+  expect(fallback.tagName.toLowerCase()).toBe('svg');
+  expect(fallback.querySelector('text')!.textContent).toBe('B');
+});
+
+test('shows the account as the web console does: its picture, or its letter over the face its id picks', async () => {
+  vi.mocked(api.profile).mockResolvedValue({ ...profile, image: 'https://example.com/api/avatars/me' });
+  await mount(); await settings('账号与服务器');
+  expect(document.querySelector('.twui-account-identity img.twui-person-avatar')?.getAttribute('src')).toBe('https://example.com/api/avatars/me');
+  await act(async () => { document.querySelector('.twui-account-identity img')!.dispatchEvent(new Event('error')); });
+  const face = document.querySelector('.twui-account-identity svg.twui-person-avatar')!;
+  expect(face.querySelector('text')!.textContent).toBe('A');
+});
+
 // Last: once DSH declares its settings window, it stays declared for the module.
 test('with DSH’s settings window, Teamwork settings open it at Teamwork’s page, or say where it is when that fails', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, phones: [{ id: 'p', deviceName: 'Pixel', status: 'pending', createdAt: new Date().toISOString(), lastUsedAt: null }] });
@@ -708,4 +742,18 @@ test('with DSH’s settings window, Teamwork settings open it at Teamwork’s pa
   expect(document.querySelector('[role="tab"]')).toBeNull();
   expect(document.body.textContent).toContain('Teamwork 的账号、团队和设备设置在 DSH 的设置窗口里');
   expect(document.body.textContent).toContain('有 1 台设备在「设备」里等你批准');
+});
+
+test('a panel that cannot read its first state says so as DSH’s lists do, and recovers on retry', async () => {
+  const { HostUnreachable } = await import('../../src/web/api.js');
+  vi.mocked(api.state).mockRejectedValueOnce(new HostUnreachable('offline'));
+  await mount();
+  const failure = document.querySelector('.twui-empty')!;
+  expect(failure.querySelector('[role="alert"]')?.textContent).toBe('Could not read the team status');
+  expect(failure.textContent).toContain('Cannot reach DSH.');
+  expect(document.querySelector('.twui-banner')).toBeNull();
+  vi.mocked(api.state).mockResolvedValue(state);
+  await click('Try again');
+  expect(document.querySelector('.twui-empty [role="alert"]')).toBeNull();
+  expect(document.body.textContent).toContain('先从哪个团队开始');
 });

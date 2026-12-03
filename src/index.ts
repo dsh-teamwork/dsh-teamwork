@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import { allConfigs, findConfig, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { teamIconAddress } from './team-icon.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
@@ -831,7 +832,7 @@ export async function apply(ctx: Context, config: Config) {
         locale: panelLocale(),
         authRevision: client.sessionRevision(),
         authenticated: status.authenticated,
-        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null })),
+        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null })),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
         sync: { auto: status.autoSync, running: status.syncing, lastSuccess: status.lastSuccess, lastError: status.lastError },

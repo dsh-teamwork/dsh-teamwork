@@ -45,9 +45,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return title ? <Tooltip label={title}>{button}</Tooltip> : button;
 });
 
-export const Input = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & { size?: 'md' | 'lg' }>(
-  function Input({ className, size = 'md', ...props }, ref) {
-    return <input {...props} ref={ref} data-size={size} className={join('twui-input', className)} />;
+/**
+ * A text field. With `icon`, DSH's search-field shape: the glyph in tertiary ink
+ * inside the field's frame, which then carries `className`, before a bare input.
+ */
+export const Input = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> & { size?: 'md' | 'lg'; icon?: IconName }>(
+  function Input({ className, size = 'md', icon, ...props }, ref) {
+    if (!icon) return <input {...props} ref={ref} data-size={size} className={join('twui-input', className)} />;
+    return (
+      <span className={join('twui-input twui-input-framed', className)} data-size={size} data-disabled={props.disabled ? true : undefined}>
+        <span className="twui-input-icon" aria-hidden="true"><Icon name={icon} size={size === 'lg' ? 16 : 14} /></span>
+        <input {...props} ref={ref} className="twui-input-bare" />
+      </span>
+    );
   },
 );
 
@@ -259,7 +269,9 @@ export function StepMark({ state, size = 16 }: { state: 'todo' | 'active' | 'don
 
 /** A square initial mark, e.g. for a team or a workspace. */
 export function Monogram({ text, size = 32 }: { text: string; size?: number }) {
-  const letters = Array.from(text.trim()).slice(0, 2).join('').toUpperCase() || '?';
+  // The web platform's initials: the first letter of the first two words ("Acme Infra" → "AI"), or the first character.
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const letters = (words.length > 1 ? [...words[0]!][0]! + [...words[1]!][0]! : [...(words[0] ?? '?')][0] ?? '?').toUpperCase();
   return (
     <span className="twui-monogram" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
       {letters}

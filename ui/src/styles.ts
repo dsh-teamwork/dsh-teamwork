@@ -251,10 +251,54 @@ export const css = String.raw`
 .twui-checkbox:has(input:disabled) { cursor: default; opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .twui-switch, .twui-switch-thumb { transition: none; } }
 /* Settings rows in a card: words on the left, the control on the right, hairlines between. */
+/* Settings rows, as DSH's preference rows: label over a tertiary line, 48px clear of the control, a hairline under each. */
 .twui-setting-rows { list-style: none; margin: 0; padding: 0; display: grid; }
-.twui-setting-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; }
-.twui-setting-row + .twui-setting-row { border-top: 0.5px solid var(--twui-border); }
-.twui-setting-row > :first-child { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.twui-setting-row { padding: 16px 0; border-bottom: 0.5px solid var(--twui-border); }
+.twui-setting-row:last-child { border-bottom: 0; }
+.twui-setting-line { display: flex; align-items: center; gap: 8px; }
+.twui-setting-line > :first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-right: 48px; }
+@container (max-width: 520px) { .twui-setting-line > :first-child { padding-right: 16px; } }
+.twui-setting-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; line-height: 22px; color: var(--twui-fg); }
+.twui-setting-desc { font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
+.twui-setting-control { flex: none; display: flex; align-items: center; gap: 8px; }
+.twui-setting-below { margin-top: 12px; }
+
+/* A page's head, as DSH's plugin page: 20px title, 13px secondary intro, actions at the end. */
+.twui-page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; }
+.twui-page-heading { min-width: 0; flex: 1 1 240px; }
+.twui-page-intro { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-muted); }
+.twui-page-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+
+/* A group's head on a page, as DSH's plugin groups: 14px medium title, a quiet "more" at the end. */
+.twui-group-head { display: grid; gap: 2px; }
+.twui-group-line { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.twui-group-title { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--twui-fg); }
+.twui-group-desc { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-muted); }
+.twui-group-more { flex: none; display: flex; align-items: center; gap: 4px; margin-inline-end: -8px; }
+.twui-group-more .twui-btn[data-variant="ghost"] { padding: 0 8px; font-weight: 400; color: color-mix(in srgb, var(--twui-fg-muted) 60%, var(--twui-fg-subtle)); }
+@media (hover: hover) { .twui-group-more .twui-btn[data-variant="ghost"]:hover { color: var(--twui-fg-muted); background: transparent; } }
+.twui-group-more .twui-btn[data-variant="ghost"]:focus-visible { color: var(--twui-fg-muted); }
+
+/* Detail pages, as DSH's plugin page: tile and actions, a 20px name, then sections 32px apart. */
+.twui-detail-head { display: grid; }
+.twui-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.twui-detail-icon { width: 48px; height: 48px; border-radius: 14px; }
+.twui-detail-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.twui-detail-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 20px; }
+.twui-detail-head > .twui-detail-main:first-child { margin-top: 0; }
+.twui-detail-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.twui-detail-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; color: var(--twui-fg); overflow-wrap: anywhere; }
+.twui-detail-desc { margin: 0; font-size: 14px; line-height: 22px; color: var(--twui-fg-muted); }
+.twui-detail-sections { display: flex; flex-direction: column; gap: 32px; margin-top: 32px; }
+.twui-detail-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.twui-section-head { display: flex; align-items: baseline; gap: 10px; min-height: 20px; }
+.twui-section-title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--twui-fg); }
+.twui-section-count { font-size: 12px; line-height: 18px; color: var(--twui-fg-muted); font-variant-numeric: tabular-nums; }
+.twui-section-action { margin-left: auto; align-self: center; display: flex; gap: 8px; }
+.twui-section-desc { margin: -6px 0 0; font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
+.twui-detail-section > .twui-setting-rows, .twui-detail-section > .twui-dl { margin-top: -4px; }
+.twui-settings-sections { margin-top: 0; }
+.twui-settings-sections > .twui-detail { padding-top: 32px; border-top: 0.5px solid var(--twui-border); }
 
 /* List items */
 .twui-item { border: 0.5px solid var(--twui-card-stroke); border-radius: var(--twui-radius-xl); background: var(--twui-card-fill); }
@@ -278,6 +322,8 @@ export const css = String.raw`
 .twui-tile-media { border-color: transparent; }
 .twui-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
 .twui-item-subtitle { font-family: var(--twui-mono); font-size: 11.5px; font-weight: 400; color: var(--twui-fg-subtle); }
+/* A subtitle that starts with a person: their 16px face, then the line, in the text face rather than the mono one. */
+.twui-byline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--twui-font); font-size: 12px; line-height: 18px; }
 .twui-item-desc { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--twui-fg-subtle); }
 .twui-item-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .twui-item-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
@@ -378,6 +424,14 @@ export const css = String.raw`
 /* As DSH's fields: focus turns the stroke to the business colour, with no ring. */
 .twui .twui-input:focus, .twui .twui-input:focus-visible { outline: none; border-color: var(--twui-accent); }
 .twui-input::placeholder { color: var(--twui-placeholder); }
+/* DSH's search field: the glyph inside the frame, the input bare beside it; the frame takes focus's stroke. */
+.twui-input-framed { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; }
+.twui .twui-input-framed:focus-within { border-color: var(--twui-accent); }
+.twui-input-icon { display: inline-flex; flex: none; color: var(--twui-fg-subtle); }
+.twui-input-bare { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; font: inherit; color: inherit; }
+.twui-input-bare::placeholder { color: var(--twui-placeholder); }
+.twui-input-bare::-webkit-search-cancel-button { cursor: pointer; }
+.twui-input-framed[data-disabled] { opacity: .6; }
 .twui-input:disabled { opacity: .6; cursor: default; }
 .twui-input[aria-invalid="true"] { border-color: var(--twui-danger); }
 .twui-input[data-size="lg"] { height: 44px; font-size: 16px; }
@@ -438,6 +492,28 @@ export const css = String.raw`
 .twui-empty-title { color: var(--twui-fg-subtle); font-weight: 400; }
 .twui-empty-text { margin-top: 4px !important; font-size: 13px; }
 .twui-empty-action { margin-top: 16px; }
+/* A failed refresh over content that stays, as DSH's list notice. */
+.twui-status-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 12px 14px; border-radius: 10px; background: var(--dsw-specific-sidebar-fill, var(--twui-surface-muted)); color: var(--twui-fg-muted); font-size: 12px; line-height: 20px; }
+.twui-status-notice > p { flex: 1 1 20em; min-width: 0; margin: 0; }
+
+/* First-run pages, as DSH's onboarding: a centred light heading, a quiet line under it, then one column. */
+.twui-onboarding { width: 100%; max-width: 440px; margin: 0 auto; padding: 32px 0 24px; display: grid; gap: 24px; }
+.twui-onboarding-hero { display: grid; justify-items: center; text-align: center; }
+.twui-onboarding-hero > svg { margin-bottom: 20px; }
+.twui-onboarding-title { margin: 0; font-size: 28px; line-height: 39px; font-weight: 300; letter-spacing: 0; color: var(--twui-fg); text-wrap: balance; }
+.twui-onboarding-subtitle { margin: 16px 0 0; font-size: 16px; line-height: 24px; font-weight: 300; color: var(--twui-fg-subtle); text-wrap: pretty; }
+.twui-onboarding-card { display: grid; gap: 12px; padding: 22px 24px 20px; border: 0.5px solid var(--dsw-alias-border-l2, var(--twui-card-stroke)); border-radius: var(--dsw-radius-panel, 28px); background: var(--dsw-alias-onboarding-card-fill, var(--twui-card-fill)); }
+.twui-onboarding-card.twui-list { padding: 4px 20px; gap: 0; }
+.twui-onboarding-card-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--twui-fg); }
+.twui-onboarding-card-body { margin: 0; font-size: 14px; line-height: 22px; color: var(--twui-fg); }
+.twui-onboarding-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.twui-onboarding-actions > .twui-btn { min-width: 72px; }
+.twui-onboarding-start { width: 240px; max-width: 100%; margin: 36px auto 0; display: grid; gap: 12px; }
+.twui-onboarding-points { list-style: none; margin: 0; padding: 0 4px; display: grid; gap: 16px; }
+.twui-onboarding-points > li { display: flex; gap: 12px; align-items: flex-start; }
+.twui-onboarding-point-icon { flex: none; display: inline-flex; padding-top: 2px; color: var(--twui-caption); }
+.twui-onboarding-points strong { display: block; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--twui-fg); }
+.twui-onboarding-points p { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 
 /* Card */
 .twui-card { border: 0.5px solid var(--twui-card-stroke); border-radius: var(--twui-radius-xl); background: var(--twui-card-fill); padding: 12px 14px; }
@@ -478,7 +554,7 @@ export const css = String.raw`
 .twui-nav-team .twui-select-trigger { min-height: 28px; padding: 3px 4px 3px 2px; border-color: transparent; background: transparent; font-size: 14px; font-weight: 600; }
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
 .twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; cursor: pointer; }
-.twui-nav-team-mark .twui-monogram { background: var(--twui-brand); color: var(--twui-brand-fg); }
+.twui-tile-media > img { display: block; width: 100%; height: 100%; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
@@ -512,7 +588,7 @@ export const css = String.raw`
 
 /* A settings page inside DSH's own settings window: its tabs over grouped rows. */
 .twui-settings { display: grid; gap: 16px; align-content: start; background: transparent; container-type: inline-size; }
-.twui-settings .twui-page-title { font-size: 16px; letter-spacing: 0; }
+.twui-settings .twui-page-title { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0; }
 .twui-settings .twui-account { max-width: none; }
 
 /* Custom selects: the popup stays in the theme root and flips near the viewport edge. */
@@ -550,7 +626,7 @@ export const css = String.raw`
 .twui-panel-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 32px; padding: 2px 12px; border-top: 0.5px solid var(--twui-border); background: var(--twui-surface); color: var(--twui-fg-muted); font-size: 11px; }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
-.twui-page-title { font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
+.twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; }
 .twui-resource-toolbar-actions { display: flex; align-items: center; gap: 12px; max-width: 100%; margin-inline-start: auto; }
@@ -576,6 +652,29 @@ export const css = String.raw`
 :is(.twui-list, .twui-resource-list) .twui-item-trigger::after { border-radius: var(--twui-radius-md); }
 .twui-model-modalities { display: inline-flex; align-items: center; gap: 6px; color: var(--twui-fg-muted); margin-inline-end: 4px; }
 /* The one entry a screen leads with (the team assistant): a strong border, and the team's navy as a bar and on its tile. */
+/* The resources list, as DSH's plugin cards: no rules between rows, a 48px hairline tile, the hover surface reaching
+   8px past the content, the description in one tertiary line. */
+.twui-resource-list { gap: 2px; }
+.twui-resource-list > .twui-item { margin: 0 -8px; border: 0; border-radius: var(--twui-radius-xl); }
+.twui-resource-list > .twui-item:last-child { border-bottom: 0; }
+.twui-resource-list .twui-item-main { padding: 8px; gap: 2px 14px; }
+.twui-resource-list .twui-tile:not(.twui-tile-media) { width: 48px; height: 48px; border-color: var(--dsw-alias-border-l3, var(--twui-border-strong)); border-radius: var(--twui-radius-lg, 14px); color: var(--twui-fg-muted); }
+.twui-resource-list .twui-tile-media { width: 48px; height: 48px; }
+.twui-resource-list .twui-item-desc { margin-top: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.twui-resource-list .twui-item-body { padding: 0 8px 12px 70px; }
+.twui-resource-list .twui-item-main[data-no-icon] + .twui-item-body { padding-left: 8px; }
+.twui-resource-list > .twui-item[data-clickable] { border-radius: var(--twui-radius-xl); }
+.twui-resource-list .twui-item-trigger::after { border-radius: var(--twui-radius-xl); }
+@media (hover: hover) { .twui-resource-list > .twui-item[data-clickable]:hover { background: var(--twui-hover); } }
+.twui-resource-list > .twui-item[data-clickable]:active { background: var(--dsw-alias-interactive-bg-active, var(--twui-hover)); }
+/* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
+.twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+.twui-resource-group > .twui-group-head { margin-bottom: 4px; }
+.twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
+/* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
+.twui-knowledge-summary { display: grid; gap: 4px; }
+.twui-knowledge-summary > strong { font-size: 14px; line-height: 22px; font-weight: 500; }
+.twui-knowledge-summary > span, .twui-knowledge-summary > p { margin: 0; font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
 .twui-featured .twui-item { box-shadow: inset 3px 0 0 var(--twui-brand); }
 .twui-featured .twui-item-main { padding: 14px 16px 14px 19px; }
 .twui-featured .twui-tile { background: var(--twui-brand); color: var(--twui-brand-fg); }
@@ -583,8 +682,8 @@ export const css = String.raw`
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
 .twui-featured .twui-item-desc { max-width: 68ch; }
 .twui-account { display: grid; gap: 24px; width: 100%; max-width: 720px; }
-.twui-account-heading { justify-content: space-between; }
-.twui-account-heading a { text-decoration: none; }
+
+.twui-page-toolbar a.twui-btn { text-decoration: none; }
 .twui-account h3 { font-size: 15px; font-weight: 600; }
 .twui-account-identity { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
 .twui-account-identity strong { font-size: 14px; font-weight: 500; }

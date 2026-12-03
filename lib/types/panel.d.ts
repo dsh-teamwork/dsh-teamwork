@@ -190,6 +190,11 @@ export interface PanelState {
         name: string;
         role: 'admin' | 'member';
         consoleUrl: string;
+        /**
+         * The team's icon as the web console draws it (platform ADR 0086): `tw:{id}`, one of the shared backgrounds under
+         * its initials; an uploaded picture's full address on this server; or null (or absent), the background its id picks.
+         */
+        icon?: string | null;
         /** Where a session started for this team from a phone or the web console lands (src/team-workspaces.ts). */
         workspace: string | null;
     }>;
@@ -287,10 +292,14 @@ export interface KnowledgeHit {
     /** Found by the server in a space this computer does not sync: it has no copy to cite, only the console to open. */
     online?: true;
 }
-/** Who did something, as the platform names a member. */
+/**
+ * Who did something, as the platform names a member: their picture's full address on this server, or null (or absent)
+ * for one they have none of, drawn as the face their id picks.
+ */
 export interface PanelPerson {
     id: string;
     name: string | null;
+    image?: string | null;
 }
 /**
  * What waits for the member in one team's knowledge: documents that mention them, proposals they review, their own
