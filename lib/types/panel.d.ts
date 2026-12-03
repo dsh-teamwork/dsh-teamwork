@@ -34,6 +34,16 @@ export interface PanelLocalPlugin {
     /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
     fromTeamwork: boolean;
 }
+/** What signing out removes and keeps here (src/package-archives.ts); `archives` is null when the plugin list is unreadable. */
+export interface PanelSignOutPreview {
+    teams: string[];
+    knowledgeDocuments: number;
+    archives: {
+        removed: number;
+        removedBytes: number;
+        kept: number;
+    } | null;
+}
 export interface PanelShareTarget {
     id: string;
     name: string;
@@ -192,6 +202,8 @@ export interface PanelState {
         lastSuccess?: string;
         lastError?: string;
     };
+    /** The read-only knowledge copy (src/knowledge-sync.ts): its documents, its last sync, and the spaces it may hold. */
+    knowledge: KnowledgeStatus;
     /** The phone's way in through the hosted relay (`src/relay.ts`); `off` where the server runs none. */
     relay: RelayStatus;
     /** Phones paired with this computer; empty while the relay is not connected. */
@@ -217,14 +229,25 @@ export interface PanelState {
             provider: string;
             model: string;
             team: boolean;
+            /** A team model that cannot run: its service took it offline, or it has no context window. `name` is the team's. */
+            problem?: {
+                kind: 'offline' | 'noContextWindow';
+                name: string;
+            };
         } | null;
         preset: {
             id: string;
+            teamId: string;
             name: string;
             version: number;
         } | null;
         /** A preset can be chosen only before the first turn. */
         started: boolean;
+        /** What this session published: artifacts (each counted once) and knowledge changes sent. */
+        produced: {
+            artifacts: number;
+            proposals: number;
+        };
     } | null;
     presets: PanelPreset[];
     /** `contextWindowMissing`: the model has no context window configured; `modelOffline`: its service took it out of service. Either way it cannot be selected. */
@@ -244,6 +267,104 @@ export interface PanelState {
     }>;
     plugins: PanelPlugin[];
 }
+/** A space the member may read, in the knowledge copy (src/knowledge-sync.ts), as the last manifest listed it, and whether the copy holds it. */
+export interface KnowledgeSpace {
+    teamId: string;
+    id: string;
+    name: string;
+    documents: number;
+    synced: boolean;
+}
+/** A document of the copy that matches a search: where it is, and the words around the first match. */
+export interface KnowledgeHit {
+    documentId: string;
+    version: number;
+    title: string;
+    /** The space and the folders inside it, as the copy names them. */
+    place: string[];
+    /** Up to about 160 characters of its text around the first match, or its opening when only the title matches. */
+    snippet: string;
+    /** Found by the server in a space this computer does not sync: it has no copy to cite, only the console to open. */
+    online?: true;
+}
+/** Who did something, as the platform names a member. */
+export interface PanelPerson {
+    id: string;
+    name: string | null;
+}
+/**
+ * What waits for the member in one team's knowledge: documents that mention them, proposals they review, their own
+ * proposals (pending, or decided in the last 14 days), and other members' recent changes. Each list holds at most 10.
+ */
+export interface PanelInbox {
+    mentions: {
+        documentId: string;
+        title: string;
+        version: number;
+        heading: string;
+        snippet: string;
+        updatedAt: string;
+    }[];
+    proposals: {
+        id: string;
+        documentId: string;
+        title: string;
+        state: 'pending' | 'accepted' | 'declined' | 'withdrawn';
+        stale: boolean;
+        reason: string;
+        createdAt: string;
+        decidedAt: string | null;
+    }[];
+    /** Others' pending proposals to spaces the member edits: theirs to accept or decline in the console. */
+    toReview: {
+        id: string;
+        documentId: string;
+        title: string;
+        author: PanelPerson;
+        source: string;
+        note: string;
+        stale: boolean;
+        createdAt: string;
+    }[];
+    changes: {
+        documentId: string;
+        title: string;
+        version: number;
+        author: PanelPerson;
+        source: string;
+        note: string;
+        createdAt: string;
+    }[];
+}
+export type PanelArtifactListName = 'mine' | 'shared' | 'all';
+/** One page of a team's artifacts, newest change first; `next` continues it. `counts.all` is null for a member. */
+export interface PanelArtifactList {
+    artifacts: {
+        id: string;
+        title: string;
+        kind: string;
+        sharing: string;
+        owner: PanelPerson;
+        currentVersion: number;
+        updatedAt: string;
+        via: 'you' | 'team' | null;
+    }[];
+    next: string | null;
+    counts: {
+        mine: number;
+        shared: number;
+        all: number | null;
+    };
+}
+/** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
+export interface KnowledgeStatus {
+    documents: number;
+    lastSuccess?: string;
+    lastError?: string;
+    spaces: KnowledgeSpace[];
+}
+/** The knowledge copy's lines in /teamwork status and `dsh-teamwork status`. */
+export declare function knowledgeLines(k: KnowledgeStatus): string[];
 /** Advisory own-member availability. The gateway remains the admission authority. */
 export interface PanelQuota {
     remaining: string | null;
@@ -320,6 +441,16 @@ export interface PanelOps {
     authorize(code: string): Promise<void>;
     sync(): Promise<void>;
     logout(): Promise<void>;
+    /** What signing out would remove from and keep on this computer, for the confirmation. */
+    signOutPreview(): Promise<PanelSignOutPreview>;
+    /** Chooses whether the knowledge copy holds a space, then syncs. */
+    chooseKnowledgeSpace(spaceId: string, synced: boolean): Promise<void>;
+    /** Searches team `teamId`'s documents in the copy on this computer. */
+    searchKnowledge(teamId: string, query: string): Promise<KnowledgeHit[]>;
+    /** What waits for the member in team `teamId`'s knowledge, read from the server. */
+    inbox(teamId: string): Promise<PanelInbox>;
+    /** One page of team `teamId`'s artifacts, read from the server. */
+    artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
     /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
     setWorkspace(teamId: string, path: string): Promise<void>;
     /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
@@ -371,6 +502,6 @@ export interface RouteVoice {
     /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
     speak<T>(answer: () => T, locale?: Locale): T;
 }
-type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace';
+type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space';
 export declare function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map

@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelInbox } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -44,6 +44,11 @@ export const api = {
   authorize: (code: string) => call('authorize', { code }),
   sync: () => call('sync'),
   logout: () => call('logout'),
+  signOutPreview: () => call<PanelSignOutPreview>('sign-out-preview'),
+  chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),
+  searchKnowledge: (teamId: string, query: string) => call<KnowledgeHit[]>('knowledge-search', { teamId, query }),
+  inbox: (teamId: string) => call<PanelInbox>('team-inbox', { teamId }),
+  artifacts: (teamId: string, list: PanelArtifactListName, before?: string) => call<PanelArtifactList>('team-artifacts', { teamId, list, ...(before ? { before } : {}) }),
   setWorkspace: (teamId: string, path: string) => call<void>('workspace', { teamId, path }),
   setServer: (server: string | null) => call('server', { server }),
   use: (sessionId: string, id: string) => call<{ message: string }>('use', { sessionId, id }),

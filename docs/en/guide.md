@@ -46,18 +46,29 @@ every 60 seconds. Use the team selector to browse one team or all teams.
 Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
+The panel is laid out as DSH's own windows are: a navigation column on the left
+with the team selector at its top, **Home**, **Knowledge**, **Artifacts** and
+**Presets and plugins**, and, at its foot, the last sync, your budget in the
+shown team and **Teamwork settings**. A narrow panel folds the column to icons.
+The settings (account and server, teams, devices and remote access) are a
+**Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
+sections; **Teamwork settings** in the panel opens that window at it. Should a
+DSH not let the panel open it there, the panel says where the page is instead.
+A DSH without that window keeps the settings on the panel's own **Teamwork
+settings** page.
+
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
 the phone app or the web console, unless the member picks another folder there.
 Until you choose one it is DSH's default workspace, or else DSH's first
 workspace; only with no workspace at all is it the folder DSH was started in.
-Change it on the team's
-**Settings** page (**My teams** → **Settings**) from DSH's own workspace menu,
+Change it in Teamwork's
+**Teams** settings, for the team the panel shows, from DSH's own workspace menu,
 where **Add workspace…** offers any folder. A session started in a workspace is
 listed under it in DSH's sidebar; one started in a folder that is not a
 workspace is listed under Ungrouped.
 
-The same **Settings** page shows your own last 30 days in that team, laid out
+The same **Teams** settings show your own last 30 days in that team, laid out
 as the web console's **My usage**: calls, points, input tokens (with cache hits)
 and output tokens (with reasoning), each day's points, which models (and metered
 services, such as a cloud computer) they went to, and your budget with when it
@@ -137,7 +148,7 @@ publication, and the result returns its version, console link and sync outcome.
 A sync failure leaves the publication intact but does not claim it is available
 on this DSH yet.
 
-For local plugins, the Teamwork panel's **Plugins** tab lists this profile's
+For local plugins, the **Plugins** tab of the Teamwork panel's **Presets and plugins** page lists this profile's
 third-party bundles, excluding Teamwork itself, with **Share to Teamwork**.
 Bundles installed from Teamwork's own archive cache are labeled with their
 source and do not offer publication back to the team.
@@ -176,8 +187,11 @@ from a folder in the session's workspace; at most 255 files and 16 MiB a
 version. Only you share an artifact, from **Artifacts** in the console, with chosen
 members or the whole team; the agent cannot. An artifact shared with you can be opened into
 your own session's workspace by your agent, changed, and published as a new
-version under your name. Artifacts run sandboxed: an artifact cannot act as
-the person viewing it.
+version under your name; the agent finds one with the tool's `list` action
+(yours, shared with you, or as an administrator the team's every one).
+Artifacts run sandboxed: an artifact cannot act as the person viewing it. The
+panel's **Artifacts** page lists the shown team's artifacts the same ways, newest
+change first, each opening in the console.
 
 ## Knowledge
 
@@ -185,10 +199,15 @@ Your team's knowledge, the documents (pages) kept under **Knowledge** in the
 console, reaches your agents without being pointed at it. Each sync, the plugin
 keeps a read-only copy of every document you may read in `teamwork-knowledge`
 beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge` by default), one
-folder per team and space, and tells every session where it is. The agent
+folder per team and space, and tells every session where it is. A session
+with a team's preset reads only that team's folder, and its agent cannot change
+another team's document; any other session reads every team's, and names the
+team an answer comes from. The agent
 searches it, cites the document and heading an answer rests on as
 `knowledge:{documentId}@{version}#{heading}`, and says so when two documents
-disagree or when the knowledge does not hold the answer. Only new and changed
+disagree or when the knowledge does not hold the answer. When a document's space
+reviews its documents and the document is past its review date, the agent says
+it may be out of date beside the citation. Only new and changed
 documents are downloaded, and a document you may no longer read is deleted from
 the copy on the next sync. A document's images and files are beside it, in a
 `{title}.files` folder; its text names them as `![[name]]` or `[[name]]`.
@@ -198,8 +217,23 @@ image or file the text names attached (at most 20 MiB each). In a space that
 takes changes directly, your agent's change is saved as the next version at
 once if you edit that space, and the space's owner is told and can undo it.
 Otherwise it is a proposal, which an editor of the space accepts or declines in
-the console; until then the document is unchanged. Signing out removes the copy.
+the console; until then the document is unchanged. The same tool's `create`
+starts a new document in a space and folders that exist, decided the same
+way: made at once, where the owner can undo it, or proposed for an editor to
+accept. Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
+
+The panel's **Knowledge** page shows the shown team's spaces on this computer, when they
+last synced, and whether the last sync failed, which leaves agents reading the
+copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
+its copy is deleted on the next sync. A new space syncs until you turn it off.
+Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `/teamwork status` and `dsh-teamwork status` show the copy too.
+
+**For you**, on the panel's **Home**, is read from the server each time
+Home shows a team: documents that mention you, your own proposals that
+wait for review or were decided in the last 14 days, and what other members and
+their agents changed recently. Each opens in the console. A team's assistant
+reads the same through `teamwork_query` (`knowledge`, `artifacts`).
 
 ## Commands
 
@@ -223,13 +257,14 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | `/teamwork continue <instruction>` | Send follow-up input after readiness checks. |
 | `/teamwork cancel` | Request native cancellation; keep the inbox and existing file changes. |
 | `/teamwork retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
-| `/teamwork logout` | Revoke the sign-in on the server, and drop the kept token, team cache and team registrations. |
+| `/teamwork logout` | Revoke the sign-in on the server, and drop the kept token, team cache, team registrations, knowledge copy, and every team plugin archive that no installed plugin still uses. |
 
 Personal DSH hosts default to PIN protection off. On a headless server, run `dsh-teamwork pin set` and enter four digits at the hidden prompt. Run `dsh-teamwork pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel.
 
 Continue and retry do not jump ahead of queued input. A confirmation expires
 when its session, model, configuration or login binding changes. Logout leaves
-explicitly installed plugins in place. Removed members are refused by the
+explicitly installed plugins in place, with their archives, which the host
+reads again on a later install or repair; local session history stays too. Removed members are refused by the
 server on their next request.
 
 ## Configuration

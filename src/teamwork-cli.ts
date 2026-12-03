@@ -34,7 +34,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
-import type { PanelPairingOffer, PanelPhone, PanelState } from './panel.js';
+import { knowledgeLines, type PanelPairingOffer, type PanelPhone, type PanelState } from './panel.js';
 
 /** The DSH home as DSH resolves it: a non-blank `$DSH_HOME` (with `~` expanded), else ~/.dsh. */
 export function dshHome(env: NodeJS.ProcessEnv = process.env) {
@@ -190,6 +190,7 @@ function describeState(s: PanelState) {
     ...(s.teams.length ? [`Teams: ${s.teams.map((t) => `${t.name} (${t.role})`).join(', ')}`] : []),
     `Sync: ${s.sync.running ? 'running' : s.sync.lastSuccess ? `last ${s.sync.lastSuccess}` : 'not yet'}${s.sync.auto ? ', automatic' : ''}`,
     ...(s.sync.lastError ? [`Sync error: ${s.sync.lastError}`] : []),
+    ...(s.authenticated && s.knowledge ? knowledgeLines(s.knowledge) : []),
     `Relay: ${s.relay}`,
     `Devices: ${s.phones.length ? s.phones.map((p) => `${p.deviceName} (${p.status === 'pending' ? 'waiting' : 'paired'})`).join(', ') : 'none'}`,
     ...(s.nativeWeb ? [`Native Web: ${s.nativeWeb.enabled ? 'on' : 'off'}${s.nativeWeb.blocked ? ` — ${blockedBy[s.nativeWeb.blocked]}` : ''}${nativeWebUse(s.nativeWeb.active)}`] : []),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
+import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
@@ -254,6 +254,7 @@ export declare const knowledgeManifestSchema: z.ZodObject<{
                 folders: z.ZodArray<z.ZodString>;
                 title: z.ZodString;
                 version: z.ZodNumber;
+                reviewBy: z.ZodDefault<z.ZodString>;
                 attachments: z.ZodArray<z.ZodObject<{
                     name: z.ZodString;
                     size: z.ZodNumber;
@@ -349,6 +350,7 @@ export declare class TeamworkClient {
         title: string;
         version: number;
         text: string;
+        reviewBy: string;
     }>;
     private attachmentPath;
     /** One attachment's bytes, held to the manifest's `digest` and to the size limit, so a cut-off body never lands in the copy. */
@@ -374,6 +376,42 @@ export declare class TeamworkClient {
         documentId: string;
         documentTitle: string;
         baseVersion: number;
+        state: string;
+        version: number;
+    }>;
+    /** The server's search of team `teamId`'s documents the member reads, synced here or not (at most 30, query ≤100 characters). */
+    searchKnowledgeOnline(teamId: string, query: string, signal?: AbortSignal): Promise<{
+        id: string;
+        title: string;
+        spaceId: string;
+        version: number;
+        heading: string;
+        snippet: string;
+        updatedAt: string;
+    }[]>;
+    /**
+     * What waits for the member in team `teamId`'s knowledge: documents mentioning them, their own proposals pending or
+     * decided in the last 14 days, and other members' changes; each at most 10, newest first.
+     */
+    teamInbox(teamId: string, signal?: AbortSignal, now?: number): Promise<PanelInbox>;
+    /** One page of team `teamId`'s artifacts: the member's own, those shared with them, or an administrator's all. */
+    listArtifacts(teamId: string, list: PanelArtifactListName, before?: string, signal?: AbortSignal): Promise<PanelArtifactList>;
+    /**
+     * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0087). In a
+     * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
+     */
+    proposeNewKnowledge(teamId: string, input: {
+        spaceId: string;
+        folders: string[];
+        title: string;
+        text: string;
+        note: string;
+        computer: string;
+        sessionId: string;
+    }, signal: AbortSignal): Promise<{
+        id: string;
+        documentId: string;
+        documentTitle: string;
         state: string;
         version: number;
     }>;

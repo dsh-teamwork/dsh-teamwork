@@ -98,8 +98,14 @@ describe('authenticated encrypted channel', () => {
       expect(p.sent.some((frame) => Buffer.from(frame.data).includes('PRIVATE_SENTINEL'))).toBe(false);
       expect(p.sent.some((frame) => Buffer.from(frame.data).includes('session/prompt'))).toBe(false);
       expect(p.sent.every((frame) => encodePacket(frame).length < 1024 * 1024)).toBe(true);
-      // What crosses the relay reads back as the same packet.
-      for (const frame of p.sent) expect(decodePacket(encodePacket(frame))).toEqual(frame);
+      // What crosses the relay reads back as the same packet. The bytes are compared as a whole: toEqual walks a
+      // typed array one element at a time, which for these megabyte records took most of the test's time limit.
+      for (const { data, ...head } of p.sent) {
+        const { data: back, ...readHead } = decodePacket(encodePacket({ ...head, data }))!;
+        expect(readHead).toEqual(head);
+        expect(back).toBeInstanceOf(Uint8Array);
+        expect(Buffer.from(back.buffer, back.byteOffset, back.byteLength).equals(data)).toBe(true);
+      }
       expect(p.sent.filter(f => f.kind === 'noise')).toHaveLength(noiseFrames);
       expect(p.sent.filter(f => f.kind === 'data').length).toBeGreaterThan(1);
       const ciphertext = p.sent.filter((f) => f.kind === 'data').at(-1)!;

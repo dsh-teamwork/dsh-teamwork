@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
-import { proposalAttachments, proposalText, registerKnowledgeTool } from '../src/knowledge-tool.js';
+import { newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
+import { knowledgeGuide } from '../src/preset-context.js';
 
 test('a path segment is safe on every file system and never hidden', () => {
   expect(segment('Runbook')).toBe('Runbook');
@@ -24,8 +25,8 @@ test('a path segment is safe on every file system and never hidden', () => {
 });
 
 type Listed = { name: string; size: number; digest: string };
-const manifest = (documents: { id: string; folders?: string[]; title: string; version: number; attachments?: Listed[] }[], extra: KnowledgeManifest['teams'] = []): KnowledgeManifest => ({
-  teams: [{ teamId: 't1', teamName: 'Core', spaces: [{ id: 's1', name: 'Handbook', documents: documents.map(d => ({ folders: [], attachments: [], ...d })) }] }, ...extra],
+const manifest = (documents: { id: string; folders?: string[]; title: string; version: number; reviewBy?: string; attachments?: Listed[] }[], extra: KnowledgeManifest['teams'] = []): KnowledgeManifest => ({
+  teams: [{ teamId: 't1', teamName: 'Core', spaces: [{ id: 's1', name: 'Handbook', documents: documents.map(d => ({ folders: [], reviewBy: '', attachments: [], ...d })) }] }, ...extra],
 });
 /** An attachment as the manifest lists it, for these bytes. */
 const listed = (name: string, bytes: string): Listed => ({ name, size: Buffer.byteLength(bytes), digest: attachmentDigest(Buffer.from(bytes)) });
@@ -43,7 +44,7 @@ test('the layout is team, space, folders and title, telling apart names that col
     d3: 'Core/Handbook/glossary (d3).md',
     d4: 'Core/Handbook/Glossary.md_/x.md',
   });
-  expect(layout.get('d2')).toEqual({ teamId: 't1', version: 3, path: 'Core/Handbook/Ops/On call/Runbook.md', attachments: {} });
+  expect(layout.get('d2')).toEqual({ teamId: 't1', version: 3, reviewBy: '', path: 'Core/Handbook/Ops/On call/Runbook.md', attachments: {} });
 });
 
 test('attachments go in {title}.files beside their document, keeping the extension and telling apart names that collide', () => {
@@ -127,6 +128,24 @@ test('front matter is added on sync and removed exactly on propose', () => {
   expect(withFrontMatter('d', 1, '# T')).toBe('---\nknowledge: d@1\n---\n# T');
   expect(withFrontMatter('d', 1, '---\nowner: ana\n---\n# T')).toBe('---\nknowledge: d@1\nowner: ana\n---\n# T');
   expect(stripFrontMatter('# no front matter')).toEqual({ text: '# no front matter' });
+});
+
+test('a review date is the second line of the header, and goes with the first', () => {
+  for (const text of ['# T', '---\nowner: ana\n---\n# T', '']) {
+    const copy = withFrontMatter('d', 3, text, '2027-03-02T10:00:00.000Z');
+    expect(copy.startsWith('---\nknowledge: d@3\nknowledge-review-by: 2027-03-02\n')).toBe(true);
+    expect(stripFrontMatter(copy)).toEqual({ text, documentId: 'd', version: 3 });
+  }
+  expect(withFrontMatter('d', 3, '---\r\nowner: ana\r\n---\r\n# T', '2027-03-02T10:00:00.000Z')).toBe('---\r\nknowledge: d@3\r\nknowledge-review-by: 2027-03-02\r\nowner: ana\r\n---\r\n# T');
+  expect(withFrontMatter('d', 3, '# T', '')).toBe('---\nknowledge: d@3\n---\n# T');
+});
+
+test('the plan fetches a document again when its review date changes, so its header does', () => {
+  const entry = (reviewBy: string) => ({ teamId: 't', version: 2, reviewBy, path: 'a.md', attachments: {} });
+  const present = new Set(['a.md']);
+  expect(knowledgePlan({ a: entry('') }, new Map([['a', entry('')]]), present).keep.map(([id]) => id)).toEqual(['a']);
+  expect(knowledgePlan({ a: entry('') }, new Map([['a', entry('2027-03-02T00:00:00.000Z')]]), present).fetch.map(([id]) => id)).toEqual(['a']);
+  expect(knowledgePlan({ a: entry('2027-03-02T00:00:00.000Z') }, new Map([['a', entry('')]]), present).fetch.map(([id]) => id)).toEqual(['a']);
 });
 
 test('a proposal reads content or a file inside the workspace, without the copy\'s front matter', async () => {
@@ -219,12 +238,27 @@ test('a sync writes read-only files, then fetches only what changed, moves renam
     expect((await stat(join(root, 'Core', 'Handbook', 'Glossary.md'))).mode & 0o777).toBe(0o444);
     expect(s.fetched.sort()).toEqual(['d1@1', 'd2@1', 'd3@1']);
     expect(knowledge.count()).toBe(3);
-    expect(knowledge.find('d2')).toEqual({ teamId: 't1', version: 1, path: 'Core/Handbook/Ops/Runbook.md', attachments: {} });
+    expect(knowledge.find('d2')).toEqual({ teamId: 't1', version: 1, reviewBy: '', path: 'Core/Handbook/Ops/Runbook.md', attachments: {} });
 
     // Unchanged: nothing is fetched.
     s.fetched.length = 0;
     await knowledge.sync();
     expect(s.fetched).toEqual([]);
+
+    // Its space now reviews documents: the date goes into the header, then nothing more is fetched for it.
+    documents = documents.map(d => d.id === 'd2' ? { ...d, reviewBy: '2027-03-02T09:30:00.000Z' } : d);
+    await knowledge.sync();
+    expect(s.fetched).toEqual(['d2@1']);
+    expect(await readFile(join(root, 'Core', 'Handbook', 'Ops', 'Runbook.md'), 'utf8')).toBe('---\nknowledge: d2@1\nknowledge-review-by: 2027-03-02\n---\n# Runbook');
+    s.fetched.length = 0;
+    await knowledge.sync();
+    expect(s.fetched).toEqual([]);
+    // And no longer does: the date leaves the header.
+    documents = documents.map(d => d.id === 'd2' ? { ...d, reviewBy: '' } : d);
+    await knowledge.sync();
+    expect(s.fetched).toEqual(['d2@1']);
+    expect(await readFile(join(root, 'Core', 'Handbook', 'Ops', 'Runbook.md'), 'utf8')).toBe('---\nknowledge: d2@1\n---\n# Runbook');
+    s.fetched.length = 0;
 
     // d1 has a new version, d2 is renamed into another folder, d3 is no longer readable.
     s.texts.set('d1', ['# Glossary', '# Glossary v2']);
@@ -284,7 +318,7 @@ test('a server without knowledge holds none, and a stale proposal is refused wit
     const refused = await client.proposeKnowledge('t1', 'd1', input, signal).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(KnowledgeError);
     expect((refused as KnowledgeError).code).toBe('knowledge_stale');
-    expect(await client.readKnowledge('t1', 'd1', undefined, signal)).toEqual({ id: 'd1', title: 'T', version: 2, text: '# v2' });
+    expect(await client.readKnowledge('t1', 'd1', undefined, signal)).toEqual({ id: 'd1', title: 'T', version: 2, text: '# v2', reviewBy: '' });
     expect(await client.proposeKnowledge('t1', 'd1', { ...input, baseVersion: 2 }, signal)).toMatchObject({ id: 'p1', state: 'pending' });
     s.request.mockImplementationOnce(async () => new Response(JSON.stringify({ error: 'not_found' }), { status: 404 }));
     expect(await client.knowledgeManifest()).toEqual({ teams: [] });
@@ -325,6 +359,125 @@ test('the tool proposes to the synced document\'s team without front matter, and
     expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, saved: true, version: 3 });
     expect(tool.output.render({}, saved)[0].text).toMatch(/as version 3[\s\S]*in the document now/);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('each team\'s documents are a folder of their own, and a team preset\'s session changes only its team\'s', async () => {
+  const other = [{ teamId: 't2', teamName: 'Sales', spaces: [{ id: 's2', name: 'Playbook', documents: [{ id: 'd2', folders: [], title: 'Pricing', version: 1, attachments: [] }] }] }];
+  const s = server(() => manifest([{ id: 'd1', title: 'A', version: 1 }], other));
+  s.texts.set('d1', ['# v1']).set('d2', ['# price']);
+  // The first team's document arrives last: the teams keep the manifest's order however the fetches finish.
+  const serve = s.request.getMockImplementation()!;
+  s.request.mockImplementation(async (url, init) => {
+    if (new URL(String(url)).pathname.endsWith('/documents/d1')) await new Promise(resolve => setTimeout(resolve, 30));
+    return serve(url, init);
+  });
+  const { dir, client } = await signedIn(s.request as unknown as typeof fetch);
+  try {
+    const knowledge = new KnowledgeSync(client);
+    await knowledge.restore();
+    await knowledge.sync();
+    const root = join(dir, 'teamwork-knowledge');
+    expect(knowledge.teams()).toEqual([
+      { teamId: 't1', folder: join(root, 'Core'), documents: 1 },
+      { teamId: 't2', folder: join(root, 'Sales'), documents: 1 },
+    ]);
+    let tool: any;
+    const preset = vi.fn((): { teamId: string } | undefined => ({ teamId: 't1' }));
+    registerKnowledgeTool({ effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge, preset: preset as never });
+    const exec = { agent: { session: { header: { id: 'session-1', cwd: dir } } }, signal: new AbortController().signal };
+    await expect(tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec))
+      .rejects.toThrow(/belongs to team t2, and this session works for team t1/);
+    expect(s.proposals).toEqual([]);
+    await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'x', content: '# mine' }, exec);
+    // A session without a team preset may change any team's document.
+    preset.mockReturnValue(undefined);
+    await tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec);
+    expect(s.proposals).toHaveLength(2);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('the copy reports its last sync and failure, and holds only the spaces the member chose', async () => {
+  const other = [{ teamId: 't2', teamName: 'Sales', spaces: [{ id: 's2', name: 'Playbook', documents: [{ id: 'd2', folders: [], title: 'Pricing', version: 1, attachments: [] }] }] }];
+  const s = server(() => manifest([{ id: 'd1', title: 'A', version: 1 }], other));
+  s.texts.set('d1', ['# v1']).set('d2', ['# price']);
+  const { dir, client } = await signedIn(s.request as unknown as typeof fetch);
+  try {
+    const knowledge = new KnowledgeSync(client);
+    await knowledge.restore();
+    expect(knowledge.status()).toEqual({ documents: 0, spaces: [] });
+    await knowledge.sync();
+    const synced = knowledge.status();
+    expect(synced.documents).toBe(2);
+    expect(synced.lastError).toBeUndefined();
+    expect(Date.parse(synced.lastSuccess!)).not.toBeNaN();
+    expect(synced.spaces).toEqual([
+      { teamId: 't1', id: 's1', name: 'Handbook', documents: 1, synced: true },
+      { teamId: 't2', id: 's2', name: 'Playbook', documents: 1, synced: true },
+    ]);
+
+    // Not syncing a space deletes its documents on the next sync; the choice survives a restart.
+    await knowledge.chooseSpace('s2', false);
+    await knowledge.sync();
+    expect(knowledge.find('d2')).toBeUndefined();
+    await expect(stat(join(dir, 'teamwork-knowledge', 'Sales'))).rejects.toThrow();
+    const again = new KnowledgeSync(client);
+    await again.restore();
+    expect(again.status()).toMatchObject({ documents: 1, lastSuccess: knowledge.status().lastSuccess });
+    expect(again.status().spaces.map(space => space.synced)).toEqual([true, false]);
+    await again.chooseSpace('s2', true);
+    await again.sync();
+    expect(again.find('d2')).toMatchObject({ teamId: 't2' });
+
+    // A failure is reported without the transport's detail, and a later success clears it.
+    s.request.mockImplementationOnce(async () => { throw new Error('connect ECONNREFUSED token=secret'); });
+    await expect(again.sync()).rejects.toThrow();
+    expect(again.status().lastError).toBe('Teamwork knowledge sync failed: the server could not be reached');
+    await again.sync();
+    expect(again.status().lastError).toBeUndefined();
+
+    // Signed out: nothing to report.
+    await client.logout();
+    expect(again.status()).toEqual({ documents: 0, spaces: [] });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('a search finds a team\'s documents by every word, title matches first, with the words around the match', async () => {
+  const other = [{ teamId: 't2', teamName: 'Sales', spaces: [{ id: 's2', name: 'Playbook', documents: [{ id: 'd9', folders: [], title: 'Rollback', version: 1, attachments: [] }] }] }];
+  const s = server(() => manifest([
+    { id: 'd1', folders: ['Ops'], title: 'Release runbook', version: 3 },
+    { id: 'd2', title: 'Postmortem', version: 1 },
+    { id: 'd3', title: 'release', version: 1 },
+  ], other));
+  s.texts.set('d1', ['', '', '# Steps\n\nOn a spike of errors, roll back the release within ten minutes.'])
+    .set('d2', [`${'x '.repeat(80)}The release rollback took 42 minutes; roll back sooner. Roll back again.`])
+    .set('d3', ['Nothing here']).set('d9', ['roll back the release']);
+  const { dir, client } = await signedIn(s.request as unknown as typeof fetch);
+  try {
+    const knowledge = new KnowledgeSync(client);
+    await knowledge.restore();
+    await knowledge.sync();
+    const hits = await knowledge.search('t1', 'ROLL back  release');
+    expect(hits.map(hit => hit.documentId)).toEqual(['d2', 'd1']);
+    expect(hits[1]).toEqual({ documentId: 'd1', version: 3, title: 'Release runbook', place: ['Handbook', 'Ops'], snippet: '# Steps On a spike of errors, roll back the release within ten minutes.' });
+    expect(hits[0].snippet).toMatch(/^…x x .*release rollback took 42 minutes/);
+    // A title match leads; the other team's documents are not this team's.
+    expect((await knowledge.search('t1', 'release')).map(hit => hit.documentId)).toEqual(['d1', 'd3', 'd2']);
+    expect(await knowledge.search('t1', '   ')).toEqual([]);
+    // Words that are regular-expression syntax are matched as they are.
+    expect(await knowledge.search('t1', 'roll (back')).toEqual([]);
+    expect((await knowledge.search('t2', 'roll')).map(hit => hit.title)).toEqual(['Rollback']);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('the knowledge guide names one team\'s folder in its session, and every team elsewhere', () => {
+  const team = knowledgeGuide({ team: 'Core', folder: '/k/Core' });
+  expect(team).toMatch(/works for the Teamwork team Core/);
+  expect(team).toMatch(/is at \/k\/Core, one folder per space/);
+  expect(team).toMatch(/Read only this team's folder/);
+  const all = knowledgeGuide({ root: '/k', teams: ['Core', 'Sales'] });
+  expect(all).toMatch(/teams \(Core, Sales\)/);
+  expect(all).toMatch(/is at \/k, one folder per team/);
+  expect(all).toMatch(/do not carry one team's knowledge into another team's/);
 });
 
 test('a sync keeps attachments read-only beside their document, fetching new and changed digests, moving and deleting them', async () => {
@@ -430,4 +583,108 @@ test('the tool uploads attachments under their file names before proposing, and 
     await rm(dir, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
   }
+});
+
+test('the inbox keeps the member’s own proposals that are open or recently decided, and others’ changes', async () => {
+  const now = Date.parse('2026-12-01T00:00:00Z'), day = 86400_000, at = (days: number) => new Date(now - days * day).toISOString();
+  const answers: Record<string, unknown> = {
+    '/api/profile': { id: 'me' },
+    '/api/teams/t1/knowledge/mentions': { documents: [{ id: 'd1', title: 'Onboarding', spaceId: 's1', version: 3, heading: 'Owners', snippet: '@[Me](me)', updatedAt: at(1) }] },
+    '/api/teams/t1/knowledge/proposals': { proposals: [
+      { id: 'p1', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'pending', stale: true, reason: '', createdAt: at(30), decidedAt: null },
+      { id: 'p2', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'declined', stale: false, reason: 'No', createdAt: at(20), decidedAt: at(2) },
+      { id: 'p3', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'accepted', stale: false, reason: '', createdAt: at(40), decidedAt: at(15) },
+      { id: 'p4', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'other', name: null }, source: 'agent', note: 'Fix', state: 'pending', stale: false, reason: '', createdAt: at(1), decidedAt: null },
+      // The member's agent saved this directly: accepted as it was made, so a change rather than a decision.
+      { id: 'p5', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'me', name: 'Me' }, state: 'accepted', stale: false, reason: '', createdAt: at(1), decidedAt: new Date(now - day + 1000).toISOString() },
+      { id: 'p6', documentId: 'd2', documentTitle: 'Runbook', author: { id: 'other', name: null }, state: 'declined', stale: false, reason: '', createdAt: at(3), decidedAt: at(2) },
+    ] },
+    '/api/teams/t1/knowledge/changes': { changes: [
+      { documentId: 'd3', title: 'Pricing', spaceId: 's1', number: 7, author: { id: 'other', name: null, email: 'o@example.com' }, source: 'agent', computer: 'pc', sessionId: 'x', note: 'Tiers', createdAt: at(1) },
+      { documentId: 'd4', title: 'Mine', spaceId: 's1', number: 2, author: { id: 'me', name: 'Me' }, source: 'web', computer: '', sessionId: '', note: '', createdAt: at(1) },
+    ] },
+  };
+  const { dir, client } = await signedIn(async (url) => {
+    const path = new URL(String(url)).pathname;
+    return path in answers ? Response.json(answers[path]) : Response.json({ error: 'not_found' }, { status: 404 });
+  });
+  try {
+    const inbox = await client.teamInbox('t1', undefined, now);
+    expect(inbox.mentions).toEqual([{ documentId: 'd1', title: 'Onboarding', version: 3, heading: 'Owners', snippet: '@[Me](me)', updatedAt: at(1) }]);
+    expect(inbox.proposals.map(p => [p.id, p.state, p.stale])).toEqual([['p1', 'pending', true], ['p2', 'declined', false]]);
+    expect(inbox.toReview).toEqual([{ id: 'p4', documentId: 'd2', title: 'Runbook', author: { id: 'other', name: null }, source: 'agent', note: 'Fix', stale: false, createdAt: at(1) }]);
+    expect(inbox.changes).toEqual([{ documentId: 'd3', title: 'Pricing', version: 7, author: { id: 'other', name: null }, source: 'agent', note: 'Tiers', createdAt: at(1) }]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+  // A server without knowledge has nothing waiting.
+  const bare = await signedIn(async (url) => new URL(String(url)).pathname === '/api/profile' ? Response.json({ id: 'me' }) : new Response('{}', { status: 404 }));
+  try { expect(await bare.client.teamInbox('t1')).toEqual({ mentions: [], toReview: [], proposals: [], changes: [] }); }
+  finally { await rm(bare.dir, { recursive: true, force: true }); }
+});
+
+test('the tool searches and reads on the server what the copy lacks, in the member’s team', async () => {
+  const calls: unknown[][] = [];
+  const client = {
+    current: () => ({ teams: [{ teamId: 't1', teamName: 'One' }, { teamId: 't2', teamName: 'Two' }] }),
+    searchKnowledgeOnline: async (...args: unknown[]) => { calls.push(['search', ...args.slice(0, 2)]); return [{ id: 'd9', title: 'Pricing', spaceId: 's2', version: 4, heading: 'Tiers', snippet: 'Gold costs…', updatedAt: '' }, { id: 'd1', title: 'Synced', spaceId: 's1', version: 1, heading: '', snippet: 'x', updatedAt: '' }]; },
+    readKnowledge: async (...args: unknown[]) => { calls.push(['read', ...args.slice(0, 3)]); if (args[1] === 'gone') throw new KnowledgeError(404, 'knowledge_not_found', ''); return { id: 'd9', title: 'Pricing', version: 4, text: '# Pricing' }; },
+  };
+  const knowledge = { find: (id: string) => id === 'd1' ? { teamId: 't1' } : undefined, status: () => ({ documents: 1, spaces: [] }) };
+  let tool: any;
+  registerKnowledgeTool({ effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, knowledge: knowledge as never, preset: (() => ({ teamId: 't2' })) as never });
+  const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
+  const found = await tool.execute({ action: 'search', query: 'gold' }, exec);
+  expect(calls[0]).toEqual(['search', 't2', 'gold']);
+  expect(found.results).toEqual([expect.objectContaining({ documentId: 'd9', synced: false }), expect.objectContaining({ documentId: 'd1', synced: true })]);
+  expect(tool.output.render({}, found)[0].text).toContain('- "Pricing" document d9, version 4 › Tiers: Gold costs…');
+  expect(tool.output.presentationMeta({}, found)).toBeNull();
+  const doc = await tool.execute({ action: 'read', documentId: 'd9' }, exec);
+  expect(doc.text).toBe(withFrontMatter('d9', 4, '# Pricing'));
+  expect(tool.output.render({}, doc)[0].text).toContain('knowledge: d9@4');
+  // A session of team Two reads only team Two's documents.
+  await expect(tool.execute({ action: 'read', documentId: 'd9', teamId: 't1' }, exec)).rejects.toThrow(/belongs to team t2/);
+  await expect(tool.execute({ action: 'read', documentId: 'gone' }, exec)).rejects.toThrow(/not one this member may read/);
+  await expect(tool.execute({ action: 'search', query: 'x'.repeat(101) }, exec)).rejects.toThrow();
+});
+
+test('a new document goes to the one space its name or id picks, in the session’s team, and never as a synced copy', async () => {
+  const spaces = [{ teamId: 't1', id: 's1', name: 'Runbooks' }, { teamId: 't2', id: 's2', name: 'Runbooks' }, { teamId: 't2', id: 's3', name: 'Notes' }];
+  const name = (id: string) => ({ t1: 'One', t2: 'Two' })[id] ?? id;
+  expect(spaceFor(spaces, 'Notes', undefined, undefined, name).id).toBe('s3');
+  expect(spaceFor(spaces, 's1', undefined, undefined, name).id).toBe('s1');
+  expect(spaceFor(spaces, 'Runbooks', 't2', undefined, name).id).toBe('s2');
+  expect(spaceFor(spaces, 'Runbooks', undefined, 't1', name).id).toBe('s1');
+  expect(() => spaceFor(spaces, 'Runbooks', undefined, undefined, name)).toThrow(/Several spaces are named Runbooks/);
+  expect(() => spaceFor(spaces, 'Notes', 't1', undefined, name)).toThrow(/No space Notes that this member reads in team One/);
+  expect(() => spaceFor(spaces, 'Notes', 't1', 't2', name)).toThrow(/preset belongs to team One/);
+  expect(await newDocumentText(undefined, '# New\n', undefined)).toBe('# New\n');
+  await expect(newDocumentText(undefined, withFrontMatter('d1', 2, '# Old'), undefined)).rejects.toThrow(/copy of document d1; to change it, use propose/);
+});
+
+test('the tool proposes a new document, made at once where the space takes the change directly', async () => {
+  const sent: unknown[] = [];
+  let state = 'pending';
+  const client = {
+    current: () => ({ teams: [{ teamId: 't1', teamName: 'One' }] }),
+    proposeNewKnowledge: async (teamId: string, input: unknown) => {
+      sent.push([teamId, input]);
+      if ((input as { title: string }).title === 'Taken') throw new KnowledgeError(409, 'knowledge_name_taken', '');
+      return { id: 'p1', documentId: state === 'accepted' ? 'd9' : '', documentTitle: 'Rollbacks', state, version: state === 'accepted' ? 1 : 0 };
+    },
+  };
+  const knowledge = { find: () => undefined, status: () => ({ documents: 0, spaces: [{ teamId: 't1', id: 's1', name: 'Runbooks', documents: 0, synced: true }] }) };
+  let tool: any;
+  registerKnowledgeTool({ effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, knowledge: knowledge as never });
+  const exec = { agent: { session: { header: { id: 'session-7', cwd: '/tmp' } } }, signal: new AbortController().signal };
+  const proposed = await tool.execute({ action: 'create', space: 'Runbooks', folders: ['Ops'], title: 'Rollbacks', note: 'From the incident', content: '# Rollbacks\n' }, exec);
+  expect(sent[0]).toEqual(['t1', expect.objectContaining({ spaceId: 's1', folders: ['Ops'], title: 'Rollbacks', text: '# Rollbacks\n', note: 'From the incident', sessionId: 'session-7' })]);
+  expect(proposed).toEqual({ teamId: 't1', documentId: '', title: 'Rollbacks', proposalId: 'p1', created: true });
+  expect(tool.output.render({}, proposed)[0].text).toMatch(/does not exist yet: an editor of its space accepts or declines it/);
+  expect(tool.output.presentationMeta({}, proposed)).toEqual({ teamworkKnowledgeProposal: proposed });
+  state = 'accepted';
+  const made = await tool.execute({ action: 'create', space: 's1', title: 'Rollbacks', note: 'x', content: '#' }, exec);
+  expect(made).toMatchObject({ documentId: 'd9', saved: true, version: 1 });
+  expect(tool.output.render({}, made)[0].text).toMatch(/Made the document "Rollbacks" \(document d9, version 1\)/);
+  await expect(tool.execute({ action: 'create', space: 'Runbooks', title: 'Taken', note: 'x', content: '#' }, exec)).rejects.toThrow(/already in that folder/);
+  await expect(tool.execute({ action: 'create', space: 'Runbooks', title: 'a/b', note: 'x', content: '#' }, exec)).rejects.toThrow();
+  await expect(tool.execute({ action: 'create', space: 'Runbooks', title: 'T', note: 'x', content: '#', attachments: ['a.png'] }, exec)).rejects.toThrow();
 });

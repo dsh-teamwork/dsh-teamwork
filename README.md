@@ -25,8 +25,7 @@ and a team publishes its configuration once for every member's DSH to sync.
 ![Members on desktop, terminal, phone and web reach Teamwork, and Teamwork reaches the model providers](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.en.gif)
 
 The plugin panel and the web console speak English and Simplified Chinese:
-the panel follows the language of your Teamwork account (**Account** in the
-panel). Terminal `/teamwork` output is always English; model replies follow the
+the panel follows DSH's language. Terminal `/teamwork` output is always English; model replies follow the
 conversation. Screenshots use a local demonstration team.
 
 ## On your own
@@ -75,11 +74,23 @@ ends confirm.
 - ✅ **The team assistant.** Ask about the team's configuration, your own usage
   and the budgets that apply; administrators also get their authorized
   management operations.
+- ✅ **Team knowledge your agents read.** The documents in the console's
+  **Knowledge** sync to a read-only copy on each member's computer; agents
+  search it, cite the document and heading they rely on, and propose changes
+  that an editor accepts, or save them directly in a space that allows it. A
+  session with a team's preset reads only that team's knowledge. Search the
+  copy from the panel and choose which spaces sync.
+- ✅ **Artifacts.** An agent publishes the report, deck or dashboard it made
+  to the team, where its owner opens it on any device and shares it.
+- ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
+  (start sessions with team presets, what waits for you, the open session),
+  Knowledge, Artifacts, and Presets and plugins; the account, teams and devices
+  are a Teamwork page in DSH's own settings window.
 
 Publishing and recommendation happen inside the selected team. A publication
 becomes available to its members; it does not install code on their computers.
-The Teamwork panel's **Plugins** tab lists local plugins and offers **Share to
-Teamwork**. Preparation uses npm's package-file rules without running npm,
+The **Plugins** tab of the Teamwork panel's **Presets and plugins** page
+lists local plugins and offers **Share to Teamwork**. Preparation uses npm's package-file rules without running npm,
 lifecycle scripts or any subprocess. The final preview publishes and syncs only
 after confirmation. Any signed-in session can also publish a complete preset;
 persona-only native presets can be converted without dropping custom plugin
@@ -109,8 +120,8 @@ Replace `web` with your custom profile name where appropriate.
 
 | Requirement | Support |
 | --- | --- |
-| Declared DSH range | `>=0.2.2-rc.1 <0.3.0-0` |
-| CI host versions | `0.2.2-rc.1`, `0.2.2-rc.2`, `0.2.2-rc.3` |
+| Declared DSH range | `>=0.2.2-rc.3 <0.3.0-0` |
+| CI host versions | `0.2.2-rc.3` and DSH's `next` release; its `alpha` line runs too, weekly as well, to warn early |
 | Node.js | Follow your DSH runtime's requirement; the current RC line requires Node.js 24.9+. Desktop supplies its runtime. |
 
 CI uses Linux, builds with pnpm 9.15.9 and runs the DSH host with pnpm 11.

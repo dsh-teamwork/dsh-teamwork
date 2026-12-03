@@ -5,14 +5,20 @@ on:
     branches: [main, 'feat/**']
   pull_request:
     branches: [main]
+  # DSH moves without us: a weekly run against its next and alpha releases warns before a member upgrades into a break.
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        # The peer ranges start at rc.3 (`workspace.picker`), so older hosts are not built against.
-        dsh: [0.2.2-rc.3]
+        # The peer ranges start at rc.3 (`workspace.picker`), so older hosts are not built against. `next` is the
+        # release members get next; `alpha` is DSH's line ahead of it, run as an early warning that may fail.
+        dsh: [0.2.2-rc.3, next, alpha]
+    continue-on-error: ${{ matrix.dsh == 'alpha' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +37,9 @@ jobs:
       # only `allowBuilds`, which pnpm 11 reads and the repository's own pnpm 9 refuses ("packages field missing or
       # empty"). So the host gets pnpm 11 ahead of it, and the suites run under node rather than the repository's pnpm.
       - name: Install real DSH host
-        run: npm install --prefix "$RUNNER_TEMP/dsh-runtime" --no-package-lock @deepseek-ai/dsh@${{ matrix.dsh }} pnpm@11
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dsh-runtime" --no-package-lock @deepseek-ai/dsh@${{ matrix.dsh }} pnpm@11
+          echo "DSH $(node -p "require('$RUNNER_TEMP/dsh-runtime/node_modules/@deepseek-ai/dsh/package.json').version")" >> "$GITHUB_STEP_SUMMARY"
       - name: Host integration and package installation
         env:
           DSH_CLI: ${{ runner.temp }}/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js

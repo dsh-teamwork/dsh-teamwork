@@ -15,6 +15,8 @@ const FILTERS = {
   export: ['userId', 'configId', 'since', 'until'],
   history: ['configId', 'kind', 'authorId', 'from', 'to', 'offset'],
   submissions: ['state', 'mine', 'offset'],
+  knowledge: ['q'],
+  artifacts: ['list', 'before'],
 } as const;
 /** A model writes a page size as a number as often as a string; the query string takes either. */
 const filters = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]).transform(String));
@@ -24,6 +26,18 @@ export function checkFilters(action: string, given: Record<string, string> | und
   const unknown = Object.keys(given ?? {}).filter((key) => !allowed.includes(key));
   if (unknown.length)
     throw Error(`${action} takes no filter ${unknown.join(', ')}; it takes ${allowed.join(', ') || 'none'}`);
+}
+/** Which artifacts `artifacts` lists: the caller's own unless named. */
+function artifactList(list: string | undefined) {
+  if (list === undefined || list === '') return 'mine';
+  if (list === 'mine' || list === 'shared' || list === 'all') return list;
+  throw Error('artifacts takes list mine, shared or all');
+}
+/** A search the server takes: words, at most 100 characters. */
+function knowledgeQuery(q: string) {
+  const query = q.trim();
+  if ([...query].length > 100) throw Error('knowledge takes q of at most 100 characters');
+  return query;
 }
 const filterSchema = {
   type: 'object',
@@ -42,6 +56,9 @@ const filterSchema = {
     from: { type: 'string', description: 'history: ISO 8601 start' },
     to: { type: 'string', description: 'history: ISO 8601 end' },
     offset: { type: 'string', description: 'history, submissions' },
+    q: { type: 'string', description: 'knowledge: words to search the documents for, at most 100 characters' },
+    list: { type: 'string', enum: ['mine', 'shared', 'all'], description: 'artifacts: whose; all is for administrators' },
+    before: { type: 'string', description: "artifacts: the previous page's next" },
   },
 };
 /** The tools DSH registers by these names; a preset may also name a plugin's. */
@@ -146,6 +163,8 @@ const query = z
       'submissions',
       'history',
       'providers',
+      'knowledge',
+      'artifacts',
     ]),
   })
   .strict();
@@ -576,7 +595,7 @@ export function registerAssistantTools(
       {
         name: 'teamwork_query',
         description:
-          "Read the team bound to this preset. status: sign-in and team. sync: refresh this computer's copy of the team configuration. configs: the team's models, presets and plugins with ids and versions. members: the team, the caller's role and the members. usage: a member's own calls, an administrator's whole team; filter a period with since and until. budgets: the budgets that apply. submissions: archived review history; administrators can read the team history. history: published versions. providers: administrators only. Unknown usage is not zero.",
+          "Read the team bound to this preset. status: sign-in and team. sync: refresh this computer's copy of the team configuration. configs: the team's models, presets and plugins with ids and versions. members: the team, the caller's role and the members. usage: a member's own calls, an administrator's whole team; filter a period with since and until. budgets: the budgets that apply. submissions: archived review history; administrators can read the team history. history: published versions. providers: administrators only. knowledge: with q, the team documents the caller reads that match, synced to this computer or not; without, what waits for the caller (mentions, their proposals, others' recent changes). artifacts: the caller's own, those shared with them, or with list all an administrator's every one; continue with before. Unknown usage is not zero.",
         parameters: {
           type: 'object',
           properties: {
@@ -592,6 +611,8 @@ export function registerAssistantTools(
                 'submissions',
                 'history',
                 'providers',
+                'knowledge',
+                'artifacts',
               ],
             },
             filters: filterSchema,
@@ -622,6 +643,17 @@ export function registerAssistantTools(
             if (epoch !== client.sessionRevision() || preset(exec.agent)?.teamId !== teamId)
               throw new Error('Session changed during sync');
             return { teamId, synced: true };
+          }
+          if (action === 'knowledge' || action === 'artifacts') {
+            const given = (requestedFilters ?? {}) as Record<string, string>;
+            const result =
+              action === 'artifacts'
+                ? await client.listArtifacts(teamId, artifactList(given.list), given.before || undefined, exec.signal)
+                : given.q?.trim()
+                  ? await client.searchKnowledgeOnline(teamId, knowledgeQuery(given.q), exec.signal)
+                  : await client.teamInbox(teamId, exec.signal);
+            if (preset(exec.agent)?.teamId !== teamId) throw new Error('Team changed during operation');
+            return { teamId, result };
           }
           const result = await client.assistantRead(
             teamId,

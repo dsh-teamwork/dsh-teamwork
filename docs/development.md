@@ -47,7 +47,11 @@ pnpm test:presets
 pnpm test:assistant
 ```
 
-CI repeats this on DSH rc.1, rc.2 and rc.3 on Linux. The in-process packer's
+CI repeats this on Linux against DSH 0.2.2-rc.3 (the lowest version the peer
+ranges accept), DSH's `next` release and its `alpha` line, on every push and
+weekly. An `alpha` failure does not fail the run: it warns that a coming DSH
+changes something the plugin relies on. Each job's summary names the DSH
+version it ran. The in-process packer's
 tests cover an empty PATH, npm file selection and standard long paths; that is
 not a Windows Desktop GUI test.
 The fixture profile sets `npm_config_ignore_workspace_root_check=true` for its
@@ -106,9 +110,11 @@ the configuration's sync. A server without `GET /api/knowledge` (404) holds no k
   control or reserved characters, no leading dot, so grep and ripgrep do not skip it as hidden, no
   trailing dot or space, no Windows device name, at most 160 bytes); names that still collide,
   compared without case, take ` ({id})`, and a folder never ends in `.md`.
-- A file is the document's text under `knowledge: {documentId}@{version}`, first in the text's own
-  front matter when it opens with some, else in a block of its own; `stripFrontMatter` is its exact
-  inverse. Files are written beside the tree, made 0444 and renamed into place.
+- A file is the document's text under `knowledge: {documentId}@{version}`, then
+  `knowledge-review-by: {day}` when the manifest gives the document a `reviewBy` (platform ADR 0088),
+  first in the text's own front matter when it opens with some, else in a block of its own;
+  `stripFrontMatter` is its exact inverse. A changed `reviewBy` fetches the document again, so the
+  header follows the space's review interval. Files are written beside the tree, made 0444 and renamed into place.
 - A document's attachments (the manifest's `attachments: [{name, size, digest}]`) are beside it in
   `{title}.files/{name}`, the folder named after the document's own path, so it takes the document's
   ` ({id})` too. The name's part before its extension goes through `segment` and the extension is
@@ -155,6 +161,20 @@ entry as `./client`. `cordis.patch.yml` inserts one root entry. A manual develop
 patch uses `insert` with an absolute path to `lib/index.js`; normal installations
 load the package's patch automatically and must not duplicate that entry.
 
+The browser half (`src/web/index.tsx`) fills three DSH slots: `sidebar.panellist`
+and `main` for the panel (`TeamworkPanel`), and `settings.section` with its
+`settings.section.icon` for a Teamwork page in DSH's settings window
+(`TeamworkSettings`). Both read the host through `useTeamworkHost`. DSH asks for
+settings sections only where it has that window; the factory then calls
+`settingsWindow.declare(open)`, and **Teamwork settings** in the panel opens the
+window at the Teamwork section. DSH has no public way to do that: `open` calls
+`openSection` on the store the settings shell keeps on its `sidebar.settings`
+entry (`ctx.slots.entries`), the action its own launcher uses. Where that store
+is missing, the panel's settings page gives way to a note saying where they are. A team
+chosen to browse there reaches a mounted panel through `browseRequests` and an
+unmounted one through the saved `teamwork:team:*` key. The layout is `Shell` and
+`NavItem` from `@dsh-teamwork/ui`; sign-in and loading keep the centred `Panel`.
+
 `src/panel.ts` defines `/api/teamwork/*`. The browser calls these host routes;
 DSH admits only its owner. The platform token remains in the host. Commands and
 panel actions reuse operations. Session continuation/retry/cancellation are commands.
@@ -179,7 +199,10 @@ The token persists as `<cache>.token.json` (`{ server, token }`, mode 0600,
 replaced atomically) and is restored only for the same server; it names a
 revocable grant that lapses after 30 days unused (platform ADR 0060). Logout
 and a 401/403 from `configs` delete it; logout also sends
-`DELETE /api/auth/plugin/token`. A `tokenFile` host never writes it. Configuration
+`DELETE /api/auth/plugin/token` and removes the private plugin archives in
+`teamwork-packages/` that no installed bundle names as its source
+(`src/package-archives.ts`); an installed bundle's archive stays, since the host
+reads it again on a later install or repair. A `tokenFile` host never writes it. Configuration
 caches use private file permissions and atomic replacement. Periodic/manual sync
 requests coalesce; unload stops timers and waits before releasing registrations.
 401/403 clear team resources and suspend automatic sync. Network/schema failures
