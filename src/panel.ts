@@ -262,7 +262,7 @@ export interface KnowledgeHit {
  * Who did something, as the platform names a member: their picture's full address on this server, or null (or absent)
  * for one they have none of, drawn as the face their id picks.
  */
-export interface PanelPerson { id: string; name: string | null; image?: string | null }
+export interface PanelPerson { id: string; name: string | null; handle?: string | null; image?: string | null }
 /**
  * What waits for the member in one team's knowledge: documents that mention them, proposals they review, their own
  * proposals (pending, or decided in the last 14 days), and other members' recent changes. Each list holds at most 10.

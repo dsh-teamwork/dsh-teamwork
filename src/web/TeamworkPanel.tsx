@@ -649,7 +649,7 @@ function TeamInbox({ state, team }: { state: PanelState; team: string }) {
   const doc = (id: string) => consoleUrl && open(`${consoleUrl}/knowledge/${encodeURIComponent(id)}`);
   // A proposal opens on its own page: a new document's has no document until it is accepted.
   const proposal = (id: string) => consoleUrl && open(`${consoleUrl}/knowledge/proposals/${encodeURIComponent(id)}`);
-  const person = (p: { name: string | null }) => p.name ?? t('inbox.someone');
+  const person = (p: PanelPerson) => personName(p) ?? t('inbox.someone');
   const empty = inbox && !inbox.mentions.length && !inbox.toReview.length && !inbox.proposals.length && !inbox.changes.length;
   const tone = (decided: PanelInbox['proposals'][number]['state']): Tone => decided === 'accepted' ? 'success' : decided === 'declined' ? 'danger' : decided === 'pending' ? 'accent' : 'neutral';
   return <section className="twui-stack" aria-labelledby="teamwork-home-inbox">
@@ -681,6 +681,11 @@ function TeamInbox({ state, team }: { state: PanelState; team: string }) {
 }
 
 /** A line that starts with who did something, led by their face: their picture, or the one their id picks. */
+/** How a teammate is named, as the web console does (platform ADR 0088): by name, else `@handle`; none from an older server without either. */
+function personName(p: PanelPerson): string | null {
+  return p.name || (p.handle ? `@${p.handle}` : null);
+}
+
 function Byline({ person, children }: { person: PanelPerson; children: ReactNode }) {
   return <span className="twui-byline"><PersonAvatar id={person.id} name={person.name} image={person.image} size={16} />{children}</span>;
 }
@@ -724,7 +729,7 @@ function TeamArtifacts({ state, team }: { state: PanelState; team: string }) {
     {!!items.length && <div className="twui-resource-list">
       {items.map(a => <Item key={a.id} icon="shapes" title={a.title}
         subtitle={list === 'mine' ? t('artifacts.updated', { version: a.currentVersion, when: ago(t, a.updatedAt) })
-          : <Byline person={a.owner}>{t('artifacts.updatedBy', { who: a.owner.name ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}</Byline>}
+          : <Byline person={a.owner}>{t('artifacts.updatedBy', { who: personName(a.owner) ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}</Byline>}
         tags={a.via === 'team' ? <Badge outline>{t('artifacts.viaTeam')}</Badge> : a.via === 'you' ? <Badge outline>{t('artifacts.viaYou')}</Badge> : undefined}
         actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/artifacts/${encodeURIComponent(a.id)}`)}>{t('knowledge.open')}</Button>} />)}
     </div>}

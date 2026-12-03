@@ -299,6 +299,7 @@ export interface KnowledgeHit {
 export interface PanelPerson {
     id: string;
     name: string | null;
+    handle?: string | null;
     image?: string | null;
 }
 /**

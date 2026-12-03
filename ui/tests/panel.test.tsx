@@ -652,7 +652,7 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   vi.mocked(api.artifacts).mockImplementation(async (_team, list, before) => list === 'mine'
     ? before ? { artifacts: [{ id: 'art_2', title: 'Older chart', kind: 'svg', sharing: 'private', owner: { id: 'me', name: null }, currentVersion: 1, updatedAt: iso(9000), via: null }], next: null, counts: { mine: 2, shared: 1, all: null } }
       : { artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: { id: 'me', name: null }, currentVersion: 4, updatedAt: iso(10), via: null }], next: 'cursor', counts: { mine: 2, shared: 1, all: null } }
-    : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: 'Lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1, all: null } });
+    : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: null, handle: 'lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1, all: null } });
   await mount(); await pick();
   expect(api.inbox).toHaveBeenCalledWith('a');
   const section = (title: string) => [...document.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title || s.querySelector('h3')?.textContent === title)!;
@@ -675,9 +675,9 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   expect(api.artifacts).toHaveBeenCalledWith('a', 'shared');
   const shared = section('产物').textContent!;
   expect(shared).toContain('Roadmap');
-  expect(shared).toContain('Lee · v2 · 30 分钟前');
-  expect(byline('Lee · v2').querySelector('.twui-person-avatar')).not.toBeNull();
-  expect(section('产物').querySelector('.twui-byline')).toBe(byline('Lee · v2'));
+  expect(shared).toContain('@lee · v2 · 30 分钟前');
+  expect(byline('@lee · v2').querySelector('.twui-person-avatar')).not.toBeNull();
+  expect(section('产物').querySelector('.twui-byline')).toBe(byline('@lee · v2'));
   expect(shared).not.toContain('Q4 report');
   // An administrator also has the team's every artifact.
   expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('全部');
