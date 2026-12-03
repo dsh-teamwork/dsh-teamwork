@@ -1,23 +1,31 @@
 import { type KnowledgeManifest, type TeamworkClient } from './client.js';
+import type { KnowledgeHit, KnowledgeStatus } from './panel.js';
 /** One attachment on disk: the digest of the bytes it holds, and its path in the copy (`/`-separated). */
 export interface KnowledgeFile {
     digest: string;
     path: string;
 }
-/** One document on disk: its team, the version it holds, its path in the copy, and its attachments by name. */
+/**
+ * One document on disk: its team, the version it holds, when it is due for review (or empty), its path in the copy,
+ * and its attachments by name.
+ */
 export interface KnowledgeEntry {
     teamId: string;
     version: number;
+    reviewBy: string;
     path: string;
     attachments: Record<string, KnowledgeFile>;
 }
 export type KnowledgeState = Record<string, KnowledgeEntry>;
+/** The manifest without the spaces the member chose not to sync. */
+export declare function withoutSpaces(manifest: KnowledgeManifest, excluded: ReadonlySet<string>): KnowledgeManifest;
 /**
- * A document's text as the copy holds it: `knowledge: {documentId}@{version}` first in its front matter. A text that
- * opens with front matter of its own gets the line inside it; any other text gets a block of its own.
+ * A document's text as the copy holds it: `knowledge: {documentId}@{version}` first in its front matter, then
+ * `knowledge-review-by: {day}` when it has a review date (`reviewBy`, a time; its day in UTC). A text that opens with
+ * front matter of its own gets the lines inside it; any other text gets a block of its own.
  */
-export declare function withFrontMatter(documentId: string, version: number, text: string): string;
-/** The inverse of `withFrontMatter`: the text without the `knowledge:` line, and the document and version it named. */
+export declare function withFrontMatter(documentId: string, version: number, text: string, reviewBy?: string): string;
+/** The inverse of `withFrontMatter`: the text without its lines, and the document and version it named. */
 export declare function stripFrontMatter(text: string): {
     text: string;
     documentId?: string;
@@ -76,6 +84,10 @@ export declare function knowledgePlan(state: KnowledgeState, wanted: Map<string,
 export declare class KnowledgeSync {
     private client;
     private state;
+    private spaces;
+    private excluded;
+    private lastSuccess?;
+    private lastError?;
     /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
     private revision;
     constructor(client: TeamworkClient);
@@ -83,11 +95,36 @@ export declare class KnowledgeSync {
     get root(): string;
     /** Reads what the last run left on disk, for the account restored with it. */
     restore(): Promise<void>;
+    private load;
+    /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
+    private ours;
     private current;
+    /** How the copy stands for the signed-in account. */
+    status(): KnowledgeStatus;
+    /**
+     * The documents of team `teamId` in the copy whose title or text holds every word of `query`, ignoring case: those
+     * matching in the title first, then by how often the words occur. Reads the copy itself, so it finds only what is
+     * synced here.
+     */
+    search(teamId: string, query: string, limit?: number): Promise<KnowledgeHit[]>;
+    /**
+     * Chooses whether the copy holds space `spaceId`; the next sync fetches or deletes its documents. A space the
+     * member has not chosen, a new one included, is synced.
+     */
+    chooseSpace(spaceId: string, synced: boolean): Promise<void>;
     /** How many documents the copy holds for the signed-in account. */
     count(): number;
     /** The synced document `id`: its team, version and path in the copy. */
     find(id: string): KnowledgeEntry | undefined;
+    /**
+     * Each team the copy holds a document of: its id, its folder (absolute; the first segment of its documents' paths)
+     * and how many documents it holds, in the order of the account's teams, then of the knowledge manifest.
+     */
+    teams(): {
+        teamId: string;
+        folder: string;
+        documents: number;
+    }[];
     private readState;
     private writeState;
     /** Puts a file written beside the tree at `path` in it, replacing what is there; read-only, as every file of the copy. */

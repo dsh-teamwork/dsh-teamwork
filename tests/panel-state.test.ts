@@ -1,11 +1,12 @@
 import { expect, test, vi } from 'vitest';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, utimes, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { Bridge } from '../src/bridge.js';
 import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
+import { recordDownload } from '../src/package-archives.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
@@ -121,9 +122,23 @@ test('a panel request reads one inventory for every preset and sees changes on t
       closeChannels.mockRestore();
       dropStreams.mockRestore();
     }
+    // Signing out removes the team's archives except the one an installed bundle still installs from.
+    const archives = join(dir, 'teamwork-packages');
+    await mkdir(archives, { recursive: true });
+    const settled = new Date(Date.now() - 3600_000);
+    for (const name of [`${'a'.repeat(64)}.tgz`, `${'b'.repeat(64)}.tgz`, `${'c'.repeat(64)}.tgz.0f1e.tmp`, 'notes.txt']) { await writeFile(join(archives, name), 'x'); await utimes(join(archives, name), settled, settled); }
+    // This profile downloaded both archives (src/package-archives.ts); only what it downloaded is its to remove.
+    for (const c of ['a', 'b']) await recordDownload(cachePath, `${c.repeat(64)}.tgz`);
+    // The confirmation's preview counts the same archives signing out removes and keeps.
+    const preview = await routes.get('/api/teamwork/sign-out-preview')!.fetch(new Request('http://localhost/api/teamwork/sign-out-preview', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    }));
+    expect(await preview.json()).toEqual({ teams: ['Team'], knowledgeDocuments: 0, archives: { removed: 1, removedBytes: 2, kept: 1 } });
     await services.dshTeamwork.logout();
+    expect((await readdir(archives)).filter(name => name !== '.profiles').sort()).toEqual([`${'a'.repeat(64)}.tgz`, 'notes.txt']);
     expect((await read()).plugins).toEqual([]);
-    expect(manager.listBundles).toHaveBeenCalledTimes(2);
+    // The preview and signing out each read the bundles once more, to learn which archive is still installed.
+    expect(manager.listBundles).toHaveBeenCalledTimes(4);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
     const local = await routes.get('/api/teamwork/local-plugins')!.fetch(new Request('http://localhost/api/teamwork/local-plugins', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',

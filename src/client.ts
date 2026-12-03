@@ -1,14 +1,19 @@
+import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
 import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { say } from './messages.js';
-import type { PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
+import { archiveDirectory, recordDownload } from './package-archives.js';
+import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
-const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
+// `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
+// so the cached snapshot draws each team as the web console does. Absent or null is the background its id picks.
+const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
   // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
   z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
@@ -21,6 +26,17 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), r
   }) }),
   z.object({ ...common, kind: z.literal('plugin'), data: pluginDataSchema }),
 ])) });
+/**
+ * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the
+ * computer's name, as the server keeps it (control characters dropped, trimmed, at most 64 characters), or nothing
+ * when it has none. A server from before the field ignores it.
+ */
+export function deviceName(computer: string): string | undefined {
+  const name = [...computer.replace(/\p{Cc}/gu, '').trim()].slice(0, 64).join('').trim();
+  return name || undefined;
+}
+/** `GET /api/teams`, as far as sync reads it: each team's id and icon. */
+const teamIconsSchema = z.array(z.object({ id: z.string(), icon: z.string().nullable().optional() }));
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export const snapshotSchema = z.object({ teams: z.array(teamSchema) });
 export type Snapshot = z.infer<typeof snapshotSchema>;
@@ -58,6 +74,8 @@ export class KnowledgeError extends Error {
 export const knowledgeManifestSchema = z.object({ teams: z.array(z.object({ teamId: z.string().min(1), teamName: z.string(), spaces: z.array(z.object({
   id: z.string().min(1), name: z.string(),
   documents: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), folders: z.array(z.string()), title: z.string(), version: z.number().int().positive(),
+    // When it is due for review (ADR 0088 in the platform repository), or empty; a server before review dates sends none.
+    reviewBy: z.string().default(''),
     attachments: z.array(z.object({ name: z.string().min(1), size: z.number().int().nonnegative(), digest: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) })) })),
 })) })) });
 /** The server's limit on one knowledge attachment, which the copy and the tool hold too. */
@@ -71,6 +89,12 @@ const budgetSchema = z.object({
   state: z.enum(['known', 'unlimited', 'unconfirmed']), resetAt: z.string().nullable(),
   tokenLimited: z.boolean(), exhausted: z.boolean(),
 });
+/** A member as the platform names one; a name the member never set is null, and so is a picture they have none of. */
+const personSchema = z.object({ id: z.string(), name: z.string().nullable().default(null), handle: z.string().nullable().default(null), image: z.string().nullable().default(null) })
+  .transform(({ id, name, handle, image }) => ({ id, name, handle, image }));
+/** A document the server found: by a search, or for mentioning the member. */
+const foundSchema = z.object({ id: z.string(), title: z.string(), spaceId: z.string(), version: z.number().int(), heading: z.string().default(''), snippet: z.string().default(''), updatedAt: z.string().default('') });
+
 export class TeamworkClient {
   private token?: string;
   private verifier?: string;
@@ -129,7 +153,8 @@ export class TeamworkClient {
     const verifier = this.verifier, epoch = this.epoch;
     return this.enqueue(async () => {
       if (!verifier || epoch !== this.epoch) throw new Error('Begin login first');
-      const result = z.object({ token: z.string().min(1) }).parse(await this.api('auth/plugin/token', 'POST', { code, verifier }));
+      const device = deviceName(hostname());
+      const result = z.object({ token: z.string().min(1) }).parse(await this.api('auth/plugin/token', 'POST', { code, verifier, ...(device ? { device } : {}) }));
       if (epoch !== this.epoch) { await this.revoke(this.server, result.token); throw new Error('Login cancelled'); }
       await this.clear();
       this.epoch++; this.verifier = undefined; this.token = result.token;
@@ -158,9 +183,11 @@ export class TeamworkClient {
     const bytes=Buffer.concat(chunks);
     if(createHash('sha256').update(bytes).digest('hex')!==digest)throw new Error('Package digest mismatch');
     if(epoch!==this.epoch)throw new Error('Account changed during download');
-    const directory=join(dirname(this.cachePath),'teamwork-packages');await mkdir(directory,{recursive:true,mode:0o700});
+    const directory=archiveDirectory(this.cachePath);await mkdir(directory,{recursive:true,mode:0o700});
     const path=join(directory,`${digest}.tgz`),temporary=`${path}.${randomBytes(8).toString('hex')}.tmp`;
     try{await writeFile(temporary,bytes,{mode:0o600});await rename(temporary,path);}finally{await rm(temporary,{force:true});}
+    // Signing out removes only what this profile downloaded (src/package-archives.ts); a failed record keeps the file.
+    await recordDownload(this.cachePath,`${digest}.tgz`).catch(()=>{});
     return path;
   }
   /**
@@ -223,7 +250,7 @@ export class TeamworkClient {
   /** One document's text at `version`, or at its current version when none is named. */
   async readKnowledge(teamId:string,documentId:string,version:number|undefined,signal?:AbortSignal) {
     const query=version?`?version=${version}`:'';
-    return z.object({id:z.string(),title:z.string(),version:z.number().int().positive(),text:z.string()})
+    return z.object({id:z.string(),title:z.string(),version:z.number().int().positive(),text:z.string(),reviewBy:z.string().default('')})
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}${query}`,{},signal));
   }
   private attachmentPath(teamId:string,documentId:string) { return `teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}/attachments`; }
@@ -258,6 +285,73 @@ export class TeamworkClient {
     const epoch=this.epoch;
     const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),baseVersion:z.number().int(),state:z.string(),version:z.number().int()})
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}/proposals`,{method:'POST',body:JSON.stringify(input)},signal));
+    if(epoch!==this.epoch)throw new Error('Account changed during the proposal');
+    return proposal;
+  }
+  /** The server's search of team `teamId`'s documents the member reads, synced here or not (at most 30, query ≤100 characters). */
+  async searchKnowledgeOnline(teamId:string,query:string,signal?:AbortSignal) {
+    const epoch=this.epoch;
+    const found=z.object({results:z.array(foundSchema)})
+      .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/search?${new URLSearchParams({q:query})}`,{},signal)).results;
+    if(epoch!==this.epoch)throw new Error(say('auth.changed'));
+    return found;
+  }
+  /**
+   * What waits for the member in team `teamId`'s knowledge: documents mentioning them, their own proposals pending or
+   * decided in the last 14 days, and other members' changes; each at most 10, newest first.
+   */
+  async teamInbox(teamId:string,signal?:AbortSignal,now=Date.now()):Promise<PanelInbox> {
+    const epoch=this.epoch,team=`teams/${encodeURIComponent(teamId)}/knowledge`;
+    // A server without knowledge (404) has nothing waiting, as knowledgeManifest reads it.
+    const none=<T>(error:unknown):T[]=>{if(error instanceof KnowledgeError&&error.status===404&&!error.code)return [];throw error;};
+    const [me,mentions,proposals,changes]=await Promise.all([
+      this.knowledgeRequest('profile',{},signal).then(body=>z.object({id:z.string().min(1)}).parse(body).id),
+      this.knowledgeRequest(`${team}/mentions`,{},signal).then(body=>z.object({documents:z.array(foundSchema)}).parse(body).documents).catch(none<z.infer<typeof foundSchema>>),
+      this.knowledgeRequest(`${team}/proposals`,{},signal).then(body=>z.object({proposals:z.array(z.object({
+        id:z.string(),documentId:z.string(),documentTitle:z.string(),author:personSchema,source:z.string().default(''),note:z.string().default(''),
+        state:z.enum(['pending','accepted','declined','withdrawn']),stale:z.boolean().default(false),reason:z.string().default(''),
+        createdAt:z.string(),decidedAt:z.string().nullable().default(null),
+      }))}).parse(body).proposals).catch(none<never>),
+      this.knowledgeRequest(`${team}/changes`,{},signal).then(body=>z.object({changes:z.array(z.object({
+        documentId:z.string(),title:z.string(),number:z.number().int(),author:personSchema,source:z.string().default(''),note:z.string().default(''),createdAt:z.string(),
+      }))}).parse(body).changes).catch(none<never>),
+    ]);
+    if(epoch!==this.epoch)throw new Error(say('auth.changed'));
+    const recent=now-14*86400_000;
+    const direct=(p:{state:string;createdAt:string;decidedAt:string|null})=>p.state==='accepted'&&p.decidedAt!==null&&Date.parse(p.decidedAt)-Date.parse(p.createdAt)<5000;
+    return {
+      mentions:mentions.slice(0,10).map(m=>({documentId:m.id,title:m.title,version:m.version,heading:m.heading,snippet:m.snippet,updatedAt:m.updatedAt})),
+      // The list holds others' proposals only to spaces the member edits: the pending ones are theirs to decide.
+      toReview:proposals.filter(p=>p.author.id!==me&&p.state==='pending').slice(0,10)
+        .map(p=>({id:p.id,documentId:p.documentId,title:p.documentTitle,author:this.person(p.author),source:p.source,note:p.note,stale:p.stale,createdAt:p.createdAt})),
+      // An editor's agent's direct save is a proposal its author accepted as it was made (platform ADR 0081): a change, not a decision.
+      proposals:proposals.filter(p=>p.author.id===me&&(p.state==='pending'||(p.decidedAt!==null&&Date.parse(p.decidedAt)>=recent&&!direct(p)))).slice(0,10)
+        .map(p=>({id:p.id,documentId:p.documentId,title:p.documentTitle,state:p.state,stale:p.stale,reason:p.reason,createdAt:p.createdAt,decidedAt:p.decidedAt})),
+      changes:changes.filter(c=>c.author.id!==me).slice(0,10)
+        .map(c=>({documentId:c.documentId,title:c.title,version:c.number,author:this.person(c.author),source:c.source,note:c.note,createdAt:c.createdAt})),
+    };
+  }
+  /** One page of team `teamId`'s artifacts: the member's own, those shared with them, or an administrator's all. */
+  async listArtifacts(teamId:string,list:PanelArtifactListName,before?:string,signal?:AbortSignal):Promise<PanelArtifactList> {
+    const epoch=this.epoch;
+    const page=z.object({
+      artifacts:z.array(z.object({id:z.string(),title:z.string(),kind:z.string(),sharing:z.string(),owner:personSchema,currentVersion:z.number().int(),updatedAt:z.string(),via:z.enum(['you','team']).nullable().default(null)})),
+      next:z.string().nullable().default(null),
+      counts:z.object({mine:z.number().int(),shared:z.number().int(),all:z.number().int().nullable().default(null)}),
+    }).parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/artifacts?${new URLSearchParams({list,...(before?{before}:{})})}`,{},signal));
+    if(epoch!==this.epoch)throw new Error(say('auth.changed'));
+    return {...page,artifacts:page.artifacts.map(a=>({...a,owner:this.person(a.owner)}))};
+  }
+  /** A person with their picture as an address the panel can load from anywhere (`accountImage`). */
+  private person(p:z.infer<typeof personSchema>):PanelPerson { return {...p,image:accountImage(p.image,this.endpoint)}; }
+  /**
+   * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0087). In a
+   * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
+   */
+  async proposeNewKnowledge(teamId:string,input:{spaceId:string;folders:string[];title:string;text:string;note:string;computer:string;sessionId:string},signal:AbortSignal) {
+    const epoch=this.epoch;
+    const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),state:z.string(),version:z.number().int()})
+      .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/proposals`,{method:'POST',body:JSON.stringify(input)},signal));
     if(epoch!==this.epoch)throw new Error('Account changed during the proposal');
     return proposal;
   }
@@ -381,6 +475,15 @@ export class TeamworkClient {
     const next = snapshotSchema.parse(await this.api('configs'));
     if (epoch !== this.epoch) throw new Error('Session changed during synchronization');
     const ids = allConfigs(next).map(c => c.id); if (new Set(ids).size !== ids.length) throw new Error('Duplicate configuration ID');
+    // Each team's icon, from the member's teams. Best effort: a token the host provides is a computer's, which cannot
+    // list teams, and an older server sends no icons, so a team keeps the icon it last had, or none, and the
+    // configuration syncs either way.
+    const icons = this.token === this.provided ? undefined : await this.api('teams').then(list => new Map(teamIconsSchema.parse(list).map(team => [team.id, team.icon ?? null]))).catch(() => undefined);
+    if (epoch !== this.epoch) throw new Error('Session changed during synchronization');
+    for (const team of next.teams) {
+      const icon = icons ? icons.get(team.teamId) : this.snapshot?.teams.find(kept => kept.teamId === team.teamId)?.teamIcon;
+      if (icon !== undefined) team.teamIcon = icon;
+    }
     await mkdir(dirname(this.cachePath), { recursive: true, mode: 0o700 });
     const temporary = `${this.cachePath}.${randomBytes(8).toString('hex')}.tmp`;
     try {
@@ -455,19 +558,24 @@ export class TeamworkClient {
   }
   profile(): Promise<PanelProfile> {
     if (!this.token) return Promise.reject(new Error(say('auth.signedOut')));
-    return this.api('profile');
+    return this.api('profile').then(profile => this.withImage(profile));
   }
   updateProfile(input: { name?: string | null; locale: Locale }): Promise<PanelProfile> {
     if (!this.token) return Promise.reject(new Error(say('auth.signedOut')));
-    return this.api('profile', 'PATCH', input);
+    return this.api('profile', 'PATCH', input).then(profile => this.withImage(profile));
   }
+  /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
+  private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
   current() { return this.snapshot; }
+  /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
+  private provided: string | undefined;
   /**
    * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
    * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the
    * same computer; signing in from none, or out to none, moves it and drops the cached configuration on the way out.
    */
   useToken(token: string | undefined) {
+    this.provided = token;
     return this.enqueue(async () => {
       if (token === this.token) return;
       this.verifier = undefined;

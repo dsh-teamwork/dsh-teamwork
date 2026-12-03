@@ -1,6 +1,6 @@
 import { readFile, rm } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
+import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
 import { Context } from '@deepseek-ai/cordis';
@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import { allConfigs, findConfig, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { teamIconAddress } from './team-icon.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
@@ -22,7 +23,7 @@ import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamC
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { panelRoutes, type FetchRoute, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
+import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -86,16 +87,7 @@ function localText(value: string | Readonly<Record<string, string>> | undefined,
 
 /** Whether a bundle was installed from Teamwork's verified content-addressed archive cache. */
 function installedFromTeamwork(source: string | undefined, cachePath: string): boolean {
-  if (!source?.startsWith('file:')) return false;
-  let file: string;
-  try { file = fileURLToPath(source); }
-  catch {
-    try { file = decodeURIComponent(source.slice(5)); }
-    catch { return false; }
-  }
-  const archiveDirectory = join(dirname(cachePath), 'teamwork-packages');
-  const name = relative(archiveDirectory, resolve(file));
-  return dirname(name) === '.' && /^[a-f0-9]{64}\.tgz$/.test(name);
+  return archiveOf(source, cachePath) !== undefined;
 }
 
 export interface Config { apiEndpoint: string; cachePath: string; autoSync?: boolean; syncIntervalMs?: number; tokenFile?: string; mcpServers?: Record<string, { command: string; args: string[] }>; }
@@ -104,6 +96,22 @@ export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
 export const Config: z<Config> = z.object({ apiEndpoint: z.string().default(DEFAULT_SERVER), cachePath: z.string().required(), autoSync: z.boolean().default(true), syncIntervalMs: z.number().default(60000), tokenFile: z.string(),
   // A host that provides the token (a cloud computer) may also provide local MCP servers, such as its desktop's browser.
   mcpServers: z.dict(z.object({ command: z.string().required(), args: z.array(z.string()).default([]) })).default({}) });
+
+/** What a session published, from its tool results' cards (src/artifact-tool.ts, src/knowledge-tool.ts). */
+export function sessionProduced(events: readonly { type: string; data?: unknown }[]) {
+  const artifacts = new Set<string>();
+  let proposals = 0, unnamed = 0;
+  for (const event of events) {
+    if (event.type !== 'tool/result') continue;
+    const meta = (event.data as { meta?: unknown } | undefined)?.meta;
+    if (!meta || typeof meta !== 'object') continue;
+    const artifact = (meta as { teamworkArtifact?: { artifactId?: unknown } }).teamworkArtifact;
+    if (artifact) { if (typeof artifact.artifactId === 'string') artifacts.add(artifact.artifactId); else unnamed++; }
+    if ((meta as { teamworkKnowledgeProposal?: unknown }).teamworkKnowledgeProposal) proposals++;
+  }
+  return { artifacts: artifacts.size + unnamed, proposals };
+}
+
 export async function apply(ctx: Context, config: Config) {
   const serverChoice = ServerChoice.beside(config.cachePath);
   // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
@@ -266,7 +274,11 @@ export async function apply(ctx: Context, config: Config) {
   // The team knowledge copy (src/knowledge-sync.ts) follows each configuration sync in its flight.
   const knowledge = new KnowledgeSync(client);
   const configSync = new ConfigSync(client, overlay, config.autoSync ?? true, config.syncIntervalMs ?? 60000,
-    () => { if (client.current()?.teams.length) relay.rejoin(); void search.refresh(); },
+    () => {
+      if (client.current()?.teams.length) relay.rejoin(); void search.refresh();
+      // Keeps this profile's installed archives on record, so another profile's sign-out leaves them.
+      void installedArchives().then(keep => keep && recordInstalled(config.cachePath, keep)).catch(() => {});
+    },
     () => knowledge.sync().catch(error => { ctx.logger.warn('%s', (error as Error).message); }));
   /** Whether DSH offers a local model here, as its own catalogue decides: a provider with no key lists none. */
   const localCallable = async (selection: { provider: string; model: string }) => {
@@ -466,10 +478,27 @@ export async function apply(ctx: Context, config: Config) {
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
   ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: activePreset }));
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
-  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge }));
+  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: activePreset }));
   ctx.inject(['systemPrompt'], child => child.effect(() => child.systemPrompt.section({
-    name: 'teamwork:knowledge', order: 95, text: () => knowledge.count() ? knowledgeGuide(knowledge.root) : '', interpolate: false,
+    name: 'teamwork:knowledge', order: 95, text: () => {
+      const teams = knowledge.teams(), names = new Map((client.current()?.teams ?? []).map(team => [team.teamId, team.teamName]));
+      return teams.length ? knowledgeGuide({ root: knowledge.root, teams: teams.map(team => names.get(team.teamId) ?? basename(team.folder)) }) : '';
+    }, interpolate: false,
   })));
+  /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
+  const modelProblem = (selection: { provider: string; model: string }) => {
+    const model = isTeamProvider(selection.provider) ? teamModel(client.current(), teamIdOf(selection.provider), selection.model) : undefined;
+    if (!model) return {};
+    const offline = offlineModel(model), unsized = unsizedModel(model);
+    return offline !== undefined ? { problem: { kind: 'offline' as const, name: offline } }
+      : unsized !== undefined ? { problem: { kind: 'noContextWindow' as const, name: unsized } } : {};
+  };
+  /** A team preset's session reads its own team's folder only (src/preset-context.ts); '' while it holds none. */
+  const teamKnowledgeGuide = (teamId: string) => {
+    const folder = knowledge.teams().find(team => team.teamId === teamId)?.folder;
+    const team = client.current()?.teams.find(team => team.teamId === teamId)?.teamName;
+    return folder ? knowledgeGuide({ team: team ?? basename(folder), folder }) : '';
+  };
   const security = new PhoneSecurity({
     keys: phoneKeys,
     scope: () => {
@@ -548,7 +577,31 @@ export async function apply(ctx: Context, config: Config) {
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
   const restore = async () => { await client.restore(); await knowledge.restore(); await overlay.apply(client.current()); relay.refresh(); };
-  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); } };
+  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
+  /**
+   * Signing out removes the team's private plugin archives (src/package-archives.ts), except those an installed bundle
+   * still names as its source: the host reads that file again on a later install or repair. Without the bundle list
+   * nothing is removed, since an archive in use cannot be told from one that is not.
+   */
+  const pruneTeamworkArchives = async () => {
+    try {
+      const keep = await installedArchives();
+      if (keep) await pruneArchives(config.cachePath, keep);
+    } catch (error) {
+      ctx.logger.warn('Could not remove Teamwork plugin archives after signing out: %s', (error as Error).message);
+    }
+  };
+  /** The archives installed bundles name as their source; undefined without the host's plugin manager. */
+  const installedArchives = async () => {
+    const manager = ctx.get('pluginManager');
+    if (!manager) return undefined;
+    return new Set((await manager.listBundles()).map(bundle => archiveOf(bundle.source, config.cachePath)).filter((name): name is string => !!name));
+  };
+  /** What signing out would remove and keep here, for the panel's confirmation; archives null when that is unknown. */
+  const signOutPreview = async (): Promise<PanelSignOutPreview> => {
+    const archives = await installedArchives().then(keep => keep ? archiveUsage(config.cachePath, keep) : null, () => null);
+    return { teams: (client.current()?.teams ?? []).map(team => team.teamName), knowledgeDocuments: knowledge.count(), archives };
+  };
   ctx.provide('dshTeamwork', {
     beginLogin, completeLogin: authorize,
     sync: () => configSync.sync(),
@@ -556,6 +609,7 @@ export async function apply(ctx: Context, config: Config) {
     reload: restore,
     list: () => client.current(),
     logout,
+    knowledgeGuide: teamKnowledgeGuide,
   });
   // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
   ctx.on('agent-preset/selected', (sessionId) => {
@@ -778,19 +832,21 @@ export async function apply(ctx: Context, config: Config) {
         locale: panelLocale(),
         authRevision: client.sessionRevision(),
         authenticated: status.authenticated,
-        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null })),
+        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null })),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
         sync: { auto: status.autoSync, running: status.syncing, lastSuccess: status.lastSuccess, lastError: status.lastError },
+        knowledge: knowledge.status(),
         relay: relay.status,
         ownerPinEnabled: config.tokenFile ? undefined : await pins.enabled(),
         nativeWeb: config.tokenFile ? undefined : { enabled: await nativeWeb.on(), blocked: await nativeWebBlocked(), active: webTunnels.state },
         phones: await Promise.all(phones.map(async phone => ({ ...phone, ...await security.details(phone.id) }))),
         session: agent ? {
           id: String(agent.id),
-          model: selection ? { provider: selection.provider, model: selection.model, team: isTeamProvider(selection.provider) } : null,
-          preset: active ? { id: active.id, name: active.name, version: active.version } : null,
+          model: selection ? { provider: selection.provider, model: selection.model, team: isTeamProvider(selection.provider), ...modelProblem(selection) } : null,
+          preset: active ? { id: active.id, teamId: active.teamId, name: active.name, version: active.version } : null,
           started: boundary!.openTurnStartSeq !== null || boundary!.lastTurn > 0,
+          produced: sessionProduced(agent.session.snapshotEvents()),
         } : null,
         presets: presets.sort((a,b) => Number(b.assistant) - Number(a.assistant)),
         models: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'model'
@@ -815,6 +871,40 @@ export async function apply(ctx: Context, config: Config) {
     authorize: (code) => authorize(code),
     sync: () => configSync.sync(),
     logout,
+    signOutPreview,
+    async searchKnowledge(teamId, query) {
+      // The copy answers for the spaces it holds; the server for those the member chose not to sync, whose documents
+      // it can open in the console but not cite here. A server that cannot search leaves the copy's answer alone.
+      const status = knowledge.status();
+      const held = new Set(status.spaces.filter(space => space.teamId === teamId && space.synced).map(space => space.id));
+      const names = new Map(status.spaces.map(space => [space.id, space.name]));
+      const [local, online] = await Promise.all([
+        knowledge.search(teamId, query),
+        [...query.trim()].length <= 100 && status.spaces.some(space => space.teamId === teamId && !space.synced)
+          ? client.searchKnowledgeOnline(teamId, query.trim()).catch(() => []) : Promise.resolve([]),
+      ]);
+      const seen = new Set(local.map(hit => hit.documentId));
+      const more: KnowledgeHit[] = online.filter(found => !held.has(found.spaceId) && !seen.has(found.id)).map(found => ({
+        documentId: found.id, version: found.version, title: found.title,
+        place: [names.get(found.spaceId) ?? found.spaceId, ...(found.heading ? [found.heading] : [])], snippet: found.snippet, online: true,
+      }));
+      return [...local, ...more];
+    },
+    async inbox(teamId) {
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      return client.teamInbox(teamId, AbortSignal.timeout(15000));
+    },
+    async artifacts(teamId, list, before) {
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      return client.listArtifacts(teamId, list, before, AbortSignal.timeout(15000));
+    },
+    async chooseKnowledgeSpace(spaceId, synced) {
+      await knowledge.chooseSpace(spaceId, synced);
+      // A sync already running laid out the copy before this choice: the one after it applies it. Each reports its
+      // own failure in the state the panel reads next.
+      const running = configSync.status().syncing;
+      void (async () => { if (running) await configSync.sync().catch(() => {}); await configSync.sync().catch(() => {}); })();
+    },
     async setServer(server) {
       hostManaged();
       const next = server === null ? serverAddress(config.apiEndpoint) : serverAddress(server);
@@ -949,7 +1039,7 @@ export async function apply(ctx: Context, config: Config) {
             return { kind: 'success', text: 'Your phone PIN and its lock are cleared; set a new PIN in the Teamwork panel or with dsh-teamwork pin set.' };
           }
           if (action === 'logout') { await logout(); return { kind: 'success', text: 'Signed out, and the team configuration removed.' }; }
-          if (action === 'status') { const status = configSync.status(); return { kind: 'success', text: [`Signed in: ${status.authenticated ? 'yes' : 'no (a cache is not a valid sign-in)'}`, `Auto sync: ${status.autoSync ? 'on' : 'off'}`, `Teams: ${status.teams.length ? status.teams.join(', ') : 'none'} · configurations: ${status.configCount}`, `Last successful sync: ${status.lastSuccess ?? 'not since this start'}`, status.syncing ? 'Syncing' : '', status.lastError ?? ''].filter(Boolean).join('\n') }; }
+          if (action === 'status') { const status = configSync.status(); return { kind: 'success', text: [`Signed in: ${status.authenticated ? 'yes' : 'no (a cache is not a valid sign-in)'}`, `Auto sync: ${status.autoSync ? 'on' : 'off'}`, `Teams: ${status.teams.length ? status.teams.join(', ') : 'none'} · configurations: ${status.configCount}`, `Last successful sync: ${status.lastSuccess ?? 'not since this start'}`, status.syncing ? 'Syncing' : '', status.lastError ?? '', ...knowledgeLines(knowledge.status())].filter(Boolean).join('\n') }; }
           const snapshot = client.current();
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {

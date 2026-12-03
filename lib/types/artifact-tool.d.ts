@@ -20,10 +20,17 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
+        list: "list";
         create: "create";
         update: "update";
         open: "open";
     }>;
+    list: z.ZodOptional<z.ZodEnum<{
+        mine: "mine";
+        shared: "shared";
+        all: "all";
+    }>>;
+    before: z.ZodOptional<z.ZodString>;
     artifactId: z.ZodOptional<z.ZodString>;
     baseVersion: z.ZodOptional<z.ZodNumber>;
     version: z.ZodOptional<z.ZodNumber>;
@@ -62,6 +69,19 @@ export declare function writeArtifact(cwd: string, directory: string, files: {
     path: string;
     bytes: Uint8Array;
 }[]): Promise<string[]>;
+/** One artifact as `list` gives it to the agent. */
+interface ArtifactListed {
+    artifactId: string;
+    title: string;
+    kind: string;
+    version: number;
+    owner: string;
+    updatedAt: string;
+    sharing: string;
+    url: string;
+}
+/** A page of artifacts as text: each with what `open` and `update` take. */
+export declare function listText(artifacts: ArtifactListed[], next: string | null): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
     preset: (agent: Agent) => PresetContext | undefined;

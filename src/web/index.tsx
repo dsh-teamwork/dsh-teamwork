@@ -9,12 +9,17 @@
  */
 import { PANEL_ID, currentSessionTracker, type Host, type RenderFactorySlot } from './host.js';
 import { BRAND_FLUKE, BRAND_SEA, BRAND_SURFACE, BRAND_SWELL } from '@dsh-teamwork/ui';
-import { TeamworkPanel } from './TeamworkPanel.js';
+import { TeamworkPanel, TeamworkSettings, settingsWindow } from './TeamworkPanel.js';
 
 interface Slots {
   inject(name: string, factory: () => unknown): void;
   register(owner: Record<string, unknown>, render: (props: any) => unknown): unknown;
+  /** The entries registered at a slot, each with the store it carries. */
+  entries?(name: string): readonly unknown[];
 }
+
+/** The part of DSH's settings shell store (`@deepseek-ai/dsh-client-ui-settings-general`) that opens it at a section. */
+interface SettingsShellEntry { store?: { create?(): { actions?: { openSection?(id: string): void } } } }
 
 export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale'];
 
@@ -37,7 +42,31 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
     <TeamworkPanel host={host} renderFactorySlot={owner.renderFactorySlot} />
   )));
+  // A Teamwork page in DSH's own settings window, beside its other sections. DSH asks for these only where it has
+  // that window; until it does, the panel keeps the same settings on a page of its own.
+  // DSH gives a plugin no way to open its settings window at a page, but the window's shell keeps one store on its
+  // `sidebar.settings` entry, whose `openSection` its own launcher calls. Should that change, the panel says where the
+  // page is instead.
+  const openSettings = () => {
+    const shell = ctx.slots.entries?.('sidebar.settings')?.[0] as SettingsShellEntry | undefined;
+    const openSection = shell?.store?.create?.()?.actions?.openSection;
+    if (typeof openSection !== 'function') return false;
+    openSection(SETTINGS_ID);
+    return true;
+  };
+  ctx.slots.inject('settings.section', () => {
+    settingsWindow.declare(openSettings);
+    return ctx.slots.register({ name: 'settings.section', id: SETTINGS_ID, order: 80, label: 'Teamwork' }, (owner: { close(): void; renderFactorySlot?: RenderFactorySlot }) => (
+      <TeamworkSettings host={host} renderFactorySlot={owner.renderFactorySlot ?? (() => null)} close={owner.close} />
+    ));
+  });
+  ctx.slots.inject('settings.section.icon', () =>
+    ctx.slots.register({ name: 'settings.section.icon', id: SETTINGS_ID }, (owner: { size?: number }) => <TeamIcon size={owner?.size || 16} />),
+  );
 }
+
+/** The Teamwork page's key in DSH's settings window. */
+const SETTINGS_ID = 'teamwork';
 
 /** The sidebar's neutral glyph, with a deeper sea and inverted contrast in DSH's dark theme. */
 function TeamIcon({ size }: { size: number }) {

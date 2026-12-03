@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { mkdtemp, mkdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { artifactFiles, artifactTeam, artifactUrl, writeArtifact, LIMITS } from '../src/artifact-tool.js';
+import { artifactFiles, artifactTeam, artifactUrl, listText, registerArtifactTool, writeArtifact, LIMITS } from '../src/artifact-tool.js';
 import type { Snapshot } from '../src/client.js';
 
 const team = (teamId: string) => ({ teamId, teamName: teamId.toUpperCase(), role: 'member' as const, configs: [] });
@@ -70,4 +70,30 @@ test('an opened artifact is written into a new or empty folder of the workspace,
 
 test('a published artifact links to the console route that opens it', () => {
   expect(artifactUrl('https://www.dshteamwork.com', 'team_1', '8Ina8H_vD15J66EjAybnS')).toBe('https://www.dshteamwork.com/teams/team_1/artifacts/8Ina8H_vD15J66EjAybnS');
+});
+
+test('a listed page names what open and update take, and how to continue', () => {
+  expect(listText([], null)).toBe('No artifacts in this list.');
+  const text = listText([{ artifactId: 'art_1', title: 'Q4', kind: 'html', version: 3, owner: 'Lee', updatedAt: '2026-12-01T00:00:00Z', sharing: 'team', url: 'https://t.example/teams/a/artifacts/art_1' }], 'c1');
+  expect(text).toContain('"Q4" (html) artifactId art_1, version 3, by Lee');
+  expect(text).toContain('More: list again with before c1.');
+});
+
+test('list reads a page of the team\'s artifacts for the agent, and takes nothing that publishes', async () => {
+  const asked: unknown[][] = [];
+  const client = {
+    endpoint: 'https://t.example', current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }] }),
+    listArtifacts: async (...args: unknown[]) => { asked.push(args.slice(0, 3)); return { artifacts: [{ id: 'art_1', title: 'Q4', kind: 'html', sharing: 'team', owner: { id: 'u', name: null }, currentVersion: 2, updatedAt: '2026-12-01T00:00:00Z', via: 'team' }], next: null, counts: { mine: 0, shared: 1, all: null } }; },
+  };
+  let tool: any;
+  registerArtifactTool({ effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => undefined });
+  const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
+  const page = await tool.execute({ action: 'list', list: 'shared' }, exec);
+  expect(asked).toEqual([['a', 'shared', undefined]]);
+  expect(page).toEqual({ teamId: 'a', artifacts: [{ artifactId: 'art_1', title: 'Q4', kind: 'html', version: 2, owner: 'u', updatedAt: '2026-12-01T00:00:00Z', sharing: 'team', url: 'https://t.example/teams/a/artifacts/art_1' }] });
+  expect(tool.output.presentationMeta({}, page)).toBeNull();
+  await tool.execute({ action: 'list' }, exec);
+  expect(asked[1]).toEqual(['a', 'mine', undefined]);
+  await expect(tool.execute({ action: 'list', content: '<p>' }, exec)).rejects.toThrow();
+  await expect(tool.execute({ action: 'create', title: 'x', kind: 'html', content: '<p>', list: 'mine' }, exec)).rejects.toThrow();
 });

@@ -7,10 +7,31 @@
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
  */
 import type { Context } from '@deepseek-ai/cordis';
+import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type TeamworkClient } from './client.js';
 import { type KnowledgeSync } from './knowledge-sync.js';
+import type { PresetContext } from './preset-context.js';
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export declare const MAX_TEXT: number;
+/**
+ * The text of a new document: `content`, or the file at `path` inside the session's folder. A text carrying a synced
+ * document's `knowledge:` line is that document's copy, so it is refused: a change to it is proposed, not created.
+ */
+export declare function newDocumentText(cwd: string | undefined, content: string | undefined, path: string | undefined): Promise<string>;
+/**
+ * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team preset's
+ * team, else the named team, else the only team holding such a space. None, or several to choose from, is refused
+ * with the choices.
+ */
+export declare function spaceFor(spaces: {
+    teamId: string;
+    id: string;
+    name: string;
+}[], space: string, presetTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string): {
+    teamId: string;
+    id: string;
+    name: string;
+};
 /**
  * The files a proposal attaches: each inside the session's folder, as `path` is, at most 20 MiB, and named by its base
  * name, which must differ from every other one's.
@@ -28,6 +49,8 @@ export declare function proposalText(cwd: string | undefined, documentId: string
 export interface KnowledgeToolOptions {
     client: TeamworkClient;
     knowledge: KnowledgeSync;
+    /** The session's team preset: its session changes only its own team's documents. */
+    preset?: (agent: Agent) => PresetContext | undefined;
 }
 export declare function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions): void;
 //# sourceMappingURL=knowledge-tool.d.ts.map

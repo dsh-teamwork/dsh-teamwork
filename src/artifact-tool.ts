@@ -23,7 +23,9 @@ const entries: Record<Kind, string> = { html: 'index.html', svg: 'index.svg' };
 
 const input = z
   .object({
-    action: z.enum(['create', 'update', 'open']),
+    action: z.enum(['create', 'update', 'open', 'list']),
+    list: z.enum(['mine', 'shared', 'all']).optional(),
+    before: z.string().min(1).max(100).optional(),
     artifactId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     baseVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
@@ -35,7 +37,8 @@ const input = z
     directory: z.string().min(1).optional(),
   })
   .strict()
-  .refine((v) => v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
+  .refine((v) => v.action === 'list' ? v.kind === undefined && v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined, 'list takes only list, before and teamId')
+  .refine((v) => v.action === 'list' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
   .refine((v) => v.action !== 'create' || (!!v.title && !v.artifactId), 'create needs a title')
   .refine((v) => v.action !== 'update' || (!!v.artifactId && v.baseVersion !== undefined), 'update needs artifactId and baseVersion');
 export type ArtifactInput = z.infer<typeof input>;
@@ -124,6 +127,18 @@ export async function writeArtifact(cwd: string, directory: string, files: { pat
   return files.map((f) => f.path);
 }
 
+/** One artifact as `list` gives it to the agent. */
+interface ArtifactListed { artifactId: string; title: string; kind: string; version: number; owner: string; updatedAt: string; sharing: string; url: string }
+/** A page of artifacts as text: each with what `open` and `update` take. */
+export function listText(artifacts: ArtifactListed[], next: string | null) {
+  if (!artifacts.length) return 'No artifacts in this list.';
+  return [
+    ...artifacts.map(a => `- "${a.title}" (${a.kind}) artifactId ${a.artifactId}, version ${a.version}, by ${a.owner}, changed ${a.updatedAt}, ${a.sharing}: ${a.url}`),
+    'To change one, open its version into a new folder, then update with that version as baseVersion.',
+    ...(next ? [`More: list again with before ${next}.`] : []),
+  ].join('\n');
+}
+
 export interface ArtifactToolOptions {
   client: TeamworkClient;
   preset: (agent: Agent) => PresetContext | undefined;
@@ -138,12 +153,15 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         'Publish an artifact you made for the member to see (a report, a deck, a dashboard, a diagram) to their Teamwork team, where they can open it on any device. Not for agent presets or plugin packages. ' +
         'kind html: an index.html and the files it loads (relative paths; scripts and styles may also come from cdnjs, jsdelivr or unpkg); svg: one index.svg. ' +
         'Give content for a single file, or directory for a folder in this workspace. create makes a new artifact, private to the member; update adds a version on top of baseVersion; ' +
+        'list finds artifacts to change: the member\'s own (the default), those shared with them, or with all every one of the team for its administrator, newest change first; continue with before. ' +
         'open writes a version of an artifact the member may read into a new folder of this workspace, to change it and update it. ' +
         'You cannot share an artifact: the member shares it themselves.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['create', 'update', 'open'] },
+          action: { type: 'string', enum: ['create', 'update', 'open', 'list'] },
+          list: { type: 'string', enum: ['mine', 'shared', 'all'], description: 'list: whose artifacts' },
+          before: { type: 'string', description: "list: the previous page's next" },
           artifactId: { type: 'string', description: 'update and open: the artifact' },
           version: { type: 'integer', minimum: 1, description: 'open: the version to open' },
           baseVersion: { type: 'integer', minimum: 1, description: 'update: the version your change starts from' },
@@ -163,19 +181,21 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           properties: {
             teamId: { type: 'string' }, artifactId: { type: 'string' }, version: { type: 'integer' }, title: { type: 'string' }, kind: { type: 'string' }, url: { type: 'string' },
             directory: { type: 'string' }, files: { type: 'array', items: { type: 'string' } },
+            artifacts: { type: 'array', items: { type: 'object', additionalProperties: true } }, next: { type: 'string' },
           },
-          required: ['teamId', 'artifactId', 'version'],
+          required: ['teamId'],
           additionalProperties: false,
         },
         render: (_args, value) => {
-          const v = value as { artifactId: string; version: number; title?: string; url?: string; directory?: string; files?: string[] };
+          const v = value as unknown as { artifactId: string; version: number; title?: string; url?: string; directory?: string; files?: string[]; artifacts?: ArtifactListed[]; next?: string | null };
+          if (v.artifacts) return [{ type: 'text', text: listText(v.artifacts, v.next ?? null) }];
           const text = v.files
             ? `Opened artifact ${v.artifactId}, version ${v.version}, into ${v.directory}: ${v.files.join(', ')}. Change it there, then publish with action update, artifactId ${v.artifactId} and baseVersion ${v.version}.`
             : `Published "${v.title}" as artifact ${v.artifactId}, version ${v.version}, at ${v.url} — give the member this link to open it. It is private to them until they share it there.`;
           return [{ type: 'text', text }];
         },
         // Only a published artifact is a card in the conversation; an opened one is the agent's working copy.
-        presentationMeta: (_args, value) => ((value as { files?: unknown }).files ? null : { teamworkArtifact: value }),
+        presentationMeta: (_args, value) => ((value as { files?: unknown; artifacts?: unknown }).files || (value as { artifacts?: unknown }).artifacts ? null : { teamworkArtifact: value }),
       },
       async execute(raw, exec) {
         const args = input.parse(raw);
@@ -184,6 +204,13 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         const cwd = agent?.session.header.cwd;
         if (!cwd && args.directory) throw new Error("This session has no workspace to publish a folder from");
         const teamId = artifactTeam(client.current(), agent ? preset(agent)?.teamId : undefined, args.teamId);
+        if (args.action === 'list') {
+          const page = await client.listArtifacts(teamId, args.list ?? 'mine', args.before, exec.signal);
+          return {
+            teamId, ...(page.next ? { next: page.next } : {}),
+            artifacts: page.artifacts.map(a => ({ artifactId: a.id, title: a.title, kind: a.kind, version: a.currentVersion, owner: a.owner.name ?? a.owner.id, updatedAt: a.updatedAt, sharing: a.sharing, url: artifactUrl(client.endpoint, teamId, a.id) })),
+          };
+        }
         if (args.action === 'open') {
           if (!cwd) throw new Error('This session has no workspace to open an artifact into');
           const opened = await client.readArtifact(teamId, args.artifactId!, args.version!, exec.signal).catch((error) => {

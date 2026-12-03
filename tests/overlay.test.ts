@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { TeamOverlay, TeamworkClient, type Snapshot } from '../src/client.js';
+import { TeamOverlay, TeamworkClient, deviceName, type Snapshot } from '../src/client.js';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 const team1 = { teamId: 'team1', teamName: 'Team one', role: 'member' as const, configs: [{ id: 'p1', name: 'Same name', kind: 'preset' as const, version: 1, data: { systemPrompt: 'Review' } }] };
 const snapshot: Snapshot = { teams: [team1] };
@@ -106,7 +106,7 @@ test('a sign-in outlives a restart for its own server only, and signing out revo
 
     const restarted = new TeamworkClient('http://localhost:3800', path, request); await restarted.restore();
     expect(restarted.authenticated()).toBe(true);
-    await restarted.sync(); expect(calls.at(-1)).toBe('GET localhost:3800/api/configs Bearer kept-token');
+    await restarted.sync(); expect(calls.slice(-2)).toEqual(['GET localhost:3800/api/configs Bearer kept-token', 'GET localhost:3800/api/teams Bearer kept-token']);
     const elsewhere = new TeamworkClient('http://127.0.0.1:3800', path, request); await elsewhere.restore();
     expect(elsewhere.authenticated()).toBe(false);
 
@@ -136,6 +136,7 @@ test('summary reads keep only the caller’s budget, fail closed and discard an 
     const url = String(input); calls.push([url, init]);
     if (url.endsWith('/auth/plugin/token')) return Response.json({ token: 'secret' });
     if (url.endsWith('/configs')) return Response.json(snapshot);
+    if (url.endsWith('/api/teams')) return Response.json([]);
     return finish === undefined ? reply : new Promise<Response>(resolve => { finish = resolve; });
   };
   const client = new TeamworkClient('https://example.com', join(dir, 'cache.json'), request);
@@ -199,5 +200,62 @@ test('a team’s usage for its settings page reads the member’s own summary an
     const pending = client.teamUsage('team1');
     await client.setEndpoint('https://other.example.com'); release();
     await expect(pending).rejects.toThrow();
+  } finally { await rm(dir, { recursive: true }); }
+});
+
+test('sync draws each team’s icon from the member’s teams, keeps the last one when they cannot be read, and asks a computer token for none', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'teamwork-icons-'));
+  const calls: string[] = []; let teams: Response | (() => Response) = () => Response.json([{ id: 'team1', name: 'Team one', icon: 'tw:dawn', role: 'member', memberCount: 2 }]);
+  const request: typeof fetch = async (input) => {
+    const url = String(input); calls.push(new URL(url).pathname);
+    if (url.endsWith('/auth/plugin/token')) return Response.json({ token: 'secret' });
+    if (url.endsWith('/configs')) return Response.json(snapshot);
+    return typeof teams === 'function' ? teams() : teams;
+  };
+  const client = new TeamworkClient('https://example.com', join(dir, 'cache.json'), request);
+  try {
+    client.beginLogin(); await client.completeLogin('code');
+    await client.sync(); expect(client.current()?.teams[0]?.teamIcon).toBe('tw:dawn');
+    // The cached snapshot keeps it for the next start.
+    const restarted = new TeamworkClient('https://example.com', join(dir, 'cache.json'), request); await restarted.restore();
+    expect(restarted.current()?.teams[0]?.teamIcon).toBe('tw:dawn');
+    teams = () => new Response('', { status: 500 });
+    await client.sync(); expect(client.current()?.teams[0]?.teamIcon).toBe('tw:dawn');
+    teams = () => Response.json([{ id: 'team1', name: 'Team one', icon: null, role: 'member', memberCount: 2 }]);
+    await client.sync(); expect(client.current()?.teams[0]?.teamIcon).toBeNull();
+    calls.length = 0; await client.useToken('computer'); await client.sync();
+    expect(calls).toEqual(['/api/configs']);
+  } finally { await rm(dir, { recursive: true }); }
+});
+
+test('the profile names its picture by a full address the panel can load', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'teamwork-profile-'));
+  let image: string | null = '/api/avatars/pic';
+  const request: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith('/auth/plugin/token')) return Response.json({ token: 'secret' });
+    return Response.json({ id: 'u', email: 'ada@example.com', name: 'Ada', image, locale: null });
+  };
+  const client = new TeamworkClient('https://example.com', join(dir, 'cache.json'), request);
+  try {
+    client.beginLogin(); await client.completeLogin('code');
+    expect((await client.profile()).image).toBe('https://example.com/api/avatars/pic');
+    image = null; expect((await client.updateProfile({ name: 'Ada', locale: 'en' })).image).toBeNull();
+  } finally { await rm(dir, { recursive: true }); }
+});
+
+test('sign-in names the computer it runs on, as the server keeps a device name', async () => {
+  expect(deviceName('  kerwin-laptop  ')).toBe('kerwin-laptop');
+  expect(deviceName('a\u0000b\u007fc\u0085')).toBe('abc');
+  expect(deviceName('\u0007 ')).toBeUndefined();
+  expect([...deviceName('设'.repeat(80))!].length).toBe(64);
+  const dir = await mkdtemp(join(tmpdir(), 'teamwork-device-')); let body: unknown;
+  const request: typeof fetch = async (input, init) => {
+    if (String(input).endsWith('/auth/plugin/token')) { body = JSON.parse(String(init?.body)); return Response.json({ token: 'test-token' }); }
+    return Response.json(snapshot);
+  };
+  try {
+    const client = new TeamworkClient('http://localhost:3800', join(dir, 'cache.json'), request); client.beginLogin(); await client.completeLogin('code');
+    expect(body).toMatchObject({ code: 'code', device: deviceName(hostname()) });
   } finally { await rm(dir, { recursive: true }); }
 });

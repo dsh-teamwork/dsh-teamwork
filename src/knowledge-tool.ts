@@ -7,16 +7,36 @@
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
  */
 import type { Context } from '@deepseek-ai/cordis';
+import type { Agent } from '@deepseek-ai/dsh-agent';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, isAbsolute, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { KnowledgeError, MAX_ATTACHMENT, type TeamworkClient } from './client.js';
-import { stripFrontMatter, type KnowledgeSync } from './knowledge-sync.js';
+import { stripFrontMatter, withFrontMatter, type KnowledgeSync } from './knowledge-sync.js';
+import { artifactTeam } from './artifact-tool.js';
+import type { PresetContext } from './preset-context.js';
 
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export const MAX_TEXT = 1 << 20;
 
+/** `search` and `read` reach the server, for documents in a space the member does not sync to this computer. */
+const search = z.object({ action: z.literal('search'), query: z.string().trim().min(1).max(100), teamId: z.string().min(1).optional() }).strict();
+const read = z.object({ action: z.literal('read'), documentId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), version: z.number().int().positive().optional(), teamId: z.string().min(1).optional() }).strict();
+/** `create` proposes a new document in a space and folders the copy holds, by name (platform ADR 0087). */
+const create = z
+  .object({
+    action: z.literal('create'),
+    space: z.string().trim().min(1),
+    folders: z.array(z.string().trim().min(1)).max(32).default([]),
+    title: z.string().trim().min(1).max(120).refine(v => !/[/\\]/.test(v), 'A title has no slash'),
+    note: z.string().trim().min(1).max(200),
+    content: z.string().optional(),
+    path: z.string().min(1).optional(),
+    teamId: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((v) => (v.content === undefined) !== (v.path === undefined), 'create takes either content or path');
 const input = z
   .object({
     action: z.literal('propose'),
@@ -29,6 +49,39 @@ const input = z
   })
   .strict()
   .refine((v) => (v.content === undefined) !== (v.path === undefined), 'propose takes either content or path');
+
+/**
+ * The text of a new document: `content`, or the file at `path` inside the session's folder. A text carrying a synced
+ * document's `knowledge:` line is that document's copy, so it is refused: a change to it is proposed, not created.
+ */
+export async function newDocumentText(cwd: string | undefined, content: string | undefined, path: string | undefined) {
+  let text = content;
+  if (text === undefined) {
+    const { file, size } = await workspaceFile(cwd, path!);
+    if (size > MAX_TEXT + 256) throw new Error('A document is at most 1 MiB');
+    text = await readFile(file, 'utf8');
+  }
+  const stripped = stripFrontMatter(text);
+  if (stripped.documentId !== undefined)
+    throw new Error(`This text is a copy of document ${stripped.documentId}; to change it, use propose with that documentId`);
+  if (Buffer.byteLength(stripped.text) > MAX_TEXT) throw new Error('A document is at most 1 MiB');
+  return stripped.text;
+}
+
+/**
+ * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team preset's
+ * team, else the named team, else the only team holding such a space. None, or several to choose from, is refused
+ * with the choices.
+ */
+export function spaceFor(spaces: { teamId: string; id: string; name: string }[], space: string, presetTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string) {
+  const team = presetTeam ?? teamId;
+  if (presetTeam && teamId && teamId !== presetTeam) throw new Error(`This session's preset belongs to team ${teamName(presetTeam)}`);
+  const found = spaces.filter(s => (s.id === space || s.name === space) && (!team || s.teamId === team));
+  if (found.length === 1) return found[0];
+  const known = spaces.filter(s => !team || s.teamId === team).map(s => `${s.name} (${teamName(s.teamId)}, ${s.id})`).join(', ');
+  if (!found.length) throw new Error(`No space ${space} that this member reads${team ? ` in team ${teamName(team)}` : ''}. The spaces: ${known || 'none'}`);
+  throw new Error(`Several spaces are named ${space}; give the space's id, or teamId: ${found.map(s => `${s.name} (${teamName(s.teamId)}, ${s.id})`).join(', ')}`);
+}
 
 /** The file at `path`, which must resolve inside the session's folder `cwd` after following links: its real path and size. */
 async function workspaceFile(cwd: string | undefined, path: string) {
@@ -83,10 +136,12 @@ export async function proposalText(cwd: string | undefined, documentId: string, 
 export interface KnowledgeToolOptions {
   client: TeamworkClient;
   knowledge: KnowledgeSync;
+  /** The session's team preset: its session changes only its own team's documents. */
+  preset?: (agent: Agent) => PresetContext | undefined;
 }
 
 export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions) {
-  const { client, knowledge } = options;
+  const { client, knowledge, preset } = options;
   ctx.effect(() =>
     ctx.tools.register({
       name: 'teamwork_knowledge',
@@ -95,11 +150,19 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         'Give its documentId and, as baseVersion, the version your change starts from: both are in the copy\'s front matter line knowledge: {documentId}@{version}. ' +
         'Give the complete new Markdown text as content, or as path, a file in this workspace holding it (a copy of the synced file with your change is fine; its knowledge: line is removed). ' +
         'To attach images or files, name each in the text as ![[name]] (an image, shown) or [[name]] (a file, linked) and pass the files as attachments; they are uploaded under their file names before the proposal. ' +
+        'create proposes a new document: the space (its name or id), the folders above it by name (they must exist; none for the space\'s root), a title, a note, and content or path, with no knowledge: line. It is made at once where a change would be saved at once, and is otherwise a proposal an editor accepts; it cannot attach files until it exists. ' +
+        'A space the member chose not to sync is not in the copy: search finds its documents on the server (query, at most 100 characters) and read gives one\'s text; prefer the copy for the rest. ' +
         'When the member edits the document\'s space and the space takes changes directly, your change is saved as the next version at once and the space\'s owner is told; otherwise it is a proposal that an editor of the space accepts or declines. The result says which. You cannot change who may read a document.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['propose'] },
+          action: { type: 'string', enum: ['propose', 'create', 'search', 'read'] },
+          space: { type: 'string', description: 'create: the space, by its name in the copy or its id' },
+          folders: { type: 'array', items: { type: 'string' }, maxItems: 32, description: "create: the folders above the new document by name, from the space's root" },
+          title: { type: 'string', maxLength: 120, description: 'create: the new document\'s title, with no slash' },
+          query: { type: 'string', maxLength: 100, description: 'search: the words to find' },
+          version: { type: 'integer', minimum: 1, description: 'read: a version other than the current one' },
+          teamId: { type: 'string', description: "create, search and read: only when asked to choose, one of the member's teams" },
           documentId: { type: 'string', description: 'The document, from its knowledge: line' },
           baseVersion: { type: 'integer', minimum: 1, description: 'The version your change starts from, from its knowledge: line' },
           note: { type: 'string', maxLength: 200, description: 'One line for the editor: what changed and why' },
@@ -107,7 +170,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           path: { type: 'string', description: 'A file in this workspace holding the complete new Markdown text' },
           attachments: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'Files in this workspace to attach, each at most 20 MiB, named in the text by its file name as ![[name]] or [[name]]' },
         },
-        required: ['action', 'documentId', 'baseVersion', 'note'],
+        required: ['action'],
         additionalProperties: false,
       },
       output: {
@@ -117,11 +180,21 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             teamId: { type: 'string' }, documentId: { type: 'string' }, title: { type: 'string' }, proposalId: { type: 'string' },
             baseVersion: { type: 'integer' }, saved: { type: 'boolean' }, stale: { type: 'boolean' }, version: { type: 'integer' }, text: { type: 'string' },
             attachments: { type: 'array', items: { type: 'string' } },
+            results: { type: 'array', items: { type: 'object', additionalProperties: true } }, read: { type: 'boolean' }, created: { type: 'boolean' },
           },
-          required: ['teamId', 'documentId'],
+          required: ['teamId'],
           additionalProperties: false,
         },
         render: (_args, value) => {
+          const found = (value as { results?: { documentId: string; version: number; title: string; heading: string; snippet: string; synced: boolean }[] }).results;
+          if (found) return [{ type: 'text', text: found.length
+            ? found.map(r => `- "${r.title}" document ${r.documentId}, version ${r.version}${r.synced ? ', in the synced copy' : ''}${r.heading ? ` › ${r.heading}` : ''}: ${r.snippet}`).join('\n')
+            : 'No document matches.' }];
+          if ((value as { read?: boolean }).read) return [{ type: 'text', text: (value as { text: string }).text }];
+          const made = value as { created?: boolean; saved?: boolean; title: string; documentId: string; proposalId: string };
+          if (made.created) return [{ type: 'text', text: made.saved
+            ? `Made the document "${made.title}" (document ${made.documentId}, version 1). The space takes an editor's agent's changes directly, so it exists now, and the space's owner is told and can undo it. It reaches the synced copy on the next sync. Tell the member so.`
+            : `Proposed the new document "${made.title}" as proposal ${made.proposalId}. It does not exist yet: an editor of its space accepts or declines it. Tell the member so.` }];
           const v = value as { documentId: string; title?: string; proposalId?: string; baseVersion?: number; saved?: boolean; stale?: boolean; version?: number; text?: string; attachments?: string[] };
           const attached = v.attachments?.length ? ` Attached ${v.attachments.join(', ')}.` : '';
           const text = v.stale
@@ -132,13 +205,59 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           return [{ type: 'text', text }];
         },
         // Only a sent proposal is a card in the conversation; a stale answer is the agent's to act on.
-        presentationMeta: (_args, value) => ((value as { stale?: boolean }).stale ? null : { teamworkKnowledgeProposal: value }),
+        presentationMeta: (_args, value) => ((value as { stale?: boolean; results?: unknown; read?: boolean }).stale || (value as { results?: unknown }).results || (value as { read?: boolean }).read ? null : { teamworkKnowledgeProposal: value }),
       },
       async execute(raw, exec) {
-        const args = input.parse(raw);
         const agent = exec.agent;
+        const action = (raw as { action?: unknown } | null)?.action;
+        if (action === 'create') {
+          const ask = create.parse(raw);
+          const teams = client.current()?.teams ?? [];
+          const teamName = (id: string) => teams.find(t => t.teamId === id)?.teamName ?? id;
+          const space = spaceFor(knowledge.status().spaces, ask.space, agent ? preset?.(agent)?.teamId : undefined, ask.teamId, teamName);
+          const text = await newDocumentText(agent?.session.header.cwd, ask.content, ask.path);
+          try {
+            const proposal = await client.proposeNewKnowledge(space.teamId, {
+              spaceId: space.id, folders: ask.folders, title: ask.title, text, note: ask.note, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '',
+            }, exec.signal);
+            const saved = proposal.state === 'accepted';
+            return { teamId: space.teamId, documentId: proposal.documentId, title: proposal.documentTitle, proposalId: proposal.id, created: true, ...(saved ? { saved, version: proposal.version } : {}) };
+          } catch (error) {
+            if (!(error instanceof KnowledgeError)) throw error;
+            if (error.code === 'knowledge_name_taken') throw new Error(`Not proposed: a document titled "${ask.title}" is already in that folder. Propose a change to it instead, or choose another title`);
+            if (error.code === 'knowledge_not_found') throw new Error(`Space ${space.name} is not one this member reads any more`);
+            if (error.code === 'knowledge_too_large') throw new Error('A document is at most 1 MiB');
+            if (error.status === 400)
+              throw new Error(`Not proposed: ${error.detail || 'the request was refused'}${/folder/i.test(error.detail) ? '. Folders must already exist in the space, named from its root; an agent never makes one' : ''}`);
+            throw error;
+          }
+        }
+        if (action === 'search' || action === 'read') {
+          const ask = action === 'search' ? search.parse(raw) : read.parse(raw);
+          const teamId = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, ask.teamId);
+          if (ask.action === 'search') {
+            const results = await client.searchKnowledgeOnline(teamId, ask.query, exec.signal);
+            return { teamId, results: results.map(r => ({ documentId: r.id, version: r.version, title: r.title, heading: r.heading, snippet: r.snippet, synced: !!knowledge.find(r.id) })) };
+          }
+          const doc = await client.readKnowledge(teamId, ask.documentId, ask.version, exec.signal).catch((error: unknown) => {
+            if (error instanceof KnowledgeError && (error.status === 404 || error.code === 'knowledge_not_found')) throw new Error(`Document ${ask.documentId} is not one this member may read in this team`);
+            throw error;
+          });
+          // The same front matter line as the copy's, so a change starts from the version read.
+          return { teamId, documentId: doc.id, title: doc.title, version: doc.version, read: true, text: withFrontMatter(doc.id, doc.version, doc.text, doc.reviewBy) };
+        }
+        const args = input.parse(raw);
         const synced = knowledge.find(args.documentId);
-        if (!synced) throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or run /teamwork sync`);
+        if (!synced) {
+          const skipped = knowledge.status().spaces.filter(space => !space.synced).map(space => space.name);
+          throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or run /teamwork sync` +
+            (skipped.length ? `. It may be in a space the member chose not to sync to this computer (${skipped.join(', ')}); they can turn it back on in the Teamwork panel, Settings › Teams` : ''));
+        }
+        const team = agent && preset?.(agent)?.teamId;
+        if (team && synced.teamId !== team) {
+          const name = (id: string) => client.current()?.teams.find(t => t.teamId === id)?.teamName ?? id;
+          throw new Error(`Not proposed: document ${args.documentId} belongs to team ${name(synced.teamId)}, and this session works for team ${name(team)}. Change another team's documents from a session of that team, or from a session without a team preset.`);
+        }
         const text = await proposalText(agent?.session.header.cwd, args.documentId, args.baseVersion, args.content, args.path);
         const files = await proposalAttachments(agent?.session.header.cwd, args.attachments ?? []);
         try {

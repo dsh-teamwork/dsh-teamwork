@@ -18,6 +18,7 @@ declare const en: {
     'field.plugin': string;
     'field.version': string;
     'field.device': string;
+    'field.space': string;
     'field.key': string;
     'field.email': string;
     'field.workspace': string;
