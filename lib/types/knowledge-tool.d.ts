@@ -11,6 +11,8 @@
  * (which undoes a change and keeps every version), `delete` it to Recently deleted, which waits for the member's
  * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`), and `undelete` it from there; it `resolve`s
  * a comment thread and `decide`s a proposal, accepting it or declining it with a reason, as an editor of its space would.
+ * In a space it makes, renames and deletes (empty) folders, and changes who reads and edits it (`access`); letting more
+ * people in waits for the member's approval, as deleting does.
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -19,10 +21,29 @@ import { type KnowledgeSync } from './knowledge-sync.js';
 import type { PresetContext } from './preset-context.js';
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export declare const MAX_TEXT: number;
-/** Whether a call waits for the member's approval: deleting a document, which moves it to Recently deleted. */
-export declare function knowledgeNeedsApproval(raw: unknown): {
+/** What waits for the member's approval: deleting a document, or opening a space to more people (the whole team, or anyone added). */
+export type KnowledgeApproval = {
+    action: 'delete';
     documentId: string;
-} | null;
+} | {
+    action: 'access';
+    space: string;
+    teamId?: string;
+    team: boolean;
+    readers: string[];
+    editors: string[];
+};
+/** Whether a call waits for the member's approval, and what for; removing people or narrowing reading does not. */
+export declare function knowledgeNeedsApproval(raw: unknown): KnowledgeApproval | null;
+/** The approval's words for opening a space: to the whole team, and whom it adds as a reader or an editor. */
+export declare function knowledgeAccessApprovalText(space: string, change: {
+    team: boolean;
+    readers: string[];
+    editors: string[];
+}): {
+    en: string;
+    'zh-CN': string;
+};
 /** The words of the approval DSH shows the member, in English and Chinese. */
 export declare function knowledgeApprovalText(title: string): {
     en: string;

@@ -25,7 +25,9 @@
 - `teamwork_knowledge` comments on, renames, moves, restores a version of and
   deletes a document for its member; deleting waits for the member's approval.
   It also brings a document back from Recently deleted, resolves or reopens a
-  comment thread, and accepts or declines a proposal.
+  comment thread, and accepts or declines a proposal. In a space it makes,
+  renames and deletes empty folders, and changes who reads and edits it by
+  handle; letting more people in waits for the member's approval.
 - **Ask the agent** on a document, a space or an artifact in the panel opens a
   session with the team's assistant, the subject cited and a task typed in;
   the knowledge home has an **Ask the knowledge base** box. A change an agent
