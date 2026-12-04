@@ -8,8 +8,9 @@
  *
  * The agent also does to a document what its member may, recorded as the agent's (platform ADR 0090): `comment` on it
  * (on words of its text, or in reply to a thread), `rename` and `move` it, `restore` an earlier version as the next one
- * (which undoes a change and keeps every version), and `delete` it to Recently deleted, which waits for the member's
- * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`).
+ * (which undoes a change and keeps every version), `delete` it to Recently deleted, which waits for the member's
+ * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`), and `undelete` it from there; it `resolve`s
+ * a comment thread and `decide`s a proposal, accepting it or declining it with a reason, as an editor of its space would.
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';

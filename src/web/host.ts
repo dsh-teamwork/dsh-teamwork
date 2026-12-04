@@ -5,6 +5,9 @@
  */
 export interface SessionSummary {
   id: string;
+  /** The session's title, once DSH has one; `displayTitle` falls back to its folder, then its id. */
+  title?: string;
+  displayTitle?: string;
   retainedBy?: Record<string, number | undefined>;
 }
 

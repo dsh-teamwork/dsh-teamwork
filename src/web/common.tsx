@@ -1,7 +1,8 @@
 /** Small pieces the panel's screens share: reads, times, and how a teammate is named and drawn. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@dsh-teamwork/ui';
 import type { PanelPerson } from '../panel.js';
-import type { Translate } from './messages.js';
+import { useT, type PanelMessage, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
 
 /** Opens an address in a new tab, as a link the panel shows. */
@@ -53,4 +54,53 @@ export function personName(p: PanelPerson): string | null {
 /** A line that starts with who did something, led by their face: their picture, or the one their id picks. */
 export function Byline({ person, children }: { person: PanelPerson; children: ReactNode }) {
   return <span className="twui-byline"><PersonAvatar id={person.id} name={person.name} image={person.image} size={16} />{children}</span>;
+}
+
+/**
+ * What the panel's screens hand to an agent on this computer: a session started with the browsed team's assistant, its
+ * prompt typed in and left unsent; and a session of this DSH that made a change, to open it.
+ */
+export interface AgentEntry {
+  /** Starts a session with the team's assistant; absent while none of the team's presets can start one. */
+  start?(prompt: string): void;
+  /** The session of this DSH by its id, as the platform recorded it on a change; none for another computer's. */
+  session(id: string): { title: string; open(): void } | undefined;
+}
+
+export const Agent = createContext<AgentEntry>({ session: () => undefined });
+export const useAgent = () => useContext(Agent);
+
+/** One thing to ask the agent: its label and what it is asked, after the line that names the subject. */
+export type AgentTask = { label: PanelMessage; prompt: PanelMessage };
+
+/**
+ * "Ask the agent" on a document, a space or an artifact: a few tasks to start with, each opening a session with the
+ * subject named and the task typed in, unsent; "Something else" names the subject alone for the member to go on.
+ */
+export function AgentMenu({ subject, tasks }: { subject: string; tasks: AgentTask[] }) {
+  const t = useT();
+  const agent = useAgent();
+  const [shown, setShown] = useState(false);
+  if (!agent.start) return null;
+  const start = (task?: PanelMessage) => { setShown(false); agent.start!(task ? `${subject}\n\n${t(task)}` : `${subject}\n\n`); };
+  return <>
+    <Button size="sm" variant="ghost" icon="bot" aria-expanded={shown} onClick={() => setShown(x => !x)}>{t('agent.ask')}</Button>
+    {shown && <div className="twui-agent-menu" role="group" aria-label={t('agent.ask')}>
+      <span className="twui-subtle">{t('agent.lead')}</span>
+      {tasks.map(task => <Button key={task.label} size="sm" onClick={() => start(task.prompt)}>{t(task.label)}</Button>)}
+      <Button size="sm" variant="ghost" onClick={() => start()}>{t('agent.other')}</Button>
+    </div>}
+  </>;
+}
+
+/** Where an agent's change came from: the session of this DSH that made it, opened on a click; else the computer it ran on. */
+export function AgentSource({ sessionId, computer }: { sessionId?: string; computer?: string }) {
+  const t = useT();
+  const session = useAgent().session(sessionId ?? '');
+  if (session) {
+    return <button type="button" className="twui-link" title={t('agent.openSession')} onClick={e => { e.stopPropagation(); session.open(); }}>
+      {t('agent.bySession', { title: session.title })}
+    </button>;
+  }
+  return computer ? <>{t('artifacts.onComputer', { computer })}</> : null;
 }

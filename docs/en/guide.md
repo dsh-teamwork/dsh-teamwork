@@ -204,7 +204,9 @@ in the panel: its version runs in a sandboxed frame this DSH serves, two
 versions can be set side by side, and below it are who made each version (a
 person or their agent, on which computer), every version, who can read it and
 what was done to it. There you rename, share, restore and delete it as in the
-console; each change is yours, from this computer.
+console; each change is yours, from this computer. **Ask the agent** starts a
+session with the team's assistant about the artifact, and a version your agent
+made in a session of this DSH links to that session.
 
 ## Knowledge
 
@@ -236,8 +238,11 @@ way: made at once, where the owner can undo it, or proposed for an editor to
 accept. When you ask it to, the same tool also comments on a document (on
 words of its text, or in reply to a thread), renames or moves it, restores an
 earlier version as the next one, which undoes a change and keeps every version,
-or deletes it to Recently deleted; deleting waits for your approval in DSH.
-Each is recorded as your agent's, with the computer and session.
+or deletes it to Recently deleted, where it can also bring one back; deleting
+waits for your approval in DSH. It resolves or reopens a comment thread, and
+accepts a proposal or declines it with a reason, as an editor of the space can;
+in a space that reviews its agents' changes it only proposes. Each is recorded
+as your agent's, with the computer and session.
 Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
@@ -270,6 +275,17 @@ and deletes folders, and in a space's **Settings** changes its name, owner,
 whether an editor's agent changes it directly or proposes, and who reads and
 edits it. A team administrator makes new spaces. The editor loads the first time you open a document, and a diagram's
 drawing the first time one is shown.
+
+Your agent on this computer is one click away. **Ask the agent** on a document,
+a space or an artifact offers a few tasks (summarize it, find what is out of
+date, improve the writing; write an overview of a space, find its stale
+documents, suggest a structure; change, summarize or check an artifact) and
+**Something else**; each opens a session with the team's assistant, the
+subject cited and the task typed in, for you to send or change. The knowledge
+home's **Ask the knowledge base** box does the same with your question. A
+change your agent made in a session of this DSH shows **this computer's
+session** and its title wherever the change is listed; click it to open that
+session. A change from another computer shows that computer's name.
 
 Below the home, the page shows the shown team's spaces on this computer, when they
 last synced, and whether the last sync failed, which leaves agents reading the

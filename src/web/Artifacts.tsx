@@ -13,7 +13,7 @@ import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton } fr
 import { accountImage } from '../team-icon.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
-import { ago, Byline, open, personName, servedAddress, useRead } from './common.js';
+import { AgentMenu, AgentSource, ago, Byline, open, personName, servedAddress, useRead, type AgentTask } from './common.js';
 import { useT, type Translate } from './messages.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
@@ -25,11 +25,18 @@ type Detail = {
   id: string; title: string; kind: string; sharing: Sharing; owner: Person; currentVersion: number; updatedAt: string;
   access: 'owner' | 'reader' | 'admin'; members: Person[]; versions: Version[];
 };
-type Activity = { id: string; action: string; before: string; after: string; actor: 'person' | 'agent'; computer: string; createdAt: string; by: Person };
+type Activity = { id: string; action: string; before: string; after: string; actor: 'person' | 'agent'; computer: string; sessionId?: string; createdAt: string; by: Person };
 type Deleted = { id: string; title: string; kind: string; owner: Person; deletedBy: Person; deletedAt: string; purgedAt: string };
 type TeamMember = { userId: string; name?: string; handle: string; image: string | null };
 
 type View = { kind: 'list'; list: PanelArtifactListName } | { kind: 'deleted' } | { kind: 'artifact'; id: string; from: PanelArtifactListName };
+
+/** What the agent is offered to do with an artifact: its owner's agent changes it; anyone's reads it. */
+const ARTIFACT_TASKS: AgentTask[] = [
+  { label: 'agent.artifact.summary', prompt: 'agent.artifact.summaryPrompt' },
+  { label: 'agent.artifact.review', prompt: 'agent.artifact.reviewPrompt' },
+];
+const OWN_ARTIFACT_TASKS: AgentTask[] = [{ label: 'agent.artifact.change', prompt: 'agent.artifact.changePrompt' }, ...ARTIFACT_TASKS];
 
 const teamPath = (team: string) => `teams/${encodeURIComponent(team)}`;
 const artifactPath = (team: string, id: string) => `${teamPath(team)}/artifacts/${encodeURIComponent(id)}`;
@@ -278,6 +285,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         onClick={() => setAgainst(against === null ? (artifact.versions.find(v => v.number < shown) ?? artifact.versions.find(v => v.number !== shown))!.number : null)}>
         {against === null ? t('artifacts.compare') : t('artifacts.stopCompare')}</Button>}
       {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('artifacts.openConsole')}</Button>}
+      <AgentMenu tasks={artifact.access === 'owner' ? OWN_ARTIFACT_TASKS : ARTIFACT_TASKS} subject={t('agent.artifact', { title: artifact.title, id, version: shown })} />
     </div>
     {against === null
       ? <div className="twui-artifact-stage"><Stage team={team} id={id} title={artifact.title} n={shown} consoleLink={consoleLink} /></div>
@@ -359,7 +367,7 @@ function Provenance({ t, version, person }: { t: Translate; version: Version; pe
       {version.actor === 'agent' && <Icon name="bot" size={14} />}
       <strong>{version.actor === 'agent' ? t('artifacts.madeBy', { name }) : name}</strong>
     </Byline>
-    <div className="twui-subtle">{[version.computer && t('artifacts.onComputer', { computer: version.computer }), ago(t, version.createdAt)].filter(Boolean).join(' · ')}</div>
+    <div className="twui-subtle">{(version.computer || (version.actor === 'agent' && version.sessionId)) && <><AgentSource sessionId={version.actor === 'agent' ? version.sessionId : ''} computer={version.computer} /> · </>}{ago(t, version.createdAt)}</div>
     {version.note && <p className="twui-artifact-note"><span className="twui-subtle">{t('artifacts.whatChanged')}</span><br />{version.note}</p>}
   </>;
 }
@@ -382,8 +390,9 @@ function ArtifactActivity({ base, person }: { base: string; person(p: Person): P
           <span aria-hidden="true">{a.actor === 'agent' ? <Icon name="bot" size={14} /> : null}</span>
           <div>
             <div>{what(a)}</div>
-            <div className="twui-subtle">{[a.actor === 'agent' ? t('artifacts.madeBy', { name: personName(by) ?? '' }) : personName(by),
-              a.computer && t('artifacts.onComputer', { computer: a.computer }), ago(t, a.createdAt)].filter(Boolean).join(' · ')}</div>
+            <div className="twui-subtle">{a.actor === 'agent' ? t('artifacts.madeBy', { name: personName(by) ?? t('inbox.someone') }) : personName(by)}
+              {(a.computer || (a.actor === 'agent' && a.sessionId)) && <> · <AgentSource sessionId={a.actor === 'agent' ? a.sessionId : ''} computer={a.computer} /></>}
+              {' · '}{ago(t, a.createdAt)}</div>
           </div>
         </li>;
       })}

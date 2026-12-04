@@ -78,10 +78,13 @@ ends confirm.
   **Knowledge** sync to a read-only copy on each member's computer; agents
   search it, cite the document and heading they rely on, and propose changes
   that an editor accepts, or save them directly in a space that allows it. A
-  session with a team's preset reads only that team's knowledge. Search the
-  copy from the panel and choose which spaces sync.
+  session with a team's preset reads only that team's knowledge. Read, edit
+  and discuss it in the panel as in the console, choose which spaces sync, and
+  hand a document or a space to your agent in one click.
 - ✅ **Artifacts.** An agent publishes the report, deck or dashboard it made
-  to the team, where its owner opens it on any device and shares it.
+  to the team, where its owner opens it on any device and shares it; the panel
+  shows each one, which computer and session made each version, and opens that
+  session when it was this computer's.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
   (start sessions with team presets, what waits for you, the open session),
   Artifacts, Knowledge, Presets and plugins, and My usage; the account, teams and devices
