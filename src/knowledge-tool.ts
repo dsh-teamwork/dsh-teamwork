@@ -5,6 +5,11 @@
  * directly, and for a member who edits it, the server saves it as the next version at once and tells the space's
  * owner (platform ADR 0081); otherwise it is a proposal an editor accepts or declines. Nothing here changes access.
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
+ *
+ * The agent also does to a document what its member may, recorded as the agent's (platform ADR 0090): `comment` on it
+ * (on words of its text, or in reply to a thread), `rename` and `move` it, `restore` an earlier version as the next one
+ * (which undoes a change and keeps every version), and `delete` it to Recently deleted, which waits for the member's
+ * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`).
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -37,6 +42,46 @@ const create = z
   })
   .strict()
   .refine((v) => (v.content === undefined) !== (v.path === undefined), 'create takes either content or path');
+const documentId = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
+const teamId = z.string().min(1).optional();
+/** The actions that change a document already there, as its member could in the console. */
+const manage = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('comment'), documentId, body: z.string().trim().min(1).max(4000), quote: z.string().trim().min(1).max(500).optional(), replyTo: z.string().min(1).max(64).optional(), teamId }).strict(),
+  z.object({ action: z.literal('rename'), documentId, title: z.string().trim().min(1).max(120).refine(v => !/[/\\]/.test(v), 'A title has no slash'), teamId }).strict(),
+  z.object({ action: z.literal('move'), documentId, folders: z.array(z.string().trim().min(1)).max(32), teamId }).strict(),
+  z.object({ action: z.literal('restore'), documentId, version: z.number().int().positive(), teamId }).strict(),
+  z.object({ action: z.literal('delete'), documentId, teamId }).strict(),
+]);
+const MANAGING = new Set(['comment', 'rename', 'move', 'restore', 'delete']);
+
+/** Whether a call waits for the member's approval: deleting a document, which moves it to Recently deleted. */
+export function knowledgeNeedsApproval(raw: unknown): { documentId: string } | null {
+  const v = manage.safeParse(raw);
+  return v.success && v.data.action === 'delete' ? { documentId: v.data.documentId } : null;
+}
+
+/** The words of the approval DSH shows the member, in English and Chinese. */
+export function knowledgeApprovalText(title: string) {
+  return {
+    en: `Let the agent delete the document "${title}"? It moves to Recently deleted, where an editor of its space can restore it for 30 days.`,
+    'zh-CN': `允许智能体删除文档“${title}”？它会移到最近删除，空间的编辑者 30 天内可以恢复。`,
+  };
+}
+
+/** The folder a path of names leads to from a space's root: its id, '' for the root; an unknown name is refused with the choices. */
+export function folderByNames(folders: { id: string; parentId: string; name: string }[], names: string[]) {
+  let parent = '';
+  for (const name of names) {
+    const next = folders.find(f => f.parentId === parent && f.name === name);
+    if (!next) {
+      const here = folders.filter(f => f.parentId === parent).map(f => f.name);
+      throw new Error(`No folder ${name} ${parent ? 'in that folder' : "at the space's root"}; the folders there: ${here.join(', ') || 'none'}. An agent never makes one`);
+    }
+    parent = next.id;
+  }
+  return parent;
+}
+
 const input = z
   .object({
     action: z.literal('propose'),
@@ -142,6 +187,79 @@ export interface KnowledgeToolOptions {
 
 export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions) {
   const { client, knowledge, preset } = options;
+
+  /** The team a document is in: the copy's, else the session's or the named one; a session's team preset holds it to its team. */
+  const teamOf = (agent: Agent | undefined, id: string, requested: string | undefined) => {
+    const team = agent ? preset?.(agent)?.teamId : undefined;
+    const synced = knowledge.find(id);
+    if (synced) {
+      if (team && synced.teamId !== team) throw new Error(`Document ${id} belongs to another team than this session's; change it from a session of that team`);
+      return synced.teamId;
+    }
+    return artifactTeam(client.current(), team, requested);
+  };
+  const acting = (agent: Agent | undefined) => ({ actor: 'agent' as const, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '' });
+  /** A request as the member's agent; a refusal is an error the agent can act on. */
+  const ask = async <T>(agent: Agent | undefined, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, about: string): Promise<T> => {
+    const got = await client.teamApi(method, path, '', body, acting(agent), signal);
+    if (got.status < 400) return got.body as T;
+    const code = (got.body as { error?: string }).error ?? '';
+    const words: Record<string, string> = {
+      knowledge_not_found: `${about} is not one this member may read in this team`,
+      knowledge_not_editor: `The member does not edit the space of ${about}, so their agent cannot change it; a reader proposes a change instead`,
+      knowledge_space_reviews: `The space of ${about} reviews its agents' changes, so an agent cannot do this there; ask the member to do it`,
+      knowledge_name_taken: 'A document with that title is already in that folder',
+      knowledge_comment_reply: 'That comment is a reply; answer the thread by its first comment\'s id',
+    };
+    throw new Error(`Not done: ${words[code] ?? `the server refused (${got.status}${code ? ` ${code}` : ''})`}`);
+  };
+  async function manageDocument(args: z.infer<typeof manage>, agent: Agent | undefined, signal: AbortSignal | undefined) {
+    const team = teamOf(agent, args.documentId, args.teamId);
+    const base = `teams/${encodeURIComponent(team)}/knowledge`;
+    const path = `${base}/documents/${encodeURIComponent(args.documentId)}`;
+    const about = `document ${args.documentId}`;
+    const doc = await ask<{ title: string; spaceId: string; version: number }>(agent, 'GET', path, undefined, signal, about);
+    const out = { teamId: team, documentId: args.documentId, title: doc.title, done: args.action };
+    switch (args.action) {
+      case 'comment': {
+        const made = await ask<{ id: string }>(agent, 'POST', `${path}/comments`, { parentId: args.replyTo ?? '', version: doc.version, quote: args.replyTo ? '' : args.quote ?? '', anchor: '', body: args.body }, signal, about);
+        return { ...out, commentId: made.id };
+      }
+      case 'rename':
+        await ask(agent, 'PATCH', path, { title: args.title }, signal, about);
+        return { ...out, title: args.title };
+      case 'move': {
+        const tree = await ask<{ spaces: { id: string; folders: { id: string; parentId: string; name: string }[] }[] }>(agent, 'GET', base, undefined, signal, about);
+        const folderId = folderByNames(tree.spaces.find(s => s.id === doc.spaceId)?.folders ?? [], args.folders);
+        await ask(agent, 'PATCH', path, { folderId }, signal, about);
+        return out;
+      }
+      case 'restore': {
+        const restored = await ask<{ currentVersion: number }>(agent, 'POST', `${path}/versions/${args.version}/restore`, {}, signal, `version ${args.version} of ${about}`);
+        return { ...out, version: restored.currentVersion };
+      }
+      case 'delete':
+        await ask(agent, 'DELETE', path, undefined, signal, about);
+        return out;
+    }
+  }
+
+  // Deleting a document waits for the member, whatever any other policy allows; a refusal stands.
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (exec.name !== 'teamwork_knowledge') return next();
+    const wanted = knowledgeNeedsApproval(exec.arguments);
+    const policy = await next();
+    if (!wanted || policy.kind === 'deny' || policy.kind === 'cancel') return policy;
+    let title = wanted.documentId;
+    try {
+      const team = teamOf(exec.agent, wanted.documentId, (exec.arguments as { teamId?: string }).teamId);
+      const got = await client.teamApi('GET', `teams/${encodeURIComponent(team)}/knowledge/documents/${encodeURIComponent(wanted.documentId)}`, '', undefined, { actor: 'agent' }, exec.signal);
+      if (got.status === 200 && typeof (got.body as { title?: unknown }).title === 'string') title = (got.body as { title: string }).title;
+    } catch { /* the approval names the document by its id */ }
+    const words = knowledgeApprovalText(title);
+    return { kind: 'ask' as const, reason: words.en, displayReason: words };
+  });
+
   ctx.effect(() =>
     ctx.tools.register({
       name: 'teamwork_knowledge',
@@ -152,17 +270,21 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         'To attach images or files, name each in the text as ![[name]] (an image, shown) or [[name]] (a file, linked) and pass the files as attachments; they are uploaded under their file names before the proposal. ' +
         'create proposes a new document: the space (its name or id), the folders above it by name (they must exist; none for the space\'s root), a title, a note, and content or path, with no knowledge: line. It is made at once where a change would be saved at once, and is otherwise a proposal an editor accepts; it cannot attach files until it exists. ' +
         'A space the member chose not to sync is not in the copy: search finds its documents on the server (query, at most 100 characters) and read gives one\'s text; prefer the copy for the rest. ' +
-        'When the member edits the document\'s space and the space takes changes directly, your change is saved as the next version at once and the space\'s owner is told; otherwise it is a proposal that an editor of the space accepts or declines. The result says which. You cannot change who may read a document.',
+        'When the member edits the document\'s space and the space takes changes directly, your change is saved as the next version at once and the space\'s owner is told; otherwise it is a proposal that an editor of the space accepts or declines. The result says which. You cannot change who may read a document. ' +
+        'Only when the member asks: comment on a document (body; quote, exact words of its current text the comment is about; or replyTo, a comment id, to answer its thread); rename it (title); move it (folders, by name from its space\'s root, none for the root); restore an earlier version (version) as its next one, which undoes later changes and keeps every version; or delete it, which moves it to Recently deleted and waits for the member to approve. Each is recorded as yours, the member\'s agent.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['propose', 'create', 'search', 'read'] },
+          action: { type: 'string', enum: ['propose', 'create', 'search', 'read', 'comment', 'rename', 'move', 'restore', 'delete'] },
+          body: { type: 'string', maxLength: 4000, description: 'comment: what you say' },
+          quote: { type: 'string', maxLength: 500, description: 'comment: the exact words of the document\'s current text the comment is about' },
+          replyTo: { type: 'string', description: 'comment: the id of a comment whose thread you answer' },
           space: { type: 'string', description: 'create: the space, by its name in the copy or its id' },
-          folders: { type: 'array', items: { type: 'string' }, maxItems: 32, description: "create: the folders above the new document by name, from the space's root" },
-          title: { type: 'string', maxLength: 120, description: 'create: the new document\'s title, with no slash' },
+          folders: { type: 'array', items: { type: 'string' }, maxItems: 32, description: "create and move: the folders above the document by name, from the space's root" },
+          title: { type: 'string', maxLength: 120, description: 'create and rename: the document\'s title, with no slash' },
           query: { type: 'string', maxLength: 100, description: 'search: the words to find' },
-          version: { type: 'integer', minimum: 1, description: 'read: a version other than the current one' },
-          teamId: { type: 'string', description: "create, search and read: only when asked to choose, one of the member's teams" },
+          version: { type: 'integer', minimum: 1, description: 'read: a version other than the current one; restore: the version to restore' },
+          teamId: { type: 'string', description: "only when asked to choose, one of the member's teams" },
           documentId: { type: 'string', description: 'The document, from its knowledge: line' },
           baseVersion: { type: 'integer', minimum: 1, description: 'The version your change starts from, from its knowledge: line' },
           note: { type: 'string', maxLength: 200, description: 'One line for the editor: what changed and why' },
@@ -181,6 +303,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             baseVersion: { type: 'integer' }, saved: { type: 'boolean' }, stale: { type: 'boolean' }, version: { type: 'integer' }, text: { type: 'string' },
             attachments: { type: 'array', items: { type: 'string' } },
             results: { type: 'array', items: { type: 'object', additionalProperties: true } }, read: { type: 'boolean' }, created: { type: 'boolean' },
+            done: { type: 'string' }, commentId: { type: 'string' },
           },
           required: ['teamId'],
           additionalProperties: false,
@@ -191,6 +314,14 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             ? found.map(r => `- "${r.title}" document ${r.documentId}, version ${r.version}${r.synced ? ', in the synced copy' : ''}${r.heading ? ` › ${r.heading}` : ''}: ${r.snippet}`).join('\n')
             : 'No document matches.' }];
           if ((value as { read?: boolean }).read) return [{ type: 'text', text: (value as { text: string }).text }];
+          const managed = value as { done?: string; title?: string; documentId: string; version?: number; commentId?: string };
+          if (managed.done) return [{ type: 'text', text: {
+            comment: `Commented on "${managed.title}" (document ${managed.documentId}) as comment ${managed.commentId}. Tell the member so.`,
+            rename: `Renamed document ${managed.documentId} to "${managed.title}". Tell the member so.`,
+            move: `Moved "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
+            restore: `Restored "${managed.title}" (document ${managed.documentId}): its text is now that of the version you named, as version ${managed.version}; every version is kept. Tell the member so.`,
+            delete: `Deleted "${managed.title}" (document ${managed.documentId}): it is in Recently deleted, where an editor of its space can restore it for 30 days. Tell the member so.`,
+          }[managed.done] ?? `Done: ${managed.done}.` }];
           const made = value as { created?: boolean; saved?: boolean; title: string; documentId: string; proposalId: string };
           if (made.created) return [{ type: 'text', text: made.saved
             ? `Made the document "${made.title}" (document ${made.documentId}, version 1). The space takes an editor's agent's changes directly, so it exists now, and the space's owner is told and can undo it. It reaches the synced copy on the next sync. Tell the member so.`
@@ -205,7 +336,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           return [{ type: 'text', text }];
         },
         // Only a sent proposal is a card in the conversation; a stale answer is the agent's to act on.
-        presentationMeta: (_args, value) => ((value as { stale?: boolean; results?: unknown; read?: boolean }).stale || (value as { results?: unknown }).results || (value as { read?: boolean }).read ? null : { teamworkKnowledgeProposal: value }),
+        presentationMeta: (_args, value) => ((value as { stale?: boolean; results?: unknown; read?: boolean; done?: string }).stale || (value as { results?: unknown }).results || (value as { read?: boolean }).read || (value as { done?: string }).done ? null : { teamworkKnowledgeProposal: value }),
       },
       async execute(raw, exec) {
         const agent = exec.agent;
@@ -232,6 +363,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             throw error;
           }
         }
+        if (typeof action === 'string' && MANAGING.has(action)) return manageDocument(manage.parse(raw), agent, exec.signal);
         if (action === 'search' || action === 'read') {
           const ask = action === 'search' ? search.parse(raw) : read.parse(raw);
           const teamId = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, ask.teamId);

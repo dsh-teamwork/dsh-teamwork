@@ -366,6 +366,14 @@ export interface PanelArtifactList {
         all: number | null;
     };
 }
+/** An attachment the platform now holds, as it answers an upload. */
+export interface PanelKnowledgeAttached {
+    name: string;
+    contentType: string;
+    size: number;
+}
+/** The largest attachment the platform stores, 20 MiB, and so the largest upload `knowledge-attach` reads. */
+export declare const MAX_PANEL_ATTACHMENT: number;
 /** The platform's answer to a `team-api` request: its status, and its JSON (`{}` for none). */
 export interface PanelTeamApiAnswer {
     status: number;
@@ -491,6 +499,8 @@ export interface PanelOps {
     knowledgeFiles(teamId: string, documentId: string): Promise<PanelKnowledgeFiles>;
     /** Document `documentId` as the copy on this computer holds it, or null when it holds none. */
     knowledgeCopy(teamId: string, documentId: string): Promise<PanelKnowledgeCopy | null>;
+    /** Uploads a file as an attachment of a document, as the member themself; the platform says whether they may. */
+    knowledgeAttach(teamId: string, documentId: string, name: string, bytes: Uint8Array): Promise<PanelKnowledgeAttached>;
     /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
     setWorkspace(teamId: string, path: string): Promise<void>;
     /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */

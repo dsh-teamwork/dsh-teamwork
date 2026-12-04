@@ -296,11 +296,11 @@ export class TeamworkClient {
    * Uploads `bytes` as the attachment `name` of a document the member reads. The same name with the same bytes is
    * the same attachment (200); other bytes are `knowledge_name_taken`, since a name keeps its bytes for the document's life.
    */
-  async attachKnowledge(teamId:string,documentId:string,name:string,bytes:Uint8Array,signal:AbortSignal) {
+  async attachKnowledge(teamId:string,documentId:string,name:string,bytes:Uint8Array,signal:AbortSignal,acting?:Acting) {
     const epoch=this.epoch,form=new FormData();
     form.append('file',new Blob([new Uint8Array(bytes)]),name);
     const attached=z.object({name:z.string(),contentType:z.string(),size:z.number().int()})
-      .parse(await this.knowledgeRequest(this.attachmentPath(teamId,documentId),{method:'POST',body:form},signal));
+      .parse(await this.knowledgeRequest(this.attachmentPath(teamId,documentId),{method:'POST',body:form},signal,acting));
     if(epoch!==this.epoch)throw new Error('Account changed during upload');
     return attached;
   }

@@ -1,0 +1,649 @@
+/**
+ * Changing the team's knowledge from the panel, as the web console does (platform apps/web/src/pages/team/knowledge),
+ * as the member themself: the platform records each change as theirs, made from this computer (platform ADR 0090).
+ *
+ * - A document is edited in the platform's own editor. An editor's change is saved as the next version a moment after
+ *   they stop typing, on Ctrl+S, and when they leave it, the first save of a text the editor would rewrite recording
+ *   that rewrite as a version of its own (`planSave`), as the console does; a reader's is sent as a proposal with a
+ *   note. Until it is saved, the change is kept in this panel's storage, so closing DSH loses nothing. A save on a
+ *   version that is no longer current keeps the member's text and shows what changed before they save it on top.
+ * - Files pasted, dropped or attached are uploaded to the document (`knowledge-attach`, src/panel.ts) and named in the
+ *   text where the cursor is; a name the document holds with other bytes is given the next free one.
+ * - Comments open on words picked out in the text, and are answered, resolved and deleted beside it.
+ * - A document is renamed, moved and deleted; a version is restored as the next one; a proposal is accepted, declined
+ *   or withdrawn; what was deleted is restored or deleted for good; spaces and folders are made, renamed, set up and
+ *   deleted. What the platform refuses is said in the panel's words (`failure`).
+ */
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Badge, Button, Checkbox, Confirm, Icon, Input, Select, Skeleton } from '@dsh-teamwork/ui';
+import {
+  attachmentNameOf, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
+  suggestAttachmentName, type KnowledgeSpace,
+} from '@dsh-teamwork/knowledge-ui/format';
+import type { PanelPerson } from '../panel.js';
+import { api, HostUnreachable, TeamApiError } from './api.js';
+import { ago, Byline, personName, useRead } from './common.js';
+import type { useKnowledge } from './knowledge/load.js';
+import { useT, type PanelMessage, type Translate } from './messages.js';
+
+type Chunk = NonNullable<ReturnType<typeof useKnowledge>>;
+type EditorHandle = import('./knowledge/chunk.js').EditorHandle;
+type Quote = import('./knowledge/chunk.js').Quote;
+export type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
+
+type Person = { id: string; name: string | null; handle: string; image: string | null };
+type Origin = { actor: 'person' | 'agent'; client: string; computer: string; sessionId: string };
+/** A document as the platform answers it, as far as changing it needs. */
+export interface EditableDoc { id: string; title: string; spaceId: string; folderId: string; canEdit: boolean; version: number; currentVersion: number; text: string; attachments: { name: string; size: number }[] }
+type Member = { userId: string; name?: string; handle: string; image: string | null };
+
+const CODES: Record<string, PanelMessage> = {
+  knowledge_stale: 'kb.err.stale',
+  knowledge_name_taken: 'kb.err.nameTaken',
+  knowledge_folder_not_empty: 'kb.err.folderNotEmpty',
+  knowledge_too_large: 'kb.err.tooLarge',
+  knowledge_team_full: 'kb.err.teamFull',
+  knowledge_not_editor: 'kb.err.notEditor',
+  knowledge_not_author: 'kb.err.notAuthor',
+  knowledge_not_found: 'kb.unavailable',
+  knowledge_proposal_decided: 'kb.err.decided',
+  knowledge_owner_not_editor: 'kb.err.ownerNotEditor',
+  knowledge_member_not_in_team: 'kb.err.notInTeam',
+  knowledge_comment_reply: 'kb.err.commentReply',
+  knowledge_storage_unavailable: 'kb.err.storage',
+  invalid_request: 'kb.err.invalid',
+};
+
+/** What went wrong, in the panel's words: the platform's refusal by its code, else the host's own message. */
+export function failure(t: Translate, error: unknown): string {
+  if (error instanceof TeamApiError) return t(CODES[error.code] ?? 'artifacts.actionFailed');
+  if (error instanceof HostUnreachable) return t('kb.err.offline');
+  return error instanceof Error && error.message ? error.message : t('artifacts.actionFailed');
+}
+
+/** Whether a key press only picks a candidate of an input method (Chinese, Japanese…), which Enter does too. */
+const composing = (e: { nativeEvent: KeyboardEvent; keyCode: number }) => e.nativeEvent.isComposing || e.keyCode === 229;
+
+/** Runs one change, saying what it did or why it did not; resolves whether it was made. */
+export function useAct(notify: Notify) {
+  const t = useT();
+  const [busy, setBusy] = useState('');
+  const act = async (id: string, run: () => Promise<unknown>, done?: string) => {
+    setBusy(id);
+    try {
+      await run();
+      if (done) notify(done);
+      return true;
+    } catch (error) {
+      notify(failure(t, error), 'danger');
+      return false;
+    } finally {
+      setBusy('');
+    }
+  };
+  return { busy, act };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Editing a document
+
+const DRAFT_AFTER = 800;
+const SAVE_AFTER = 20_000;
+const draftKey = (team: string, id: string) => `teamwork.knowledge.draft.${team}.${id}`;
+interface Draft { base: number; text: string; proposing: boolean }
+function readDraft(team: string, id: string): Draft | null {
+  try {
+    const got = JSON.parse(localStorage.getItem(draftKey(team, id)) ?? 'null') as Draft | null;
+    return got && typeof got.text === 'string' && typeof got.base === 'number' ? got : null;
+  } catch { return null; }
+}
+function keepDraft(team: string, id: string, draft: Draft) { try { localStorage.setItem(draftKey(team, id), JSON.stringify(draft)); } catch { /* full: the save still runs */ } }
+function forgetDraft(team: string, id: string) { try { localStorage.removeItem(draftKey(team, id)); } catch { /* nothing kept */ } }
+
+/**
+ * The change to the document this panel keeps unsaved, so it opens again in the editor: as a suggestion when it was
+ * written as one, so a reader made an editor meanwhile never has it saved unreviewed; null when there is none.
+ */
+export function draftMode(team: string, id: string): 'edit' | 'propose' | null {
+  const draft = readDraft(team, id);
+  return draft ? (draft.proposing ? 'propose' : 'edit') : null;
+}
+
+/** A text cut into the parts the editor leaves alone (front matter, a heading repeating the title) and its body. */
+function partsOf(text: string, title: string) {
+  const { frontMatter, body } = splitFrontMatter(text);
+  const { lead, rest } = splitLeadingTitle(body, title);
+  return { frontMatter, lead, body: rest };
+}
+
+export interface EditorProps {
+  team: string;
+  kui: Chunk;
+  doc: EditableDoc;
+  /** The document's route on the platform, `teams/{team}/knowledge/documents/{id}`. */
+  path: string;
+  /** A reader's change is a proposal. */
+  proposing: boolean;
+  members: Member[];
+  documents: { id: string; title: string; detail: string }[];
+  resolve(raw: string): string | null;
+  attachment(name: string): { href: string; inline: boolean; size: string } | null;
+  member(id: string): { name: string; handle: string; me: boolean } | null;
+  onNavigate(href: string): void;
+  notify: Notify;
+  /** A version was saved or a proposal sent; the page reads the document again. */
+  onSaved(): void;
+  /** A file is now the document's. */
+  onAttached(file: { name: string; size: number }): void;
+  /** Editing is over: the change is saved, sent or given up. */
+  onClose(): void;
+}
+
+/** One document in the editor, saved as the console saves it: see the file's comment. */
+export function DocumentEditor(props: EditorProps) {
+  const { team, kui, doc, path, proposing, notify, onSaved, onClose } = props;
+  const t = useT();
+  const editor = useRef<EditorHandle>(null);
+  // What the editor opened with: this panel's draft of the document when it kept one, else the text as stored. A
+  // draft on an older version opens as a conflict, so the member sees what changed before saving theirs on top.
+  const [start] = useState(() => {
+    let draft = readDraft(team, doc.id);
+    // A draft the document already holds (its save landed though the answer was lost) is done with.
+    if (draft && draft.text === doc.text) { forgetDraft(team, doc.id); draft = null; }
+    const text = draft && draft.text !== doc.text ? draft.text : doc.text;
+    return { parts: partsOf(text, doc.title), restored: text !== doc.text, conflict: !!draft && draft.text !== doc.text && draft.base !== doc.version, base: draft?.base ?? doc.version };
+  });
+  const saved = useRef({ base: start.conflict ? start.base : doc.version, stored: doc.text, normalised: undefined as string | undefined });
+  const [status, setStatus] = useState<'saved' | 'dirty' | 'saving'>(start.restored ? 'dirty' : 'saved');
+  const [conflict, setConflict] = useState<{ current: EditableDoc; mine: string } | null>(start.conflict ? { current: doc, mine: doc.text } : null);
+  const conflictNow = useRef(conflict);
+  conflictNow.current = conflict;
+  const [comparing, setComparing] = useState(false);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const [attached, setAttached] = useState<{ name: string; size: number }[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const last = useRef<string | null>(null);
+
+  const mine = () => {
+    try {
+      const body = editor.current?.markdown();
+      if (body !== undefined) last.current = start.parts.frontMatter + start.parts.lead + body;
+    } catch { /* the editor is gone: the last text read stands */ }
+    return last.current ?? start.parts.frontMatter + start.parts.lead + start.parts.body;
+  };
+  const unchanged = (text: string) => text === saved.current.stored || text === saved.current.normalised;
+  const writeDraft = () => {
+    const text = mine();
+    if (unchanged(text)) {
+      forgetDraft(team, doc.id);
+      if (!committing.current) setStatus('saved');
+    } else {
+      keepDraft(team, doc.id, { base: saved.current.base, text, proposing });
+    }
+  };
+
+  const idle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const drafting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const committing = useRef<Promise<boolean> | null>(null);
+  const changed = () => {
+    setStatus('dirty');
+    clearTimeout(drafting.current);
+    drafting.current = setTimeout(writeDraft, DRAFT_AFTER);
+    if (proposing) return;
+    clearTimeout(idle.current);
+    idle.current = setTimeout(() => void commit(), SAVE_AFTER);
+  };
+
+  // An editor's change as versions; resolves whether the text on screen is now saved: false while a conflict waits
+  // on the member, or on an error.
+  function commit(): Promise<boolean> {
+    if (committing.current) return committing.current.then(() => commit());
+    const run = async () => {
+      clearTimeout(idle.current);
+      if (proposing || conflictNow.current) return false;
+      const edited = mine();
+      if (unchanged(edited)) {
+        forgetDraft(team, doc.id);
+        setStatus('saved');
+        return true;
+      }
+      setStatus('saving');
+      try {
+        const now = saved.current;
+        let base = now.base;
+        for (const step of planSave(now.stored, now.normalised ?? now.stored, edited, t('kb.edit.autoNote')))
+          base = (await api.team<{ currentVersion: number }>('POST', `${path}/versions`, { body: { baseVersion: base, text: step.text, note: step.note } })).currentVersion;
+        saved.current = { base, stored: edited, normalised: edited };
+        forgetDraft(team, doc.id);
+        setStatus(mine() === edited ? 'saved' : 'dirty');
+        onSaved();
+        return true;
+      } catch (error) {
+        setStatus('dirty');
+        keepDraft(team, doc.id, { base: saved.current.base, text: edited, proposing });
+        if (error instanceof TeamApiError && error.code === 'knowledge_stale') await showConflict(edited);
+        else notify(failure(t, error), 'danger');
+        return false;
+      }
+    };
+    committing.current = run().finally(() => { committing.current = null; });
+    return committing.current;
+  }
+
+  async function showConflict(edited: string) {
+    try {
+      const latest = await api.team<EditableDoc>('GET', path);
+      setConflict({ current: latest, mine: edited });
+      setComparing(false);
+    } catch (error) {
+      notify(failure(t, error), 'danger');
+    }
+  }
+
+  // A reader's change, sent with their note as a proposal for an editor to decide.
+  async function propose() {
+    const edited = mine();
+    if (unchanged(edited)) { notify(t('kb.edit.nothing')); return; }
+    setSending(true);
+    try {
+      await api.team('POST', `${path}/proposals`, { body: { baseVersion: saved.current.base, text: edited, note: note.trim() } });
+      forgetDraft(team, doc.id);
+      notify(t('kb.edit.proposed'));
+      onSaved();
+      onClose();
+    } catch (error) {
+      keepDraft(team, doc.id, { base: saved.current.base, text: edited, proposing });
+      if (error instanceof TeamApiError && error.code === 'knowledge_stale') await showConflict(edited);
+      else notify(failure(t, error), 'danger');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Saving on top of the version that is current now: the text in the editor stays the member's.
+  function rebase() {
+    if (!conflict) return;
+    saved.current = { base: conflict.current.version, stored: conflict.current.text, normalised: undefined };
+    conflictNow.current = null;
+    setConflict(null);
+    keepDraft(team, doc.id, { base: conflict.current.version, text: mine(), proposing });
+    if (!proposing) void commit();
+  }
+  function discard() {
+    clearTimeout(idle.current);
+    clearTimeout(drafting.current);
+    forgetDraft(team, doc.id);
+    saved.current = { ...saved.current, stored: mine() };
+    onSaved();
+    onClose();
+  }
+  const [giving, setGiving] = useState(false);
+  async function done() {
+    if (proposing) {
+      // A suggestion not sent is given up only once the member says so.
+      if (unchanged(mine())) onClose();
+      else setGiving(true);
+      return;
+    }
+    if (await commit()) onClose();
+  }
+
+  // Ctrl+S saves at once; closing DSH keeps the change for next time.
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      event.preventDefault();
+      if (!proposing) void commit();
+    };
+    const leaving = () => writeDraft();
+    window.addEventListener('keydown', keys);
+    window.addEventListener('beforeunload', leaving);
+    return () => { window.removeEventListener('keydown', keys); window.removeEventListener('beforeunload', leaving); };
+  });
+  // Leaving the document saves an editor's change; the editor is read before it goes.
+  useLayoutEffect(() => () => {
+    clearTimeout(idle.current);
+    clearTimeout(drafting.current);
+    const text = mine();
+    if (unchanged(text)) {
+      if (!committing.current) forgetDraft(team, doc.id);
+      return;
+    }
+    keepDraft(team, doc.id, { base: saved.current.base, text, proposing });
+    if (!proposing) void commit();
+  }, []);
+
+  // Files pasted, dropped or picked: each uploaded under a name the document holds for no other bytes, then named
+  // in the text where the cursor is.
+  async function attach(files: File[], pasted: boolean) {
+    setUploading(n => n + files.length);
+    try {
+      for (const file of files) {
+        let name = pasted && file.type.startsWith('image/') ? pastedName(new Date(), file.type.slice(6).replace('jpeg', 'jpg').replace('svg+xml', 'svg')) : attachmentNameOf(file.name);
+        if (!isAttachmentName(name)) { notify(t('kb.attach.type', { name: name || file.name }), 'danger'); continue; }
+        if (file.size > MAX_ATTACHMENT) { notify(t('kb.attach.tooLarge', { name }), 'danger'); continue; }
+        const taken = new Set([...doc.attachments, ...attached].map(a => a.name));
+        for (let tries = 0; ; tries++) {
+          try {
+            const got = await api.attachKnowledge(team, doc.id, new File([file], name, { type: file.type }));
+            setAttached(list => [...list, { name: got.name, size: got.size }]);
+            props.onAttached({ name: got.name, size: got.size });
+            editor.current?.insert(got.name, isImageName(got.name));
+            break;
+          } catch (error) {
+            if (error instanceof TeamApiError && error.code === 'knowledge_name_taken' && tries < 20) {
+              taken.add(name);
+              name = suggestAttachmentName(name, taken);
+              continue;
+            }
+            notify(`${name}: ${failure(t, error)}`, 'danger');
+            break;
+          }
+        }
+      }
+    } finally {
+      setUploading(n => n - files.length);
+      editor.current?.redraw();
+    }
+  }
+
+  const mentionable = useMemo(() => props.members.map(m => ({ id: m.userId, name: m.name || m.handle, detail: `@${m.handle}` })), [props.members]);
+  const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
+  const statusWord = proposing ? t('kb.edit.proposing') : status === 'saving' ? t('kb.edit.saving') : status === 'dirty' ? t('kb.edit.unsaved') : t('kb.edit.saved');
+  const theirs = conflict && partsOf(conflict.current.text, doc.title).body;
+  return <div className="twui-stack">
+    <div className="twui-kb-editbar" role="status">
+      <Badge tone={proposing ? 'accent' : status === 'saved' ? 'success' : 'neutral'} outline>{statusWord}</Badge>
+      {start.restored && <span className="twui-subtle">{t('kb.edit.restored')}</span>}
+      {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
+      <span className="twui-kb-editbar-actions">
+        <Button size="sm" variant="ghost" icon="plus" onClick={() => picker.current?.click()}>{t('kb.attach.pick')}</Button>
+        {!proposing && <Button size="sm" variant="secondary" busy={status === 'saving'} disabled={status === 'saved' || !!conflict} onClick={() => void commit()}>{t('kb.edit.saveNow')}</Button>}
+        <Button size="sm" variant={proposing ? 'ghost' : 'primary'} onClick={() => void done()}>{proposing ? t('common.cancel') : t('kb.edit.done')}</Button>
+      </span>
+      <input ref={picker} type="file" multiple hidden onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void attach(files, false); }} />
+    </div>
+    {conflict && <div className="twui-kb-conflict" role="alert">
+      <p><Icon name="alert" size={14} /> {t('kb.edit.conflict', { n: conflict.current.version })}</p>
+      <div className="twui-kb-editbar-actions">
+        <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(v => !v)}>{t('kb.edit.compare')}</Button>
+        <Button size="sm" variant="primary" onClick={rebase}>{t(proposing ? 'kb.edit.rebasePropose' : 'kb.edit.rebase')}</Button>
+        <Button size="sm" variant="ghost" onClick={discard}>{t('kb.edit.discard')}</Button>
+      </div>
+      {comparing && theirs !== null && <kui.Diff locale={locale} before={theirs} after={partsOf(mine(), doc.title).body}
+        beforeLabel={t('kb.versionN', { n: conflict.current.version })} afterLabel={t('kb.edit.mine')} />}
+    </div>}
+    <div className="twui-kb-text" data-editing="">
+      <kui.Editor ref={editor} locale={locale} body={start.parts.body} resolve={props.resolve} attachment={props.attachment} member={props.member}
+        onNavigate={props.onNavigate} label={doc.title} members={mentionable} documents={props.documents}
+        onReady={normalised => { saved.current.normalised ??= start.restored ? undefined : start.parts.frontMatter + start.parts.lead + normalised; }}
+        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} />
+    </div>
+    {proposing && <div className="twui-kb-propose">
+      <Input value={note} maxLength={200} placeholder={t('kb.edit.notePlaceholder')} aria-label={t('kb.edit.note')} onChange={e => setNote(e.target.value)} />
+      <Button size="sm" variant="primary" busy={sending} disabled={!note.trim() || !!conflict} onClick={() => void propose()}>{t('kb.edit.send')}</Button>
+    </div>}
+    {giving && <Confirm tone="warning" title={t('kb.edit.giveUpTitle')} description={t('kb.edit.giveUpNote')} confirmLabel={t('kb.edit.discard')}
+      cancelLabel={t('kb.edit.keepEditing')} onConfirm={() => { setGiving(false); discard(); }} onCancel={() => setGiving(false)} />}
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Comments
+
+export interface Comment extends Origin {
+  id: string; parentId: string; version: number; quote: string; anchor: string; body: string; author: Person;
+  createdAt: string; resolvedBy: Person | null; resolvedAt: string | null; canResolve: boolean; canDelete: boolean;
+}
+interface Thread { head: Comment; replies: Comment[] }
+function threadsOf(comments: Comment[]): Thread[] {
+  const replies = new Map<string, Comment[]>();
+  for (const c of comments) if (c.parentId) replies.set(c.parentId, [...(replies.get(c.parentId) ?? []), c]);
+  return comments.filter(c => !c.parentId).map(head => ({ head, replies: replies.get(head.id) ?? [] }));
+}
+
+/** A document's comments, read once and again after each change; their marks go to the reader. */
+export function useComments(path: string) {
+  const [data, reload] = useRead(() => api.team<{ comments: Comment[] }>('GET', `${path}/comments`).then(x => x.comments), [path]);
+  const threads = useMemo(() => (data ? threadsOf(data) : []), [data]);
+  const marks = useMemo(() => threads.filter(x => !x.head.resolvedAt).map(x => ({ id: x.head.id, quote: x.head.quote })), [threads]);
+  return { data, threads, marks, reload };
+}
+
+/** The threads beside the text: a new one on the words picked out, then each, open ones first. */
+export function CommentsRail({ path, version, threads, failed, reload, quote, onQuoteDone, active, onActive, person, notify }: {
+  path: string; version: number; threads: Thread[]; failed: boolean; reload(): void; quote: Quote | null; onQuoteDone(): void;
+  active: string; onActive(id: string): void; person(p: Person): PanelPerson; notify: Notify;
+}) {
+  const t = useT();
+  const { busy, act } = useAct(notify);
+  const [body, setBody] = useState('');
+  const [showResolved, setShowResolved] = useState(false);
+  const base = path.replace(/\/documents\/[^/]+$/, '');
+  const open = threads.filter(x => !x.head.resolvedAt);
+  const resolved = threads.filter(x => x.head.resolvedAt);
+  const post = (input: { parentId: string; quote: string; anchor: string; body: string }) => act('post', () => api.team('POST', `${path}/comments`, { body: { ...input, version } }).then(reload));
+  return <section className="twui-kb-comments" aria-label={t('kb.comments.title')}>
+    <h3>{t('kb.comments.title')} {!!open.length && <span className="twui-subtle">{open.length}</span>}</h3>
+    {failed && <p className="twui-muted">{t('kb.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {quote && <div className="twui-kb-thread" data-new="">
+      <blockquote>{quote.quote}</blockquote>
+      <textarea className="twui-input" rows={3} maxLength={4000} autoFocus value={body} placeholder={t('kb.comments.placeholder')} aria-label={t('kb.comments.new')} onChange={e => setBody(e.target.value)} />
+      <div className="twui-kb-editbar-actions">
+        <Button size="sm" variant="ghost" onClick={() => { setBody(''); onQuoteDone(); }}>{t('common.cancel')}</Button>
+        <Button size="sm" variant="primary" busy={busy === 'post'} disabled={!body.trim()}
+          onClick={() => void post({ parentId: '', quote: quote.quote, anchor: quote.anchor, body: body.trim() }).then(ok => { if (ok) { setBody(''); onQuoteDone(); } })}>{t('kb.comments.post')}</Button>
+      </div>
+    </div>}
+    {!quote && !threads.length && !failed && <p className="twui-subtle">{t('kb.comments.none')}</p>}
+    {open.map(x => <ThreadView key={x.head.id} thread={x} active={x.head.id === active} onActive={onActive} person={person} busy={busy}
+      reply={text => post({ parentId: x.head.id, quote: '', anchor: '', body: text })}
+      resolve={on => act(x.head.id, () => api.team('PATCH', `${base}/comments/${encodeURIComponent(x.head.id)}`, { body: { resolved: on } }).then(reload))}
+      remove={id => act(id, () => api.team('DELETE', `${base}/comments/${encodeURIComponent(id)}`).then(reload))} />)}
+    {!!resolved.length && <Button size="sm" variant="ghost" aria-expanded={showResolved} onClick={() => setShowResolved(v => !v)}>{t('kb.comments.resolved', { count: resolved.length })}</Button>}
+    {showResolved && resolved.map(x => <ThreadView key={x.head.id} thread={x} active={false} onActive={onActive} person={person} busy={busy}
+      reply={text => post({ parentId: x.head.id, quote: '', anchor: '', body: text })}
+      resolve={on => act(x.head.id, () => api.team('PATCH', `${base}/comments/${encodeURIComponent(x.head.id)}`, { body: { resolved: on } }).then(reload))}
+      remove={id => act(id, () => api.team('DELETE', `${base}/comments/${encodeURIComponent(id)}`).then(reload))} />)}
+  </section>;
+}
+
+function ThreadView({ thread, active, onActive, person, busy, reply, resolve, remove }: {
+  thread: Thread; active: boolean; onActive(id: string): void; person(p: Person): PanelPerson; busy: string;
+  reply(text: string): Promise<boolean>; resolve(on: boolean): Promise<boolean>; remove(id: string): Promise<boolean>;
+}) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [deleting, setDeleting] = useState<Comment | null>(null);
+  const { head } = thread;
+  const one = (c: Comment) => {
+    const who = person(c.author);
+    return <div key={c.id} className="twui-kb-comment">
+      <Byline person={who}>
+        {c.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
+        <span>{c.actor === 'agent' ? t('artifacts.madeBy', { name: personName(who) ?? '' }) : personName(who)} · {ago(t, c.createdAt)}</span>
+      </Byline>
+      <p>{c.body}</p>
+      {c.canDelete && <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} aria-label={t('kb.comments.delete')} onClick={() => setDeleting(c)} />}
+    </div>;
+  };
+  return <div className="twui-kb-thread" data-active={active ? '' : undefined} onClick={() => onActive(head.id)}>
+    {head.quote && <blockquote>{head.quote}</blockquote>}
+    {one(head)}
+    {thread.replies.map(one)}
+    {head.resolvedAt && head.resolvedBy && <p className="twui-subtle">{t('kb.comments.resolvedBy', { name: personName(person(head.resolvedBy)) ?? '' })}</p>}
+    {active && <div className="twui-kb-reply" onClick={e => e.stopPropagation()}>
+      <Input value={text} maxLength={4000} placeholder={t('kb.comments.reply')} aria-label={t('kb.comments.reply')} onChange={e => setText(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && text.trim()) void reply(text.trim()).then(ok => { if (ok) setText(''); }); }} />
+      {head.canResolve && <Button size="sm" variant="ghost" icon={head.resolvedAt ? 'restore' : 'check'} busy={busy === head.id}
+        onClick={() => void resolve(!head.resolvedAt)}>{t(head.resolvedAt ? 'kb.comments.reopen' : 'kb.comments.resolve')}</Button>}
+    </div>}
+    {deleting && <Confirm tone="warning" title={t('kb.comments.deleteTitle')} description={deleting.body.slice(0, 140)} confirmLabel={t('kb.comments.delete')}
+      cancelLabel={t('common.cancel')} busy={busy === deleting.id} onConfirm={() => void remove(deleting.id).then(() => setDeleting(null))} onCancel={() => setDeleting(null)} />}
+  </div>;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A document's place: renamed, moved, deleted
+
+/** Every folder of a space as a choice, its root first. */
+export function folderChoices(t: Translate, space: KnowledgeSpace | undefined) {
+  return [{ value: '', label: t('kb.manage.root') }, ...(space ? folderPaths(space).map(f => ({ value: f.id, label: f.path.join(' / ') })) : [])];
+}
+
+export function MoveDocument({ space, folderId, busy, onMove }: { space: KnowledgeSpace | undefined; folderId: string; busy: boolean; onMove(folderId: string): void }) {
+  const t = useT();
+  return <label className="twui-kb-field">
+    <span className="twui-subtle">{t('kb.manage.folder')}</span>
+    <Select value={folderId} disabled={busy} label={t('kb.manage.move')} options={folderChoices(t, space)} onChange={value => { if (value !== folderId) onMove(value); }} />
+  </label>;
+}
+
+/** A name changed where it stands: Enter or leaving the field saves, Escape puts it back. */
+export function NameEditor({ value, label, onSave, children }: { value: string; label: string; onSave(next: string): void; children?: ReactNode }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const keep = useRef(true);
+  if (draft === null) return <button type="button" className="twui-kb-title-link" title={label} aria-label={label} onClick={() => { keep.current = true; setDraft(value); }}>{children ?? value}</button>;
+  const finish = () => {
+    const next = draft.trim();
+    setDraft(null);
+    if (keep.current && next && next !== value) onSave(next);
+  };
+  return <Input autoFocus value={draft} maxLength={120} aria-label={label} onChange={e => setDraft(e.target.value)} onFocus={e => e.target.select()} onBlur={finish}
+    onKeyDown={e => { if (composing(e)) return; if (e.key === 'Escape') keep.current = false; if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }} />;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A space's documents and folders, made and changed
+
+/** A new document or folder in a space: its name and where it goes. */
+export function NewInSpace({ base, space, kind, folderId, notify, onMade, onClose }: {
+  base: string; space: KnowledgeSpace; kind: 'document' | 'folder'; folderId?: string; notify: Notify; onMade(id: string): void; onClose(): void;
+}) {
+  const t = useT();
+  const [name, setName] = useState('');
+  const [where, setWhere] = useState(folderId ?? '');
+  const { busy, act } = useAct(notify);
+  const make = () => act('make', async () => {
+    const made = kind === 'document'
+      ? await api.team<{ id: string }>('POST', `${base}/documents`, { body: { spaceId: space.id, folderId: where, title: name.trim(), text: '', note: t('kb.manage.createdNote') } })
+      : await api.team<{ id: string }>('POST', `${base}/folders`, { body: { spaceId: space.id, parentId: where, name: name.trim() } });
+    onMade(made.id);
+  });
+  return <Confirm title={t(kind === 'document' ? 'kb.manage.newDocument' : 'kb.manage.newFolder')} confirmLabel={t('kb.manage.create')} cancelLabel={t('common.cancel')}
+    busy={busy === 'make'} onConfirm={() => { if (name.trim() && !/[/\\]/.test(name)) void make(); }} onCancel={onClose}>
+    <div className="twui-stack">
+      <Input data-autofocus value={name} maxLength={120} placeholder={t(kind === 'document' ? 'kb.manage.titlePlaceholder' : 'kb.manage.folderPlaceholder')}
+        aria-label={t('kb.manage.name')} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && name.trim()) void make(); }} />
+      {/[/\\]/.test(name) && <p className="twui-muted" role="alert">{t('kb.manage.noSlash')}</p>}
+      <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.folder')}</span>
+        <Select value={where} label={t('kb.manage.folder')} options={folderChoices(t, space)} onChange={setWhere} /></label>
+    </div>
+  </Confirm>;
+}
+
+/** A space's folders, each renamed or deleted (an empty one) where it stands. */
+export function FolderList({ base, space, notify, onChanged }: { base: string; space: KnowledgeSpace; notify: Notify; onChanged(): void }) {
+  const t = useT();
+  const { busy, act } = useAct(notify);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
+  const folders = folderPaths(space);
+  if (!folders.length) return null;
+  return <section className="twui-stack" aria-label={t('kb.manage.folders')}>
+    <h3 className="twui-kb-h3">{t('kb.manage.folders')}</h3>
+    <ul className="twui-kb-folders">
+      {folders.map(f => <li key={f.id}>
+        <Icon name="layers" size={14} />
+        <span className="twui-subtle">{f.path.slice(0, -1).map(p => `${p} / `).join('')}</span>
+        <NameEditor value={f.path[f.path.length - 1]} label={t('kb.manage.renameFolder')}
+          onSave={name => void act(f.id, () => api.team('PATCH', `${base}/folders/${encodeURIComponent(f.id)}`, { body: { name } }).then(onChanged))} />
+        <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} aria-label={t('kb.manage.deleteFolder')} onClick={() => setDeleting({ id: f.id, name: f.path.join(' / ') })} />
+      </li>)}
+    </ul>
+    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name: deleting.name })} description={t('kb.manage.deleteFolderNote')}
+      confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === deleting.id}
+      onConfirm={() => void act(deleting.id, () => api.team('DELETE', `${base}/folders/${encodeURIComponent(deleting.id)}`).then(onChanged)).then(() => setDeleting(null))}
+      onCancel={() => setDeleting(null)} />}
+  </section>;
+}
+
+interface Access { reading: 'team' | 'members'; readers: string[]; editors: string[] }
+
+/**
+ * A space's settings, for its editors: its name, its owner, whether an editor's agent changes it directly or
+ * proposes, who reads and who edits it; and deleting it.
+ */
+export function SpaceSettings({ base, space, members, notify, onChanged, onDeleted }: {
+  base: string; space: KnowledgeSpace; members: Member[]; notify: Notify; onChanged(): void; onDeleted(): void;
+}) {
+  const t = useT();
+  const path = `${base}/spaces/${encodeURIComponent(space.id)}`;
+  const [access, reloadAccess] = useRead(() => api.team<Access>('GET', `${path}/access`), [path]);
+  const [draft, setDraft] = useState<Access | null>(null);
+  const { busy, act } = useAct(notify);
+  const [deleting, setDeleting] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [mismatch, setMismatch] = useState(false);
+  useEffect(() => { if (access) setDraft(access); }, [access]);
+  const patch = (body: Record<string, string>) => act('patch', () => api.team('PATCH', path, { body }).then(onChanged), t('kb.manage.saved'));
+  const name = (id: string) => { const m = members.find(x => x.userId === id); return m ? m.name || `@${m.handle}` : id; };
+  const toggle = (list: 'readers' | 'editors', id: string, on: boolean) => setDraft(d => d && { ...d, [list]: on ? [...d[list], id] : d[list].filter(x => x !== id) });
+  const changedAccess = draft && access && JSON.stringify(draft) !== JSON.stringify(access);
+  return <section className="twui-stack twui-kb-settings" aria-label={t('kb.manage.settings')}>
+    <h3 className="twui-kb-h3">{t('kb.manage.settings')}</h3>
+    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.spaceName')}</span>
+      <NameEditor value={space.name} label={t('kb.manage.renameSpace')} onSave={next => void patch({ name: next })} /></label>
+    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.owner')}</span>
+      <Select value={space.ownerId} disabled={busy === 'patch'} label={t('kb.manage.owner')}
+        options={[...(members.some(m => m.userId === space.ownerId) ? [] : [{ value: space.ownerId, label: name(space.ownerId) }]), ...members.map(m => ({ value: m.userId, label: name(m.userId) }))]}
+        onChange={ownerId => void patch({ ownerId })} /></label>
+    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.agentEdits')}</span>
+      <Select value={space.edits} disabled={busy === 'patch'} label={t('kb.manage.agentEdits')}
+        options={[{ value: 'direct', label: t('kb.manage.editsDirect') }, { value: 'review', label: t('kb.manage.editsReview') }]} onChange={edits => void patch({ edits })} /></label>
+    {access === undefined && <Skeleton height={60} />}
+    {access === null && <p className="twui-muted">{t('kb.loadFailed')} <Button size="sm" variant="ghost" onClick={reloadAccess}>{t('common.retry')}</Button></p>}
+    {draft && <div className="twui-stack">
+      <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.reading')}</span>
+        <Select value={draft.reading} label={t('kb.manage.reading')} options={[{ value: 'team', label: t('kb.readTeam') }, { value: 'members', label: t('kb.readMembers') }]}
+          onChange={reading => setDraft({ ...draft, reading: reading as Access['reading'] })} /></label>
+      <table className="twui-kb-access">
+        <thead><tr><th>{t('kb.manage.member')}</th>{draft.reading === 'members' && <th>{t('kb.manage.reads')}</th>}<th>{t('kb.manage.edits')}</th></tr></thead>
+        <tbody>{members.map(m => <tr key={m.userId}>
+          <td>{name(m.userId)}</td>
+          {draft.reading === 'members' && <td><Checkbox checked={draft.readers.includes(m.userId) || draft.editors.includes(m.userId)} disabled={draft.editors.includes(m.userId)}
+            onChange={on => toggle('readers', m.userId, on)}><span className="twui-sr-only">{t('kb.manage.reads')}</span></Checkbox></td>}
+          <td><Checkbox checked={draft.editors.includes(m.userId)} onChange={on => toggle('editors', m.userId, on)}><span className="twui-sr-only">{t('kb.manage.edits')}</span></Checkbox></td>
+        </tr>)}</tbody>
+      </table>
+      {changedAccess && <div className="twui-kb-editbar-actions">
+        <Button size="sm" variant="ghost" onClick={() => setDraft(access)}>{t('common.cancel')}</Button>
+        <Button size="sm" variant="primary" busy={busy === 'access'}
+          onClick={() => void act('access', () => api.team<Access>('PUT', `${path}/access`, { body: draft }).then(() => { reloadAccess(); onChanged(); }), t('kb.manage.saved'))}>{t('kb.manage.saveAccess')}</Button>
+      </div>}
+    </div>}
+    <div><Button size="sm" variant="danger" icon="trash" onClick={() => setDeleting(true)}>{t('kb.manage.deleteSpace')}</Button></div>
+    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteSpaceTitle', { name: space.name })} description={t('kb.manage.deleteSpaceNote')}
+      confirmLabel={t('kb.manage.deleteSpace')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
+      onConfirm={() => { if (typed.trim() === space.name) void act('delete', () => api.team('DELETE', path).then(onDeleted)).then(() => setDeleting(false)); else setMismatch(true); }}
+      onCancel={() => { setDeleting(false); setTyped(''); setMismatch(false); }}>
+      <Input data-autofocus value={typed} placeholder={space.name} aria-label={t('kb.manage.typeName')} onChange={e => { setTyped(e.target.value); setMismatch(false); }} />
+      {mismatch && <p className="twui-muted" role="alert">{t('kb.manage.nameMismatch', { name: space.name })}</p>}
+    </Confirm>}
+  </section>;
+}
+
+/** A new space, for an administrator of the team. */
+export function NewSpace({ base, notify, onMade, onClose }: { base: string; notify: Notify; onMade(id: string): void; onClose(): void }) {
+  const t = useT();
+  const [name, setName] = useState('');
+  const { busy, act } = useAct(notify);
+  const make = () => act('make', async () => onMade((await api.team<{ id: string }>('POST', `${base}/spaces`, { body: { name: name.trim() } })).id));
+  return <Confirm title={t('kb.manage.newSpace')} confirmLabel={t('kb.manage.create')} cancelLabel={t('common.cancel')} busy={busy === 'make'}
+    onConfirm={() => { if (name.trim()) void make(); }} onCancel={onClose}>
+    <Input data-autofocus value={name} maxLength={80} placeholder={t('kb.manage.spacePlaceholder')} aria-label={t('kb.manage.spaceName')}
+      onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && name.trim()) void make(); }} />
+  </Confirm>;
+}

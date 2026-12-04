@@ -385,7 +385,7 @@ export declare class TeamworkClient {
      * Uploads `bytes` as the attachment `name` of a document the member reads. The same name with the same bytes is
      * the same attachment (200); other bytes are `knowledge_name_taken`, since a name keeps its bytes for the document's life.
      */
-    attachKnowledge(teamId: string, documentId: string, name: string, bytes: Uint8Array, signal: AbortSignal): Promise<{
+    attachKnowledge(teamId: string, documentId: string, name: string, bytes: Uint8Array, signal: AbortSignal, acting?: Acting): Promise<{
         name: string;
         contentType: string;
         size: number;

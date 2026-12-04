@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeFiles, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -52,6 +52,29 @@ async function team<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path
   return answer.body as T;
 }
 
+/** Uploads a file as an attachment of a document, as the member; a refusal is a `TeamApiError` with the platform's code. */
+async function attachKnowledge(teamId: string, documentId: string, file: File): Promise<PanelKnowledgeAttached> {
+  let response: Response;
+  try {
+    response = await fetch(`${base}knowledge-attach?${new URLSearchParams({ team: teamId, document: documentId, name: file.name })}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', ...(requestLocale ? { 'x-teamwork-locale': requestLocale } : {}) },
+      body: file,
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new HostUnreachable('offline');
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 404 && !data) throw new HostUnreachable('not-loaded');
+    if (typeof data?.code === 'string') throw new TeamApiError(response.status, data.code);
+    if (data?.error) throw new Error(data.error);
+    throw new HostUnreachable('status', response.status);
+  }
+  return data as PanelKnowledgeAttached;
+}
+
 export const api = {
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
   teamUsage: (teamId: string) => call<PanelTeamUsage>('team-usage', { teamId }),
@@ -70,6 +93,7 @@ export const api = {
   artifactView: (teamId: string, artifactId: string, version: number) => call<PanelArtifactView>('artifact-view', { teamId, artifactId, version, parent: location.href }),
   knowledgeFiles: (teamId: string, documentId: string) => call<PanelKnowledgeFiles>('knowledge-files', { teamId, documentId }),
   knowledgeCopy: (teamId: string, documentId: string) => call<PanelKnowledgeCopy | null>('knowledge-copy', { teamId, documentId }),
+  attachKnowledge,
   artifacts: (teamId: string, list: PanelArtifactListName, before?: string) => call<PanelArtifactList>('team-artifacts', { teamId, list, ...(before ? { before } : {}) }),
   setWorkspace: (teamId: string, path: string) => call<void>('workspace', { teamId, path }),
   setServer: (server: string | null) => call('server', { server }),

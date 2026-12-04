@@ -21,6 +21,11 @@ const ops: PanelOps = {
   artifactView: async (teamId, artifactId, version, parent) => { calls.push(['artifact-view', [teamId, artifactId, version, parent]]); return { path: '/teamwork-a/k/', origin: null, expiresAt: '' }; },
   knowledgeFiles: async (teamId, documentId) => { calls.push(['knowledge-files', [teamId, documentId]]); return { path: '/teamwork-k/k/', origin: null, expiresAt: '' }; },
   knowledgeCopy: async (teamId, documentId) => { calls.push(['knowledge-copy', [teamId, documentId]]); return null; },
+  knowledgeAttach: async (teamId, documentId, name, bytes) => {
+    calls.push(['knowledge-attach', [teamId, documentId, name, bytes.length]]);
+    if (name === 'taken.png') throw Object.assign(new Error('Knowledge request refused (409 knowledge_name_taken)'), { code: 'knowledge_name_taken' });
+    return { name, contentType: 'image/png', size: bytes.length };
+  },
   setWorkspace: async (teamId, path) => { calls.push(['workspace', [teamId, path]]); },
   setServer: async (server) => { calls.push(['server', [server]]); },
   use: async (sessionId, id) => `used ${id} in ${sessionId}`,
@@ -53,10 +58,13 @@ describe('panel routes', () => {
   });
   it('checks browser origin and JSON on every panel POST', async () => {
     for (const route of routes.values()) {
+      // The one route that takes bytes takes them as octet-stream, a type no form sends, and nothing else.
+      const type = route.path.endsWith('/knowledge-attach') ? 'application/octet-stream' : 'application/json';
       for (const headers of [
         { 'content-type': 'text/plain' },
-        { 'content-type': 'application/json', origin: 'http://localhost:2000' },
-        { 'content-type': 'application/json', 'sec-fetch-site': 'same-site' },
+        { 'content-type': route.path.endsWith('/knowledge-attach') ? 'application/json' : 'multipart/form-data' },
+        { 'content-type': type, origin: 'http://localhost:2000' },
+        { 'content-type': type, 'sec-fetch-site': 'same-site' },
       ] as HeadersInit[]) {
         const response = await route.fetch(new Request('http://localhost:3000' + route.path, { method: 'POST', headers, body: '{}' }));
         expect(response.status).toBe(403);
@@ -64,7 +72,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 
@@ -110,6 +118,26 @@ describe('panel routes', () => {
     calls.length = 0;
     expect((await post('knowledge-files', { teamId: 't' })).status).toBe(400);
     expect((await post('knowledge-copy', { documentId: 'd' })).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('uploads an attachment as bytes, named in the query, and words a refusal by its code', async () => {
+    calls.length = 0;
+    const attach = (query: string, body: BodyInit | null, headers: Record<string, string> = {}) => routes.get(`${ROUTE_PREFIX}/knowledge-attach`)!.fetch(new Request(
+      `http://dsh.local${ROUTE_PREFIX}/knowledge-attach?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...headers }, body }));
+    const ok = await attach('team=t&document=d&name=a%20b.png', new Uint8Array([1, 2, 3]));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ name: 'a b.png', contentType: 'image/png', size: 3 });
+    const taken = await attach('team=t&document=d&name=taken.png', new Uint8Array([1]));
+    expect(taken.status).toBe(400);
+    expect((await taken.json()).code).toBe('knowledge_name_taken');
+    expect(calls).toEqual([['knowledge-attach', ['t', 'd', 'a b.png', 3]], ['knowledge-attach', ['t', 'd', 'taken.png', 1]]]);
+    calls.length = 0;
+    for (const query of ['team=t&document=d&name=', 'team=t&document=d&name=a%2Fb.png', 'team=t&document=d&name=a%00.png', 'document=d&name=a.png', 'team=t&name=a.png'])
+      expect((await attach(query, new Uint8Array([1]))).status).toBe(400);
+    expect((await attach('team=t&document=d&name=a.png', null)).status).toBe(400);
+    expect((await attach('team=t&document=d&name=a.png', new Uint8Array([1]), { 'content-length': String(21 << 20) })).status).toBe(400);
+    expect((await attach('team=t&document=d&name=a.png', new Uint8Array((20 << 20) + 1))).status).toBe(400);
     expect(calls).toEqual([]);
   });
 
