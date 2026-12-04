@@ -202,7 +202,8 @@ function server(teams: () => KnowledgeManifest) {
       if (document[2]) {
         const body = JSON.parse(String(init!.body));
         if (body.baseVersion !== versions.length) return json(409, { error: 'knowledge_stale' });
-        proposals.push(body);
+        const headers = new Headers(init!.headers);
+        proposals.push({ ...body, actor: headers.get('Teamwork-Actor'), sessionId: headers.get('Teamwork-Session') });
         if (space.direct) versions.push(body.text);
         return json(201, { id: 'p1', documentId: document[1], documentTitle: 'T', baseVersion: body.baseVersion, state: space.direct ? 'accepted' : 'pending', version: space.direct ? versions.length : 0 });
       }
@@ -340,7 +341,7 @@ test('the tool proposes to the synced document\'s team without front matter, and
     const copy = await readFile(join(dir, 'teamwork-knowledge', 'Core', 'Handbook', 'A.md'), 'utf8');
     const sent = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'Add a step', content: copy.replace('# v1', '# v1\n\nA step') }, exec);
     expect(sent).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 1 });
-    expect(s.proposals).toEqual([expect.objectContaining({ baseVersion: 1, text: '# v1\n\nA step', note: 'Add a step', sessionId: 'session-1' })]);
+    expect(s.proposals).toEqual([expect.objectContaining({ baseVersion: 1, text: '# v1\n\nA step', note: 'Add a step', actor: 'agent', sessionId: 'session-1' })]);
     expect(tool.output.presentationMeta({}, sent)).toEqual({ teamworkKnowledgeProposal: sent });
     expect(tool.output.render({}, sent)[0].text).toMatch(/an editor of its space reviews the difference/);
 

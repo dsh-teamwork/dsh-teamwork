@@ -20,10 +20,10 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
-        list: "list";
         create: "create";
         update: "update";
         open: "open";
+        list: "list";
     }>;
     list: z.ZodOptional<z.ZodEnum<{
         mine: "mine";

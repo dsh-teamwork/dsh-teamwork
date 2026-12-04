@@ -277,6 +277,18 @@ export declare const MAX_ATTACHMENT: number;
 /** An attachment's digest as the manifest names it: the first 24 bytes of its SHA-256, base64url. */
 export declare const attachmentDigest: (bytes: Uint8Array) => string;
 export type KnowledgeManifest = z.infer<typeof knowledgeManifestSchema>;
+/**
+ * Who acts on the team's knowledge and artifacts (platform ADR 0090): an agent in a session, the default, or the
+ * member themself in the panel. The server records it with each change; the computer it names only when the relay has
+ * not seen this DSH.
+ */
+export type Acting = {
+    actor?: 'agent' | 'person';
+    sessionId?: string;
+    computer?: string;
+};
+/** The headers an acting request carries. A header holds printable ASCII only, so a name outside it is left to the relay's. */
+export declare function actingHeaders(acting: Acting | undefined): Record<string, string>;
 export declare class TeamworkClient {
     readonly cachePath: string;
     private request;
@@ -372,7 +384,10 @@ export declare class TeamworkClient {
         contentType: string;
         size: number;
     }>;
-    /** Proposes `text` as a document's next version on `baseVersion`. A plugin's change is always a proposal: an editor accepts it. */
+    /**
+     * Proposes `text` as a document's next version on `baseVersion`, as the session's agent. In a space that takes an
+     * editor's agent's changes, and for a member who edits it, the server saves it at once (platform ADR 0081).
+     */
     proposeKnowledge(teamId: string, documentId: string, input: {
         baseVersion: number;
         text: string;
