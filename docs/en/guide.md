@@ -184,14 +184,27 @@ agent gives you its link in the console; the conversation also shows a card
 that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. An artifact is
 an `index.html` with the files it loads, or one `index.svg`,
 from a folder in the session's workspace; at most 255 files and 16 MiB a
-version. Only you share an artifact, from **Artifacts** in the console, with chosen
-members or the whole team; the agent cannot. An artifact shared with you can be opened into
+version. An artifact shared with you can be opened into
 your own session's workspace by your agent, changed, and published as a new
 version under your name; the agent finds one with the tool's `list` action
 (yours, shared with you, or as an administrator the team's every one).
-Artifacts run sandboxed: an artifact cannot act as the person viewing it. The
-panel's **Artifacts** page lists the shown team's artifacts the same ways, newest
-change first, each opening in the console.
+Your agent also looks after an artifact as you could in the console: it
+renames one you own, restores an earlier version, makes one private, shares it
+with chosen members (by their handles) or the whole team, and deletes one to
+**Recently deleted**. Sharing with anyone and deleting wait for you to approve
+them in DSH, so nothing the agent reads can get an artifact shared or removed by
+itself. Every change records that your agent made it, on this computer, in
+which session (platform ADR 0090).
+Artifacts run sandboxed: an artifact cannot act as the person viewing it.
+
+The panel's **Artifacts** page is laid out as the console's: your artifacts,
+those shared with you and, for an administrator, the whole team's, each tab
+with its count, filtered by title, then **Recently deleted**. An artifact opens
+in the panel: its version runs in a sandboxed frame this DSH serves, two
+versions can be set side by side, and below it are who made each version (a
+person or their agent, on which computer), every version, who can read it and
+what was done to it. There you rename, share, restore and delete it as in the
+console; each change is yours, from this computer.
 
 ## Knowledge
 

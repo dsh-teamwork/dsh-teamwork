@@ -1,5 +1,18 @@
 # Release notes
 
+## Unreleased
+
+- The panel's **Artifacts** page is laid out as the console's: tabs with
+  counts, a title filter and **Recently deleted**, and each artifact opens in
+  the panel, its version in a sandboxed frame this DSH serves, with where it
+  came from, its versions side by side, who reads it and its activity. You
+  rename, share, restore and delete it there; the platform records each change
+  as yours, from this computer (platform ADR 0090).
+- `teamwork_artifact` renames, restores, shares and deletes an artifact for its
+  member. Sharing with anyone and deleting wait for the member's approval.
+  Its changes are recorded as the member's agent's, with the computer and
+  session. **This needs a Teamwork server with ADR 0090.**
+
 ## 0.27.1
 
 - In a knowledge space that takes changes directly (platform ADR 0081), the

@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelInbox } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -35,6 +35,23 @@ async function call<T>(route: string, payload: Record<string, unknown> = {}): Pr
   return data as T;
 }
 
+/** The platform refused a `team-api` request: its status and code (`artifact_not_found`, `artifact_sharing_widened`, …). */
+export class TeamApiError extends Error {
+  constructor(readonly status: number, readonly code: string) { super(code || `HTTP ${status}`); }
+}
+
+/** A request of the platform as the member, through this DSH, which holds the token (src/team-api.ts says which pass). */
+async function team<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, options: { query?: Record<string, string>; body?: unknown } = {}): Promise<T> {
+  const answer = await call<PanelTeamApiAnswer>('team-api', {
+    method, path, query: options.query ? new URLSearchParams(options.query).toString() : '', ...(options.body === undefined ? {} : { body: options.body }),
+  });
+  if (answer.status >= 400) {
+    const code = answer.body && typeof answer.body === 'object' && typeof (answer.body as { error?: unknown }).error === 'string' ? (answer.body as { error: string }).error : '';
+    throw new TeamApiError(answer.status, code);
+  }
+  return answer.body as T;
+}
+
 export const api = {
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
   teamUsage: (teamId: string) => call<PanelTeamUsage>('team-usage', { teamId }),
@@ -48,6 +65,9 @@ export const api = {
   chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),
   searchKnowledge: (teamId: string, query: string) => call<KnowledgeHit[]>('knowledge-search', { teamId, query }),
   inbox: (teamId: string) => call<PanelInbox>('team-inbox', { teamId }),
+  team,
+  /** Where this DSH serves a version for the panel's frame; the page's address names the frame's one parent. */
+  artifactView: (teamId: string, artifactId: string, version: number) => call<PanelArtifactView>('artifact-view', { teamId, artifactId, version, parent: location.href }),
   artifacts: (teamId: string, list: PanelArtifactListName, before?: string) => call<PanelArtifactList>('team-artifacts', { teamId, list, ...(before ? { before } : {}) }),
   setWorkspace: (teamId: string, path: string) => call<void>('workspace', { teamId, path }),
   setServer: (server: string | null) => call('server', { server }),

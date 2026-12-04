@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from '../src/team-api.js';
+
+describe('teamApiAllowed', () => {
+  it('admits the console routes for artifacts and knowledge, by method', () => {
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1')).toBe(true);
+    expect(teamApiAllowed('PATCH', 'teams/t1/artifacts/a1')).toBe(true);
+    expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/a1')).toBe(true);
+    expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1/sharing')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions/3/restore')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/activity')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/deleted')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/deleted/a1/restore')).toBe(true);
+    expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/deleted/a1')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/knowledge/tree')).toBe(true);
+    expect(teamApiAllowed('PATCH', 'teams/t1/knowledge/documents/d1')).toBe(true);
+  });
+
+  it('refuses everything else', () => {
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions/1/view')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions')).toBe(false);
+    expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1')).toBe(false);
+    expect(teamApiAllowed('DELETE', 'teams/t1')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/members')).toBe(false);
+    expect(teamApiAllowed('GET', 'profile')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/knowledge/documents/d1/attachments/x.png')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/knowledge/../../profile')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/../profile')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts?x=1')).toBe(false);
+    expect(teamApiAllowed('HEAD', 'teams/t1/artifacts')).toBe(false);
+  });
+});
+
+describe('ArtifactViews', () => {
+  const upstreamPolicy = "sandbox allow-scripts allow-popups; default-src 'none'; script-src 'self'; frame-ancestors https://app.example";
+  function setup(now = { t: 1_000_000 }) {
+    const mint = vi.fn(async () => ({ url: 'https://content.example/a/tok/', expiresAt: new Date(now.t + 60 * 60 * 1000).toISOString() }));
+    const fetch = vi.fn(async (url: string, _init: { headers: Record<string, string> }) => new Response(`<p>${url}</p>`, {
+      status: 200, headers: { 'content-type': 'text/html', etag: '"e1"', 'content-security-policy': upstreamPolicy, 'set-cookie': 'x=1' },
+    }));
+    const views = new ArtifactViews({ mint, fetch }, () => now.t);
+    return { views, mint, fetch, now };
+  }
+
+  it('serves a version under a random key with the sandbox kept and this DSH as the frame parent', async () => {
+    const { views, fetch } = setup();
+    const { path } = await views.open('t1', 'a1', 2, 'http://127.0.0.1:4000/some/page');
+    expect(path).toMatch(new RegExp(`^${VIEW_PREFIX}/[A-Za-z0-9_-]{43}/$`));
+    const got = await views.serve(new Request(`http://127.0.0.1:4000${path}deck/index.html`, { headers: { 'if-none-match': '"e0"' } }));
+    expect(got.status).toBe(200);
+    expect(await got.text()).toBe('<p>https://content.example/a/tok/deck/index.html</p>');
+    expect(fetch.mock.calls[0][1].headers).toEqual({ 'if-none-match': '"e0"' });
+    const csp = got.headers.get('content-security-policy')!;
+    expect(csp).toContain('sandbox allow-scripts allow-popups');
+    expect(csp).toContain("frame-ancestors 'self' http://127.0.0.1:4000");
+    expect(csp).not.toContain('app.example');
+    expect(got.headers.get('set-cookie')).toBeNull();
+    expect(got.headers.get('etag')).toBe('"e1"');
+  });
+
+  it('sends the bare key to its slash, and an unknown or expired key to a 404', async () => {
+    const { views, now } = setup();
+    const { path } = await views.open('t1', 'a1', 1, 'file:///app/index.html');
+    const bare = await views.serve(new Request(`http://h${path.slice(0, -1)}`));
+    expect(bare.status).toBe(302);
+    expect(bare.headers.get('location')).toBe(path);
+    expect((await views.serve(new Request(`http://h${VIEW_PREFIX}/nope/x`))).status).toBe(404);
+    const framed = await views.serve(new Request(`http://h${path}`));
+    expect(framed.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    now.t += 61 * 60 * 1000;
+    expect((await views.serve(new Request(`http://h${path}`))).status).toBe(404);
+  });
+
+  it('mints the address again near its end, and forgets keys on clear', async () => {
+    const { views, mint, now } = setup();
+    const { path } = await views.open('t1', 'a1', 1);
+    now.t += 56 * 60 * 1000;
+    await views.serve(new Request(`http://h${path}`));
+    expect(mint).toHaveBeenCalledTimes(2);
+    views.clear();
+    expect((await views.serve(new Request(`http://h${path}`))).status).toBe(404);
+  });
+
+  it('keeps every file under its version, and answers a revalidation without a body', async () => {
+    const { views, fetch } = setup();
+    const { path } = await views.open('t1', 'a1', 1);
+    for (const climb of ['%2e%2e/%2e%2e/api/profile', '../x', '.%2E/x', 'a%5c..%5cb'])
+      expect((await views.serve(new Request(`http://h${path}${climb}`))).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(new Response(null, { status: 304, headers: { etag: '"e1"' } }));
+    const same = await views.serve(new Request(`http://h${path}index.html`, { headers: { 'if-none-match': '"e1"' } }));
+    expect(same.status).toBe(304);
+    expect(same.headers.get('etag')).toBe('"e1"');
+  });
+
+  it('answers a refused file with a 404 that says nothing', async () => {
+    const { views, fetch } = setup();
+    fetch.mockResolvedValueOnce(new Response('secret detail', { status: 403 }));
+    const { path } = await views.open('t1', 'a1', 1);
+    const got = await views.serve(new Request(`http://h${path}x`));
+    expect(got.status).toBe(404);
+    expect(await got.text()).toBe('Not found');
+  });
+});

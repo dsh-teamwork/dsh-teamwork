@@ -282,6 +282,11 @@ export interface PanelArtifactList {
   counts: { mine: number; shared: number; all: number | null };
 }
 
+/** The platform's answer to a `team-api` request: its status, and its JSON (`{}` for none). */
+export interface PanelTeamApiAnswer { status: number; body: unknown }
+/** A version served by this DSH: `path` on its own web server, `origin` that server when the panel is not one of its pages. */
+export interface PanelArtifactView { path: string; origin: string | null; expiresAt: string }
+
 /** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
 export interface KnowledgeStatus { documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
 
@@ -356,6 +361,10 @@ export interface PanelOps {
   inbox(teamId: string): Promise<PanelInbox>;
   /** One page of team `teamId`'s artifacts, read from the server. */
   artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
+  /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */
+  teamApi(method: string, path: string, query: string, body: unknown): Promise<PanelTeamApiAnswer>;
+  /** Where this DSH serves a version of an artifact for the panel's frame, and until when; `parent` is the panel's origin. */
+  artifactView(teamId: string, artifactId: string, version: number, parent?: string): Promise<PanelArtifactView>;
   /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
   setWorkspace(teamId: string, path: string): Promise<void>;
   /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
@@ -413,7 +422,7 @@ export interface RouteVoice {
   /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
   speak<T>(answer: () => T, locale?: Locale): T;
 }
-type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space';
+type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact';
 
 
 export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
@@ -476,6 +485,16 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       if (body.list !== 'mine' && body.list !== 'shared' && body.list !== 'all') throw new Error(say('request.invalid'));
       if (body.before !== undefined && (typeof body.before !== 'string' || body.before.length > 100)) throw new Error(say('request.invalid'));
       return ops.artifacts(text(body.teamId, 'field.team'), body.list, body.before as string | undefined);
+    }),
+    post('team-api', (body) => {
+      const query = body.query ?? '';
+      if (typeof body.method !== 'string' || typeof body.path !== 'string' || body.path.length > 400 || typeof query !== 'string' || query.length > 1000)
+        throw new Error(say('request.invalid'));
+      return ops.teamApi(body.method, body.path, query, body.body);
+    }),
+    post('artifact-view', (body) => {
+      if (typeof body.version !== 'number' || !Number.isInteger(body.version) || body.version < 1) throw new Error(say('request.invalid'));
+      return ops.artifactView(text(body.teamId, 'field.team'), text(body.artifactId, 'field.artifact'), body.version, typeof body.parent === 'string' ? body.parent : undefined);
     }),
     post('knowledge-space', (body) => {
       if (typeof body.synced !== 'boolean') throw new Error(say('request.invalid'));

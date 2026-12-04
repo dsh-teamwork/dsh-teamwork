@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { readFile, rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
@@ -23,6 +24,7 @@ import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamC
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
+import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from './team-api.js';
 import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
@@ -137,6 +139,11 @@ export async function apply(ctx: Context, config: Config) {
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.
   const chosen = config.tokenFile ? undefined : await serverChoice.read();
   const client = new TeamworkClient(chosen ?? config.apiEndpoint, config.cachePath);
+  const views = new ArtifactViews({
+    mint: (teamId, artifactId, version) => client.artifactView(teamId, artifactId, version, { actor: 'person', computer: hostname().slice(0, 64) }, AbortSignal.timeout(15000)),
+    fetch: (url, init) => client.artifactFile(url, init),
+  });
+  let servingViews: (() => string | null) | undefined;
   const providers = teamRoutes(ctx.llm, client, platformAdapter(client, ctx));
   ctx.effect(() => () => providers.dispose());
   const taskState = await ctx.sessionProjections.register(taskProjection);
@@ -597,7 +604,7 @@ export async function apply(ctx: Context, config: Config) {
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
   const restore = async () => { await client.restore(); await knowledge.restore(); await overlay.apply(client.current()); relay.refresh(); };
-  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
+  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
   /**
    * Signing out removes the team's private plugin archives (src/package-archives.ts), except those an installed bundle
    * still names as its source: the host reads that file again on a later install or repair. Without the bundle list
@@ -918,6 +925,19 @@ export async function apply(ctx: Context, config: Config) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
       return client.listArtifacts(teamId, list, before, AbortSignal.timeout(15000));
     },
+    async teamApi(method, path, query, body) {
+      // The panel acts for the member themself, from this computer: the console's routes, by their method, and no other.
+      if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
+      const teamId = decodeURIComponent(path.split('/')[1] ?? '');
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      return client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
+    },
+    async artifactView(teamId, artifactId, version, parent) {
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      if (!servingViews) throw new Error(say('artifacts.noView'));
+      const view = await views.open(teamId, artifactId, version, parent);
+      return { ...view, origin: servingViews() };
+    },
     async chooseKnowledgeSpace(spaceId, synced) {
       await knowledge.chooseSpace(spaceId, synced);
       // A sync already running laid out the copy before this choice: the one after it applies it. Each reports its
@@ -929,6 +949,7 @@ export async function apply(ctx: Context, config: Config) {
       hostManaged();
       const next = server === null ? serverAddress(config.apiEndpoint) : serverAddress(server);
       pendingInstalls.clear();
+      views.clear();
       try {
         await client.setEndpoint(next);
         await serverChoice.write(next === serverAddress(config.apiEndpoint) ? undefined : next);
@@ -987,6 +1008,15 @@ export async function apply(ctx: Context, config: Config) {
       return installPlugin(item);
     },
   };
+  // An artifact the panel shows, served by this DSH's web server (src/team-api.ts), where there is one.
+  ctx.inject(['webServer'], (scoped) => {
+    const { webServer } = scoped as unknown as { webServer: { getOrigin(): string; register(route: { kind: 'prefix'; path: string; resource(request: Request): Promise<Response> }): () => void } };
+    scoped.effect(() => {
+      const dispose = webServer.register({ kind: 'prefix', path: VIEW_PREFIX, resource: request => views.serve(request) });
+      servingViews = () => { try { return webServer.getOrigin(); } catch { return null; } };
+      return () => { servingViews = undefined; views.clear(); dispose(); };
+    });
+  });
   const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) });
   // The panel's routes exist only where a browser reaches the host (DSH web and desktop), like the panel itself.
   ctx.inject(['connection'], (scoped) => {

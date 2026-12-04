@@ -1,0 +1,49 @@
+/**
+ * What the panel may ask of the platform as the member themself, and how it shows an artifact here.
+ *
+ * The panel's `team-api` route forwards a request to the platform with the token this host holds, which never reaches
+ * the browser. Only the knowledge and artifact routes the console's own screens call pass (`teamApiAllowed`), each by
+ * its method; anything else, and the artifact view address, is refused before it leaves this computer.
+ *
+ * An artifact is shown the way the console shows it, in a sandboxed frame, but from this DSH's own web server: the
+ * platform admits only the console as a frame's parent. `ArtifactViews` mints the platform's view address for a
+ * version, keeps it under a random key, and serves its files at `/teamwork-a/{key}/{path}` with the platform's own
+ * sandbox, so a page that is served here runs in an opaque origin and cannot reach DSH. The key is the capability: it
+ * holds for an hour, and the newest 200 are kept.
+ */
+export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/** Whether the panel may send `method` to `path` (relative to `/api/`, without its query). */
+export declare function teamApiAllowed(method: string, path: string): method is TeamApiMethod;
+/** A version's view address, as `POST …/versions/{n}/view` answers it. */
+export interface ArtifactViewAddress {
+    url: string;
+    expiresAt: string;
+}
+export interface ArtifactViewSource {
+    /** Mints the platform's view address of a version, as the member. */
+    mint(teamId: string, artifactId: string, version: number): Promise<ArtifactViewAddress>;
+    /** Fetches a file of a view address (its URL with the file's path). */
+    fetch(url: string, init: {
+        headers: Record<string, string>;
+        signal: AbortSignal;
+    }): Promise<Response>;
+}
+/** Where served views live on this DSH's web server. */
+export declare const VIEW_PREFIX = "/teamwork-a";
+export declare class ArtifactViews {
+    private source;
+    private now;
+    private held;
+    constructor(source: ArtifactViewSource, now?: () => number);
+    /** A key for a version, which the member may read: the platform says so as it mints the address. */
+    open(teamId: string, artifactId: string, version: number, parent?: string): Promise<{
+        path: string;
+        expiresAt: string;
+    }>;
+    /** Forgets every key, as signing out does. */
+    clear(): void;
+    private forget;
+    /** Answers `GET /teamwork-a/{key}/{path}`: the file through the platform, with its sandbox, or a 404 that says nothing. */
+    serve(request: Request): Promise<Response>;
+}
+//# sourceMappingURL=team-api.d.ts.map

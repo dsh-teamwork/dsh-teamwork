@@ -19,6 +19,8 @@ declare const en: {
     'field.version': string;
     'field.device': string;
     'field.space': string;
+    'field.artifact': string;
+    'artifacts.noView': string;
     'field.key': string;
     'field.email': string;
     'field.workspace': string;

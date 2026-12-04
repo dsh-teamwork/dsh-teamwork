@@ -1,9 +1,12 @@
 /**
  * `teamwork_artifact`: the agent publishes an artifact it made (a report, a deck, a dashboard, a diagram) to its
- * team's server, private to the member whose session made it (docs/tech/artifacts.md in the platform repository). The
- * tool never shares: only a person does, in the console or the app, so nothing an agent reads can get an artifact
- * shared. Its result carries no content, only the console link the agent gives the member; clients find the artifact
- * through `presentationMeta`, which DSH keeps in the session beside the model's text.
+ * team's server, private to the member whose session made it (docs/tech/artifacts.md in the platform repository), and
+ * looks after it as the member could in the console: renames it, restores a version, shares it, deletes it (platform
+ * ADR 0090: an agent acts as its member, and each change records that it did, from which computer and session).
+ * Sharing it with anyone and deleting it wait for the member's approval in DSH, so nothing an agent reads can get an
+ * artifact shared or removed by itself; making it private again does not. Its result carries no content, only the
+ * console link the agent gives the member; clients find the artifact through `presentationMeta`, which DSH keeps in
+ * the session beside the model's text.
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -20,11 +23,21 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
+        list: "list";
+        restore: "restore";
         create: "create";
         update: "update";
         open: "open";
-        list: "list";
+        rename: "rename";
+        share: "share";
+        delete: "delete";
     }>;
+    sharing: z.ZodOptional<z.ZodEnum<{
+        team: "team";
+        members: "members";
+        private: "private";
+    }>>;
+    members: z.ZodOptional<z.ZodArray<z.ZodString>>;
     list: z.ZodOptional<z.ZodEnum<{
         mine: "mine";
         shared: "shared";
@@ -45,6 +58,21 @@ declare const input: z.ZodObject<{
     directory: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>;
 export type ArtifactInput = z.infer<typeof input>;
+/**
+ * Whether a call waits for the member's approval: sharing an artifact with anyone, and deleting one. Making it private
+ * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
+ */
+export declare function artifactNeedsApproval(raw: unknown): {
+    action: 'share' | 'delete';
+    artifactId: string;
+    sharing?: string;
+    members?: string[];
+} | null;
+/** The words of the approval DSH shows the member, in English and Chinese. */
+export declare function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApproval>>, title: string): {
+    en: string;
+    'zh-CN': string;
+};
 /**
  * The team an artifact goes to: the session's team preset's, else the member's only team, else the one the agent
  * names among the member's teams. A name outside them, or none where there is a choice, is refused with the choices.
@@ -82,6 +110,15 @@ interface ArtifactListed {
 }
 /** A page of artifacts as text: each with what `open` and `update` take. */
 export declare function listText(artifacts: ArtifactListed[], next: string | null): string;
+/** What a change to a published artifact says to the agent. */
+export declare function doneText(v: {
+    done: string;
+    artifactId: string;
+    title?: string;
+    version?: number;
+    sharing?: string;
+    url?: string;
+}): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
     preset: (agent: Agent) => PresetContext | undefined;

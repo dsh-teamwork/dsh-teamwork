@@ -8,6 +8,7 @@ import { say } from './messages.js';
 import { archiveDirectory, recordDownload } from './package-archives.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
+import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
@@ -377,6 +378,33 @@ export class TeamworkClient {
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/proposals`,{method:'POST',body:JSON.stringify(body)},signal,{computer,sessionId}));
     if(epoch!==this.epoch)throw new Error('Account changed during the proposal');
     return proposal;
+  }
+  /**
+   * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
+   * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
+   */
+  async teamApi(method:TeamApiMethod,path:string,query:string,body:unknown,acting:Acting,signal?:AbortSignal):Promise<{status:number;body:unknown}> {
+    if(!this.token)throw new Error('Sign in to Teamwork first');
+    const epoch=this.epoch;
+    const response=await this.request(`${this.endpoint}/api/${path}${query?`?${query}`:''}`,{method,headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...(body===undefined?{}:{'Content-Type':'application/json'}),...actingHeaders(acting)},
+      body:body===undefined?undefined:JSON.stringify(body),signal:signal??AbortSignal.timeout(15000),redirect:'error'});
+    const text=await response.text();
+    if(epoch!==this.epoch)throw new Error(say('auth.changed'));
+    let parsed:unknown={};
+    try{if(text)parsed=JSON.parse(text);}catch{parsed={};}
+    return {status:response.status,body:parsed};
+  }
+  /** A version's view address, minted for this member (`ArtifactViews` serves it here). */
+  async artifactView(teamId:string,artifactId:string,version:number,acting?:Acting,signal?:AbortSignal):Promise<ArtifactViewAddress> {
+    const body=await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(artifactId)}/versions/${version}/view`,{method:'POST'},signal,acting).catch(error=>{
+      if(error instanceof KnowledgeError)throw new ArtifactError(error.status,error.code,error.detail);
+      throw error;
+    });
+    return z.object({url:z.string().url(),expiresAt:z.string()}).parse(body);
+  }
+  /** A file of a view address; the address is the capability, so no token goes with it. */
+  artifactFile(url:string,init:{headers:Record<string,string>;signal:AbortSignal}) {
+    return this.request(url,{headers:init.headers,signal:init.signal,redirect:'error'});
   }
   /** The files of an artifact's version, fetched through a view address minted for this member, as the console's frame fetches them. */
   async readArtifact(teamId:string,artifactId:string,version:number,signal:AbortSignal) {
