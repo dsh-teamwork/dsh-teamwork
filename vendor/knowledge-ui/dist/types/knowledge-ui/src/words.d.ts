@@ -100,4 +100,142 @@ export declare function useWords<N extends keyof typeof en>(namespace: N): impor
         added: string;
         removed: string;
     };
+    top: {
+        addIcon: string;
+        addCover: string;
+        changeIcon: string;
+        changeCover: string;
+        removeIcon: string;
+        removeCover: string;
+        covers: string;
+        icons: string;
+        upload: string;
+        typeIcon: string;
+        icon: {
+            page: string;
+            handbook: string;
+            checklist: string;
+            decision: string;
+            roadmap: string;
+            meeting: string;
+            faq: string;
+            policy: string;
+            onboarding: string;
+            release: string;
+            incident: string;
+            research: string;
+            idea: string;
+            glossary: string;
+            metrics: string;
+            process: string;
+            architecture: string;
+            customer: string;
+            contract: string;
+            schedule: string;
+            archive: string;
+            launch: string;
+            team: string;
+            strategy: string;
+        };
+        cover: {
+            tide: string;
+            dawn: string;
+            grove: string;
+            harbor: string;
+            aurora: string;
+            paper: string;
+        };
+    };
+    properties: {
+        title: string;
+        owner: string;
+        noOwner: string;
+        status: string;
+        statusPlaceholder: string;
+        tags: string;
+        tagsHint: string;
+        summary: string;
+        summaryPlaceholder: string;
+        unreadable: string;
+        add: string;
+        statusEmpty: string;
+        tagsEmpty: string;
+    };
+    table: {
+        title: string;
+        updated: string;
+        note: string;
+        filter: string;
+        anyStatus: string;
+        anyTag: string;
+        empty: string;
+        noMatch: string;
+    };
+    outline: {
+        label: string;
+    };
+    starter: {
+        title: string;
+        note: string;
+        blank: string;
+        blankTitle: string;
+        guideNote: string;
+        guide: {
+            title: string;
+            body: string;
+        };
+        shapes: {
+            faq: {
+                name: string;
+                about: string;
+                title: string;
+                body: string;
+            };
+            handbook: {
+                name: string;
+                about: string;
+                title: string;
+                body: string;
+            };
+            decision: {
+                name: string;
+                about: string;
+                title: string;
+                body: string;
+            };
+            checklist: {
+                name: string;
+                about: string;
+                title: string;
+                body: string;
+            };
+        };
+    };
 }, N>;
+/** Dates and numbers in the provider's language. */
+export declare function useFormat(): {
+    dateTime: {
+        (value: Date | number, options?: import("use-intl").DateTimeFormatOptions): string;
+        (value: Date | number, format?: string, options?: import("use-intl").DateTimeFormatOptions): string;
+    };
+    number: {
+        (value: number | bigint, options?: import("use-intl").NumberFormatOptions): string;
+        (value: number | bigint, format?: string, options?: import("use-intl").NumberFormatOptions): string;
+    };
+    relativeTime: {
+        (date: number | Date, now?: import("use-intl").RelativeTimeFormatOptions["now"]): string;
+        (date: number | Date, options?: import("use-intl").RelativeTimeFormatOptions): string;
+    };
+    list: {
+        <Value extends string | import("react").ReactElement<unknown, string | import("react").JSXElementConstructor<any>>>(value: Iterable<Value>, options?: Intl.ListFormatOptions): Value extends string ? string : Iterable<import("react").ReactElement>;
+        <Value extends string | import("react").ReactElement<unknown, string | import("react").JSXElementConstructor<any>>>(value: Iterable<Value>, format?: string, options?: Intl.ListFormatOptions): Value extends string ? string : Iterable<import("react").ReactElement>;
+    };
+    dateTimeRange: {
+        (start: Date | number, end: Date | number, options?: import("use-intl").DateTimeFormatOptions): string;
+        (start: Date | number, end: Date | number, format?: string, options?: import("use-intl").DateTimeFormatOptions): string;
+    };
+    displayName: {
+        (value: string, options: Intl.DisplayNamesOptions): string;
+        (value: string, format: string, options?: Intl.DisplayNamesOptions): string;
+    };
+};

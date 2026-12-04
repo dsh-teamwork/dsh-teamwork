@@ -7,9 +7,9 @@
  */
 /// <reference path="./css.d.ts" />
 import {
-  configureKnowledgeUI, coverLook, KnowledgeDiff, KnowledgeEditor, KnowledgeTable, KnowledgeUIProvider, NO_PROPERTIES, Outline as KnowledgeOutline, PageIcon, PageTop,
-  PropertiesRow, headingsOf, readProperties, splitFrontMatter,
-  type AttachmentResolver, type Member, type TableRow, type KnowledgeEditorHandle, type Linkable, type MemberResolver, type Mentionable, type Mermaid, type Quote, type WikiResolver,
+  configureKnowledgeUI, coverLook, KnowledgeDiff, KnowledgeInlineDiff, KnowledgeEditor, KnowledgeTable, KnowledgeUIProvider, NO_PROPERTIES, Outline as KnowledgeOutline, PageIcon, PageTop,
+  PropertiesForm, PropertiesRow, headingsOf, readProperties, SpaceStarter, splitFrontMatter, writeProperties,
+  type AttachmentResolver, type Member, type StarterDocument, type TableRow, type KnowledgeEditorHandle, type Linkable, type MemberResolver, type Mentionable, type Mermaid, type Quote, type WikiResolver,
 } from '@dsh-teamwork/knowledge-ui';
 import css from '@dsh-teamwork/knowledge-ui/style.css';
 import { forwardRef, useMemo, type ReactNode } from 'react';
@@ -82,12 +82,19 @@ export interface EditorProps extends ReaderProps {
   documents?: Linkable[];
   /** Comment on the selected words from the format bar. */
   onComment?(quote: Quote): void;
+  /** The block handle's copy of a link to a heading, by its id. */
+  onCopyHeading?(id: string): void;
 }
 
 /** A document's text, editable as in the console: `markdown()` on the handle is the body to save. */
 export const Editor = forwardRef<KnowledgeEditorHandle, EditorProps>(function Editor({ locale, ...props }, ref) {
   return <Scope locale={locale}><KnowledgeEditor ref={ref} readOnly={false} {...props} /></Scope>;
 });
+
+/** Two texts of a document as one text, what was taken out struck through and what was put in marked. */
+export function InlineDiff({ locale, ...props }: { locale: Locale; before: string; after: string }) {
+  return <Scope locale={locale}><KnowledgeInlineDiff {...props} /></Scope>;
+}
 
 /** Two texts of a document, line by line. */
 export function Diff({ locale, ...props }: { locale: Locale; before: string; after: string; beforeLabel: string; afterLabel: string }) {
@@ -113,6 +120,31 @@ export function Top({ locale, text, coverImage, members, children }: {
       onUpload={none} uploading={false}>{children}</PageTop>
     <PropertiesRow members={members} properties={properties} />
   </Scope>;
+}
+
+/**
+ * The same top while the document is edited, as the console's: an icon and a cover to add, change or remove, the
+ * properties a row of chips; each change is the front matter the next save carries. Front matter that is not a list
+ * of properties is left as written.
+ */
+export function EditTop({ locale, frontMatter, coverImage, members, uploading, onChange, onUpload, children }: {
+  locale: Locale; frontMatter: string; coverImage(name: string): string | null; members: readonly Member[]; uploading: boolean;
+  onChange(frontMatter: string): void; onUpload(file: File): void; children: ReactNode;
+}) {
+  const properties = readProperties(frontMatter);
+  const now = properties ?? NO_PROPERTIES;
+  const set = (patch: Partial<typeof now>) => { if (properties) onChange(writeProperties(frontMatter, { ...now, ...patch })); };
+  return <Scope locale={locale}>
+    <PageTop icon={now.icon} editable={!!properties} look={coverLook(now.cover, coverImage)} onIcon={icon => set({ icon })} cover={now.cover}
+      onCover={cover => set({ cover })} onUpload={onUpload} uploading={uploading}>{children}</PageTop>
+    <PropertiesForm members={members} properties={properties} onChange={next => onChange(writeProperties(frontMatter, next))} />
+  </Scope>;
+}
+
+/** Front matter with `cover` an image the document now holds, or null when it is not a list of properties. */
+export function withCover(frontMatter: string, name: string): string | null {
+  const properties = readProperties(frontMatter);
+  return properties ? writeProperties(frontMatter, { ...properties, cover: name }) : null;
 }
 
 /** A page's icon in a list: Teamwork's drawn, an emoji as written, else `fallback`. */
@@ -141,3 +173,8 @@ export function Table({ locale, heading, rows, members, error, onOpen }: {
 }
 
 export type { TableRow };
+
+/** An empty space's start, for its editors: a shape for the first document, with a guide to the space beside it. */
+export function Starter({ locale, space, busy, onStart }: { locale: Locale; space: string; busy: boolean; onStart(documents: StarterDocument[]): void }) {
+  return <Scope locale={locale}><SpaceStarter space={space} busy={busy} onStart={onStart} /></Scope>;
+}

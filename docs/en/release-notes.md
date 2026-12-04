@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The panel's **Knowledge** home, space and document pages now work as the
+  console's. The home lists changes by day, with each author's face or their
+  agent's mark, beside a card of what waits on you, where an agent's change in a
+  space you own is undone or a document it deleted restored. A space counts its
+  documents, lists the twelve changed last, and starts empty spaces from a
+  template; a new document can start from the space's templates. An editor
+  reads a document already open to change, with its icon, cover and properties
+  over the title, saved a minute after they stop typing or from **Save** in the
+  bar. A heading's link is copied from beside it, selected words get a
+  **Comment** button, a document says when suggestions to it wait, and a
+  proposal shows its change in the text or by line beside who suggested it.
 - The panel's **Knowledge** pages follow the console's layout more closely:
   the tree column has the space's name, its proposals, mentions, Recently
   deleted and settings as buttons, **New document**, a find, and a **…** menu

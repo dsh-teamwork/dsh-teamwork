@@ -741,11 +741,61 @@ export const css = String.raw`
 .twui-kb-text { min-width: 0; }
 .twui-kb-text .kui { background: transparent; }
 .twui-kb-plain { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 22px; }
-.twui-kb-feed { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
-.twui-kb-feed > li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--twui-border); }
-.twui-kb-feed > li:last-child { border-bottom: 0; padding-bottom: 0; }
-.twui-kb-feed button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.twui-kb-feed button:hover strong { color: var(--twui-brand); }
+.twui-kb-feed { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
+.twui-kb-feed > li { display: grid; }
+.twui-kb-feed > li > :is(button, div) { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--twui-radius-md); background: none; color: inherit; font: inherit; text-align: start; }
+.twui-kb-feed > li > button { cursor: pointer; }
+.twui-kb-feed > li > button:hover { background: var(--twui-hover); }
+.twui-kb-feed > li > button:hover strong { color: var(--twui-brand); }
+.twui-kb-feed-text { display: grid; gap: 1px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+/* The home as the console's: what changed, by day, beside what waits on the member and the spaces. */
+.twui-kb-home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+@container twui-kb (max-width: 720px) { .twui-kb-home { grid-template-columns: minmax(0, 1fr); } }
+.twui-kb-changes > div { display: grid; gap: 4px; }
+.twui-kb-day { margin: 8px 0 0; font-size: 12px; font-weight: 500; }
+.twui-kb-tile { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); color: var(--twui-fg-muted); overflow: hidden; }
+.twui-kb-tile[data-agent] { background: color-mix(in srgb, var(--twui-brand) 14%, transparent); color: var(--twui-brand); }
+.twui-kb-tile[data-person] { background: none; border-radius: 50%; }
+.twui-kb-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill, var(--twui-surface)); font-size: 13px; line-height: 20px; }
+.twui-kb-card-head { display: flex; align-items: center; gap: 2px; }
+.twui-kb-card-head > h3 { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.twui-kb-card-note { margin: 0; }
+.twui-kb-card-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.twui-kb-card-list > li > :is(button, div) { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: inherit; font: inherit; text-align: start; }
+.twui-kb-card-list > li > button { cursor: pointer; }
+.twui-kb-card-list > li > button:hover { background: var(--twui-hover); }
+.twui-kb-card-list > li > * > svg { flex: none; margin-top: 3px; color: var(--twui-fg-subtle); }
+.twui-kb-card-list > li > * > span:last-child { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.twui-kb-card-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.twui-kb-card-foot { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px; border-top: 1px solid var(--twui-border); }
+.twui-kb-dot-inline { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--twui-warning); }
+.twui-kb-brand { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-top: 0; border-radius: var(--twui-radius-sm); background: color-mix(in srgb, var(--twui-brand) 14%, transparent); color: var(--twui-brand); }
+.twui-kb-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.twui-kb-spaces, .twui-kb-recent { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
+.twui-kb-spaces button { display: grid; gap: 1px; width: 100%; padding: 8px; border: 0; border-radius: var(--twui-radius-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.twui-kb-spaces button:hover, .twui-kb-recent button:hover { background: var(--twui-hover); }
+.twui-kb-spaces-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.twui-kb-spaces-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-reading { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.twui-kb-recent button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.twui-kb-recent button > .twui-subtle:last-child { flex: none; font-size: 12px; }
+/* A suggested change as the console's: the change, and beside it who suggested it and why. */
+.twui-kb-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
+.twui-kb-notice > span { flex: 1; min-width: 0; }
+.twui-kb-proposal { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: start; }
+@container twui-kb-page (max-width: 720px) { .twui-kb-proposal { grid-template-columns: minmax(0, 1fr); } }
+.twui-kb-proposal-side { display: grid; gap: 16px; font-size: 13px; line-height: 20px; }
+.twui-kb-proposal-side h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--twui-fg-subtle); }
+.twui-kb-proposal-side p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.twui-kb-proposer { display: flex; align-items: center; gap: 10px; }
+.twui-kb-proposer > div { display: grid; min-width: 0; }
+/* Editing in place: how the save stands, in the page's bar; a heading's link, a comment on words picked out. */
+.twui-kb-slot { display: contents; }
+.twui-kb-savestate { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 4px; font-size: 12px; }
+.twui-kb-savestate .twui-kbd { margin-inline-start: 6px; }
+.twui-kb-anchor { position: fixed; z-index: 4; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; transform: translate(-130%, -50%); border: 0; border-radius: var(--twui-radius-sm); background: var(--twui-bg); color: var(--twui-fg-subtle); cursor: pointer; }
+.twui-kb-anchor:hover { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-kb-quote { position: fixed; z-index: 40; transform: translateX(-50%); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
 .twui-kb-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-links button, .twui-kb-links a { padding: 0; border: 0; background: none; color: var(--twui-accent); font: inherit; text-align: start; cursor: pointer; text-decoration: none; }
 .twui-kb-links button:hover, .twui-kb-links a:hover { text-decoration: underline; }

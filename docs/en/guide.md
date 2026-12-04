@@ -251,38 +251,47 @@ Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
 The panel's **Knowledge** page is laid out as the console's. Its home searches
-every document you read, lists what waits on you (proposals to decide,
-documents that mention you), what changed lately and who changed it (a person,
-or their agent and the computer it ran on), and the spaces. A space opens with
+every document you read; beside what changed lately, by day and by whom (a
+person, or their agent and the computer it ran on), it lists what waits on you
+(proposals to decide, what an agent saved or did in a space you own, with
+**Undo** or **Restore**, documents that mention you) and the spaces. A space's
+page counts its documents and folders, lists the twelve changed last, and an
+empty one offers its editors a starter: a first document of a chosen shape and
+a guide to the space. A new document can start from one of the space's
+templates. A space opens with
 its folders and documents in a tree beside the page, under the space's name,
 its proposals (a dot while some wait on you), mentions, **Recently deleted**,
 **Settings** and **New document**; each folder's **…** opens it as a table,
 makes a document or folder in it, renames or deletes it. A document is drawn
 with the console's own editor and its parts: a bar across the top leads back
-to the space and shows where the document is and which version, with **Edit**,
-the comments, **History** and **…** (open in the console, move, delete); its
+to the space and shows where the document is and which version, with the
+comments, **History** and **…** (open in the console, move, delete); its
 cover, icon and properties stand over the title; the comments, or its outline,
 are beside the text, and the files and the documents linking to it under it.
 Links to other documents open in the panel, images and files show in place,
 and **History** lists every version by whom and from where, and what each one
-changed. **Open as a table** lists a folder's documents with their properties,
+changed; a link to a heading is copied from beside it. Select words to
+comment on them. **Open as a table** lists a folder's documents with their properties,
 filtered and sorted. In a narrow panel the tree goes above the page and the
 rail under the text. A document the copy
 on this computer holds opens from it at once, marked **From this computer**,
 and from the server when it answers; its images and files come from the copy
-too. The panel also lists proposals with what each would change, your mentions
-and **Recently deleted**.
+too. A note over a document says when suggested changes to it wait. The panel
+also lists proposals with what each would change, in the text or by line,
+beside who suggested it and why; your mentions; and **Recently deleted**.
 
 You change it there as yourself, from this computer, as in the console. In a
-space you edit, **Edit** opens the document in the editor: your change is saved
-as the next version a moment after you stop typing, with **Save now** or
-Ctrl+S, and when you leave it; a file you paste, drop or **Attach** is uploaded
+space you edit, the document opens ready to change, as in the console: its
+icon, cover and properties are edited over the title, and your change is saved
+as the next version a minute after you stop typing, with **Save** in the bar
+or Ctrl+S, and when you leave it or open **History**; a file you paste, drop or **Attach** is uploaded
 to the document and named where the cursor is. In a space you only read,
 **Suggest a change** sends your edit with a note as a proposal. A change not
 yet saved is kept in the panel, so closing DSH loses nothing, and if the
 document changed meanwhile you see what changed and save yours on top. Select
 words to comment on them; threads are answered, resolved and deleted beside
-the text. An editor renames, moves and deletes a document, restores a version
+the text, and words selected while editing are commented on from the format
+bar. An editor renames, moves and deletes a document, restores a version
 from **History**, accepts or declines a proposal, restores or deletes for good
 what is in **Recently deleted**, makes documents and folders in a space, renames
 and deletes folders, and in a space's **Settings** changes its name, owner,
