@@ -44,7 +44,7 @@ async function click(text: string) {
   const button = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === text);
   expect(button, text).toBeTruthy(); await act(async () => button!.click());
 }
-/** Opens a page from the panel's navigation by its label: 首页, 知识, 产物, 预设与插件 or Teamwork 设置. */
+/** Opens a page from the panel's navigation by its label: 首页, 共享页面, 知识库, 预设与插件, 我的用量 or Teamwork 设置. */
 async function navTo(label: string) {
   const item = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.getAttribute('aria-label') === label);
   expect(item, label).toBeTruthy(); await act(async () => { item!.click(); await Promise.resolve(); });
@@ -249,7 +249,7 @@ test('sets a team’s default workspace from DSH’s own workspace menu on its s
   expect(api.setWorkspace).toHaveBeenLastCalledWith('b', '/home/ada/new');
 });
 
-test('a team’s settings show the member’s own usage as the console does, in whole points, and their budget, and lead to its resources', async () => {
+test('My usage shows the member’s own use of the browsed team as the console does, in whole points, and their budget', async () => {
   vi.mocked(api.teamUsage).mockResolvedValue({
     since: '2026-10-21T00:00:00Z',
     totals: { calls: 12, points: '1234.916349266', unpriced: 1, input: 24000, cacheRead: 8000, output: 6000, reasoning: 2000 },
@@ -262,24 +262,36 @@ test('a team’s settings show the member’s own usage as the console does, in 
     nearLimit: [{ scope: 'member', period: 'month', threshold: 80 }],
   });
   await mount(); await settingsOf('Alpha');
+  // The team's settings keep where it works and what syncs; its usage is a page of the navigation, as in the console.
+  expect(document.body.textContent).toContain('默认工作区');
+  expect(document.body.textContent).not.toContain('每日积分');
+  expect(api.teamUsage).not.toHaveBeenCalled();
+  await click('打开工作台');
+  expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
+  expect(document.body.textContent).toContain('开始工作');
+  await navTo('我的用量');
   expect(api.teamUsage).toHaveBeenCalledWith('a');
   const text = document.body.textContent!;
-  for (const shown of ['Alpha', '默认工作区', '1,235', '1 次尚无积分', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日积分', '单日最高 1,235 积分', 'Claude Opus', '1,235 积分 · 10 次', '云电脑', '0 积分 · 2 次', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
+  for (const shown of ['Alpha', '近 30 天', '1,235', '1 次尚无积分', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日积分', '单日最高 1,235 积分', 'Claude Opus', '1,235 积分 · 10 次', '云电脑', '0 积分 · 2 次', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
   // Amounts are whole points everywhere on the page.
   expect(text).not.toMatch(/\d\.\d+ ?积分|1234\.9|96\.5/);
   // A meter shows by its name in the panel's language, never by its key.
   expect(text).not.toContain('cloud.computer');
-  await click('打开工作台');
-  expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
-  expect(document.body.textContent).toContain('开始工作');
 });
 
-test('a team’s settings say so when its usage cannot be read, and why', async () => {
+test('My usage says so when the usage cannot be read, and why', async () => {
   vi.mocked(api.teamUsage).mockRejectedValue(new Error('团队摘要暂不可用。 (teams/b/usage/stats: HTTP 403)'));
-  await mount(); await settingsOf('Beta');
+  await mount(); await settingsOf('Beta'); await navTo('我的用量');
+  expect(api.teamUsage).toHaveBeenCalledWith('b');
   expect(document.body.textContent).toContain('暂时读取不到');
   expect(document.body.textContent).toContain('teams/b/usage/stats: HTTP 403');
-  expect(document.body.textContent).toContain('默认工作区');
+});
+
+test('the navigation follows the console’s workspace: home, artifacts, knowledge, presets and plugins, my usage', async () => {
+  await mount(); await pick();
+  const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
+  const order = ['首页', '共享页面', '知识库', '预设与插件', '我的用量'];
+  expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
 test('locks pairing generation and lets the member hide a still-valid code', async () => {
@@ -569,7 +581,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
   await mount(); await pick();
   // Home sums the knowledge up; its page shows the spaces and the failure.
   expect(document.body.textContent).toContain('本机 1 个空间 · 3 篇');
-  await navTo('知识');
+  await navTo('知识库');
   const text = document.body.textContent!;
   expect(text).toContain('本机 1 个空间 · 3 篇');
   expect(text).toContain('Handbook');
@@ -587,7 +599,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
 test('Settings › Teams lists the shown team’s spaces, and a switch chooses whether one syncs', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.chooseKnowledgeSpace).mockResolvedValue(undefined);
-  await mount(); await pick(); await navTo('知识');
+  await mount(); await pick(); await navTo('知识库');
   await click('选择同步的空间');
   const switches = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
   expect(switches.map(box => [box.closest('li')?.textContent, box.getAttribute('aria-checked'), box.getAttribute('aria-label')])).toEqual([['Handbook3 篇', 'true', '同步「Handbook」到本机'], ['Sales9 篇 · 未同步', 'false', '同步「Sales」到本机']]);
@@ -616,7 +628,7 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   vi.mocked(api.searchKnowledge).mockResolvedValue([{ documentId: 'doc_8f2a', version: 15, title: 'Release runbook', place: ['Handbook', 'Ops'], snippet: '…roll back within ten minutes…' }]);
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  await mount(); await pick(); await navTo('知识');
+  await mount(); await pick(); await navTo('知识库');
   await input('input[type="search"]', 'roll back');
   expect(api.searchKnowledge).not.toHaveBeenCalled();
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
@@ -662,22 +674,22 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   expect(byline('Kim').querySelector('img.twui-person-avatar')?.getAttribute('src')).toBe('https://example.com/api/avatars/kim');
   expect(byline('Lee').querySelector('svg.twui-person-avatar')).not.toBeNull();
   for (const shown of ['Onboarding', '提及了你 · 5 分钟前', 'Owners · @[You](user) reviews this', 'Glossary', '待你审核', 'Kim 的智能体提交了修改建议 · 2 小时前', 'Add SLA', 'Runbook', '已拒绝', 'Covered elsewhere', 'Pricing', 'Lee 的智能体保存了 v7 · 1 天前', 'New tiers']) expect(inbox).toContain(shown);
-  await navTo('产物');
+  await navTo('共享页面');
   expect(api.artifacts).toHaveBeenCalledWith('a', 'mine');
-  expect(section('产物').textContent).toContain('Q4 report');
+  expect(section('共享页面').textContent).toContain('Q4 report');
   await click('显示更多');
   expect(api.artifacts).toHaveBeenCalledWith('a', 'mine', 'cursor');
-  expect(section('产物').textContent).toContain('Older chart');
-  expect(section('产物').textContent).not.toContain('显示更多');
+  expect(section('共享页面').textContent).toContain('Older chart');
+  expect(section('共享页面').textContent).not.toContain('显示更多');
   const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === '共享给我1')!;
-  expect(section('产物').textContent).toContain('我的2');
+  expect(section('共享页面').textContent).toContain('我的2');
   await act(async () => { tab.click(); await Promise.resolve(); });
   expect(api.artifacts).toHaveBeenCalledWith('a', 'shared');
-  const shared = section('产物').textContent!;
+  const shared = section('共享页面').textContent!;
   expect(shared).toContain('Roadmap');
   expect(shared).toContain('@lee · v2 · 30 分钟前');
   expect(byline('@lee · v2').querySelector('.twui-person-avatar')).not.toBeNull();
-  expect(section('产物').querySelector('.twui-byline')).toBe(byline('@lee · v2'));
+  expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · v2'));
   expect(shared).not.toContain('Q4 report');
   // An administrator also has the team's every artifact.
   expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('全部');

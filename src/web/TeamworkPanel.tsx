@@ -15,7 +15,7 @@ import { useT, Words, words, type PanelMessage, type Translate } from './message
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
-type Page = 'home' | 'knowledge' | 'artifacts' | 'resources' | 'settings' | 'choose';
+type Page = 'home' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'teams' | 'devices';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
@@ -327,20 +327,22 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   </Onboarding>;
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
   const title: Record<Page, string> = {
-    home: t('page.home'), knowledge: t('knowledge.title'), artifacts: t('artifacts.title'), resources: t('settings.resources'),
-    settings: t('settings.title'), choose: t('choose.title'),
+    home: t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]}
         meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
+        // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
+          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={shown === 'knowledge'} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
             signal={!!state.knowledge.lastError} onClick={() => navigate('knowledge')} />
-          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
+          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
         navFoot={<NavFoot state={state} budget={browsed ? (summary === undefined ? undefined : summary?.budget ?? null) : false} run={run}
           settings={<NavItem icon="settings" label={t('settings.title')} current={shown === 'settings'} signal={!!pending} count={pending || undefined} onClick={() => { if (!(inWindow && settingsWindow.open())) openSettings(section); }} />} />}>
@@ -359,13 +361,14 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
               { id: 'devices', label: t('settings.devices'), ...(pending ? { count: pending } : {}) },
             ]} />
             {section === 'account' && <><Account state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} /><Connection state={state} run={run} /></>}
-            {section === 'teams' && <TeamsSettings state={state} team={team} locale={locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} selectTeam={selectTeam} browse={id => follow.current(id, true)} />}
+            {section === 'teams' && <TeamsSettings state={state} team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} selectTeam={selectTeam} browse={id => follow.current(id, true)} />}
             {section === 'devices' && <Phones state={state} run={run} />}
           </>)
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <div className="twui-readable twui-stack" style={{ gap: 20 }}><TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} /></div>
           : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} /></div>
+          : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
@@ -394,7 +397,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
  * devices that reach this DSH. It reads the host's state itself; `close` leaves the window.
  */
 export function TeamworkSettings({ host: dsh, renderFactorySlot, close }: { host: Host; renderFactorySlot: RenderFactorySlot; close(): void }) {
-  const { state, loadError, locale, t, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
+  const { state, loadError, t, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const [section, setSection] = useState<Section>('account');
   const { profile, error, retry: retryProfile } = useProfile(state?.authenticated, state?.server);
   const [picked, setPicked] = useState('');
@@ -414,7 +417,7 @@ export function TeamworkSettings({ host: dsh, renderFactorySlot, close }: { host
           { id: 'devices', label: t('settings.devices'), ...(state.phones.some(p => p.status === 'pending') ? { count: state.phones.filter(p => p.status === 'pending').length } : {}) },
         ]} />
         {section === 'account' && <><Account state={state} profile={profile} error={error} retry={retryProfile} run={run} /><Connection state={state} run={run} /></>}
-        {section === 'teams' && <TeamsSettings state={state} team={team} locale={locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run}
+        {section === 'teams' && <TeamsSettings state={state} team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run}
           selectTeam={id => { setPicked(id); remember(id); browseRequests.request(id, false); }}
           browse={id => { remember(id); browseRequests.request(id, true); close(); }} />}
         {section === 'devices' && <Phones state={state} run={run} />}
@@ -770,9 +773,9 @@ function SessionCard({ state }: { state: PanelState }) {
   </section>;
 }
 
-/** Settings › Teams: the sync, every team with its console, and the shown team's workspace, knowledge copy, usage and budget. */
-function TeamsSettings({ state, team, locale, dsh, renderFactorySlot, run, selectTeam, browse }: {
-  state: PanelState; team: string; locale: string; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run; selectTeam(id: string): void; browse(id: string): void;
+/** Settings › Teams: the sync, every team with its console, and the shown team's workspace and knowledge copy. */
+function TeamsSettings({ state, team, dsh, renderFactorySlot, run, selectTeam, browse }: {
+  state: PanelState; team: string; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run; selectTeam(id: string): void; browse(id: string): void;
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -795,7 +798,7 @@ function TeamsSettings({ state, team, locale, dsh, renderFactorySlot, run, selec
           {x.role === 'member' && <Button variant="ghost" trailingIcon="external" title={t('account.leaveTeamHint')} aria-label={t('account.leaveTeamLabel', { team: x.name })} onClick={() => open(x.consoleUrl)}>{t('account.leaveTeam')}</Button>}</>} />)}</div>
         : <p className="twui-muted">{t('account.noTeams')}</p>}
     </DetailSection>
-    {shown && <TeamSettings key={shown.id} team={shown} locale={locale} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} browse={() => browse(shown.id)}
+    {shown && <TeamSettings key={shown.id} team={shown} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} browse={() => browse(shown.id)}
       knowledge={<KnowledgeSpaces state={state} team={shown.id} run={run} />} />}
   </div>;
 }
@@ -846,12 +849,33 @@ function TeamWorkspace({ team, dsh, renderFactorySlot, run }: { team: PanelState
 }
 
 /**
- * One team's settings, as its member sees them: where its sessions open, what they spent there in the last 30 days and
- * on which models, and their budget with the limits near their end. The team itself is managed in the web console.
+ * One team's settings, as its member sees them: where its sessions open and which knowledge syncs here. Their usage
+ * and budget are on the panel's My usage page; the team itself is managed in the web console.
  */
-function TeamSettings({ team, locale, dsh, renderFactorySlot, run, browse, knowledge }: {
-  team: PanelState['teams'][number]; locale: string; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run; browse(): void; knowledge?: ReactNode;
+function TeamSettings({ team, dsh, renderFactorySlot, run, browse, knowledge }: {
+  team: PanelState['teams'][number]; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run; browse(): void; knowledge?: ReactNode;
 }) {
+  const t = useT();
+  return (
+    <article className="twui-detail" aria-label={team.name}>
+      <DetailHeader media={<TeamIcon team={team} size={48} />} title={team.name} meta={<Badge tone={team.role === 'admin' ? 'brand' : 'neutral'}>{role(t, team.role)}</Badge>}
+        actions={<>
+          <Button onClick={browse}>{t('teams.browse')}</Button>
+          <Button variant="ghost" trailingIcon="external" onClick={() => open(team.consoleUrl)}>{t(team.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>
+        </>} />
+      <div className="twui-detail-sections">
+        {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></DetailSection>}
+        {knowledge && <DetailSection title={t('knowledge.spacesTitle')}>{knowledge}</DetailSection>}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * The member's own use of one team, as the web console's My usage shows it: what they spent there in the last 30
+ * days and on which models, and their budget with the limits near their end.
+ */
+function TeamUsage({ team, locale }: { team: PanelState['teams'][number]; locale: string }) {
   const t = useT();
   const [usage, setUsage] = useState<PanelTeamUsage | null>();
   /** Why the usage could not be read, as the plugin or the server put it. */
@@ -862,51 +886,38 @@ function TeamSettings({ team, locale, dsh, renderFactorySlot, run, browse, knowl
     return () => { alive = false; };
   }, [team.id]);
   const unavailable = <div className="twui-stack" style={{ gap: 4 }}><p className="twui-muted">{t('team.usageUnavailable')}</p>{failure && <p className="twui-subtle">{failure}</p>}</div>;
-  return (
-    <article className="twui-detail" aria-label={team.name}>
-      <DetailHeader media={<TeamIcon team={team} size={48} />} title={team.name} meta={<Badge tone={team.role === 'admin' ? 'brand' : 'neutral'}>{role(t, team.role)}</Badge>}
-        actions={<>
-          <Button onClick={browse}>{t('teams.browse')}</Button>
-          <Button variant="ghost" trailingIcon="external" onClick={() => open(team.consoleUrl)}>{t(team.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>
-        </>} />
-      <div className="twui-detail-sections">
-        {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></DetailSection>}
+  return <>
+    <DetailSection title={t('team.usageTitle')}
+      action={usage ? <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${team.consoleUrl}/my-usage`)}>{t('team.usageDetail')}</Button> : undefined}>
+      {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
+        : usage === null ? unavailable
+        : <><UsageTotals usage={usage} /><UsageDaily usage={usage} /></>}
+    </DetailSection>
 
-        {knowledge && <DetailSection title={t('knowledge.spacesTitle')}>{knowledge}</DetailSection>}
+    {usage && <DetailSection title={t('team.byModel')} count={usage.sources.length || undefined}>
+      {usage.sources.length === 0
+        ? <p className="twui-muted">{t('team.noUsage')}</p>
+        : <DefinitionList items={usage.sources.slice(0, 8).map(source => [
+            source.labels[locale] ?? source.name,
+            <span key="value" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('team.pointsCount', { points: formatPoints(source.points, t.locale) })} <span className="twui-subtle">· {t('team.callsCount', { count: source.calls })}</span></span>,
+          ] as const)} />}
+    </DetailSection>}
 
-        <DetailSection title={t('team.usageTitle')}
-          action={usage ? <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${team.consoleUrl}/my-usage`)}>{t('team.usageDetail')}</Button> : undefined}>
-          {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
-            : usage === null ? unavailable
-            : <><UsageTotals usage={usage} /><UsageDaily usage={usage} /></>}
-        </DetailSection>
-
-        {usage && <DetailSection title={t('team.byModel')} count={usage.sources.length || undefined}>
-          {usage.sources.length === 0
-            ? <p className="twui-muted">{t('team.noUsage')}</p>
-            : <DefinitionList items={usage.sources.slice(0, 8).map(source => [
-                source.labels[locale] ?? source.name,
-                <span key="value" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('team.pointsCount', { points: formatPoints(source.points, t.locale) })} <span className="twui-subtle">· {t('team.callsCount', { count: source.calls })}</span></span>,
-              ] as const)} />}
-        </DetailSection>}
-
-        <DetailSection title={t('team.budgetTitle')}>
-          {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
-            : usage === null ? unavailable
-            : <ul className="twui-setting-rows">
-                <SettingRow title={budgetLabel(t, usage.budget)} description={usage.budget.resetAt ? t('team.budgetReset', { time: shortTime(t, usage.budget.resetAt) }) : undefined} />
-                {usage.nearLimit.length > 0 && <li className="twui-stack" style={{ gap: 8, paddingTop: 12 }}>
-                  {usage.nearLimit.map(limit => (
-                    <Notice key={`${limit.scope}:${limit.period}:${limit.threshold}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>
-                      {t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}
-                    </Notice>
-                  ))}
-                </li>}
-              </ul>}
-        </DetailSection>
-      </div>
-    </article>
-  );
+    <DetailSection title={t('team.budgetTitle')}>
+      {usage === undefined ? <p className="twui-muted">{t('team.usageLoading')}</p>
+        : usage === null ? unavailable
+        : <ul className="twui-setting-rows">
+            <SettingRow title={budgetLabel(t, usage.budget)} description={usage.budget.resetAt ? t('team.budgetReset', { time: shortTime(t, usage.budget.resetAt) }) : undefined} />
+            {usage.nearLimit.length > 0 && <li className="twui-stack" style={{ gap: 8, paddingTop: 12 }}>
+              {usage.nearLimit.map(limit => (
+                <Notice key={`${limit.scope}:${limit.period}:${limit.threshold}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>
+                  {t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}
+                </Notice>
+              ))}
+            </li>}
+          </ul>}
+    </DetailSection>
+  </>;
 }
 
 /**

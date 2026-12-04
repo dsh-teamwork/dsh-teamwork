@@ -84,7 +84,7 @@ ends confirm.
   to the team, where its owner opens it on any device and shares it.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
   (start sessions with team presets, what waits for you, the open session),
-  Knowledge, Artifacts, and Presets and plugins; the account, teams and devices
+  Artifacts, Knowledge, Presets and plugins, and My usage; the account, teams and devices
   are a Teamwork page in DSH's own settings window.
 
 Publishing and recommendation happen inside the selected team. A publication
