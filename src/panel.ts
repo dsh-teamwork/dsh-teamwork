@@ -282,6 +282,12 @@ export interface PanelArtifactList {
   counts: { mine: number; shared: number; all: number | null };
 }
 
+/** An attachment the platform now holds, as it answers an upload. */
+export interface PanelKnowledgeAttached { name: string; contentType: string; size: number }
+
+/** The largest attachment the platform stores, 20 MiB, and so the largest upload `knowledge-attach` reads. */
+export const MAX_PANEL_ATTACHMENT = 20 << 20;
+
 /** The platform's answer to a `team-api` request: its status, and its JSON (`{}` for none). */
 export interface PanelTeamApiAnswer { status: number; body: unknown }
 /** A version served by this DSH: `path` on its own web server, `origin` that server when the panel is not one of its pages. */
@@ -373,6 +379,8 @@ export interface PanelOps {
   knowledgeFiles(teamId: string, documentId: string): Promise<PanelKnowledgeFiles>;
   /** Document `documentId` as the copy on this computer holds it, or null when it holds none. */
   knowledgeCopy(teamId: string, documentId: string): Promise<PanelKnowledgeCopy | null>;
+  /** Uploads a file as an attachment of a document, as the member themself; the platform says whether they may. */
+  knowledgeAttach(teamId: string, documentId: string, name: string, bytes: Uint8Array): Promise<PanelKnowledgeAttached>;
   /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
   setWorkspace(teamId: string, path: string): Promise<void>;
   /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
@@ -419,6 +427,29 @@ export interface FetchRoute {
   methods: Array<'GET' | 'HEAD' | 'POST'>;
   requestBody: 'buffered' | 'streaming';
   fetch(request: Request): Promise<Response>;
+}
+
+/** A request's body, read until it passes `most` bytes: then null, the rest left unread. */
+async function readCapped(request: Request, most: number): Promise<Uint8Array | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.length;
+      if (size > most) return null;
+      chunks.push(part.value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }
+  return out;
 }
 
 const json = (value: unknown, status = 200) =>
@@ -468,8 +499,43 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       }, locale ? pickLocale(locale) : undefined);
     },
   });
+  // A file to attach goes as its bytes, not as JSON: the team, document and name are the query. Its type is not one a
+  // form may send, so another site's page cannot post one without the browser asking this DSH first.
+  const attach: FetchRoute = {
+    path: `${ROUTE_PREFIX}/knowledge-attach`,
+    methods: ['POST'],
+    // Streamed, so a body past the limit is refused as it arrives rather than held whole first.
+    requestBody: 'streaming',
+    fetch: (request) => {
+      const locale = request.headers.get('x-teamwork-locale');
+      return voice.speak(async () => {
+        const site = request.headers.get('sec-fetch-site');
+        const origin = request.headers.get('origin');
+        if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/octet-stream'
+          || (site && site !== 'same-origin')
+          || (origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
+          return json({ error: say('request.invalid') }, 403);
+        }
+        try {
+          const query = new URL(request.url).searchParams;
+          const name = query.get('name') ?? '';
+          if (!name || name.length > 255 || /[/\\\u0000-\u001f]/.test(name)) throw new Error(say('request.invalid'));
+          const declared = Number(request.headers.get('content-length') ?? '0');
+          if (declared > MAX_PANEL_ATTACHMENT) throw new Error(say('request.invalid'));
+          const bytes = await readCapped(request, MAX_PANEL_ATTACHMENT);
+          if (!bytes?.length) throw new Error(say('request.invalid'));
+          return json(await ops.knowledgeAttach(text(query.get('team'), 'field.team'), text(query.get('document'), 'field.document'), name, bytes));
+        } catch (error) {
+          // The platform's refusal code (`knowledge_name_taken`, `knowledge_team_full`, …), so the panel words it.
+          const code = typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : '';
+          return json({ error: (error as Error).message || say('request.failed'), ...(code ? { code } : {}) }, 400);
+        }
+      }, locale ? pickLocale(locale) : undefined);
+    },
+  };
   const session = (body: Record<string, unknown>) => (typeof body.sessionId === 'string' && body.sessionId ? body.sessionId : undefined);
   return [
+    attach,
     post('state', (body) => ops.state(session(body))),
     post('profile', () => ops.profile()),
     post('summary', (body) => ops.summary(text(body.teamId, 'field.team'))),

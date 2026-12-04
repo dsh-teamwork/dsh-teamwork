@@ -15,6 +15,15 @@
   came from, its versions side by side, who reads it and its activity. You
   rename, share, restore and delete it there; the platform records each change
   as yours, from this computer (platform ADR 0090).
+- In the panel's **Knowledge** page you edit a document in the console's
+  editor, saved as the next version as you go, with files you paste, drop or
+  attach; suggest a change to a document you only read; comment on words of
+  it; rename, move and delete it and restore a version; accept, decline or
+  withdraw a proposal; restore or delete for good what was deleted; and make
+  and set up spaces and folders. Each change is recorded as yours, from this
+  computer.
+- `teamwork_knowledge` comments on, renames, moves, restores a version of and
+  deletes a document for its member; deleting waits for the member's approval.
 - `teamwork_artifact` renames, restores, shares and deletes an artifact for its
   member. Sharing with anyone and deleting wait for the member's approval.
   Its changes are recorded as the member's agent's, with the computer and

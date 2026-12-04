@@ -17,6 +17,16 @@ function parseWikiTarget(raw) {
 function headingSlug(text) {
   return text.trim().toLowerCase().replace(/\s+/g, "-");
 }
+var FORMATTING_NOTE = "Formatting";
+function planSave(stored, normalised, edited, note) {
+  if (edited === stored) return [];
+  if (normalised === stored) return [{ text: edited, note }];
+  if (edited === normalised) return [{ text: normalised, note: FORMATTING_NOTE }];
+  return [
+    { text: normalised, note: FORMATTING_NOTE },
+    { text: edited, note }
+  ];
+}
 var ATTACHMENT_EXTENSIONS = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "pdf", "txt", "csv", "json", "docx", "xlsx", "pptx", "zip"]);
 var IMAGE_EXTENSIONS = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"]);
 var MAX_ATTACHMENT = 20 << 20;
@@ -42,6 +52,24 @@ function attachmentNamesIn(text) {
     if (isAttachmentName(title)) names.add(title);
   }
   return [...names];
+}
+function attachmentNameOf(fileName) {
+  return fileName.replace(/[[\]|#^/\\\u0000-\u001f\u007f]/g, "-").trim();
+}
+function pastedName(at, ext) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `Pasted image ${at.getFullYear()}${p(at.getMonth() + 1)}${p(at.getDate())}${p(at.getHours())}${p(at.getMinutes())}${p(at.getSeconds())}.${ext}`;
+}
+function suggestAttachmentName(name, taken) {
+  const used = new Set(taken);
+  used.add(name);
+  const dot = name.lastIndexOf(".");
+  const stem = (dot > 0 ? name.slice(0, dot) : name).replace(/ \(\d+\)$/, "");
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let n = 2; ; n++) {
+    const next = `${stem} (${n})${ext}`;
+    if (!used.has(next)) return next;
+  }
 }
 var ARTIFACT_EMBED = "artifact:";
 function readableLine(line, nameOf) {
@@ -99,6 +127,9 @@ function resolveWikiLink(tree, raw, from) {
 }
 export {
   ARTIFACT_EMBED,
+  ATTACHMENT_EXTENSIONS,
+  MAX_ATTACHMENT,
+  attachmentNameOf,
   attachmentNamesIn,
   findDocument,
   folderPaths,
@@ -107,8 +138,11 @@ export {
   isImageName,
   nestSpace,
   parseWikiTarget,
+  pastedName,
+  planSave,
   readableLine,
   resolveWikiLink,
   splitFrontMatter,
-  splitLeadingTitle
+  splitLeadingTitle,
+  suggestAttachmentName
 };

@@ -5,6 +5,11 @@
  * directly, and for a member who edits it, the server saves it as the next version at once and tells the space's
  * owner (platform ADR 0081); otherwise it is a proposal an editor accepts or declines. Nothing here changes access.
  * Files the proposal's text names as `![[name]]` or `[[name]]` are uploaded first, as attachments of the document.
+ *
+ * The agent also does to a document what its member may, recorded as the agent's (platform ADR 0090): `comment` on it
+ * (on words of its text, or in reply to a thread), `rename` and `move` it, `restore` an earlier version as the next one
+ * (which undoes a change and keeps every version), and `delete` it to Recently deleted, which waits for the member's
+ * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`).
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -13,6 +18,21 @@ import { type KnowledgeSync } from './knowledge-sync.js';
 import type { PresetContext } from './preset-context.js';
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export declare const MAX_TEXT: number;
+/** Whether a call waits for the member's approval: deleting a document, which moves it to Recently deleted. */
+export declare function knowledgeNeedsApproval(raw: unknown): {
+    documentId: string;
+} | null;
+/** The words of the approval DSH shows the member, in English and Chinese. */
+export declare function knowledgeApprovalText(title: string): {
+    en: string;
+    'zh-CN': string;
+};
+/** The folder a path of names leads to from a space's root: its id, '' for the root; an unknown name is refused with the choices. */
+export declare function folderByNames(folders: {
+    id: string;
+    parentId: string;
+    name: string;
+}[], names: string[]): string;
 /**
  * The text of a new document: `content`, or the file at `path` inside the session's folder. A text carrying a synced
  * document's `knowledge:` line is that document's copy, so it is refused: a change to it is proposed, not created.

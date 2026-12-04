@@ -691,6 +691,32 @@ export const css = String.raw`
 .twui-kb-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-links button, .twui-kb-links a { padding: 0; border: 0; background: none; color: var(--twui-accent); font: inherit; text-align: start; cursor: pointer; text-decoration: none; }
 .twui-kb-links button:hover, .twui-kb-links a:hover { text-decoration: underline; }
+.twui-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.twui-kb-editbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; background: var(--twui-bg); border-bottom: 1px solid var(--twui-border); font-size: 12px; }
+.twui-kb-editbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
+.twui-kb-conflict { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--twui-warning); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
+.twui-kb-conflict p { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.twui-kb-conflict .twui-kb-editbar-actions { margin-inline-start: 0; }
+.twui-kb-text[data-editing] { min-height: 240px; }
+.twui-kb-propose { display: flex; gap: 8px; align-items: center; }
+.twui-kb-propose > :first-child { flex: 1; }
+.twui-kb-comments { display: grid; gap: 8px; }
+.twui-kb-comments h3 { display: flex; gap: 6px; align-items: baseline; }
+.twui-kb-thread { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); font-size: 13px; cursor: pointer; }
+.twui-kb-thread[data-active], .twui-kb-thread[data-new] { border-color: var(--twui-accent); cursor: default; }
+.twui-kb-thread blockquote { margin: 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--twui-warning); color: var(--twui-fg-subtle); overflow-wrap: anywhere; }
+.twui-kb-thread textarea { width: 100%; resize: vertical; font: inherit; }
+.twui-kb-comment { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; align-items: start; }
+.twui-kb-comment p { grid-column: 1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.twui-kb-comment > button { grid-column: 2; grid-row: 1 / span 2; }
+.twui-kb-reply { display: flex; gap: 6px; align-items: center; }
+.twui-kb-reply > :first-child { flex: 1; }
+.twui-kb-field { display: grid; gap: 4px; font-size: 13px; }
+.twui-kb-folders { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.twui-kb-folders li { display: flex; align-items: center; gap: 6px; }
+.twui-kb-settings { padding: 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); }
+.twui-kb-access { width: 100%; border-collapse: collapse; font-size: 13px; }
+.twui-kb-access th, .twui-kb-access td { padding: 4px 6px; border-bottom: 1px solid var(--twui-border); text-align: start; }
 @container (max-width: 760px) {
   .twui-kb { grid-template-columns: minmax(0, 1fr); }
   .twui-kb-tree { position: static; max-height: 280px; }

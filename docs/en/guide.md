@@ -233,7 +233,12 @@ Otherwise it is a proposal, which an editor of the space accepts or declines in
 the console; until then the document is unchanged. The same tool's `create`
 starts a new document in a space and folders that exist, decided the same
 way: made at once, where the owner can undo it, or proposed for an editor to
-accept. Signing out removes the copy.
+accept. When you ask it to, the same tool also comments on a document (on
+words of its text, or in reply to a thread), renames or moves it, restores an
+earlier version as the next one, which undoes a change and keeps every version,
+or deletes it to Recently deleted; deleting waits for your approval in DSH.
+Each is recorded as your agent's, with the computer and session.
+Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
 The panel's **Knowledge** page is laid out as the console's. Its home searches
@@ -247,8 +252,23 @@ version by whom and from where, and what each one changed. A document the copy
 on this computer holds opens from it at once, marked **From this computer**,
 and from the server when it answers; its images and files come from the copy
 too. The panel also lists proposals with what each would change, your mentions
-and **Recently deleted**; deciding a proposal and editing are still the
-console's. The editor loads the first time you open a document, and a diagram's
+and **Recently deleted**.
+
+You change it there as yourself, from this computer, as in the console. In a
+space you edit, **Edit** opens the document in the editor: your change is saved
+as the next version a moment after you stop typing, with **Save now** or
+Ctrl+S, and when you leave it; a file you paste, drop or **Attach** is uploaded
+to the document and named where the cursor is. In a space you only read,
+**Suggest a change** sends your edit with a note as a proposal. A change not
+yet saved is kept in the panel, so closing DSH loses nothing, and if the
+document changed meanwhile you see what changed and save yours on top. Select
+words to comment on them; threads are answered, resolved and deleted beside
+the text. An editor renames, moves and deletes a document, restores a version
+from **History**, accepts or declines a proposal, restores or deletes for good
+what is in **Recently deleted**, makes documents and folders in a space, renames
+and deletes folders, and in a space's **Settings** changes its name, owner,
+whether an editor's agent changes it directly or proposes, and who reads and
+edits it. A team administrator makes new spaces. The editor loads the first time you open a document, and a diagram's
 drawing the first time one is shown.
 
 Below the home, the page shows the shown team's spaces on this computer, when they

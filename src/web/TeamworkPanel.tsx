@@ -368,7 +368,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           </>)
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
-          : shown === 'knowledge' ? <TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team}
+          : shown === 'knowledge' ? <TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} />
           : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div>
           : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>

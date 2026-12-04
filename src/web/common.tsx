@@ -1,5 +1,5 @@
 /** Small pieces the panel's screens share: reads, times, and how a teammate is named and drawn. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PanelPerson } from '../panel.js';
 import type { Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -21,10 +21,15 @@ export function servedAddress(served: { path: string; origin: string | null }): 
 export function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null | undefined, () => void] {
   const [value, setValue] = useState<T | null>();
   const [attempt, setAttempt] = useState(0);
+  const lastDeps = useRef<unknown[] | null>(null);
   useEffect(() => {
     let alive = true;
-    setValue(undefined);
-    read().then(next => { if (alive) setValue(next); }, () => { if (alive) setValue(null); });
+    // Something else to read starts empty; the same read again keeps what it showed until the answer replaces it, so
+    // a page reading again after a change does not blink, and what is open on it stays open.
+    const same = lastDeps.current?.length === deps.length && lastDeps.current.every((d, i) => Object.is(d, deps[i]));
+    lastDeps.current = deps;
+    if (!same) setValue(undefined);
+    read().then(next => { if (alive) setValue(next); }, () => { if (alive) setValue(previous => (same && previous ? previous : null)); });
     return () => { alive = false; };
   }, [...deps, attempt]);
   return [value, () => setAttempt(n => n + 1)];

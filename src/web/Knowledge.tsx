@@ -5,23 +5,30 @@
  * the console draws it, with the platform's own editor (@dsh-teamwork/knowledge-ui, loaded as a chunk of its own),
  * its history and what each version changed; the proposals, the member's mentions and Recently deleted.
  *
+ * The member changes it here too, as themself (./KnowledgeEdit.tsx): a document edited or a change proposed, its comments,
+ * its place, its versions restored; proposals decided; what was deleted restored; spaces and folders made and set up.
+ *
  * Everything says who did it and from where (platform ADR 0090): a version, a proposal or a change an agent made is
  * marked as that member's agent, with its computer. A document the knowledge copy on this computer holds opens from it
  * at once, and from the platform when it answers; its images and files come from the copy too, when it holds them
  * (src/knowledge-files.ts).
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Badge, Button, Icon, Input, Item, SegmentedTabs, Skeleton } from '@dsh-teamwork/ui';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton } from '@dsh-teamwork/ui';
 import {
   findDocument, folderPaths, headingSlug, isAttachmentName, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
   type FolderNode, type KnowledgeDocumentSummary, type KnowledgeSpace, type KnowledgeTree,
 } from '@dsh-teamwork/knowledge-ui/format';
 import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
+import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
 import { ago, Byline, open, personName, servedAddress, useRead } from './common.js';
 import { useKnowledge } from './knowledge/load.js';
+import {
+  CommentsRail, DocumentEditor, draftMode, FolderList, MoveDocument, NameEditor, NewInSpace, NewSpace, SpaceSettings, useAct, useComments, type Notify,
+} from './KnowledgeEdit.js';
 import { useT, type PanelMessage, type Translate } from './messages.js';
 
 type Person = { id: string; name: string | null; handle: string; image: string | null };
@@ -87,13 +94,14 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
   </Byline>;
 }
 
-export function TeamKnowledgeBrowser({ state, team, local }: { state: PanelState; team: string; local: ReactNode }) {
+export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: PanelState; team: string; local: ReactNode; notify: Notify }) {
   const t = useT();
   const [view, setView] = useState<View>({ kind: 'home' });
   const base = knowledgePath(team);
   const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
   const [waiting] = useRead(() => api.team<{ proposals: Proposal[] }>('GET', `${base}/proposals`, { query: { state: 'pending' } }), [base]);
   const [members] = useRead(() => api.team<{ members: Member[] }>('GET', `teams/${encodeURIComponent(team)}`).then(x => x.members), [team]);
+  const [profile] = useRead(() => api.profile(), []);
   const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   const pending = waiting?.proposals.filter(p => p.canDecide).length ?? 0;
@@ -111,7 +119,7 @@ export function TeamKnowledgeBrowser({ state, team, local }: { state: PanelState
     </div>;
   }
 
-  const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [] };
+  const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree };
   const page = view.kind === 'home'
     ? <Home ctx={ctx} pending={waiting?.proposals ?? []} local={local} />
     : view.kind === 'space' ? <SpacePage ctx={ctx} id={view.id} />
@@ -133,6 +141,11 @@ interface Ctx {
   person(p: Person): PanelPerson;
   consoleUrl?: string;
   members: Member[];
+  /** The member's own id, once read. */
+  me: string;
+  notify: Notify;
+  /** Reads the spaces, folders and documents again, after a change to them. */
+  reloadTree(): void;
 }
 
 /** The first column: the open space's folders and documents, or every space's; the pages beside them; a filter. */
@@ -209,6 +222,7 @@ function Failed({ retry }: { retry?: () => void }) {
 function Home({ ctx, pending, local }: { ctx: Ctx; pending: Proposal[]; local: ReactNode }) {
   const t = useT();
   const [query, setQuery] = useState('');
+  const [making, setMaking] = useState(false);
   const [changes] = useRead(() => api.team<{ changes: Change[] }>('GET', `${ctx.base}/changes`), [ctx.base]);
   const [activity] = useRead(() => api.team<{ entries: Activity[] }>('GET', `${ctx.base}/activity`), [ctx.base]);
   const [mentions] = useRead(() => api.team<{ documents: Found[] }>('GET', `${ctx.base}/mentions`), [ctx.base]);
@@ -254,7 +268,8 @@ function Home({ ctx, pending, local }: { ctx: Ctx; pending: Proposal[]; local: R
         </ol>}
       </section>
       <section className="twui-stack">
-        <h3 className="twui-kb-h3">{t('kb.spaces')}</h3>
+        <div className="twui-kb-head"><h3 className="twui-kb-h3">{t('kb.spaces')}</h3>
+          {ctx.tree.canCreateSpace && <Button size="sm" variant="ghost" icon="plus" onClick={() => setMaking(true)}>{t('kb.manage.newSpace')}</Button>}</div>
         {!ctx.tree.spaces.length && <p className="twui-muted">{t('knowledge.none')}</p>}
         <div className="twui-resource-list">
           {ctx.tree.spaces.map(s => {
@@ -271,6 +286,8 @@ function Home({ ctx, pending, local }: { ctx: Ctx; pending: Proposal[]; local: R
       </section>
     </>}
     {local}
+    {making && <NewSpace base={ctx.base} notify={ctx.notify} onClose={() => setMaking(false)}
+      onMade={made => { setMaking(false); ctx.reloadTree(); ctx.go({ kind: 'space', id: made }); }} />}
   </section>;
 }
 
@@ -326,6 +343,8 @@ function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
 function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
   const t = useT();
   const space = ctx.tree.spaces.find(s => s.id === id);
+  const [making, setMaking] = useState<'document' | 'folder' | null>(null);
+  const [settings, setSettings] = useState(false);
   if (!space) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
   const paths = new Map(folderPaths(space).map(f => [f.id, f.path.join(' / ')]));
   const documents = [...space.documents].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
@@ -333,11 +352,21 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
     <Head title={space.name} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/spaces/${encodeURIComponent(space.id)}`}
       note={[t(space.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam'), space.edits === 'review' ? t('kb.reviewsHint') : t('kb.direct'),
         !space.canEdit && t('kb.readOnly')].filter(Boolean).join(' · ')} />
+    {space.canEdit && <div className="twui-kb-editbar-actions">
+      <Button size="sm" variant="primary" icon="plus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
+      <Button size="sm" variant="secondary" icon="plus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
+      <Button size="sm" variant="ghost" icon="settings" aria-expanded={settings} onClick={() => setSettings(v => !v)}>{t('kb.manage.settings')}</Button>
+    </div>}
+    {settings && space.canEdit && <SpaceSettings base={ctx.base} space={space} members={ctx.members} notify={ctx.notify} onChanged={ctx.reloadTree}
+      onDeleted={() => { ctx.reloadTree(); ctx.go({ kind: 'home' }); }} />}
     {!documents.length && <p className="twui-muted">{t('kb.spaceEmpty')}</p>}
     <div className="twui-resource-list">
       {documents.map(d => <Item key={d.id} icon="fileText" title={`${d.icon ? `${d.icon} ` : ''}${d.title}`} onActivate={() => ctx.go({ kind: 'document', id: d.id })}
         subtitle={<span className="twui-subtle">{[paths.get(d.folderId), t('kb.versionN', { n: d.currentVersion }), ago(t, d.updatedAt)].filter(Boolean).join(' · ')}</span>} />)}
     </div>
+    {space.canEdit && <FolderList base={ctx.base} space={space} notify={ctx.notify} onChanged={ctx.reloadTree} />}
+    {making && <NewInSpace base={ctx.base} space={space} kind={making} notify={ctx.notify} onClose={() => setMaking(null)}
+      onMade={made => { setMaking(null); ctx.reloadTree(); if (making === 'document') ctx.go({ kind: 'document', id: made }); }} />}
   </section>;
 }
 
@@ -355,9 +384,10 @@ function size(bytes: number) {
 }
 
 /**
- * One document, read: from the copy on this computer first when it holds it, then as the platform has it now. Its
- * history lists every version, by whom (a person or their agent, and where), any one opened read-only, and what any
- * one changed from the one before it.
+ * One document: from the copy on this computer first when it holds it, then as the platform has it now. Its history
+ * lists every version, by whom (a person or their agent, and where), any one opened read-only, what any one changed
+ * from the one before it, and for an editor, any one restored as the next. An editor edits it (./KnowledgeEdit.tsx)
+ * and renames, moves or deletes it; a reader suggests a change; anyone comments on words they pick out.
  */
 function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'document' }> }) {
   const t = useT();
@@ -366,15 +396,20 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const [copy] = useRead<PanelKnowledgeCopy | null>(() => api.knowledgeCopy(ctx.team, view.id).catch(() => null), [ctx.team, view.id]);
   const [online, setOnline] = useState<Doc | null | 'gone'>();
   const [attempt, setAttempt] = useState(0);
+  const shownKey = useRef('');
   useEffect(() => {
     let live = true;
-    setOnline(undefined);
+    // Another version starts empty; the same one read again after a change stays on the page meanwhile.
+    const key = `${path}@${view.version ?? ''}`;
+    if (shownKey.current !== key) setOnline(undefined);
+    shownKey.current = key;
     api.team<Doc>('GET', path, view.version ? { query: { version: String(view.version) } } : {}).then(
       got => { if (live) setOnline(got); },
-      error => { if (live) setOnline(error instanceof TeamApiError && (error.status === 404 || error.status === 403) ? 'gone' : null); },
+      error => { if (live) setOnline(was => (error instanceof TeamApiError && (error.status === 404 || error.status === 403) ? 'gone' : was && was !== 'gone' ? was : null)); },
     );
     return () => { live = false; };
   }, [path, view.version, attempt]);
+  const reload = () => setAttempt(n => n + 1);
   const [files, setFiles] = useState<string | null>(null);
   useEffect(() => {
     // The key holds for an hour: a new one is asked for before it ends, so a page left open keeps its files.
@@ -388,9 +423,22 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     void mint();
     return () => { live = false; clearTimeout(timer); };
   }, [ctx.team, view.id]);
+  // Editing: an editor's change, or a reader's proposal. A change this panel kept unsaved opens again in the editor.
+  const [editing, setEditing] = useState<'edit' | 'propose' | null>(null);
+  const [added, setAdded] = useState<{ name: string; size: number }[]>([]);
+  const comments = useComments(path);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [activeComment, setActiveComment] = useState('');
+  const { busy, act } = useAct(ctx.notify);
+  const [deleting, setDeleting] = useState(false);
 
   const summary = findDocument(ctx.tree, view.id);
   const doc = online && online !== 'gone' ? online : null;
+  const latestShown = !!doc && !view.version && doc.version === doc.currentVersion;
+  useEffect(() => {
+    const kept = latestShown && !editing ? draftMode(ctx.team, view.id) : null;
+    if (kept) setEditing(doc!.canEdit ? kept : 'propose');
+  }, [latestShown]);
   // The copy stands in only for the current version, and only while it is as new as what the platform answered.
   const fromCopy = !view.version && copy && (!doc || copy.version > doc.version) ? copy : null;
   const title = doc?.title ?? summary?.document.title ?? '';
@@ -405,7 +453,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     const link = resolveWikiLink(ctx.tree, raw, { spaceId, documentId: view.id });
     return link ? linkTo(link.documentId, link.anchor) : null;
   };
-  const known = new Map((doc?.attachments ?? []).map(a => [a.name, a]));
+  const known = new Map([...(doc?.attachments ?? []), ...added].map(a => [a.name, a]));
   const attachment = (name: string) => {
     const file = known.get(name);
     // Read from the copy, a file is taken to be there (the copy serves it, or the platform says it is gone); the
@@ -415,7 +463,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   };
   const member = (id: string) => {
     const m = ctx.members.find(x => x.userId === id);
-    return m ? { name: m.name || m.handle, handle: m.handle, me: false } : null;
+    return m ? { name: m.name || m.handle, handle: m.handle, me: m.userId === ctx.me } : null;
   };
   const navigate = (href: string) => {
     const target = linkTarget(href);
@@ -424,17 +472,22 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       else ctx.go({ kind: 'document', id: target.id, anchor: target.anchor });
     } else if (/^https?:/i.test(href)) open(href);
   };
+  const linkable = useMemo(() => ctx.tree.spaces.flatMap(s => s.documents.filter(d => d.id !== view.id).map(d => ({ id: d.id, title: d.title, detail: s.name }))), [ctx.tree, view.id]);
   useEffect(() => { if (text !== undefined && kui && view.anchor) scrollToAnchor(view.anchor); }, [text !== undefined, kui, view.anchor]);
 
   const consoleLink = ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/${encodeURIComponent(view.id)}`;
   if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
-  if (text === undefined) return online === null && !fromCopy ? <Failed retry={() => setAttempt(n => n + 1)} /> : <Skeleton height={240} />;
+  if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <Skeleton height={240} />;
   const current = doc?.versions.find(v => v.number === shownVersion);
+  const canChange = !!doc && doc.canEdit;
+  const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
+  const rename = (next: string) => void act('rename', () => api.team('PATCH', path, { body: { title: next } }).then(() => { reload(); ctx.reloadTree(); }));
   return <section className="twui-stack" aria-label={title}>
     <div className="twui-kb-crumbs twui-subtle">{place(space, doc?.folderId ?? summary?.document.folderId ?? '').join(' / ')}</div>
     <div className="twui-kb-head">
       <div>
-        <h2>{summary?.document.icon && <span aria-hidden="true">{summary.document.icon} </span>}{title}</h2>
+        <h2>{summary?.document.icon && <span aria-hidden="true">{summary.document.icon} </span>}
+          {canChange && latestShown && !editing ? <NameEditor value={title} label={t('kb.manage.rename')} onSave={rename} /> : title}</h2>
         <div className="twui-kb-meta">
           <span className="twui-subtle">{view.version && doc && view.version !== doc.currentVersion ? t('kb.versionN', { n: view.version }) : t('kb.latest', { n: shownVersion ?? '' })}</span>
           {fromCopy && <Badge outline title={t('kb.fromCopyHint')}>{t('kb.fromCopy')}</Badge>}
@@ -443,36 +496,60 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
           {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
         </div>
       </div>
-      {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('knowledge.console')}</Button>}
+      <div className="twui-kb-editbar-actions">
+        {latestShown && !editing && tab === 'read' && kui && (doc!.canEdit
+          ? <Button size="sm" variant="primary" icon="fileText" onClick={() => setEditing('edit')}>{t('kb.edit.start')}</Button>
+          : <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>)}
+        {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('knowledge.console')}</Button>}
+      </div>
     </div>
-    {doc && <SegmentedTabs<'read' | 'history'> label={t('kb.documentTabs')} value={tab} onChange={next => set({ tab: next, compare: undefined })}
+    {doc && !editing && <SegmentedTabs<'read' | 'history'> label={t('kb.documentTabs')} value={tab} onChange={next => set({ tab: next, compare: undefined })}
       items={[{ id: 'read', label: t('kb.read') }, { id: 'history', label: t('kb.history'), count: doc.versions.length }]} />}
-    {tab === 'history' && doc ? <History ctx={ctx} doc={doc} path={path} compare={view.compare} kui={kui}
+    {tab === 'history' && doc && !editing ? <History ctx={ctx} doc={doc} path={path} compare={view.compare} kui={kui} onRestored={reload}
       onView={n => set({ version: n === doc.currentVersion ? undefined : n, tab: 'read', compare: undefined })} onCompare={n => set({ compare: n })} /> : <>
       {kui === undefined && <Skeleton height={240} />}
       {kui === null && <pre className="twui-kb-plain">{readableBody(text, title)}</pre>}
-      {kui && <div className="twui-kb-text">
-        <kui.Reader key={`${view.id}@${shownVersion}:${files ? 1 : 0}:${doc ? 1 : 0}`} locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} body={readableBody(text, title)}
-          resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} label={title} />
+      {kui && editing && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editing === 'propose'}
+        members={ctx.members} documents={linkable} resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} notify={ctx.notify}
+        onSaved={() => { reload(); ctx.reloadTree(); }} onAttached={file => setAdded(list => [...list, file])} onClose={() => setEditing(null)} />}
+      {kui && !editing && <div className="twui-kb-text">
+        <kui.CommentedReader key={`${view.id}@${shownVersion}:${files ? 1 : 0}:${doc ? 1 : 0}`} locale={locale} body={readableBody(text, title)}
+          resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} label={title}
+          comments={latestShown ? comments.marks : []} activeComment={activeComment} onCommentClick={setActiveComment}
+          onQuote={next => { if (latestShown && next) setQuote(next); }} />
       </div>}
-      {current && <div className="twui-artifact-rail">
-        <section>
+      {!editing && <div className="twui-artifact-rail">
+        {current && <section>
           <h3>{t('kb.lastChange')}</h3>
           <ByOrigin person={ctx.person(current.author)} origin={current}> · {ago(t, current.createdAt)}</ByOrigin>
           {current.note && <p className="twui-artifact-note">{current.note}</p>}
-        </section>
+        </section>}
+        {latestShown && <CommentsRail path={path} version={doc!.version} threads={comments.threads} failed={comments.data === null} reload={comments.reload}
+          quote={quote} onQuoteDone={() => setQuote(null)} active={activeComment} onActive={setActiveComment} person={ctx.person} notify={ctx.notify} />}
         {!!doc?.backlinks.length && <section>
           <h3>{t('kb.backlinks')}</h3>
           <ul className="twui-kb-links">{doc.backlinks.map(b => <li key={b.id}><button type="button" onClick={() => ctx.go({ kind: 'document', id: b.id })}>{b.title}</button></li>)}</ul>
         </section>}
-        {!!doc?.attachments.length && files && <section>
+        {!!known.size && files && <section>
           <h3>{t('kb.attachments')}</h3>
-          <ul className="twui-kb-links">{doc.attachments.map(a => <li key={a.name}>
+          <ul className="twui-kb-links">{[...known.values()].map(a => <li key={a.name}>
             <a href={`${files}${encodeURIComponent(a.name)}`} target="_blank" rel="noopener noreferrer">{a.name}</a> <span className="twui-subtle">{size(a.size)}</span>
           </li>)}</ul>
         </section>}
+        {canChange && latestShown && <section>
+          <h3>{t('kb.manage.place')}</h3>
+          <MoveDocument space={space} folderId={doc!.folderId} busy={busy === 'move'}
+            onMove={folderId => void act('move', () => api.team('PATCH', path, { body: { folderId } }).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.moved'))} />
+          <div><Button size="sm" variant="danger" icon="trash" disabled={!!busy} onClick={() => setDeleting(true)}>{t('kb.manage.delete')}</Button></div>
+        </section>}
       </div>}
     </>}
+    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteTitle', { title })} description={t('kb.manage.deleteNote')}
+      confirmLabel={t('kb.manage.delete')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
+      onConfirm={() => void act('delete', () => api.team('DELETE', path), t('kb.manage.deleted')).then(ok => {
+        setDeleting(false);
+        if (ok) { ctx.reloadTree(); ctx.go(spaceId ? { kind: 'space', id: spaceId } : { kind: 'home' }); }
+      })} onCancel={() => setDeleting(false)} />}
   </section>;
 }
 
@@ -482,10 +559,11 @@ function scrollToAnchor(anchor?: string) {
 }
 
 /** Every version, the newest first, and what one changed from the one before it. */
-function History({ ctx, doc, path, compare, kui, onView, onCompare }: {
-  ctx: Ctx; doc: Doc; path: string; compare?: number; kui: ReturnType<typeof useKnowledge>; onView(n: number): void; onCompare(n: number): void;
+function History({ ctx, doc, path, compare, kui, onView, onCompare, onRestored }: {
+  ctx: Ctx; doc: Doc; path: string; compare?: number; kui: ReturnType<typeof useKnowledge>; onView(n: number): void; onCompare(n: number): void; onRestored(): void;
 }) {
   const t = useT();
+  const { busy, act } = useAct(ctx.notify);
   const versions = [...doc.versions].sort((a, b) => b.number - a.number);
   return <div className="twui-stack">
     {compare && <Compare path={path} n={compare} title={doc.title} kui={kui} />}
@@ -499,7 +577,12 @@ function History({ ctx, doc, path, compare, kui, onView, onCompare }: {
           </button>
           <ByOrigin person={ctx.person(v.author)} origin={v} />
           {v.note && <div className="twui-subtle">{v.note}</div>}
-          {v.number > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={v.number === compare} onClick={() => onCompare(v.number)}>{t('kb.whatChanged')}</Button>}
+          <div className="twui-kb-editbar-actions">
+            {v.number > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={v.number === compare} onClick={() => onCompare(v.number)}>{t('kb.whatChanged')}</Button>}
+            {doc.canEdit && v.number !== doc.currentVersion && <Button size="sm" variant="ghost" icon="restore" busy={busy === String(v.number)} disabled={!!busy}
+              onClick={() => void act(String(v.number), () => api.team('POST', `${path}/versions/${v.number}/restore`).then(onRestored), t('kb.manage.restoredVersion', { n: v.number }))}>
+              {t('kb.manage.restoreVersion', { n: v.number })}</Button>}
+          </div>
         </div>
       </li>)}
     </ol>
@@ -556,6 +639,11 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
   const t = useT();
   const kui = useKnowledge();
   const [p, reload] = useRead(() => api.team<ProposalDetail>('GET', `${ctx.base}/proposals/${encodeURIComponent(id)}`), [ctx.base, id]);
+  const { busy, act } = useAct(ctx.notify);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const decide = (how: 'accept' | 'decline' | 'withdraw', done: PanelMessage) =>
+    act(how, () => api.team('POST', `${ctx.base}/proposals/${encodeURIComponent(id)}/${how}`, how === 'decline' ? { body: { reason: reason.trim() } } : {}).then(() => { reload(); ctx.reloadTree(); }), t(done));
   const back = <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'proposals' })}>{t('kb.proposals')}</Button>;
   if (p === undefined) return <section className="twui-stack">{back}<Skeleton height={240} /></section>;
   if (p === null) return <section className="twui-stack">{back}<Failed retry={reload} /></section>;
@@ -577,13 +665,22 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
         {p.state === 'declined' && p.reason && <p className="twui-artifact-note">{t('kb.declinedWhy', { reason: p.reason })}</p>}
         {p.state === 'accepted' && <p className="twui-muted">{t('kb.acceptedAs', { n: p.version })}</p>}
         {p.stale && p.state === 'pending' && <p className="twui-muted">{t('kb.staleNote')}</p>}
-        {p.canDecide && p.state === 'pending' && <p className="twui-muted">{t('kb.decideInConsole')}</p>}
+        {p.state === 'pending' && (p.canDecide || p.author.id === ctx.me) && <div className="twui-kb-editbar-actions">
+          {p.canDecide && <Button size="sm" variant="primary" icon="check" busy={busy === 'accept'} disabled={!!busy || p.stale} onClick={() => void decide('accept', 'kb.decide.accepted')}>{t('kb.decide.accept')}</Button>}
+          {p.canDecide && <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => setDeclining(true)}>{t('kb.decide.decline')}</Button>}
+          {p.author.id === ctx.me && <Button size="sm" variant="ghost" busy={busy === 'withdraw'} disabled={!!busy} onClick={() => void decide('withdraw', 'kb.decide.withdrawn')}>{t('kb.decide.withdraw')}</Button>}
+        </div>}
       </section>
     </div>
     {kui === undefined && <Skeleton height={160} />}
     {kui === null && <Failed />}
     {kui && <kui.Diff locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} before={readableBody(p.baseText, p.documentTitle)} after={readableBody(p.text, p.documentTitle)}
       beforeLabel={t('kb.versionN', { n: p.baseVersion })} afterLabel={t('kb.proposed')} />}
+    {declining && <Confirm title={t('kb.decide.declineTitle', { title: p.documentTitle })} description={t('kb.decide.declineNote')}
+      confirmLabel={t('kb.decide.decline')} cancelLabel={t('common.cancel')} busy={busy === 'decline'}
+      onConfirm={() => void decide('decline', 'kb.decide.declined').then(() => { setDeclining(false); setReason(''); })} onCancel={() => setDeclining(false)}>
+      <Input data-autofocus value={reason} maxLength={500} placeholder={t('kb.decide.reason')} aria-label={t('kb.decide.reason')} onChange={e => setReason(e.target.value)} />
+    </Confirm>}
   </section>;
 }
 
@@ -611,6 +708,10 @@ function DeletedList({ ctx }: { ctx: Ctx }) {
   const t = useT();
   const [data, reload] = useRead(() => api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`), [ctx.base]);
   const spaces = new Map(ctx.tree.spaces.map(s => [s.id, s]));
+  const { busy, act } = useAct(ctx.notify);
+  const [purging, setPurging] = useState<Deleted | null>(null);
+  const restore = (d: Deleted) => act(d.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(d.id)}/restore`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.restored', { title: d.title }));
+  const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`).then(reload), t('kb.manage.purged', { title: d.title }));
   return <section className="twui-stack" aria-label={t('kb.deleted')}>
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
     {data === undefined && <Skeleton height={12} />}
@@ -624,8 +725,15 @@ function DeletedList({ ctx }: { ctx: Ctx }) {
             t('kb.deletedBy', { name: personName(by) ?? t('inbox.someone'), when: ago(t, d.deletedAt) }),
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
             t('kb.purgedOn', { date: new Date(d.purgedAt).toLocaleDateString(t.locale) }),
-          ].filter(Boolean).join(' · ')}</Byline>} />;
+          ].filter(Boolean).join(' · ')}</Byline>}
+          actions={<>
+            <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
+            <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
+          </>} />;
       })}
     </div>}
+    {purging && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}
+      confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
+      onConfirm={() => void purge(purging).then(() => setPurging(null))} onCancel={() => setPurging(null)} />}
   </section>;
 }
