@@ -24,7 +24,7 @@ import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
-import { ago, Byline, open, personName, servedAddress, useRead } from './common.js';
+import { AgentMenu, AgentSource, ago, useAgent, type AgentTask, Byline, open, personName, servedAddress, useRead } from './common.js';
 import { useKnowledge } from './knowledge/load.js';
 import {
   CommentsRail, DocumentEditor, draftMode, FolderList, MoveDocument, NameEditor, NewInSpace, NewSpace, SpaceSettings, useAct, useComments, type Notify,
@@ -79,18 +79,17 @@ export function readableBody(text: string, title: string) {
   return splitLeadingTitle(splitFrontMatter(text).body, title).rest;
 }
 
-/** Who did something: a person by name, or their agent, with the computer it ran on. */
-function originLine(t: Translate, who: PanelPerson, origin: Pick<Origin, 'actor' | 'computer'>) {
-  const name = personName(who) ?? t('inbox.someone');
-  return [origin.actor === 'agent' ? t('artifacts.madeBy', { name }) : name, origin.actor === 'agent' && origin.computer && t('artifacts.onComputer', { computer: origin.computer })]
-    .filter(Boolean).join(' · ');
-}
-
-function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: Pick<Origin, 'actor' | 'computer'>; children?: ReactNode }) {
+/**
+ * Who did something: a person by name, or their agent with where it ran; a session of this DSH is named and opens on a
+ * click, another computer is named.
+ */
+function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: Pick<Origin, 'actor' | 'computer' | 'sessionId'>; children?: ReactNode }) {
   const t = useT();
+  const name = personName(person) ?? t('inbox.someone');
+  const agent = origin.actor === 'agent';
   return <Byline person={person}>
-    {origin.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
-    <span>{originLine(t, person, origin)}{children}</span>
+    {agent && <Icon name="bot" size={14} label={t('kb.agent')} />}
+    <span>{agent ? t('artifacts.madeBy', { name }) : name}{agent && (origin.computer || origin.sessionId) && <> · <AgentSource sessionId={origin.sessionId} computer={origin.computer} /></>}{children}</span>
   </Byline>;
 }
 
@@ -122,7 +121,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: Pa
   const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree };
   const page = view.kind === 'home'
     ? <Home ctx={ctx} pending={waiting?.proposals ?? []} local={local} />
-    : view.kind === 'space' ? <SpacePage ctx={ctx} id={view.id} />
+    : view.kind === 'space' ? <SpacePage key={view.id} ctx={ctx} id={view.id} />
     : view.kind === 'document' ? <DocumentPage key={view.id} ctx={ctx} view={view} />
     : view.kind === 'proposals' ? <Proposals key={view.id ?? ''} ctx={ctx} id={view.id} />
     : view.kind === 'mentions' ? <Mentions ctx={ctx} />
@@ -218,6 +217,19 @@ function Failed({ retry }: { retry?: () => void }) {
   return <p className="twui-muted" role="alert">{t('kb.loadFailed')} {retry && <Button size="sm" variant="ghost" onClick={retry}>{t('common.retry')}</Button>}</p>;
 }
 
+/** "Ask the knowledge base": a question the team's assistant answers from the documents, in a session of its own. */
+function AskKnowledge() {
+  const t = useT();
+  const agent = useAgent();
+  const [question, setQuestion] = useState('');
+  if (!agent.start) return null;
+  const words = question.trim();
+  return <form className="twui-kb-ask" onSubmit={e => { e.preventDefault(); if (words) { agent.start!(t('agent.askPrompt', { question: words })); setQuestion(''); } }}>
+    <Input icon="bot" value={question} maxLength={2000} onChange={e => setQuestion(e.target.value)} placeholder={t('agent.askPlaceholder')} aria-label={t('agent.askLabel')} />
+    <Button type="submit" size="sm" variant="secondary" disabled={!words}>{t('agent.askSend')}</Button>
+  </form>;
+}
+
 /** The home: search, what waits on the member, what changed lately, and the spaces; then the copy on this computer. */
 function Home({ ctx, pending, local }: { ctx: Ctx; pending: Proposal[]; local: ReactNode }) {
   const t = useT();
@@ -236,6 +248,7 @@ function Home({ ctx, pending, local }: { ctx: Ctx; pending: Proposal[]; local: R
   return <section className="twui-stack" aria-label={t('knowledge.title')}>
     <Head title={t('knowledge.title')} note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
     <Input type="search" icon="search" size="lg" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.search')} aria-label={t('kb.search')} />
+    <AskKnowledge />
     {query.trim() ? <SearchResults ctx={ctx} query={query} /> : <>
       {(!!toDecide.length || !!mentions?.documents.length) && <section className="twui-stack">
         <h3 className="twui-kb-h3">{t('kb.waiting')}</h3>
@@ -340,6 +353,18 @@ function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
 }
 
 /** A space's own page: who reads it, how it is edited, and its documents, the most recently changed first. */
+/** What the agent is offered to do with a space, a document. */
+const SPACE_TASKS: AgentTask[] = [
+  { label: 'agent.space.overview', prompt: 'agent.space.overviewPrompt' },
+  { label: 'agent.space.stale', prompt: 'agent.space.stalePrompt' },
+  { label: 'agent.space.tidy', prompt: 'agent.space.tidyPrompt' },
+];
+const DOCUMENT_TASKS: AgentTask[] = [
+  { label: 'agent.document.summary', prompt: 'agent.document.summaryPrompt' },
+  { label: 'agent.document.review', prompt: 'agent.document.reviewPrompt' },
+  { label: 'agent.document.improve', prompt: 'agent.document.improvePrompt' },
+];
+
 function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
   const t = useT();
   const space = ctx.tree.spaces.find(s => s.id === id);
@@ -356,7 +381,9 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
       <Button size="sm" variant="primary" icon="plus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
       <Button size="sm" variant="secondary" icon="plus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
       <Button size="sm" variant="ghost" icon="settings" aria-expanded={settings} onClick={() => setSettings(v => !v)}>{t('kb.manage.settings')}</Button>
+      <AgentMenu tasks={SPACE_TASKS} subject={t('agent.space', { name: space.name, id: space.id })} />
     </div>}
+    {!space.canEdit && <div className="twui-kb-editbar-actions"><AgentMenu tasks={SPACE_TASKS} subject={t('agent.space', { name: space.name, id: space.id })} /></div>}
     {settings && space.canEdit && <SpaceSettings base={ctx.base} space={space} members={ctx.members} notify={ctx.notify} onChanged={ctx.reloadTree}
       onDeleted={() => { ctx.reloadTree(); ctx.go({ kind: 'home' }); }} />}
     {!documents.length && <p className="twui-muted">{t('kb.spaceEmpty')}</p>}
@@ -501,6 +528,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
           ? <Button size="sm" variant="primary" icon="fileText" onClick={() => setEditing('edit')}>{t('kb.edit.start')}</Button>
           : <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>)}
         {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('knowledge.console')}</Button>}
+        {latestShown && !editing && <AgentMenu tasks={DOCUMENT_TASKS} subject={t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })} />}
       </div>
     </div>
     {doc && !editing && <SegmentedTabs<'read' | 'history'> label={t('kb.documentTabs')} value={tab} onChange={next => set({ tab: next, compare: undefined })}

@@ -21,9 +21,11 @@ const state: PanelState = {
 /** DSH's workspaces: '/home/ada/work' is one, '/home/ada' (where DSH started) is not. */
 let workspaces = { items: [{ workspaceId: 'ws-work', path: '/home/ada/work', title: 'Work' }] };
 const listeners = new Set<() => void>();
+/** The sessions of this DSH, by id. */
+let sessionsById: Record<string, { id: string; title?: string; displayTitle?: string }> = {};
 const addWorkspace = (workspace: { workspaceId: string; path: string; title: string }) => { workspaces = { items: [...workspaces.items, workspace] }; listeners.forEach(listener => listener()); };
 const host: Host = {
-  sessions: { list: { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} } }, uiWorkspace: { startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
+  sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
   // DSH's list is a class instance whose methods use `this`, so the panel must not call them detached.
   workspaces: { list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
 };
@@ -32,6 +34,8 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
   <button onClick={() => props.onPick('ws-work')}>Pick Work</button>
   <button onClick={() => props.onPick('ws-new')}>Add workspace…</button>
 </div> : null;
+// jsdom does not scroll; the knowledge pages scroll the panel back to the top as they change.
+Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
 beforeEach(() => { vi.resetAllMocks(); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.inbox).mockResolvedValue({ mentions: [], toReview: [], proposals: [], changes: [] }); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
@@ -618,7 +622,7 @@ test('the current session shows its preset, a newer version, what it reads and w
     const card = [...document.querySelectorAll('section')].find(s => s.querySelector('h3')?.textContent === '当前会话')!;
     const text = card.textContent!;
     for (const shown of ['Preset a v2', 'Alpha', 'deepseek-v4 · 团队模型', '团队已有新版本 v3，新会话生效', '必需工具 1/1 就绪', '只读 Alpha 的知识', '本会话发布产物 1 个 · 知识修改 2 个']) expect(text).toContain(shown);
-  } finally { host.sessions.list.getSnapshot = () => ({ byId: {} }); }
+  } finally { host.sessions.list.getSnapshot = () => ({ byId: sessionsById }); }
 });
 
 test('a search of the team’s knowledge lists matches, and one starts a session citing it, or copies its citation', async () => {
@@ -651,6 +655,42 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   expect(item.textContent).toContain('未同步');
   expect(item.textContent).not.toContain('复制引用');
   expect(item.textContent).toContain('打开');
+});
+
+test('the knowledge pages hand work to the team’s assistant, and name the session of this computer that made a change', async () => {
+  const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [assistant, ...state.presets] });
+  sessionsById = { 's-here': { id: 's-here', title: 'Release prep', displayTitle: 'Release prep' } };
+  const at = new Date().toISOString();
+  const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
+  const change = (n: number, sessionId: string, computer: string) => ({ documentId: 'd1', title: 'Runbook', spaceId: 'sp1', number: n, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer, sessionId });
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
+    documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at }] }] };
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? tree
+    : path.endsWith('/changes') ? { changes: [change(3, 's-here', 'this-box'), change(2, 's-far', 'MacBook')] }
+    : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/mentions') ? { documents: [] }
+    : path === 'teams/a' ? { members: [] } : Promise.reject(new Error('Unavailable')));
+  try {
+    await mount(); await pick(); await navTo('知识库');
+    // A change from a session of this DSH names it and opens it; one from elsewhere names the computer.
+    const feed = document.querySelector('.twui-kb-feed')!.textContent!;
+    expect(feed).toContain('Lee的智能体 · 本机会话「Release prep」');
+    expect(feed).toContain('Lee的智能体 · 在 MacBook 上');
+    await click('本机会话「Release prep」');
+    expect(host.uiWorkspace.openSession).toHaveBeenCalledWith('s-here');
+    // A question for the knowledge base starts a session with the assistant, typed in and unsent.
+    await input('input[aria-label="问知识库"]', '发版流程是怎样的？');
+    await act(async () => { document.querySelector<HTMLFormElement>('.twui-kb-ask')!.requestSubmit(); });
+    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: '根据团队知识库回答，并注明用到的文档：发版流程是怎样的？', whenDraftExists: 'replace' });
+    // A space a member only reads still offers the agent's tasks.
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-item-trigger')].find(b => b.textContent === 'Handbook')!.click(); });
+    await click('让智能体处理');
+    await click('找出过时文档');
+    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a',
+      prompt: '团队知识空间「Handbook」（空间 sp1）。\n\n逐篇看一遍，列出看起来已经过时或者彼此重复的文档，并说明原因。', whenDraftExists: 'replace' });
+    expect(document.querySelector('.twui-agent-menu')).toBeNull();
+  } finally { sessionsById = {}; }
 });
 
 test('the workbench shows what waits for the member in the team’s knowledge, and the team’s artifacts by list', async () => {

@@ -12,7 +12,7 @@ import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
-import { ago, Byline, open, personName, useRead } from './common.js';
+import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
 import { TeamArtifacts } from './Artifacts.js';
 import { TeamKnowledgeBrowser } from './Knowledge.js';
 
@@ -295,6 +295,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   }, [authenticated, selectedTeam, team]);
 
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
+  const agent = useAgentEntry(dsh, state, team, t);
 
   if (!state) {
     return (
@@ -368,9 +369,9 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           </>)
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
-          : shown === 'knowledge' ? <TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
-            local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} />
-          : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div>
+          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
+            local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div></Agent.Provider>
           : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
@@ -1258,6 +1259,27 @@ function startSession(dsh: Host, preset: PanelPreset, state: PanelState, prompt?
   const workspace = workspaceAt(dsh, state.teams.find(team => team.id === preset.teamId)?.workspace);
   const agentPreset = `team:${preset.teamId}:${preset.id}`;
   dsh.uiWorkspace.startSession(workspace?.workspaceId, prompt === undefined ? { agentPreset } : { agentPreset, prompt, whenDraftExists: 'replace' });
+}
+
+/**
+ * The browsed team's agent, as the knowledge and artifact pages reach it: its assistant (else its first preset) starts
+ * a session when nothing stops it; a session of this DSH is found by the id the platform recorded on a change.
+ */
+function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t: Translate): AgentEntry {
+  // The sessions' ids and titles as one string, so a list read again unchanged is the same snapshot.
+  const listed = useSyncExternalStore(dsh.sessions.list.subscribe, () =>
+    JSON.stringify(Object.values(dsh.sessions.list.getSnapshot().byId).map(x => [x.id, x.title || x.displayTitle || x.id])));
+  const sessions = useMemo(() => new Map(JSON.parse(listed) as [string, string][]), [listed]);
+  const presets = state?.presets.filter(p => p.teamId === team) ?? [];
+  const preset = presets.find(p => p.assistant) ?? presets[0];
+  const ready = !!state && !!preset && !presetState(t, preset, state).blocked;
+  return useMemo<AgentEntry>(() => ({
+    start: ready ? (prompt: string) => startSession(dsh, preset!, state!, prompt) : undefined,
+    session(id) {
+      const title = id ? sessions.get(id) : undefined;
+      return title === undefined ? undefined : { title, open: () => dsh.uiWorkspace.openSession(id) };
+    },
+  }), [dsh, preset, state, ready, sessions]);
 }
 
 /**

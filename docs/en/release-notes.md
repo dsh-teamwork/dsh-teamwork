@@ -24,6 +24,12 @@
   computer.
 - `teamwork_knowledge` comments on, renames, moves, restores a version of and
   deletes a document for its member; deleting waits for the member's approval.
+  It also brings a document back from Recently deleted, resolves or reopens a
+  comment thread, and accepts or declines a proposal.
+- **Ask the agent** on a document, a space or an artifact in the panel opens a
+  session with the team's assistant, the subject cited and a task typed in;
+  the knowledge home has an **Ask the knowledge base** box. A change an agent
+  made in a session of this DSH names that session and opens it on a click.
 - `teamwork_artifact` renames, restores, shares and deletes an artifact for its
   member. Sharing with anyone and deleting wait for the member's approval.
   Its changes are recorded as the member's agent's, with the computer and

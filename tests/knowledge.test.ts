@@ -747,6 +747,38 @@ describe('the agent manages a document as its member', () => {
     await expect(tool().execute({ action: 'comment', documentId: 'd1', body: '' }, exec)).rejects.toThrow();
   });
 
+  it('resolves a thread, brings a document back from Recently deleted, and decides proposals', async () => {
+    const { tool, exec, asked } = managing((method, path) =>
+      method === 'GET' ? { status: 200, body: doc }
+      : path.endsWith('/deleted/d1/restore') ? { status: 200, body: { title: 'Runbook' } }
+      : path.endsWith('/p1/accept') ? { status: 200, body: { documentId: 'd1', documentTitle: 'Runbook', version: 5 } }
+      : path.endsWith('/p2/decline') ? { status: 200, body: { documentId: 'd1', documentTitle: 'Runbook', version: 0 } }
+      : path.endsWith('/p3/accept') ? { status: 409, body: { error: 'knowledge_stale' } }
+      : { status: 200, body: {} });
+    const resolved = await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1' }, exec);
+    expect(resolved).toMatchObject({ done: 'resolve', commentId: 'c1' });
+    expect(tool().output.render({}, resolved)[0].text).toContain('Resolved comment c1');
+    expect(await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1', resolved: false }, exec)).toMatchObject({ done: 'reopen' });
+    const back = await tool().execute({ action: 'undelete', documentId: 'd1' }, exec);
+    expect(back).toEqual({ teamId: 'a', documentId: 'd1', title: 'Runbook', done: 'undelete' });
+    expect(tool().output.render({}, back)[0].text).toContain('from Recently deleted');
+    const accepted = await tool().execute({ action: 'decide', proposalId: 'p1', decision: 'accept', teamId: 'a' }, exec);
+    expect(accepted).toMatchObject({ done: 'accept', version: 5, title: 'Runbook', proposalId: 'p1' });
+    expect(tool().output.render({}, accepted)[0].text).toContain('version 5');
+    expect(await tool().execute({ action: 'decide', proposalId: 'p2', decision: 'decline', reason: 'Covered elsewhere', teamId: 'a' }, exec)).toMatchObject({ done: 'decline' });
+    await expect(tool().execute({ action: 'decide', proposalId: 'p3', decision: 'accept', teamId: 'a' }, exec)).rejects.toThrow(/no longer current/);
+    await expect(tool().execute({ action: 'decide', proposalId: 'p1', decision: 'accept', reason: 'x', teamId: 'a' }, exec)).rejects.toThrow();
+    expect(asked.filter(a => a[0] !== 'GET').map(a => a.slice(0, 3))).toEqual([
+      ['PATCH', 'teams/a/knowledge/comments/c1', { resolved: true }],
+      ['PATCH', 'teams/a/knowledge/comments/c1', { resolved: false }],
+      ['POST', 'teams/a/knowledge/deleted/d1/restore', {}],
+      ['POST', 'teams/a/knowledge/proposals/p1/accept', {}],
+      ['POST', 'teams/a/knowledge/proposals/p2/decline', { reason: 'Covered elsewhere' }],
+      ['POST', 'teams/a/knowledge/proposals/p3/accept', {}],
+    ]);
+    expect(asked.every(a => (a[3] as { actor: string }).actor === 'agent')).toBe(true);
+  });
+
   it('finds a document outside the copy in the named team, and words a refusal the agent can act on', async () => {
     const { tool, exec, asked } = managing((method) => (method === 'GET' ? { status: 200, body: doc } : { status: 403, body: { error: 'knowledge_space_reviews' } }));
     await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X', teamId: 'b' }, exec)).rejects.toThrow(/reviews its agents' changes/);

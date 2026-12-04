@@ -311,7 +311,7 @@ export const css = String.raw`
 /* Inside a scrolling strip the ring is drawn inward, as DSH's segmented control does, so the strip never clips it. */
 .twui :is(.twui-nav-item, .twui-tab, .twui-nav-team-mark):focus-visible { outline-offset: -2px; }
 .twui .twui-item-trigger:focus-visible::after { outline: var(--twui-focus-width) solid var(--twui-focus); outline-offset: 2px; }
-.twui-item[data-clickable] .twui-item-actions > * { position: relative; z-index: 1; }
+.twui-item[data-clickable] .twui-item-actions > *, .twui-item[data-clickable] .twui-link { position: relative; z-index: 1; }
 .twui-item-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; padding: 12px 14px; align-items: start; }
 .twui-item-main[data-no-icon] { grid-template-columns: minmax(0, 1fr) auto; }
 /* DSH's icon frame: a hairline square on the ground, the glyph in secondary ink. */
@@ -694,6 +694,10 @@ export const css = String.raw`
 .twui-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .twui-kb-editbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; background: var(--twui-bg); border-bottom: 1px solid var(--twui-border); font-size: 12px; }
 .twui-kb-editbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
+.twui-agent-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 10px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); }
+.twui-agent-menu > .twui-subtle { margin-inline-end: auto; }
+.twui-kb-ask { display: flex; align-items: center; gap: 8px; }
+.twui-kb-ask > :first-child { flex: 1; min-width: 0; }
 .twui-kb-conflict { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--twui-warning); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
 .twui-kb-conflict p { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
 .twui-kb-conflict .twui-kb-editbar-actions { margin-inline-start: 0; }
