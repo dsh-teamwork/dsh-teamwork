@@ -1,9 +1,12 @@
 /**
  * `teamwork_artifact`: the agent publishes an artifact it made (a report, a deck, a dashboard, a diagram) to its
- * team's server, private to the member whose session made it (docs/tech/artifacts.md in the platform repository). The
- * tool never shares: only a person does, in the console or the app, so nothing an agent reads can get an artifact
- * shared. Its result carries no content, only the console link the agent gives the member; clients find the artifact
- * through `presentationMeta`, which DSH keeps in the session beside the model's text.
+ * team's server, private to the member whose session made it (docs/tech/artifacts.md in the platform repository), and
+ * looks after it as the member could in the console: renames it, restores a version, shares it, deletes it (platform
+ * ADR 0090: an agent acts as its member, and each change records that it did, from which computer and session).
+ * Sharing it with anyone and deleting it wait for the member's approval in DSH, so nothing an agent reads can get an
+ * artifact shared or removed by itself; making it private again does not. Its result carries no content, only the
+ * console link the agent gives the member; clients find the artifact through `presentationMeta`, which DSH keeps in
+ * the session beside the model's text.
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -23,7 +26,9 @@ const entries: Record<Kind, string> = { html: 'index.html', svg: 'index.svg' };
 
 const input = z
   .object({
-    action: z.enum(['create', 'update', 'open', 'list']),
+    action: z.enum(['create', 'update', 'open', 'list', 'rename', 'restore', 'share', 'delete']),
+    sharing: z.enum(['private', 'members', 'team']).optional(),
+    members: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
     list: z.enum(['mine', 'shared', 'all']).optional(),
     before: z.string().min(1).max(100).optional(),
     artifactId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
@@ -37,11 +42,45 @@ const input = z
     directory: z.string().min(1).optional(),
   })
   .strict()
-  .refine((v) => v.action === 'list' ? v.kind === undefined && v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined, 'list takes only list, before and teamId')
-  .refine((v) => v.action === 'list' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
+  .refine((v) => !managing(v.action) || (!!v.artifactId && v.kind === undefined && v.content === undefined && v.directory === undefined && v.list === undefined && v.before === undefined),
+    'rename, restore, share and delete take artifactId and their own fields')
+  .refine((v) => v.action !== 'rename' || !!v.title, 'rename needs a title')
+  .refine((v) => v.action !== 'restore' || !!v.version, 'restore needs the version to restore')
+  .refine((v) => v.action === 'share' ? !!v.sharing && (v.sharing === 'members') === !!v.members?.length : v.sharing === undefined && v.members === undefined,
+    'share needs sharing, and members exactly when sharing is members')
+  .refine((v) => managing(v.action) || (v.action === 'list' ? v.kind === undefined && v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined), 'list takes only list, before and teamId')
+  .refine((v) => managing(v.action) || v.action === 'list' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
   .refine((v) => v.action !== 'create' || (!!v.title && !v.artifactId), 'create needs a title')
   .refine((v) => v.action !== 'update' || (!!v.artifactId && v.baseVersion !== undefined), 'update needs artifactId and baseVersion');
 export type ArtifactInput = z.infer<typeof input>;
+
+/** The actions that change an artifact already published, as its member could in the console. */
+function managing(action: string) { return action === 'rename' || action === 'restore' || action === 'share' || action === 'delete'; }
+
+/**
+ * Whether a call waits for the member's approval: sharing an artifact with anyone, and deleting one. Making it private
+ * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
+ */
+export function artifactNeedsApproval(raw: unknown): { action: 'share' | 'delete'; artifactId: string; sharing?: string; members?: string[] } | null {
+  const v = input.safeParse(raw);
+  if (!v.success) return null;
+  if (v.data.action === 'delete') return { action: 'delete', artifactId: v.data.artifactId! };
+  if (v.data.action === 'share' && v.data.sharing !== 'private') return { action: 'share', artifactId: v.data.artifactId!, sharing: v.data.sharing, members: v.data.members };
+  return null;
+}
+
+/** The words of the approval DSH shows the member, in English and Chinese. */
+export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApproval>>, title: string) {
+  if (ask.action === 'delete') return {
+    en: `Let the agent delete the artifact "${title}"? It moves to Recently deleted, where you can restore it for 30 days.`,
+    'zh-CN': `允许智能体删除共享页面“${title}”？它会移到最近删除，30 天内可以恢复。`,
+  };
+  const whom = ask.sharing === 'team' ? { en: 'everyone in the team', zh: '全队' } : { en: ask.members!.join(', '), zh: ask.members!.join('、') };
+  return {
+    en: `Let the agent share the artifact "${title}" with ${whom.en}? They can open it and have their agents add versions.`,
+    'zh-CN': `允许智能体把共享页面“${title}”共享给${whom.zh}？他们可以打开它，并能让自己的智能体加新版本。`,
+  };
+}
 
 /**
  * The team an artifact goes to: the session's team preset's, else the member's only team, else the one the agent
@@ -139,6 +178,71 @@ export function listText(artifacts: ArtifactListed[], next: string | null) {
   ].join('\n');
 }
 
+/** What a change to a published artifact says to the agent. */
+export function doneText(v: { done: string; artifactId: string; title?: string; version?: number; sharing?: string; url?: string }) {
+  const name = v.title ? `"${v.title}"` : `artifact ${v.artifactId}`;
+  switch (v.done) {
+    case 'renamed': return `Renamed artifact ${v.artifactId} to ${name}: ${v.url}`;
+    case 'restored': return `Restored ${name}: version ${v.version} is now its newest, a copy of the one asked for: ${v.url}`;
+    case 'shared': return `${name} is now ${v.sharing === 'private' ? 'private to its owner' : v.sharing === 'team' ? 'readable by everyone in the team' : 'readable by the members chosen'}: ${v.url}`;
+    default: return `Moved ${name} to Recently deleted. The member can restore it in the console's Artifacts for 30 days.`;
+  }
+}
+
+type Acting = { sessionId: string; computer: string };
+
+/** A platform request for a change to an artifact, as the agent acting for its member; a refusal throws its code. */
+async function call(client: TeamworkClient, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, acting: Acting, signal: AbortSignal) {
+  const got = await client.teamApi(method, path, '', body, { actor: 'agent', ...acting }, signal);
+  if (got.status >= 400) {
+    const code = got.body && typeof got.body === 'object' ? String((got.body as { error?: unknown }).error ?? '') : '';
+    throw new ArtifactError(got.status, code, '');
+  }
+  return got.body as Record<string, unknown>;
+}
+
+/** Renames, restores, shares or deletes an artifact, in the words a refusal deserves. */
+async function manage(client: TeamworkClient, teamId: string, args: ArtifactInput, acting: Acting, signal: AbortSignal) {
+  const base = `teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(args.artifactId!)}`;
+  const url = artifactUrl(client.endpoint, teamId, args.artifactId!);
+  try {
+    if (args.action === 'rename') {
+      await call(client, 'PATCH', base, { title: args.title }, acting, signal);
+      return { teamId, artifactId: args.artifactId!, title: args.title, url, done: 'renamed' };
+    }
+    if (args.action === 'restore') {
+      const made = await call(client, 'POST', `${base}/versions/${args.version}/restore`, {}, acting, signal);
+      return { teamId, artifactId: args.artifactId!, version: Number(made.version), ...(typeof made.title === 'string' ? { title: made.title } : {}), url, done: 'restored' };
+    }
+    if (args.action === 'share') {
+      const members = args.sharing === 'members' ? await memberIds(client, teamId, args.members!, acting, signal) : undefined;
+      await call(client, 'PUT', `${base}/sharing`, members ? { mode: 'members', members } : { mode: args.sharing }, acting, signal);
+      return { teamId, artifactId: args.artifactId!, sharing: args.sharing, url, done: 'shared' };
+    }
+    await call(client, 'DELETE', base, undefined, acting, signal);
+    return { teamId, artifactId: args.artifactId!, done: 'deleted' };
+  } catch (error) {
+    if (!(error instanceof ArtifactError)) throw error;
+    if (error.status === 404) throw new Error(`Artifact ${args.artifactId}${args.action === 'restore' ? ` version ${args.version}` : ''} is not one this member may read`);
+    if (error.status === 403) throw new Error(args.action === 'rename' || args.action === 'restore' ? 'Only its owner can do that' : 'Only its owner or the team\'s admin can do that');
+    if (error.code === 'artifact_sharing_widened') throw new Error('As the team\'s admin the member can only narrow who reads it; its owner widens it');
+    if (error.code === 'artifact_member_not_in_team') throw new Error('Someone named is not in the team');
+    throw error;
+  }
+}
+
+/** The account ids of teammates named by handle (`@ada` or `ada`) or by name; an unknown one is refused with the choices. */
+async function memberIds(client: TeamworkClient, teamId: string, named: string[], acting: Acting, signal: AbortSignal) {
+  const team = await call(client, 'GET', `teams/${encodeURIComponent(teamId)}`, undefined, acting, signal);
+  const members = z.array(z.object({ userId: z.string(), handle: z.string(), name: z.string().nullish() }).passthrough()).parse(team.members);
+  return named.map((who) => {
+    const key = who.replace(/^@/, '').toLocaleLowerCase();
+    const found = members.filter((m) => m.handle.toLocaleLowerCase() === key || m.name?.toLocaleLowerCase() === key);
+    if (found.length !== 1) throw new Error(`No one teammate is ${who}; name them by handle: ${members.map((m) => `@${m.handle}${m.name ? ` (${m.name})` : ''}`).join(', ')}`);
+    return found[0].userId;
+  });
+}
+
 export interface ArtifactToolOptions {
   client: TeamworkClient;
   preset: (agent: Agent) => PresetContext | undefined;
@@ -146,6 +250,21 @@ export interface ArtifactToolOptions {
 
 export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions) {
   const { client, preset } = options;
+  // Sharing with anyone and deleting wait for the member, whatever any other policy allows; a refusal stands.
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (exec.name !== 'teamwork_artifact') return next();
+    const ask = artifactNeedsApproval(exec.arguments);
+    const policy = await next();
+    if (!ask || policy.kind === 'deny' || policy.kind === 'cancel') return policy;
+    let title = ask.artifactId;
+    try {
+      const teamId = artifactTeam(client.current(), exec.agent ? preset(exec.agent)?.teamId : undefined, (exec.arguments as { teamId?: string }).teamId);
+      const got = await client.teamApi('GET', `teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(ask.artifactId)}`, '', undefined, { actor: 'agent' }, exec.signal);
+      if (got.status === 200 && typeof (got.body as { title?: unknown }).title === 'string') title = (got.body as { title: string }).title;
+    } catch { /* the approval names the artifact by its id */ }
+    const words = approvalText(ask, title);
+    return { kind: 'ask' as const, reason: words.en, displayReason: words };
+  });
   ctx.effect(() =>
     ctx.tools.register({
       name: 'teamwork_artifact',
@@ -155,18 +274,22 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         'Give content for a single file, or directory for a folder in this workspace. create makes a new artifact, private to the member; update adds a version on top of baseVersion; ' +
         'list finds artifacts to change: the member\'s own (the default), those shared with them, or with all every one of the team for its administrator, newest change first; continue with before. ' +
         'open writes a version of an artifact the member may read into a new folder of this workspace, to change it and update it. ' +
-        'You cannot share an artifact: the member shares it themselves.',
+        'As the member could in the console: rename gives one they own a new title; restore makes an earlier version the newest again; ' +
+        'share sets who reads one they own: private, members (by their handles) or team; delete moves one to Recently deleted, where the member can restore it for 30 days. ' +
+        'Sharing with anyone and deleting wait for the member to approve them; do either only when the member asked.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['create', 'update', 'open', 'list'] },
+          action: { type: 'string', enum: ['create', 'update', 'open', 'list', 'rename', 'restore', 'share', 'delete'] },
+          sharing: { type: 'string', enum: ['private', 'members', 'team'], description: 'share: who reads it' },
+          members: { type: 'array', items: { type: 'string' }, description: "share with members: the teammates' handles" },
           list: { type: 'string', enum: ['mine', 'shared', 'all'], description: 'list: whose artifacts' },
           before: { type: 'string', description: "list: the previous page's next" },
-          artifactId: { type: 'string', description: 'update and open: the artifact' },
-          version: { type: 'integer', minimum: 1, description: 'open: the version to open' },
+          artifactId: { type: 'string', description: 'Every action but create and list: the artifact' },
+          version: { type: 'integer', minimum: 1, description: 'open: the version to open; restore: the version to make the newest' },
           baseVersion: { type: 'integer', minimum: 1, description: 'update: the version your change starts from' },
           teamId: { type: 'string', description: "Only when asked to choose: one of the member's teams" },
-          title: { type: 'string', maxLength: 120 },
+          title: { type: 'string', maxLength: 120, description: 'create and rename' },
           kind: { type: 'string', enum: [...kinds] },
           note: { type: 'string', maxLength: 200, description: 'One line on what this version is' },
           content: { type: 'string', description: "The entry file's text" },
@@ -182,20 +305,25 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
             teamId: { type: 'string' }, artifactId: { type: 'string' }, version: { type: 'integer' }, title: { type: 'string' }, kind: { type: 'string' }, url: { type: 'string' },
             directory: { type: 'string' }, files: { type: 'array', items: { type: 'string' } },
             artifacts: { type: 'array', items: { type: 'object', additionalProperties: true } }, next: { type: 'string' },
+            done: { type: 'string' }, sharing: { type: 'string' },
           },
           required: ['teamId'],
           additionalProperties: false,
         },
         render: (_args, value) => {
-          const v = value as unknown as { artifactId: string; version: number; title?: string; url?: string; directory?: string; files?: string[]; artifacts?: ArtifactListed[]; next?: string | null };
+          const v = value as unknown as { artifactId: string; version: number; title?: string; url?: string; directory?: string; files?: string[]; artifacts?: ArtifactListed[]; next?: string | null; done?: string; sharing?: string };
           if (v.artifacts) return [{ type: 'text', text: listText(v.artifacts, v.next ?? null) }];
+          if (v.done) return [{ type: 'text', text: doneText(v as { done: string; artifactId: string; title?: string; version?: number; sharing?: string; url?: string }) }];
           const text = v.files
             ? `Opened artifact ${v.artifactId}, version ${v.version}, into ${v.directory}: ${v.files.join(', ')}. Change it there, then publish with action update, artifactId ${v.artifactId} and baseVersion ${v.version}.`
             : `Published "${v.title}" as artifact ${v.artifactId}, version ${v.version}, at ${v.url} — give the member this link to open it. It is private to them until they share it there.`;
           return [{ type: 'text', text }];
         },
         // Only a published artifact is a card in the conversation; an opened one is the agent's working copy.
-        presentationMeta: (_args, value) => ((value as { files?: unknown; artifacts?: unknown }).files || (value as { artifacts?: unknown }).artifacts ? null : { teamworkArtifact: value }),
+        presentationMeta: (_args, value) => {
+          const v = value as { files?: unknown; artifacts?: unknown; done?: string };
+          return v.files || v.artifacts || v.done === 'deleted' ? null : { teamworkArtifact: value };
+        },
       },
       async execute(raw, exec) {
         const args = input.parse(raw);
@@ -211,6 +339,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
             artifacts: page.artifacts.map(a => ({ artifactId: a.id, title: a.title, kind: a.kind, version: a.currentVersion, owner: a.owner.name ?? a.owner.id, updatedAt: a.updatedAt, sharing: a.sharing, url: artifactUrl(client.endpoint, teamId, a.id) })),
           };
         }
+        if (managing(args.action)) return manage(client, teamId, args, { sessionId, computer: hostname().slice(0, 64) }, exec.signal);
         if (args.action === 'open') {
           if (!cwd) throw new Error('This session has no workspace to open an artifact into');
           const opened = await client.readArtifact(teamId, args.artifactId!, args.version!, exec.signal).catch((error) => {
