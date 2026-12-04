@@ -240,8 +240,12 @@ words of its text, or in reply to a thread), renames or moves it, restores an
 earlier version as the next one, which undoes a change and keeps every version,
 or deletes it to Recently deleted, where it can also bring one back; deleting
 waits for your approval in DSH. It resolves or reopens a comment thread, and
-accepts a proposal or declines it with a reason, as an editor of the space can;
-in a space that reviews its agents' changes it only proposes. Each is recorded
+accepts a proposal or declines it with a reason, as an editor of the space can.
+In a space it makes, renames and deletes empty folders, and changes who reads
+and edits it: the whole team or only named members, with members added or
+taken out by handle. Letting more people in waits for your approval in DSH;
+taking people out does not. In a space that reviews its agents' changes it
+only proposes. Each is recorded
 as your agent's, with the computer and session.
 Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
-import { folderByNames, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
+import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
 import { knowledgeGuide } from '../src/preset-context.js';
 
 test('a path segment is safe on every file system and never hidden', () => {
@@ -705,7 +705,7 @@ describe('the agent manages a document as its member', () => {
       current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }, { teamId: 'b', teamName: 'B' }] }),
       teamApi: async (method: string, path: string, _query: string, body: unknown, acting: unknown) => { asked.push([method, path, body, acting]); return answer(method, path, body); },
     };
-    const knowledge = { find: (id: string) => (id === 'd1' ? { teamId: 'a' } : undefined), status: () => ({ spaces: [] }) };
+    const knowledge = { find: (id: string) => (id === 'd1' ? { teamId: 'a' } : undefined), status: () => ({ spaces: [{ teamId: 'a', id: 'sp', name: 'Handbook', synced: true }] }) };
     let tool: any, gate: any;
     registerKnowledgeTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never,
       { client: client as never, knowledge: knowledge as never });
@@ -787,7 +787,7 @@ describe('the agent manages a document as its member', () => {
   });
 
   it('waits for the member before it deletes, naming the document; nothing else waits', async () => {
-    expect(knowledgeNeedsApproval({ action: 'delete', documentId: 'd1' })).toEqual({ documentId: 'd1' });
+    expect(knowledgeNeedsApproval({ action: 'delete', documentId: 'd1' })).toEqual({ action: 'delete', documentId: 'd1' });
     expect(knowledgeNeedsApproval({ action: 'rename', documentId: 'd1', title: 'x' })).toBeNull();
     expect(knowledgeNeedsApproval({ action: 'propose', documentId: 'd1' })).toBeNull();
     expect(knowledgeApprovalText('Runbook')['zh-CN']).toContain('“Runbook”');
@@ -799,6 +799,56 @@ describe('the agent manages a document as its member', () => {
     expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'comment', documentId: 'd1', body: 'x' }, ...exec }, allow)).toEqual({ kind: 'allow' });
     expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'delete', documentId: 'd1' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
     expect(await gate()({ name: 'other', arguments: {}, ...exec }, allow)).toEqual({ kind: 'allow' });
+  });
+
+  it('makes, renames and deletes a folder in a space named as the copy names it', async () => {
+    const { tool, exec, asked } = managing((method, path) =>
+      method === 'GET' ? { status: 200, body: tree }
+      : method === 'DELETE' && path.endsWith('/folders/f1') ? { status: 409, body: { error: 'knowledge_folder_not_empty' } }
+      : { status: method === 'POST' ? 201 : 200, body: { id: 'f9' } });
+    const made = await tool().execute({ action: 'folder', space: 'Handbook', op: 'create', folders: ['Ops', 'Drills'] }, exec);
+    expect(made).toMatchObject({ teamId: 'a', space: 'Handbook', folder: 'Ops / Drills', done: 'folder-create' });
+    expect(tool().output.render({}, made)[0].text).toContain('Made the folder Ops / Drills in space Handbook');
+    expect(await tool().execute({ action: 'folder', space: 'sp', op: 'rename', folders: ['Ops', 'On call'], name: 'Pager' }, exec)).toMatchObject({ folder: 'Ops / Pager' });
+    await tool().execute({ action: 'folder', space: 'Handbook', op: 'delete', folders: ['Ops', 'On call'] }, exec);
+    await expect(tool().execute({ action: 'folder', space: 'Handbook', op: 'delete', folders: ['Ops'] }, exec)).rejects.toThrow(/only an empty folder is deleted/);
+    await expect(tool().execute({ action: 'folder', space: 'Handbook', op: 'rename', folders: ['Ops'] }, exec)).rejects.toThrow();
+    await expect(tool().execute({ action: 'folder', space: 'Nowhere', op: 'create', folders: ['X'] }, exec)).rejects.toThrow(/No space Nowhere/);
+    expect(asked.filter(a => a[0] !== 'GET').map(a => a.slice(0, 3))).toEqual([
+      ['POST', 'teams/a/knowledge/folders', { spaceId: 'sp', parentId: 'f1', name: 'Drills' }],
+      ['PATCH', 'teams/a/knowledge/folders/f2', { name: 'Pager' }],
+      ['DELETE', 'teams/a/knowledge/folders/f2', undefined],
+      ['DELETE', 'teams/a/knowledge/folders/f1', undefined],
+    ]);
+  });
+
+  it('changes a space’s access from what it is, by handle, and waits for the member when it lets more people in', async () => {
+    const members = { members: [{ userId: 'u1', handle: 'ada' }, { userId: 'u2', handle: 'bo' }, { userId: 'u3', handle: 'cy' }] };
+    const { tool, gate, exec, asked } = managing((method, path, body) =>
+      path === 'teams/a' ? { status: 200, body: members }
+      : method === 'GET' ? { status: 200, body: { reading: 'members', readers: ['u1', 'u2'], editors: ['u3'] } }
+      : { status: 200, body: body as object });
+    const changed = await tool().execute({ action: 'access', space: 'Handbook', editors: ['@Bo'], remove: ['cy'] }, exec);
+    expect(asked.at(-1)!.slice(0, 3)).toEqual(['PUT', 'teams/a/knowledge/spaces/sp/access', { reading: 'members', readers: ['u1'], editors: ['u2'] }]);
+    expect(changed).toEqual({ teamId: 'a', space: 'Handbook', done: 'access', reading: 'members', readers: ['@ada'], editors: ['@bo'] });
+    expect(tool().output.render({}, changed)[0].text).toContain('its members only, readers @ada; its editors: @bo');
+    await tool().execute({ action: 'access', space: 'Handbook', reading: 'team' }, exec);
+    expect(asked.at(-1)![2]).toEqual({ reading: 'team', readers: [], editors: ['u3'] });
+    await expect(tool().execute({ action: 'access', space: 'Handbook', readers: ['zed'] }, exec)).rejects.toThrow(/No member @zed in the team; the members: @ada, @bo, @cy/);
+    await expect(tool().execute({ action: 'access', space: 'Handbook' }, exec)).rejects.toThrow();
+    const refused = managing(() => ({ status: 403, body: { error: 'knowledge_not_editor' } }));
+    await expect(refused.tool().execute({ action: 'access', space: 'Handbook', remove: ['cy'] }, refused.exec)).rejects.toThrow('Not done: The member does not edit space Handbook, so their agent cannot change it; an editor of the space can');
+
+    // Letting the whole team or anyone in waits; taking people out or narrowing does not.
+    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', remove: ['cy'] })).toBeNull();
+    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', reading: 'members' })).toBeNull();
+    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', reading: 'team', editors: ['@bo'] })).toEqual({ action: 'access', space: 'Handbook', teamId: undefined, team: true, readers: [], editors: ['bo'] });
+    const allow = async () => ({ kind: 'allow' });
+    const asking = await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', readers: ['ada'] }, ...exec }, allow);
+    expect(asking.kind).toBe('ask');
+    expect(asking.displayReason.en).toBe('Let the agent open the knowledge space "Handbook" to more people? After this, @ada will read it.');
+    expect(knowledgeAccessApprovalText('Handbook', { team: true, readers: [], editors: ['bo'] })['zh-CN']).toBe('允许智能体扩大知识空间“Handbook”的访问范围？之后全队都能读；@bo 能编辑。');
+    expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', remove: ['ada'] }, ...exec }, allow)).toEqual({ kind: 'allow' });
   });
 
   it('follows folder names from the space root', () => {
