@@ -254,10 +254,20 @@ The panel's **Knowledge** page is laid out as the console's. Its home searches
 every document you read, lists what waits on you (proposals to decide,
 documents that mention you), what changed lately and who changed it (a person,
 or their agent and the computer it ran on), and the spaces. A space opens with
-its folders and documents in a tree beside the page, and a document is drawn
-with the console's own editor, read-only: links to other documents open in the
-panel, images and files show in place, and its **History** lists every
-version by whom and from where, and what each one changed. A document the copy
+its folders and documents in a tree beside the page, under the space's name,
+its proposals (a dot while some wait on you), mentions, **Recently deleted**,
+**Settings** and **New document**; each folder's **…** opens it as a table,
+makes a document or folder in it, renames or deletes it. A document is drawn
+with the console's own editor and its parts: a bar across the top leads back
+to the space and shows where the document is and which version, with **Edit**,
+the comments, **History** and **…** (open in the console, move, delete); its
+cover, icon and properties stand over the title; the comments, or its outline,
+are beside the text, and the files and the documents linking to it under it.
+Links to other documents open in the panel, images and files show in place,
+and **History** lists every version by whom and from where, and what each one
+changed. **Open as a table** lists a folder's documents with their properties,
+filtered and sorted. In a narrow panel the tree goes above the page and the
+rail under the text. A document the copy
 on this computer holds opens from it at once, marked **From this computer**,
 and from the server when it answers; its images and files come from the copy
 too. The panel also lists proposals with what each would change, your mentions

@@ -545,29 +545,36 @@ export function NewInSpace({ base, space, kind, folderId, notify, onMade, onClos
   </Confirm>;
 }
 
-/** A space's folders, each renamed or deleted (an empty one) where it stands. */
-export function FolderList({ base, space, notify, onChanged }: { base: string; space: KnowledgeSpace; notify: Notify; onChanged(): void }) {
+/** A folder renamed, from its "…" in the tree. */
+export function RenameFolder({ base, folderId, name, notify, onDone, onClose }: {
+  base: string; folderId: string; name: string; notify: Notify; onDone(): void; onClose(): void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(name);
+  const { busy, act } = useAct(notify);
+  const next = draft.trim();
+  const bad = /[/\\]/.test(draft);
+  const save = () => {
+    if (!next || bad) return;
+    if (next === name) { onClose(); return; }
+    void act('rename', () => api.team('PATCH', `${base}/folders/${encodeURIComponent(folderId)}`, { body: { name: next } })).then(ok => { if (ok) onDone(); });
+  };
+  return <Confirm title={t('kb.manage.renameFolder')} confirmLabel={t('kb.manage.rename')} cancelLabel={t('common.cancel')} busy={busy === 'rename'} onConfirm={save} onCancel={onClose}>
+    <Input data-autofocus value={draft} maxLength={120} aria-label={t('kb.manage.name')} onChange={e => setDraft(e.target.value)} onFocus={e => e.target.select()}
+      onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) save(); }} />
+    {bad && <p className="twui-muted" role="alert">{t('kb.manage.noSlash')}</p>}
+  </Confirm>;
+}
+
+/** A folder deleted, from its "…" in the tree: only an empty one is. */
+export function DeleteFolder({ base, folderId, name, notify, onDone, onClose }: {
+  base: string; folderId: string; name: string; notify: Notify; onDone(): void; onClose(): void;
+}) {
   const t = useT();
   const { busy, act } = useAct(notify);
-  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
-  const folders = folderPaths(space);
-  if (!folders.length) return null;
-  return <section className="twui-stack" aria-label={t('kb.manage.folders')}>
-    <h3 className="twui-kb-h3">{t('kb.manage.folders')}</h3>
-    <ul className="twui-kb-folders">
-      {folders.map(f => <li key={f.id}>
-        <Icon name="layers" size={14} />
-        <span className="twui-subtle">{f.path.slice(0, -1).map(p => `${p} / `).join('')}</span>
-        <NameEditor value={f.path[f.path.length - 1]} label={t('kb.manage.renameFolder')}
-          onSave={name => void act(f.id, () => api.team('PATCH', `${base}/folders/${encodeURIComponent(f.id)}`, { body: { name } }).then(onChanged))} />
-        <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} aria-label={t('kb.manage.deleteFolder')} onClick={() => setDeleting({ id: f.id, name: f.path.join(' / ') })} />
-      </li>)}
-    </ul>
-    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name: deleting.name })} description={t('kb.manage.deleteFolderNote')}
-      confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === deleting.id}
-      onConfirm={() => void act(deleting.id, () => api.team('DELETE', `${base}/folders/${encodeURIComponent(deleting.id)}`).then(onChanged)).then(() => setDeleting(null))}
-      onCancel={() => setDeleting(null)} />}
-  </section>;
+  return <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name })} description={t('kb.manage.deleteFolderNote')}
+    confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === 'delete'} onCancel={onClose}
+    onConfirm={() => void act('delete', () => api.team('DELETE', `${base}/folders/${encodeURIComponent(folderId)}`)).then(ok => { if (ok) onDone(); })} />;
 }
 
 interface Access { reading: 'team' | 'members'; readers: string[]; editors: string[] }

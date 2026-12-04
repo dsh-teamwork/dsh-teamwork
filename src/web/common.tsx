@@ -1,6 +1,6 @@
 /** Small pieces the panel's screens share: reads, times, and how a teammate is named and drawn. */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@dsh-teamwork/ui';
+import { Button, Icon, type IconName } from '@dsh-teamwork/ui';
 import type { PanelPerson } from '../panel.js';
 import { useT, type PanelMessage, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -103,4 +103,34 @@ export function AgentSource({ sessionId, computer }: { sessionId?: string; compu
     </button>;
   }
   return computer ? <>{t('artifacts.onComputer', { computer })}</> : null;
+}
+
+/** One choice in an action menu; `danger` for one that removes something. */
+export type MenuAction = { label: string; icon?: IconName; onSelect(): void; danger?: boolean };
+
+/**
+ * The console's "…" menu (its `ActionMenu`): a quiet icon button that opens a short list of actions under it, shut by
+ * a choice, Escape or a click elsewhere. Nothing to choose, no button.
+ */
+export function ActionMenu({ label, items, icon = 'more' }: { label: string; items: MenuAction[]; icon?: IconName }) {
+  const [shown, setShown] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!shown) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setShown(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setShown(false); box.current?.querySelector('button')?.focus(); } };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); };
+  }, [shown]);
+  if (!items.length) return null;
+  return <span ref={box} className="twui-menu-anchor">
+    <Button size="sm" variant="ghost" icon={icon} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(x => !x)} />
+    {shown && <div className="twui-menu" role="menu" aria-label={label}>
+      {items.map(item => <button key={item.label} type="button" role="menuitem" data-danger={item.danger || undefined}
+        onClick={() => { setShown(false); item.onSelect(); }}>
+        {item.icon && <Icon name={item.icon} size={14} />}<span>{item.label}</span>
+      </button>)}
+    </div>}
+  </span>;
 }

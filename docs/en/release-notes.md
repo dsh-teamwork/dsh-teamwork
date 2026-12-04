@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The panel's **Knowledge** pages follow the console's layout more closely:
+  the tree column has the space's name, its proposals, mentions, Recently
+  deleted and settings as buttons, **New document**, a find, and a **…** menu
+  on each folder; a document has a sticky bar (back to the space, where it is,
+  its version, Edit, comments, History, **…**), its cover, icon and
+  properties, and its comments or outline beside the text; a folder opens as
+  a table; space settings open in a dialog. The parts come from the platform's
+  knowledge package. A narrow panel stacks the columns.
 - The panel's **Knowledge** page is laid out as the console's: a home with
   search, what waits on you, what changed lately and by whom, and the spaces;
   a space's tree beside the page; a document drawn with the console's own

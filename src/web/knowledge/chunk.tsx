@@ -7,11 +7,12 @@
  */
 /// <reference path="./css.d.ts" />
 import {
-  configureKnowledgeUI, KnowledgeDiff, KnowledgeEditor, KnowledgeUIProvider,
-  type AttachmentResolver, type KnowledgeEditorHandle, type Linkable, type MemberResolver, type Mentionable, type Mermaid, type Quote, type WikiResolver,
+  configureKnowledgeUI, coverLook, KnowledgeDiff, KnowledgeEditor, KnowledgeTable, KnowledgeUIProvider, NO_PROPERTIES, Outline as KnowledgeOutline, PageIcon, PageTop,
+  PropertiesRow, headingsOf, readProperties, splitFrontMatter,
+  type AttachmentResolver, type Member, type TableRow, type KnowledgeEditorHandle, type Linkable, type MemberResolver, type Mentionable, type Mermaid, type Quote, type WikiResolver,
 } from '@dsh-teamwork/knowledge-ui';
 import css from '@dsh-teamwork/knowledge-ui/style.css';
-import { forwardRef, type ReactNode } from 'react';
+import { forwardRef, useMemo, type ReactNode } from 'react';
 
 export type { KnowledgeEditorHandle as EditorHandle, Quote };
 
@@ -23,9 +24,12 @@ if (!document.getElementById(STYLE_ID)) {
   document.head.append(style);
 }
 
-/** Hands the chunk how it loads Mermaid, which only the panel's own module can ask DSH for. */
-export function setup(options: { loadMermaid(): Promise<Mermaid> }) {
-  configureKnowledgeUI({ loadMermaid: options.loadMermaid });
+/**
+ * Hands the chunk how it loads Mermaid, which only the panel's own module can ask DSH for, and where Teamwork's covers
+ * are drawn from: the platform serves them beside its console.
+ */
+export function setup(options: { loadMermaid(): Promise<Mermaid>; coverUrl?(id: string): string }) {
+  configureKnowledgeUI({ loadMermaid: options.loadMermaid, coverUrl: options.coverUrl });
 }
 
 export type Locale = 'en' | 'zh-CN';
@@ -89,3 +93,51 @@ export const Editor = forwardRef<KnowledgeEditorHandle, EditorProps>(function Ed
 export function Diff({ locale, ...props }: { locale: Locale; before: string; after: string; beforeLabel: string; afterLabel: string }) {
   return <Scope locale={locale}><KnowledgeDiff {...props} /></Scope>;
 }
+
+/** A document's properties as its front matter gives them, or none when it gives none the console reads. */
+function propertiesOf(text: string) {
+  return readProperties(splitFrontMatter(text).frontMatter) ?? NO_PROPERTIES;
+}
+
+/**
+ * The top of a document's page as the console draws it for a reader: its cover across the page, its icon beside the
+ * title (`children`), and the properties under them. The page's column is a width container, which the cover spans.
+ */
+export function Top({ locale, text, coverImage, members, children }: {
+  locale: Locale; text: string; coverImage(name: string): string | null; members: readonly Member[]; children: ReactNode;
+}) {
+  const properties = propertiesOf(text);
+  const none = () => {};
+  return <Scope locale={locale}>
+    <PageTop icon={properties.icon} editable={false} look={coverLook(properties.cover, coverImage)} onIcon={none} cover={properties.cover} onCover={none}
+      onUpload={none} uploading={false}>{children}</PageTop>
+    <PropertiesRow members={members} properties={properties} />
+  </Scope>;
+}
+
+/** A page's icon in a list: Teamwork's drawn, an emoji as written, else `fallback`. */
+export function Glyph({ icon, fallback }: { icon: string; fallback: ReactNode }) {
+  return <span className="kui teamwork-kui-glyph"><PageIcon icon={icon} small fallback={fallback} /></span>;
+}
+
+/** Whether a body has headings enough for an outline: two or more. */
+export const hasOutline = (body: string) => headingsOf(body).length > 1;
+
+/** The body's headings, the one being read marked as the panel scrolls (`scroller`); nothing for fewer than two. */
+export function Outline({ locale, body, scroller }: { locale: Locale; body: string; scroller: HTMLElement | null }) {
+  const headings = useMemo(() => headingsOf(body), [body]);
+  if (headings.length < 2) return null;
+  return <Scope locale={locale}><KnowledgeOutline headings={headings} scroller={scroller} offset={72} hash={false} /></Scope>;
+}
+
+/** A folder as a table, its titles opening their documents in the panel. */
+export function Table({ locale, heading, rows, members, error, onOpen }: {
+  locale: Locale; heading: string; rows: readonly TableRow[] | undefined; members: readonly Member[]; error?: ReactNode; onOpen(id: string): void;
+}) {
+  return <Scope locale={locale}>
+    <KnowledgeTable heading={heading} rows={rows} members={members} error={error}
+      link={(id, children, className) => <button type="button" className={`${className} teamwork-kui-link`} onClick={() => onOpen(id)}>{children}</button>} />
+  </Scope>;
+}
+
+export type { TableRow };
