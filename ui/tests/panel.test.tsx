@@ -34,6 +34,8 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
   <button onClick={() => props.onPick('ws-work')}>Pick Work</button>
   <button onClick={() => props.onPick('ws-new')}>Add workspace…</button>
 </div> : null;
+// jsdom does not scroll; the knowledge pages scroll the panel back to the top as they change.
+Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
 beforeEach(() => { vi.resetAllMocks(); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.inbox).mockResolvedValue({ mentions: [], toReview: [], proposals: [], changes: [] }); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
