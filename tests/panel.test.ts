@@ -17,6 +17,8 @@ const ops: PanelOps = {
   searchKnowledge: async () => [],
   inbox: async teamId => { calls.push(['team-inbox', [teamId]]); return { mentions: [], toReview: [], proposals: [], changes: [] }; },
   artifacts: async (teamId, list, before) => { calls.push(['team-artifacts', [teamId, list, before]]); return { artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }; },
+  teamApi: async (method, path, query, body) => { calls.push(['team-api', [method, path, query, body]]); return { status: 200, body: {} }; },
+  artifactView: async (teamId, artifactId, version, parent) => { calls.push(['artifact-view', [teamId, artifactId, version, parent]]); return { path: '/teamwork-a/k/', origin: null, expiresAt: '' }; },
   setWorkspace: async (teamId, path) => { calls.push(['workspace', [teamId, path]]); },
   setServer: async (server) => { calls.push(['server', [server]]); },
   use: async (sessionId, id) => `used ${id} in ${sessionId}`,
@@ -60,7 +62,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-search', 'knowledge-space', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-search', 'knowledge-space', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 
@@ -84,6 +86,21 @@ describe('panel routes', () => {
     expect((await post('team-artifacts', { teamId: 't', list: 'everyone' })).status).toBe(400);
     expect((await post('team-artifacts', { teamId: 't', list: 'mine', before: 7 })).status).toBe(400);
     expect((await post('team-inbox', {})).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('forwards a platform request and a view by their fields, refusing malformed ones before the host', async () => {
+    calls.length = 0;
+    await post('team-api', { method: 'PATCH', path: 'teams/t/artifacts/a', body: { title: 'x' } });
+    await post('team-api', { method: 'GET', path: 'teams/t/artifacts', query: 'list=all' });
+    await post('artifact-view', { teamId: 't', artifactId: 'a', version: 2, parent: 'http://127.0.0.1:1/' });
+    expect(calls).toEqual([['team-api', ['PATCH', 'teams/t/artifacts/a', '', { title: 'x' }]], ['team-api', ['GET', 'teams/t/artifacts', 'list=all', undefined]],
+      ['artifact-view', ['t', 'a', 2, 'http://127.0.0.1:1/']]]);
+    calls.length = 0;
+    expect((await post('team-api', { method: 7, path: 'teams/t' })).status).toBe(400);
+    expect((await post('team-api', { method: 'GET', path: 'x'.repeat(401) })).status).toBe(400);
+    expect((await post('artifact-view', { teamId: 't', artifactId: 'a', version: 0 })).status).toBe(400);
+    expect((await post('artifact-view', { teamId: 't', version: 1 })).status).toBe(400);
     expect(calls).toEqual([]);
   });
 
