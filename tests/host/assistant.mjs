@@ -1,5 +1,6 @@
-import { reportResult } from './result.mjs';
 // Real-host feasibility checks for inherited models, approval and private archives.
+import { launchUrl } from './launch.mjs';
+import { reportResult } from './result.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -57,7 +58,11 @@ export function apply(ctx) {
       const publisher = ctx.agents.get(publisherId);
       publisher.model.select({ provider: 'local-fixture', model: 'local-model' });
       await ctx.agentPresets.select(publisher, preset);
-      const nativeTools = await ctx.tools.resolve({ agent: publisher, modelSelection: publisher.model.current(), signal: new AbortController().signal });
+      // DSH 0.2.2 resolves a step's tool set before a batch runs it; 0.2.3 runs a batch from the agent's own tools.
+      const resolveTools = async agent => typeof ctx.tools.resolve === 'function'
+        ? await ctx.tools.resolve({ agent, modelSelection: agent.model.current(), signal: new AbortController().signal })
+        : undefined;
+      const nativeTools = await resolveTools(publisher);
       const prepared = await ctx.tools.execute({
         agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
         calls: [{ type: 'tool-call', id: 'prepare-native', name: 'teamwork_prepare_preset', arguments: '{"localPresetId":"standard"}' }],
@@ -88,7 +93,7 @@ export function apply(ctx) {
         assert(unsynced.includes('published":true') && unsynced.includes('synced":false'), unsynced);
         assert(!(await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-2'), 'A failed sync never claims the new preset is available');
       } finally {
-        approveShare(); nativeTools.dispose();
+        approveShare(); nativeTools?.dispose();
       }
       const signedOut = await ctx.commands.execute(publisher, '/teamwork logout', [], new AbortController().signal);
       assert.equal(signedOut.result.kind, 'success', signedOut.result.text);
@@ -119,11 +124,7 @@ export function apply(ctx) {
         agent.model.current(),
         'New inherited session retains the current model',
       );
-      const toolSet = await ctx.tools.resolve({
-        agent,
-        modelSelection: agent.model.current(),
-        signal: new AbortController().signal,
-      });
+      const toolSet = await resolveTools(agent);
       const query = await ctx.tools.execute({
         agent,
         toolSet,
@@ -211,7 +212,7 @@ export function apply(ctx) {
       } finally {
         answer();
       }
-      toolSet.dispose();
+      toolSet?.dispose();
       let mutations = 0;
       disposers.push(
         ctx.tools.register({
@@ -306,7 +307,7 @@ export function apply(ctx) {
         'Installed package survives source deletion',
       );
       const origin = ctx.get('webServer').getOrigin();
-      const launch = new URL(ctx.connection.authenticatedUrl(origin));
+      const launch = new URL(launchUrl(ctx, ctx.get('webServer')));
       const exchange = await fetch(launch, { redirect: 'manual' });
       const cookie = exchange.headers.get('set-cookie')?.split(';', 1)[0];
       assert(cookie, 'The root launch token exchanges for the owner browser cookie');
