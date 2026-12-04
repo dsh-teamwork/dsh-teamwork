@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The panel's **Knowledge** page is laid out as the console's: a home with
+  search, what waits on you, what changed lately and by whom, and the spaces;
+  a space's tree beside the page; a document drawn with the console's own
+  editor, read-only, with its history and what each version changed; and
+  proposals, mentions and Recently deleted. A document and its files open
+  from the copy on this computer first. Each change shows whether a person or
+  their agent made it, and on which computer.
 - The panel's **Artifacts** page is laid out as the console's: tabs with
   counts, a title filter and **Recently deleted**, and each artifact opens in
   the panel, its version in a sandboxed frame this DSH serves, with where it

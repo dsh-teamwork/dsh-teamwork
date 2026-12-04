@@ -25,6 +25,7 @@ import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruc
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from './team-api.js';
+import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
@@ -123,6 +124,11 @@ export async function apply(ctx: Context, config: Config) {
   const views = new ArtifactViews({
     mint: (teamId, artifactId, version) => client.artifactView(teamId, artifactId, version, { actor: 'person', computer: hostname().slice(0, 64) }, AbortSignal.timeout(15000)),
     fetch: (url, init) => client.artifactFile(url, init),
+  });
+  // A document's attachments, from the copy first: `knowledge` is made below, before anything is served.
+  const files = new KnowledgeFiles({
+    local: (documentId, name) => knowledge.attachment(documentId, name),
+    fetch: (teamId, documentId, name, init) => client.knowledgeAttachment(teamId, documentId, name, init),
   });
   let servingViews: (() => string | null) | undefined;
   const providers = teamRoutes(ctx.llm, client, platformAdapter(client, ctx));
@@ -584,7 +590,7 @@ export async function apply(ctx: Context, config: Config) {
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
   const restore = async () => { await client.restore(); await knowledge.restore(); await overlay.apply(client.current()); relay.refresh(); };
-  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
+  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
   /**
    * Signing out removes the team's private plugin archives (src/package-archives.ts), except those an installed bundle
    * still names as its source: the host reads that file again on a later install or repair. Without the bundle list
@@ -918,6 +924,15 @@ export async function apply(ctx: Context, config: Config) {
       const view = await views.open(teamId, artifactId, version, parent);
       return { ...view, origin: servingViews() };
     },
+    async knowledgeFiles(teamId, documentId) {
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      if (!servingViews) throw new Error(say('artifacts.noView'));
+      return { ...files.open(teamId, documentId), origin: servingViews() };
+    },
+    async knowledgeCopy(teamId, documentId) {
+      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      return (await knowledge.read(teamId, documentId)) ?? null;
+    },
     async chooseKnowledgeSpace(spaceId, synced) {
       await knowledge.chooseSpace(spaceId, synced);
       // A sync already running laid out the copy before this choice: the one after it applies it. Each reports its
@@ -930,6 +945,7 @@ export async function apply(ctx: Context, config: Config) {
       const next = server === null ? serverAddress(config.apiEndpoint) : serverAddress(server);
       pendingInstalls.clear();
       views.clear();
+      files.clear();
       try {
         await client.setEndpoint(next);
         await serverChoice.write(next === serverAddress(config.apiEndpoint) ? undefined : next);
@@ -992,9 +1008,10 @@ export async function apply(ctx: Context, config: Config) {
   ctx.inject(['webServer'], (scoped) => {
     const { webServer } = scoped as unknown as { webServer: { getOrigin(): string; register(route: { kind: 'prefix'; path: string; resource(request: Request): Promise<Response> }): () => void } };
     scoped.effect(() => {
-      const dispose = webServer.register({ kind: 'prefix', path: VIEW_PREFIX, resource: request => views.serve(request) });
+      const disposeViews = webServer.register({ kind: 'prefix', path: VIEW_PREFIX, resource: request => views.serve(request) });
+      const disposeFiles = webServer.register({ kind: 'prefix', path: FILES_PREFIX, resource: request => files.serve(request) });
       servingViews = () => { try { return webServer.getOrigin(); } catch { return null; } };
-      return () => { servingViews = undefined; views.clear(); dispose(); };
+      return () => { servingViews = undefined; views.clear(); files.clear(); disposeViews(); disposeFiles(); };
     });
   });
   const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) });

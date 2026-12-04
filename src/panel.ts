@@ -286,6 +286,10 @@ export interface PanelArtifactList {
 export interface PanelTeamApiAnswer { status: number; body: unknown }
 /** A version served by this DSH: `path` on its own web server, `origin` that server when the panel is not one of its pages. */
 export interface PanelArtifactView { path: string; origin: string | null; expiresAt: string }
+/** A document's attachments as this DSH serves them: each at `path` + its encoded name, on `origin` as above. */
+export interface PanelKnowledgeFiles { path: string; origin: string | null; expiresAt: string }
+/** A document as the knowledge copy on this computer holds it: the version it holds and its text, front matter and all. */
+export interface PanelKnowledgeCopy { version: number; text: string }
 
 /** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
 export interface KnowledgeStatus { documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
@@ -365,6 +369,10 @@ export interface PanelOps {
   teamApi(method: string, path: string, query: string, body: unknown): Promise<PanelTeamApiAnswer>;
   /** Where this DSH serves a version of an artifact for the panel's frame, and until when; `parent` is the panel's origin. */
   artifactView(teamId: string, artifactId: string, version: number, parent?: string): Promise<PanelArtifactView>;
+  /** Where this DSH serves document `documentId`'s attachments, from the copy when it holds them, else the platform. */
+  knowledgeFiles(teamId: string, documentId: string): Promise<PanelKnowledgeFiles>;
+  /** Document `documentId` as the copy on this computer holds it, or null when it holds none. */
+  knowledgeCopy(teamId: string, documentId: string): Promise<PanelKnowledgeCopy | null>;
   /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
   setWorkspace(teamId: string, path: string): Promise<void>;
   /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
@@ -422,7 +430,7 @@ export interface RouteVoice {
   /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
   speak<T>(answer: () => T, locale?: Locale): T;
 }
-type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact';
+type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
 
 
 export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
@@ -496,6 +504,8 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       if (typeof body.version !== 'number' || !Number.isInteger(body.version) || body.version < 1) throw new Error(say('request.invalid'));
       return ops.artifactView(text(body.teamId, 'field.team'), text(body.artifactId, 'field.artifact'), body.version, typeof body.parent === 'string' ? body.parent : undefined);
     }),
+    post('knowledge-files', (body) => ops.knowledgeFiles(text(body.teamId, 'field.team'), text(body.documentId, 'field.document'))),
+    post('knowledge-copy', (body) => ops.knowledgeCopy(text(body.teamId, 'field.team'), text(body.documentId, 'field.document'))),
     post('knowledge-space', (body) => {
       if (typeof body.synced !== 'boolean') throw new Error(say('request.invalid'));
       return ops.chooseKnowledgeSpace(text(body.spaceId, 'field.space'), body.synced);

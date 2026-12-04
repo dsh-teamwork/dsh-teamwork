@@ -14,6 +14,7 @@ import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot }
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { ago, Byline, open, personName, useRead } from './common.js';
 import { TeamArtifacts } from './Artifacts.js';
+import { TeamKnowledgeBrowser } from './Knowledge.js';
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
@@ -367,7 +368,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           </>)
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
-          : shown === 'knowledge' ? <div className="twui-readable twui-stack" style={{ gap: 20 }}><TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} /></div>
+          : shown === 'knowledge' ? <TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team}
+            local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} />
           : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div>
           : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">

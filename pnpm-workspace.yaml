@@ -1,5 +1,8 @@
 # `ui/` is @dsh-teamwork/ui, the shared component library. It lives here until
 # it moves to its own repository (dsh-teamwork/dsh-teamwork-ui); the plugin's
 # browser bundle compiles it in, so nothing is published from it yet.
+# `vendor/knowledge-ui` is the platform's knowledge editor, built, copied in by
+# scripts/sync-knowledge-ui.mjs until the platform publishes it to npm.
 packages:
   - ui
+  - vendor/*
