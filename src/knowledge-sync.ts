@@ -274,6 +274,21 @@ export class KnowledgeSync {
   count() { return this.client.authenticated() ? Object.keys(this.current()).length : 0; }
   /** The synced document `id`: its team, version and path in the copy. */
   find(id: string): KnowledgeEntry | undefined { return this.client.authenticated() ? this.current()[id] : undefined; }
+  /** Document `id` as the copy holds it, when it is team `teamId`'s: the version and its text, without the copy's own lines. */
+  async read(teamId: string, id: string): Promise<{ version: number; text: string } | undefined> {
+    const entry = this.find(id);
+    if (!entry || entry.teamId !== teamId) return undefined;
+    try {
+      const held = stripFrontMatter(await readFile(join(this.root, ...entry.path.split('/')), 'utf8'));
+      return held.documentId === id && held.version ? { version: held.version, text: held.text } : undefined;
+    } catch { return undefined; }
+  }
+  /** Where the copy holds attachment `name` of document `id`, and its digest. */
+  attachment(id: string, name: string): { path: string; digest: string } | undefined {
+    const held = this.find(id)?.attachments;
+    const file = held && Object.hasOwn(held, name) ? held[name] : undefined;
+    return file && { path: join(this.root, ...file.path.split('/')), digest: file.digest };
+  }
   /**
    * Each team the copy holds a document of: its id, its folder (absolute; the first segment of its documents' paths)
    * and how many documents it holds, in the order of the account's teams, then of the knowledge manifest.

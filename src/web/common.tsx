@@ -7,6 +7,16 @@ import { PersonAvatar } from './PersonAvatar.js';
 /** Opens an address in a new tab, as a link the panel shows. */
 export const open = (url: string) => window.open(url, '_blank', 'noopener');
 
+/**
+ * Where the panel loads something this DSH serves (an artifact's version, a document's attachments): beside the
+ * panel's own routes when the panel is one of this DSH's pages, so a DSH served under a path still reaches it; else from
+ * its web server (the desktop's own pages are not).
+ */
+export function servedAddress(served: { path: string; origin: string | null }): string | null {
+  if (location.protocol === 'http:' || location.protocol === 'https:') return new URL(served.path.slice(1), document.baseURI).href;
+  return served.origin ? new URL(served.path, served.origin).href : null;
+}
+
 /** A read the panel makes when it shows a card: undefined while it runs, null when it failed; `reload` reads again. */
 export function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null | undefined, () => void] {
   const [value, setValue] = useState<T | null>();

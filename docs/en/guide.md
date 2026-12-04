@@ -236,7 +236,22 @@ way: made at once, where the owner can undo it, or proposed for an editor to
 accept. Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
-The panel's **Knowledge** page shows the shown team's spaces on this computer, when they
+The panel's **Knowledge** page is laid out as the console's. Its home searches
+every document you read, lists what waits on you (proposals to decide,
+documents that mention you), what changed lately and who changed it (a person,
+or their agent and the computer it ran on), and the spaces. A space opens with
+its folders and documents in a tree beside the page, and a document is drawn
+with the console's own editor, read-only: links to other documents open in the
+panel, images and files show in place, and its **History** lists every
+version by whom and from where, and what each one changed. A document the copy
+on this computer holds opens from it at once, marked **From this computer**,
+and from the server when it answers; its images and files come from the copy
+too. The panel also lists proposals with what each would change, your mentions
+and **Recently deleted**; deciding a proposal and editing are still the
+console's. The editor loads the first time you open a document, and a diagram's
+drawing the first time one is shown.
+
+Below the home, the page shows the shown team's spaces on this computer, when they
 last synced, and whether the last sync failed, which leaves agents reading the
 copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.

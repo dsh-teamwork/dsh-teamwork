@@ -20,6 +20,7 @@ declare const en: {
     'field.device': string;
     'field.space': string;
     'field.artifact': string;
+    'field.document': string;
     'artifacts.noView': string;
     'field.key': string;
     'field.email': string;

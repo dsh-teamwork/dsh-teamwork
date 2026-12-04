@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeFiles, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -68,6 +68,8 @@ export const api = {
   team,
   /** Where this DSH serves a version for the panel's frame; the page's address names the frame's one parent. */
   artifactView: (teamId: string, artifactId: string, version: number) => call<PanelArtifactView>('artifact-view', { teamId, artifactId, version, parent: location.href }),
+  knowledgeFiles: (teamId: string, documentId: string) => call<PanelKnowledgeFiles>('knowledge-files', { teamId, documentId }),
+  knowledgeCopy: (teamId: string, documentId: string) => call<PanelKnowledgeCopy | null>('knowledge-copy', { teamId, documentId }),
   artifacts: (teamId: string, list: PanelArtifactListName, before?: string) => call<PanelArtifactList>('team-artifacts', { teamId, list, ...(before ? { before } : {}) }),
   setWorkspace: (teamId: string, path: string) => call<void>('workspace', { teamId, path }),
   setServer: (server: string | null) => call('server', { server }),

@@ -374,6 +374,11 @@ export declare class TeamworkClient {
         reviewBy: string;
     }>;
     private attachmentPath;
+    /** An attachment as the platform serves it to the member, its headers and all, for the panel (`KnowledgeFiles`). */
+    knowledgeAttachment(teamId: string, documentId: string, name: string, init: {
+        headers: Record<string, string>;
+        signal: AbortSignal;
+    }): Promise<Response>;
     /** One attachment's bytes, held to the manifest's `digest` and to the size limit, so a cut-off body never lands in the copy. */
     readKnowledgeAttachment(teamId: string, documentId: string, name: string, digest: string, signal?: AbortSignal): Promise<Buffer<ArrayBuffer>>;
     /**

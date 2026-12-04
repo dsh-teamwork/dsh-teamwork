@@ -499,6 +499,13 @@ test('a sync keeps attachments read-only beside their document, fetching new and
     expect((await stat(join(files, 'spec.pdf'))).mode & 0o777).toBe(0o444);
     expect(s.fetched.sort()).toEqual(['d1/a b#.png', 'd1/chart.png', 'd1/spec.pdf', 'd1@1']);
     expect(knowledge.find('d1')!.attachments['chart.png']).toEqual({ digest: listed('chart.png', 'png-1').digest, path: 'Core/Handbook/Ops/Runbook.files/chart.png' });
+    // The panel reads the document and its files from the copy: only its team's, and only names it holds.
+    expect(await knowledge.read('t1', 'd1')).toEqual({ version: 1, text: '# Runbook ![[chart.png]] [[spec.pdf]]' });
+    expect(await knowledge.read('t2', 'd1')).toBeUndefined();
+    expect(await knowledge.read('t1', 'nope')).toBeUndefined();
+    expect(knowledge.attachment('d1', 'chart.png')).toEqual({ path: join(files, 'chart.png'), digest: listed('chart.png', 'png-1').digest });
+    expect(knowledge.attachment('d1', 'toString')).toBeUndefined();
+    expect(knowledge.attachment('d1', 'other.png')).toBeUndefined();
 
     // Unchanged: nothing is fetched, and the prune keeps the .files folder and what it holds.
     s.fetched.length = 0;

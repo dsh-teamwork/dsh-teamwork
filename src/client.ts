@@ -273,6 +273,11 @@ export class TeamworkClient {
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}${query}`,{},signal));
   }
   private attachmentPath(teamId:string,documentId:string) { return `teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}/attachments`; }
+  /** An attachment as the platform serves it to the member, its headers and all, for the panel (`KnowledgeFiles`). */
+  knowledgeAttachment(teamId:string,documentId:string,name:string,init:{headers:Record<string,string>;signal:AbortSignal}) {
+    if(!this.token)throw new Error('Sign in to Teamwork first');
+    return this.request(`${this.endpoint}/api/${this.attachmentPath(teamId,documentId)}/${encodeURIComponent(name)}`,{headers:{...init.headers,Authorization:`Bearer ${this.token}`},signal:init.signal,redirect:'error'});
+  }
   /** One attachment's bytes, held to the manifest's `digest` and to the size limit, so a cut-off body never lands in the copy. */
   async readKnowledgeAttachment(teamId:string,documentId:string,name:string,digest:string,signal?:AbortSignal) {
     if(!this.token)throw new Error('Sign in to Teamwork first');

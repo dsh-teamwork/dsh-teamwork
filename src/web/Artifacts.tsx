@@ -11,9 +11,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton } from '@dsh-teamwork/ui';
 import { accountImage } from '../team-icon.js';
-import type { PanelArtifactList, PanelArtifactListName, PanelArtifactView, PanelPerson, PanelState } from '../panel.js';
+import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
-import { ago, Byline, open, personName, useRead } from './common.js';
+import { ago, Byline, open, personName, servedAddress, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
@@ -184,7 +184,7 @@ function useArtifactFrame(team: string, id: string, n: number | undefined) {
       try {
         const view = await api.artifactView(team, id, n);
         if (!live) return;
-        setFrame({ n, url: frameAddress(view) ?? false });
+        setFrame({ n, url: servedAddress(view) ?? false });
         timer = setTimeout(() => void mint(), Math.max(60_000, Date.parse(view.expiresAt) - Date.now() - 5 * 60_000));
       } catch {
         if (live) setFrame({ n, url: false });
@@ -194,15 +194,6 @@ function useArtifactFrame(team: string, id: string, n: number | undefined) {
     return () => { live = false; clearTimeout(timer); };
   }, [team, id, n]);
   return frame && frame.n === n ? frame.url : null;
-}
-
-/**
- * Where the frame loads a served version: beside the panel's own routes when the panel is one of this DSH's pages, so a
- * DSH served under a path still reaches it; else from its web server (the desktop's own pages are not).
- */
-function frameAddress(view: PanelArtifactView): string | null {
-  if (location.protocol === 'http:' || location.protocol === 'https:') return new URL(view.path.slice(1), document.baseURI).href;
-  return view.origin ? new URL(view.path, view.origin).href : null;
 }
 
 function ArtifactFrame({ title, url }: { title: string; url: string }) {

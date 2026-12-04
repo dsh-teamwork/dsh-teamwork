@@ -1,0 +1,36 @@
+{
+  "name": "@dsh-teamwork/knowledge-ui",
+  "version": "0.1.0",
+  "description": "The DSH Teamwork knowledge editor and its views, shared by the console and the DSH plugin (built copy; see SOURCE)",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/types/knowledge-ui/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/knowledge-ui/src/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./format": {
+      "types": "./dist/types/knowledge-ui/src/format.d.ts",
+      "default": "./dist/format.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "dependencies": {
+    "@milkdown/kit": "7.23.0",
+    "clsx": "^2.1.1",
+    "diff": "9.0.0",
+    "lucide-react": "^0.561.0",
+    "mermaid": "12.3.0",
+    "radix-ui": "^1.4.3",
+    "tailwind-merge": "^3.5.0",
+    "use-intl": "^4.14.7",
+    "yaml": "2.8.2"
+  },
+  "peerDependencies": {
+    "react": ">=18.2",
+    "react-dom": ">=18.2"
+  }
+}

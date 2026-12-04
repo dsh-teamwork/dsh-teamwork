@@ -116,6 +116,16 @@ export declare class KnowledgeSync {
     count(): number;
     /** The synced document `id`: its team, version and path in the copy. */
     find(id: string): KnowledgeEntry | undefined;
+    /** Document `id` as the copy holds it, when it is team `teamId`'s: the version and its text, without the copy's own lines. */
+    read(teamId: string, id: string): Promise<{
+        version: number;
+        text: string;
+    } | undefined>;
+    /** Where the copy holds attachment `name` of document `id`, and its digest. */
+    attachment(id: string, name: string): {
+        path: string;
+        digest: string;
+    } | undefined;
     /**
      * Each team the copy holds a document of: its id, its folder (absolute; the first segment of its documents' paths)
      * and how many documents it holds, in the order of the account's teams, then of the knowledge manifest.
