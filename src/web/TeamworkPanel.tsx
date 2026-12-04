@@ -7,7 +7,7 @@ import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelArtifactList, PanelArtifactListName, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';

@@ -442,7 +442,7 @@ function ShareDialog({ team, artifact, person, onClose, onSaved }: {
   return <Confirm title={t(narrowing ? 'artifacts.share.restrictTitle' : 'artifacts.share.title', { title: artifact.title })}
     description={t(narrowing ? 'artifacts.share.restrictNote' : 'artifacts.share.note')}
     confirmLabel={t('artifacts.share.save')} cancelLabel={t('common.cancel')} busy={busy}
-    onConfirm={() => { if (mode !== 'members' || picked.length) void save(); }} onCancel={onClose}>
+    onConfirm={() => { if (mode === 'members' && !picked.length) setFailed(t('artifacts.share.pickSomeone')); else void save(); }} onCancel={onClose}>
     <fieldset className="twui-artifact-pick">
       {(['private', 'members', 'team'] as const).filter(available).map(m => <label key={m}>
         <input type="radio" name="teamwork-artifact-sharing" checked={mode === m} onChange={() => setMode(m)} />

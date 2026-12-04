@@ -84,6 +84,18 @@ describe('ArtifactViews', () => {
     expect((await views.serve(new Request(`http://h${path}`))).status).toBe(404);
   });
 
+  it('keeps every file under its version, and answers a revalidation without a body', async () => {
+    const { views, fetch } = setup();
+    const { path } = await views.open('t1', 'a1', 1);
+    for (const climb of ['%2e%2e/%2e%2e/api/profile', '../x', '.%2E/x', 'a%5c..%5cb'])
+      expect((await views.serve(new Request(`http://h${path}${climb}`))).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(new Response(null, { status: 304, headers: { etag: '"e1"' } }));
+    const same = await views.serve(new Request(`http://h${path}index.html`, { headers: { 'if-none-match': '"e1"' } }));
+    expect(same.status).toBe(304);
+    expect(same.headers.get('etag')).toBe('"e1"');
+  });
+
   it('answers a refused file with a 404 that says nothing', async () => {
     const { views, fetch } = setup();
     fetch.mockResolvedValueOnce(new Response('secret detail', { status: 403 }));

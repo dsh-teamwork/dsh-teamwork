@@ -910,7 +910,7 @@ export async function apply(ctx: Context, config: Config) {
       if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
       const teamId = decodeURIComponent(path.split('/')[1] ?? '');
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return client.teamApi(method, path, query, method === 'GET' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
+      return client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
     },
     async artifactView(teamId, artifactId, version, parent) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
