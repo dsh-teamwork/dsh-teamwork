@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
+import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 /**
  * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the
  * computer's name, as the server keeps it (control characters dropped, trimmed, at most 64 characters), or nothing
@@ -440,6 +441,21 @@ export declare class TeamworkClient {
         state: string;
         version: number;
     }>;
+    /**
+     * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
+     * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
+     */
+    teamApi(method: TeamApiMethod, path: string, query: string, body: unknown, acting: Acting, signal?: AbortSignal): Promise<{
+        status: number;
+        body: unknown;
+    }>;
+    /** A version's view address, minted for this member (`ArtifactViews` serves it here). */
+    artifactView(teamId: string, artifactId: string, version: number, acting?: Acting, signal?: AbortSignal): Promise<ArtifactViewAddress>;
+    /** A file of a view address; the address is the capability, so no token goes with it. */
+    artifactFile(url: string, init: {
+        headers: Record<string, string>;
+        signal: AbortSignal;
+    }): Promise<Response>;
     /** The files of an artifact's version, fetched through a view address minted for this member, as the console's frame fetches them. */
     readArtifact(teamId: string, artifactId: string, version: number, signal: AbortSignal): Promise<{
         path: string;

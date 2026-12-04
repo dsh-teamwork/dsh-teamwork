@@ -5,7 +5,7 @@
  * - Controls (check, close, chevrons, arrows, alerts, the avatar's user) are
  *   drawn as DSH draws its own: 16-unit outline artwork with a 1-unit stroke,
  *   copied from `@deepseek-ai/dsh-client-ui-primitives` (ICON_ARTWORK), MIT
- *   licence, Copyright (c) 2026 DeepSeek; `arrowRight` is drawn here on that grid.
+ *   licence, Copyright (c) 2026 DeepSeek; `arrowRight` and `arrowLeft` are drawn here on that grid.
  * - Modules and features (home, artifacts, knowledge, presets, plugins,
  *   devices, sync and the rest) use the glyph the Teamwork web platform shows
  *   for the same thing, so a member sees one icon for one idea in both places.
@@ -45,6 +45,12 @@ const ART = {
   laptop: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"></path><path d="M20.054 15.987H3.946"></path>' },
   shieldCheck: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path>' },
   refresh: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path>' },
+  arrowLeft: { viewBox: '0 0 16 16', body: '<path d="M13.5 8h-11M7 3.5 2.5 8 7 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path>' },
+  trash: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><path d="M10 11v6"></path><path d="M14 11v6"></path>' },
+  restore: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path>' },
+  columns: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path>' },
+  lock: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>' },
+  users: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>' },
   external: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>' },
   logout: { viewBox: '0 0 24 24', lucide: true, body: '<path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>' },
   plus: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M5 12h14"></path><path d="M12 5v14"></path>' },

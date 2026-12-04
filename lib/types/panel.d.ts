@@ -366,6 +366,17 @@ export interface PanelArtifactList {
         all: number | null;
     };
 }
+/** The platform's answer to a `team-api` request: its status, and its JSON (`{}` for none). */
+export interface PanelTeamApiAnswer {
+    status: number;
+    body: unknown;
+}
+/** A version served by this DSH: `path` on its own web server, `origin` that server when the panel is not one of its pages. */
+export interface PanelArtifactView {
+    path: string;
+    origin: string | null;
+    expiresAt: string;
+}
 /** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
 export interface KnowledgeStatus {
     documents: number;
@@ -461,6 +472,10 @@ export interface PanelOps {
     inbox(teamId: string): Promise<PanelInbox>;
     /** One page of team `teamId`'s artifacts, read from the server. */
     artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
+    /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */
+    teamApi(method: string, path: string, query: string, body: unknown): Promise<PanelTeamApiAnswer>;
+    /** Where this DSH serves a version of an artifact for the panel's frame, and until when; `parent` is the panel's origin. */
+    artifactView(teamId: string, artifactId: string, version: number, parent?: string): Promise<PanelArtifactView>;
     /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */
     setWorkspace(teamId: string, path: string): Promise<void>;
     /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
@@ -512,6 +527,6 @@ export interface RouteVoice {
     /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
     speak<T>(answer: () => T, locale?: Locale): T;
 }
-type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space';
+type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact';
 export declare function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map

@@ -12,6 +12,8 @@ import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
+import { ago, Byline, open, personName, useRead } from './common.js';
+import { TeamArtifacts } from './Artifacts.js';
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
@@ -45,7 +47,6 @@ const host = (server: string) => server.replace(/^https?:\/\//, '');
 const missingTools = (preset: PanelPreset) => preset.tools.filter((t) => t.required && (t.state === 'missing' || t.state === 'unknown'));
 const pluginsNotReady = (preset: PanelPreset) => preset.plugins.filter((p) => p.state !== 'ready');
 const role = (t: Translate, value: 'admin' | 'member') => t(value === 'admin' ? 'common.admin' : 'common.member');
-const open = (url: string) => window.open(url, '_blank', 'noopener');
 
 /** An error's words for the member: the host words its own; a request that never reached it is worded here. */
 function describe(t: Translate, error: unknown) {
@@ -367,7 +368,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <div className="twui-readable twui-stack" style={{ gap: 20 }}><TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} /></div>
-          : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} /></div>
+          : shown === 'artifacts' ? <div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div>
           : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
@@ -618,28 +619,7 @@ function KnowledgeSearch({ state, team, dsh, run }: { state: PanelState; team: s
   </div>;
 }
 
-/** A read the panel makes when it shows a card: undefined while it runs, null when it failed; `reload` reads again. */
-function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null | undefined, () => void] {
-  const [value, setValue] = useState<T | null>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    setValue(undefined);
-    read().then(next => { if (alive) setValue(next); }, () => { if (alive) setValue(null); });
-    return () => { alive = false; };
-  }, [...deps, attempt]);
-  return [value, () => setAttempt(n => n + 1)];
-}
 
-/** How long ago `iso` was, in the panel's language. */
-function ago(t: Translate, iso: string, now = Date.now()) {
-  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
-  if (!Number.isFinite(minutes)) return '';
-  if (minutes < 1) return t('time.justNow');
-  if (minutes < 60) return t('time.minutes', { count: minutes });
-  if (minutes < 60 * 24) return t('time.hours', { count: Math.round(minutes / 60) });
-  return t('time.days', { count: Math.round(minutes / 1440) });
-}
 
 /**
  * What waits for the member in the browsed team's knowledge, read from the server each time the workbench shows it:
@@ -683,63 +663,7 @@ function TeamInbox({ state, team }: { state: PanelState; team: string }) {
   </section>;
 }
 
-/** A line that starts with who did something, led by their face: their picture, or the one their id picks. */
-/** How a teammate is named, as the web console does (platform ADR 0088): by name, else `@handle`; none from an older server without either. */
-function personName(p: PanelPerson): string | null {
-  return p.name || (p.handle ? `@${p.handle}` : null);
-}
 
-function Byline({ person, children }: { person: PanelPerson; children: ReactNode }) {
-  return <span className="twui-byline"><PersonAvatar id={person.id} name={person.name} image={person.image} size={16} />{children}</span>;
-}
-
-/** The browsed team's artifacts, the member's own or those shared with them, newest change first; each opens in the console. */
-function TeamArtifacts({ state, team }: { state: PanelState; team: string }) {
-  const t = useT();
-  const admin = state.teams.find(x => x.id === team)?.role === 'admin';
-  const [list, setList] = useState<PanelArtifactListName>('mine');
-  const [page, reload] = useRead<PanelArtifactList>(() => api.artifacts(team, list), [team, list]);
-  /** Later pages, appended as the member asks for more. */
-  const [more, setMore] = useState<{ items: PanelArtifactList['artifacts']; next: string | null; loading?: boolean; failed?: boolean }>({ items: [], next: null });
-  /** The page later pages continue; a page that answers after it changed is dropped. */
-  const shown = useRef(page);
-  useEffect(() => { shown.current = page; setMore({ items: [], next: null }); }, [team, list, page]);
-  const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
-  const next = more.items.length ? more.next : page?.next ?? null;
-  const items = [...(page?.artifacts ?? []), ...more.items];
-  const loadMore = () => {
-    if (!next) return;
-    const from = page;
-    setMore(m => ({ ...m, loading: true, failed: false }));
-    api.artifacts(team, list, next).then(
-      got => { if (shown.current === from) setMore(m => ({ items: [...m.items, ...got.artifacts], next: got.next })); },
-      () => { if (shown.current === from) setMore(m => ({ ...m, loading: false, failed: true })); },
-    );
-  };
-  const count = (n: number | null | undefined) => (n === undefined || n === null ? {} : { count: n });
-  return <section className="twui-stack" aria-label={t('artifacts.title')}>
-    <div className="twui-resource-toolbar">
-      <SegmentedTabs<PanelArtifactListName> label={t('artifacts.lists')} value={list} onChange={setList} items={[
-        { id: 'mine', label: t('artifacts.mine'), ...count(page?.counts.mine) },
-        { id: 'shared', label: t('artifacts.shared'), ...count(page?.counts.shared) },
-        ...(admin ? [{ id: 'all' as const, label: t('artifacts.all'), ...count(page?.counts.all) }] : []),
-      ]} />
-      {consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/artifacts`)}>{t('knowledge.console')}</Button>}
-    </div>
-    {page === undefined && <Skeleton height={12} />}
-    {page === null && <p className="twui-muted">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    {page && !items.length && <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.none')}</p>}
-    {!!items.length && <div className="twui-resource-list">
-      {items.map(a => <Item key={a.id} icon="shapes" title={a.title}
-        subtitle={list === 'mine' ? t('artifacts.updated', { version: a.currentVersion, when: ago(t, a.updatedAt) })
-          : <Byline person={a.owner}>{t('artifacts.updatedBy', { who: personName(a.owner) ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}</Byline>}
-        tags={a.via === 'team' ? <Badge outline>{t('artifacts.viaTeam')}</Badge> : a.via === 'you' ? <Badge outline>{t('artifacts.viaYou')}</Badge> : undefined}
-        actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/artifacts/${encodeURIComponent(a.id)}`)}>{t('knowledge.open')}</Button>} />)}
-    </div>}
-    {more.failed && <p className="twui-muted">{t('artifacts.failed')}</p>}
-    {next && <div><Button size="sm" variant="ghost" busy={more.loading} onClick={loadMore}>{t('artifacts.more')}</Button></div>}
-  </section>;
-}
 
 /** The open session as Teamwork sees it: its preset and version, whether it is ready, what it reads and what it made. */
 function SessionCard({ state }: { state: PanelState }) {

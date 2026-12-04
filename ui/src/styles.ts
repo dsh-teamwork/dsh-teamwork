@@ -635,6 +635,29 @@ export const css = String.raw`
 .twui-resource-toolbar-actions .twui-btn { flex: 0 0 auto; }
 .twui-resource-toolbar .twui-tabs { flex: 1 1 auto; }
 .twui-resource-toolbar .twui-segmented { flex: 0 1 auto; }
+/* An artifact on its stage (the console's Artifacts screen): the version in its sandboxed frame, then where it came from. */
+.twui-artifact-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.twui-artifact-title { min-width: 0; flex: 1 1 12rem; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--twui-fg); }
+.twui-artifact-title > button { max-width: 100%; padding: 0 4px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: inherit; font: inherit; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+.twui-artifact-title > button:hover { background: var(--twui-hover); }
+.twui-artifact-stage { display: grid; gap: 12px; }
+.twui-artifact-stage[data-compare] { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); padding: 12px; border-radius: var(--twui-radius-lg); background: var(--twui-surface-muted); }
+.twui-artifact-frame { display: block; width: 100%; height: min(70vh, 720px); min-height: 320px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: #fff; }
+.twui-artifact-rail { display: grid; gap: 20px; font-size: 13px; line-height: 20px; color: var(--twui-fg); }
+.twui-artifact-rail h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--twui-fg-subtle); }
+.twui-artifact-note { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); }
+.twui-artifact-versions { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.twui-artifact-versions > li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; }
+.twui-artifact-versions .twui-artifact-dot { width: 10px; height: 10px; margin-top: 6px; border: 2px solid var(--twui-border-strong); border-radius: 50%; background: var(--twui-bg); }
+.twui-artifact-versions [aria-current="true"] .twui-artifact-dot { border-color: var(--twui-brand); background: var(--twui-brand); }
+.twui-artifact-versions button.twui-artifact-version { display: grid; gap: 0; padding: 2px 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.twui-artifact-versions button.twui-artifact-version:hover { color: var(--twui-brand); }
+.twui-artifact-pick { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.twui-artifact-pick > label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); cursor: pointer; }
+.twui-artifact-pick > label:has(input:checked) { border-color: var(--twui-accent); background: var(--twui-hover); }
+.twui-artifact-people { display: grid; gap: 2px; max-height: 160px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.twui-artifact-people > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: var(--twui-radius-sm); }
+.twui-artifact-people > li:hover { background: var(--twui-hover); }
 /* A list of entries, as DSH's plugin rows: no frame, on the page ground, one
    hairline apart, the icon in a 40px hairline square. A row that opens takes
    DSH's hover fill. Standing alone, an entry stays a settings card. */
