@@ -47,8 +47,8 @@ Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
 The panel is laid out as DSH's own windows are: a navigation column on the left
-with the team selector at its top, **Home**, **Knowledge**, **Artifacts** and
-**Presets and plugins**, and, at its foot, the last sync, your budget in the
+with the team selector at its top, **Home**, **Artifacts**, **Knowledge**,
+**Presets and plugins** and **My usage**, in the web console's order, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The settings (account and server, teams, devices and remote access) are a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
@@ -68,8 +68,8 @@ where **Add workspace…** offers any folder. A session started in a workspace i
 listed under it in DSH's sidebar; one started in a folder that is not a
 workspace is listed under Ungrouped.
 
-The same **Teams** settings show your own last 30 days in that team, laid out
-as the web console's **My usage**: calls, points, input tokens (with cache hits)
+The panel's **My usage** page shows your own last 30 days in the shown team, laid
+out as the web console's **My usage**: calls, points, input tokens (with cache hits)
 and output tokens (with reasoning), each day's points, which models (and metered
 services, such as a cloud computer) they went to, and your budget with when it
 resets and any limit near its end. Points are shown as whole numbers. The web

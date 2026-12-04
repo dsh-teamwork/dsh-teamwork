@@ -1,6 +1,7 @@
 // On a cloud computer (tokenFile) a session whose model cannot be called there answers with the team's first model,
 // and the bridge route its server calls passes a computer's automation tasks to DSH's own Schedule (the server's ADR 0066).
 import { reportResult } from './result.mjs';
+import { launchUrl } from './launch.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer'];
@@ -29,7 +30,7 @@ export function apply(ctx) {
 /** Drives DSH's Schedule through `POST /api/teamwork/bridge`, as a cloud computer's server does, behind DSH's own sign-in. */
 async function automationTasks(ctx) {
   const origin = ctx.webServer.getOrigin();
-  const token = new URL(ctx.connection.authenticatedUrl(origin)).searchParams.get('token');
+  const token = new URL(launchUrl(ctx, ctx.webServer)).searchParams.get('token');
   const entered = await fetch(`${origin}/connect?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
   const cookie = entered.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
   let n = 0;

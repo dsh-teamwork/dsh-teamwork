@@ -20,7 +20,7 @@ export function apply(ctx) {
       preset.version=2; preset.name='Review v2'; preset.data.systemPrompt='new prompt'; preset.data.requiredTools=['read','write','edit','bash','glob','web_fetch']; await save();
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,1,'Existing native generation must stay pinned');
       info=await execute('/teamwork info');assert.match(info.result.text,/Version v2 is available/);
-      assert.equal((await execute('/teamwork use review')).result.kind,'success');
+      const upgraded=await execute('/teamwork use review');assert.equal(upgraded.result.kind,'success',upgraded.result.text);
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,2);
       agent.session.append('turn/start',{turn:1});
       const locked=await execute('/teamwork use review');assert.equal(locked.result.kind,'error');assert.match(locked.result.text,/This session has started/);
