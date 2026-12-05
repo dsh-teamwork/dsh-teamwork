@@ -2,7 +2,8 @@
  * Changing the team's knowledge from the panel, as the web console does (platform apps/web/src/pages/team/knowledge),
  * as the member themself: the platform records each change as theirs, made from this computer (platform ADR 0090).
  *
- * - A document is edited in the platform's own editor. An editor's change is saved as the next version a moment after
+ * - A document is edited in the platform's own editor; an editor reads the current version already open to change, as
+ *   in the console, its icon, cover and properties too. An editor's change is saved as the next version a minute after
  *   they stop typing, on Ctrl+S, and when they leave it, the first save of a text the editor would rewrite recording
  *   that rewrite as a version of its own (`planSave`), as the console does; a reader's is sent as a proposal with a
  *   note. Until it is saved, the change is kept in this panel's storage, so closing DSH loses nothing. A save on a
@@ -16,9 +17,9 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Checkbox, Confirm, Icon, Input, Select, Skeleton } from '@dsh-teamwork/ui';
+import { Badge, Button, Checkbox, Confirm, Icon, Input, Portal, Select, Skeleton } from '@dsh-teamwork/ui';
 import {
-  attachmentNameOf, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
+  attachmentNameOf, fillTemplate, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
   suggestAttachmentName, type KnowledgeSpace,
 } from '@dsh-teamwork/knowledge-ui/format';
 import type { PanelPerson } from '../panel.js';
@@ -89,7 +90,10 @@ export function useAct(notify: Notify) {
 // Editing a document
 
 const DRAFT_AFTER = 800;
-const SAVE_AFTER = 20_000;
+// As the console: a minute of rest saves, and Ctrl+S or leaving the document saves at once.
+const SAVE_AFTER = 60_000;
+/** The keys that save now, as the platform this DSH runs on writes them. */
+const SAVE_KEYS = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S';
 const draftKey = (team: string, id: string) => `teamwork.knowledge.draft.${team}.${id}`;
 interface Draft { base: number; text: string; proposing: boolean }
 function readDraft(team: string, id: string): Draft | null {
@@ -138,6 +142,16 @@ export interface EditorProps {
   onAttached(file: { name: string; size: number }): void;
   /** Editing is over: the change is saved, sent or given up. */
   onClose(): void;
+  /** An editor's text open to change as it is read: no Done, and the save's state stands in `statusSlot`, the page's bar. */
+  inPlace?: boolean;
+  statusSlot?: HTMLElement | null;
+  /** The title, which stands on the cover; an image of the document by name, for the cover. */
+  heading: ReactNode;
+  coverImage(name: string): string | null;
+  /** Words selected to comment on, from the format bar. */
+  onComment?(quote: Quote): void;
+  /** The block handle's copy of a link to a heading, by its id. */
+  onCopyHeading?(id: string): void;
 }
 
 /** One document in the editor, saved as the console saves it: see the file's comment. */
@@ -155,6 +169,10 @@ export function DocumentEditor(props: EditorProps) {
     return { parts: partsOf(text, doc.title), restored: text !== doc.text, conflict: !!draft && draft.text !== doc.text && draft.base !== doc.version, base: draft?.base ?? doc.version };
   });
   const saved = useRef({ base: start.conflict ? start.base : doc.version, stored: doc.text, normalised: undefined as string | undefined });
+  // The front matter, which the top's icon, cover and properties change; read through the ref by saves set earlier.
+  const [front, setFront] = useState(start.parts.frontMatter);
+  const frontNow = useRef(front);
+  frontNow.current = front;
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving'>(start.restored ? 'dirty' : 'saved');
   const [conflict, setConflict] = useState<{ current: EditableDoc; mine: string } | null>(start.conflict ? { current: doc, mine: doc.text } : null);
   const conflictNow = useRef(conflict);
@@ -165,14 +183,15 @@ export function DocumentEditor(props: EditorProps) {
   const [uploading, setUploading] = useState(0);
   const [attached, setAttached] = useState<{ name: string; size: number }[]>([]);
   const picker = useRef<HTMLInputElement>(null);
+  // The body last read from the editor; the front matter is the top's, so a change there never loses a body read.
   const last = useRef<string | null>(null);
 
   const mine = () => {
     try {
       const body = editor.current?.markdown();
-      if (body !== undefined) last.current = start.parts.frontMatter + start.parts.lead + body;
-    } catch { /* the editor is gone: the last text read stands */ }
-    return last.current ?? start.parts.frontMatter + start.parts.lead + start.parts.body;
+      if (body !== undefined) last.current = body;
+    } catch { /* the editor is gone: the last body read stands */ }
+    return frontNow.current + start.parts.lead + (last.current ?? start.parts.body);
   };
   const unchanged = (text: string) => text === saved.current.stored || text === saved.current.normalised;
   const writeDraft = () => {
@@ -318,7 +337,8 @@ export function DocumentEditor(props: EditorProps) {
 
   // Files pasted, dropped or picked: each uploaded under a name the document holds for no other bytes, then named
   // in the text where the cursor is.
-  async function attach(files: File[], pasted: boolean) {
+  async function attach(files: File[], pasted: boolean, place = true) {
+    const names: string[] = [];
     setUploading(n => n + files.length);
     try {
       for (const file of files) {
@@ -331,7 +351,8 @@ export function DocumentEditor(props: EditorProps) {
             const got = await api.attachKnowledge(team, doc.id, new File([file], name, { type: file.type }));
             setAttached(list => [...list, { name: got.name, size: got.size }]);
             props.onAttached({ name: got.name, size: got.size });
-            editor.current?.insert(got.name, isImageName(got.name));
+            names.push(got.name);
+            if (place) editor.current?.insert(got.name, isImageName(got.name));
             break;
           } catch (error) {
             if (error instanceof TeamApiError && error.code === 'knowledge_name_taken' && tries < 20) {
@@ -348,14 +369,34 @@ export function DocumentEditor(props: EditorProps) {
       setUploading(n => n - files.length);
       editor.current?.redraw();
     }
+    return names;
   }
+  const setFrontMatter = (next: string) => { frontNow.current = next; setFront(next); changed(); };
+  const uploadCover = (file: File) => void attach([file], false, false).then(([name]) => {
+    if (!name) return;
+    const next = props.kui.withCover(frontNow.current, name);
+    if (next !== null) setFrontMatter(next);
+  });
 
   const mentionable = useMemo(() => props.members.map(m => ({ id: m.userId, name: m.name || m.handle, detail: `@${m.handle}` })), [props.members]);
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
   const statusWord = proposing ? t('kb.edit.proposing') : status === 'saving' ? t('kb.edit.saving') : status === 'dirty' ? t('kb.edit.unsaved') : t('kb.edit.saved');
   const theirs = conflict && partsOf(conflict.current.text, doc.title).body;
+  // In place, the bar of the page says how the save stands, as the console's header: unsaved is the way to save now.
+  const state = <span className="twui-kb-savestate" role="status">
+    {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
+    {status === 'dirty' && !conflict
+      ? <Button size="sm" variant="secondary" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">
+          {t('kb.edit.save')}<kbd className="twui-kbd">{SAVE_KEYS}</kbd></Button>
+      : <span className="twui-subtle">{conflict ? t('kb.edit.unsaved') : status === 'saving' ? t('kb.edit.saving') : t('kb.edit.saved')}</span>}
+    <Button size="sm" variant="ghost" icon="plus" aria-label={t('kb.attach.pick')} title={t('kb.attach.pick')} onClick={() => picker.current?.click()} />
+  </span>;
   return <div className="twui-stack">
-    <div className="twui-kb-editbar" role="status">
+    <kui.EditTop locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} frontMatter={front} coverImage={props.coverImage} members={props.members}
+      uploading={!!uploading} onChange={setFrontMatter} onUpload={uploadCover}>{props.heading}</kui.EditTop>
+    {props.inPlace && <Portal into={props.statusSlot}>{state}</Portal>}
+    {start.restored && props.inPlace && <p className="twui-subtle">{t('kb.edit.restored')}</p>}
+    {!props.inPlace && <div className="twui-kb-editbar" role="status">
       <Badge tone={proposing ? 'accent' : status === 'saved' ? 'success' : 'neutral'} outline>{statusWord}</Badge>
       {start.restored && <span className="twui-subtle">{t('kb.edit.restored')}</span>}
       {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
@@ -364,8 +405,8 @@ export function DocumentEditor(props: EditorProps) {
         {!proposing && <Button size="sm" variant="secondary" busy={status === 'saving'} disabled={status === 'saved' || !!conflict} onClick={() => void commit()}>{t('kb.edit.saveNow')}</Button>}
         <Button size="sm" variant={proposing ? 'ghost' : 'primary'} onClick={() => void done()}>{proposing ? t('common.cancel') : t('kb.edit.done')}</Button>
       </span>
-      <input ref={picker} type="file" multiple hidden onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void attach(files, false); }} />
-    </div>
+    </div>}
+    <input ref={picker} type="file" multiple hidden onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void attach(files, false); }} />
     {conflict && <div className="twui-kb-conflict" role="alert">
       <p><Icon name="alert" size={14} /> {t('kb.edit.conflict', { n: conflict.current.version })}</p>
       <div className="twui-kb-editbar-actions">
@@ -380,7 +421,7 @@ export function DocumentEditor(props: EditorProps) {
       <kui.Editor ref={editor} locale={locale} body={start.parts.body} resolve={props.resolve} attachment={props.attachment} member={props.member}
         onNavigate={props.onNavigate} label={doc.title} members={mentionable} documents={props.documents}
         onReady={normalised => { saved.current.normalised ??= start.restored ? undefined : start.parts.frontMatter + start.parts.lead + normalised; }}
-        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} />
+        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} onComment={props.onComment} onCopyHeading={props.onCopyHeading} />
     </div>
     {proposing && <div className="twui-kb-propose">
       <Input value={note} maxLength={200} placeholder={t('kb.edit.notePlaceholder')} aria-label={t('kb.edit.note')} onChange={e => setNote(e.target.value)} />
@@ -519,18 +560,26 @@ export function NameEditor({ value, label, onSave, children }: { value: string; 
 // ---------------------------------------------------------------------------------------------------------------------
 // A space's documents and folders, made and changed
 
-/** A new document or folder in a space: its name and where it goes. */
-export function NewInSpace({ base, space, kind, folderId, notify, onMade, onClose }: {
-  base: string; space: KnowledgeSpace; kind: 'document' | 'folder'; folderId?: string; notify: Notify; onMade(id: string): void; onClose(): void;
+/**
+ * A new document or folder in a space: its name and where it goes; a document may start from a template, a document
+ * in the templates folder of any space the member reads (the console's choice), `{{title}}` and `{{date}}` filled.
+ */
+export function NewInSpace({ base, space, spaces = [], kind, folderId, notify, onMade, onClose }: {
+  base: string; space: KnowledgeSpace; spaces?: KnowledgeSpace[]; kind: 'document' | 'folder'; folderId?: string; notify: Notify; onMade(id: string): void; onClose(): void;
 }) {
   const t = useT();
   const [name, setName] = useState('');
   const [where, setWhere] = useState(folderId ?? '');
+  const [template, setTemplate] = useState('');
   const { busy, act } = useAct(notify);
+  const templates = kind === 'document' ? [space, ...spaces.filter(s => s.id !== space.id)].filter(s => s.templatesFolderId)
+    .flatMap(s => s.documents.filter(d => d.folderId === s.templatesFolderId).map(d => ({ value: d.id, label: s.id === space.id ? d.title : `${s.name} / ${d.title}` }))) : [];
   const make = () => act('make', async () => {
+    const title = name.trim();
+    const text = template ? fillTemplate((await api.team<{ text: string }>('GET', `${base}/documents/${encodeURIComponent(template)}`)).text, title, new Date()) : '';
     const made = kind === 'document'
-      ? await api.team<{ id: string }>('POST', `${base}/documents`, { body: { spaceId: space.id, folderId: where, title: name.trim(), text: '', note: t('kb.manage.createdNote') } })
-      : await api.team<{ id: string }>('POST', `${base}/folders`, { body: { spaceId: space.id, parentId: where, name: name.trim() } });
+      ? await api.team<{ id: string }>('POST', `${base}/documents`, { body: { spaceId: space.id, folderId: where, title, text, note: t('kb.manage.createdNote') } })
+      : await api.team<{ id: string }>('POST', `${base}/folders`, { body: { spaceId: space.id, parentId: where, name: title } });
     onMade(made.id);
   });
   return <Confirm title={t(kind === 'document' ? 'kb.manage.newDocument' : 'kb.manage.newFolder')} confirmLabel={t('kb.manage.create')} cancelLabel={t('common.cancel')}
@@ -541,33 +590,43 @@ export function NewInSpace({ base, space, kind, folderId, notify, onMade, onClos
       {/[/\\]/.test(name) && <p className="twui-muted" role="alert">{t('kb.manage.noSlash')}</p>}
       <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.folder')}</span>
         <Select value={where} label={t('kb.manage.folder')} options={folderChoices(t, space)} onChange={setWhere} /></label>
+      {!!templates.length && <label className="twui-kb-field"><span className="twui-subtle">{t('kb.template')}</span>
+        <Select value={template} label={t('kb.template')} options={[{ value: '', label: t('kb.blankDocument') }, ...templates]} onChange={setTemplate} />
+        <span className="twui-subtle">{t('kb.templateHint')}</span></label>}
     </div>
   </Confirm>;
 }
 
-/** A space's folders, each renamed or deleted (an empty one) where it stands. */
-export function FolderList({ base, space, notify, onChanged }: { base: string; space: KnowledgeSpace; notify: Notify; onChanged(): void }) {
+/** A folder renamed, from its "…" in the tree. */
+export function RenameFolder({ base, folderId, name, notify, onDone, onClose }: {
+  base: string; folderId: string; name: string; notify: Notify; onDone(): void; onClose(): void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(name);
+  const { busy, act } = useAct(notify);
+  const next = draft.trim();
+  const bad = /[/\\]/.test(draft);
+  const save = () => {
+    if (!next || bad) return;
+    if (next === name) { onClose(); return; }
+    void act('rename', () => api.team('PATCH', `${base}/folders/${encodeURIComponent(folderId)}`, { body: { name: next } })).then(ok => { if (ok) onDone(); });
+  };
+  return <Confirm title={t('kb.manage.renameFolder')} confirmLabel={t('kb.manage.rename')} cancelLabel={t('common.cancel')} busy={busy === 'rename'} onConfirm={save} onCancel={onClose}>
+    <Input data-autofocus value={draft} maxLength={120} aria-label={t('kb.manage.name')} onChange={e => setDraft(e.target.value)} onFocus={e => e.target.select()}
+      onKeyDown={e => { if (e.key === 'Enter' && !composing(e)) save(); }} />
+    {bad && <p className="twui-muted" role="alert">{t('kb.manage.noSlash')}</p>}
+  </Confirm>;
+}
+
+/** A folder deleted, from its "…" in the tree: only an empty one is. */
+export function DeleteFolder({ base, folderId, name, notify, onDone, onClose }: {
+  base: string; folderId: string; name: string; notify: Notify; onDone(): void; onClose(): void;
+}) {
   const t = useT();
   const { busy, act } = useAct(notify);
-  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
-  const folders = folderPaths(space);
-  if (!folders.length) return null;
-  return <section className="twui-stack" aria-label={t('kb.manage.folders')}>
-    <h3 className="twui-kb-h3">{t('kb.manage.folders')}</h3>
-    <ul className="twui-kb-folders">
-      {folders.map(f => <li key={f.id}>
-        <Icon name="layers" size={14} />
-        <span className="twui-subtle">{f.path.slice(0, -1).map(p => `${p} / `).join('')}</span>
-        <NameEditor value={f.path[f.path.length - 1]} label={t('kb.manage.renameFolder')}
-          onSave={name => void act(f.id, () => api.team('PATCH', `${base}/folders/${encodeURIComponent(f.id)}`, { body: { name } }).then(onChanged))} />
-        <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} aria-label={t('kb.manage.deleteFolder')} onClick={() => setDeleting({ id: f.id, name: f.path.join(' / ') })} />
-      </li>)}
-    </ul>
-    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name: deleting.name })} description={t('kb.manage.deleteFolderNote')}
-      confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === deleting.id}
-      onConfirm={() => void act(deleting.id, () => api.team('DELETE', `${base}/folders/${encodeURIComponent(deleting.id)}`).then(onChanged)).then(() => setDeleting(null))}
-      onCancel={() => setDeleting(null)} />}
-  </section>;
+  return <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name })} description={t('kb.manage.deleteFolderNote')}
+    confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === 'delete'} onCancel={onClose}
+    onConfirm={() => void act('delete', () => api.team('DELETE', `${base}/folders/${encodeURIComponent(folderId)}`)).then(ok => { if (ok) onDone(); })} />;
 }
 
 interface Access { reading: 'team' | 'members'; readers: string[]; editors: string[] }

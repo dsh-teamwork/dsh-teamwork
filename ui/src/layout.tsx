@@ -5,6 +5,11 @@ import { Icon, type IconName } from './icons.js';
 import { UIRoot } from './root.js';
 import { Tooltip } from './tooltip.js';
 
+/** `children` drawn into `into`, another element on the page; nothing until there is one. */
+export function Portal({ into, children }: { into: Element | null | undefined; children: ReactNode }) {
+  return into ? createPortal(children, into) : null;
+}
+
 /**
  * A full-height screen: a header, optional navigation (usually `Tabs`) and a
  * scrolling body whose content is centred at a readable width. It is the
@@ -203,20 +208,23 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  * close button and a click on the page cancel it, unless the action is under
  * way; focus stays inside while it is open and goes back where it was after.
  * `children` is the dialog's body: a list of what will happen, or the fields
- * the action needs.
+ * the action needs. Without `onConfirm` it is a dialog with no action of its
+ * own (settings that save as they change): the close button and Escape shut it,
+ * and `wide` gives a body with more in it the room.
  */
-export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone }: {
+export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone, wide }: {
   title: ReactNode;
   description?: ReactNode;
   /** More than a sentence: a list of what will happen, or the fields the action takes. */
   children?: ReactNode;
-  confirmLabel: ReactNode;
+  confirmLabel?: ReactNode;
   cancelLabel: string;
-  onConfirm(): void;
+  onConfirm?(): void;
   onCancel(): void;
   busy?: boolean;
   /** `warning` puts DSH's warning glyph before the title, for an action that removes something. */
   tone?: 'warning';
+  wide?: boolean;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -247,7 +255,7 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
     <div className="twui twui-modal" role="presentation">
       <div className="twui-modal-mask" aria-hidden="true" onClick={dismiss} />
       <div ref={dialog} className="twui-confirm" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-        data-tone={tone} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
+        data-tone={tone} data-wide={wide || undefined} aria-busy={busy || undefined} onKeyDown={onKeyDown}>
         <div className="twui-confirm-content">
           <div className="twui-confirm-header">
             <h2 id={titleId} className="twui-confirm-title">
@@ -261,10 +269,10 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
           {description && <p className="twui-confirm-description">{description}</p>}
           {children && <div className="twui-confirm-body">{children}</div>}
         </div>
-        <div className="twui-confirm-footer">
+        {onConfirm && <div className="twui-confirm-footer">
           <Button disabled={busy} onClick={dismiss}>{cancelLabel}</Button>
           <Button variant="primary" busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
-        </div>
+        </div>}
       </div>
     </div>
   );

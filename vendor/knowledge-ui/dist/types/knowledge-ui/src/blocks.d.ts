@@ -87,9 +87,13 @@ export interface Mermaid {
         svg: string;
     }>;
 }
-/** Sets how the package loads what it draws with only when a document needs it. */
+/**
+ * Sets how the package loads what it draws with only when a document needs it: Mermaid, and the artwork of
+ * Teamwork's covers (`coverUrl`, by cover id; the console's `/knowledge-covers/{id}.svg` without one).
+ */
 export declare function configureKnowledgeUI(options: {
     loadMermaid?: () => Promise<Mermaid>;
+    coverUrl?: (id: string) => string;
 }): void;
 /**
  * Every code block, drawn as commonmark draws one, and a `mermaid` one with

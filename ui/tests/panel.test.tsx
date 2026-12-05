@@ -684,7 +684,7 @@ test('the knowledge pages hand work to the team’s assistant, and name the sess
     await act(async () => { document.querySelector<HTMLFormElement>('.twui-kb-ask')!.requestSubmit(); });
     expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: '根据团队知识库回答，并注明用到的文档：发版流程是怎样的？', whenDraftExists: 'replace' });
     // A space a member only reads still offers the agent's tasks.
-    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-item-trigger')].find(b => b.textContent === 'Handbook')!.click(); });
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-kb-spaces button')].find(b => b.querySelector('strong')?.textContent === 'Handbook')!.click(); });
     await click('让智能体处理');
     await click('找出过时文档');
     expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a',

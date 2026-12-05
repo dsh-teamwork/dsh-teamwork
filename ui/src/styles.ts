@@ -398,6 +398,7 @@ export const css = String.raw`
   animation: twui-fade-in .2s ease-in-out;
 }
 .twui-confirm:focus { outline: none; }
+.twui-confirm[data-wide] { width: min(600px, 100%); }
 @keyframes twui-fade-in { from { opacity: 0; } }
 .twui-confirm-content { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .twui-confirm-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 14px 12px 24px; }
@@ -659,10 +660,15 @@ export const css = String.raw`
 .twui-artifact-people > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: var(--twui-radius-sm); }
 .twui-artifact-people > li:hover { background: var(--twui-hover); }
 /* Knowledge as the console lays it out: the space's tree in a column, the page beside it; the home alone. */
-.twui-kb { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
-.twui-kb[data-home] { grid-template-columns: minmax(0, 820px); }
-.twui-kb-page { min-width: 0; max-width: 860px; }
-.twui-kb-tree { position: sticky; top: 0; display: grid; gap: 10px; max-height: calc(100vh - 120px); overflow-y: auto; padding-right: 4px; font-size: 13px; }
+.twui-kb { container: twui-kb / inline-size; }
+.twui-kb-grid { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
+.twui-kb-grid[data-home] { grid-template-columns: minmax(0, 820px); }
+.twui-kb-page { container: twui-kb-page / inline-size; min-width: 0; max-width: 1080px; }
+@container twui-kb (max-width: 640px) {
+  .twui-kb-grid { grid-template-columns: minmax(0, 1fr); }
+  .twui-kb-tree { position: static; max-height: none; padding-bottom: 12px; border-bottom: 1px solid var(--twui-border); }
+}
+.twui-kb-tree { position: sticky; top: 0; display: grid; align-content: start; gap: 8px; max-height: calc(100vh - 120px); overflow-y: auto; padding-right: 4px; font-size: 13px; }
 .twui-kb-tree ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-tree section { display: grid; gap: 2px; }
 .twui-kb-row, .twui-kb-space { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 3px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
@@ -671,6 +677,58 @@ export const css = String.raw`
 .twui-kb-space { font-weight: 600; }
 .twui-kb-glyph { display: inline-flex; flex: none; width: 16px; justify-content: center; color: var(--twui-fg-subtle); }
 .twui-kb-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-tree-head { display: flex; align-items: flex-start; gap: 2px; padding: 0 2px; }
+.twui-kb-tree-title { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.twui-kb-tree-title h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-tree-title p { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; }
+.twui-kb-column-button { position: relative; display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg-muted); cursor: pointer; }
+.twui-kb-column-button:hover, .twui-kb-column-button[aria-current="page"] { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-kb-dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--twui-warning); }
+.twui-kb-tree-bar { display: flex; align-items: center; gap: 2px; min-height: 32px; color: var(--twui-fg-muted); }
+.twui-kb-tree-bar > :first-child { flex: 1; min-width: 0; }
+.twui-kb-tree-bar-label { padding: 0 4px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-folder { display: flex; align-items: center; gap: 2px; border-radius: var(--twui-radius-sm); }
+.twui-kb-folder > .twui-kb-row, .twui-kb-folder > .twui-kb-space { flex: 1; min-width: 0; padding-inline-start: 4px; }
+.twui-kb-folder > .twui-menu-anchor { opacity: 0; }
+.twui-kb-folder:hover > .twui-menu-anchor, .twui-kb-folder > .twui-menu-anchor:focus-within, .twui-kb-folder > .twui-menu-anchor:has([aria-expanded="true"]) { opacity: 1; }
+.twui-kb-folder:hover { background: var(--twui-hover); }
+.twui-kb-folder:hover > .twui-kb-row:hover { background: none; }
+.twui-kb-glyph .teamwork-kui-glyph { display: inline-flex; background: transparent; }
+.twui-menu-anchor { position: relative; display: inline-flex; flex: none; }
+.twui-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 180px; padding: 4px; border-radius: var(--twui-radius-md); background: var(--twui-card-fill); box-shadow: 0 0 0 0.5px var(--twui-border), 0 8px 24px rgba(0, 0, 0, 0.14); }
+.twui-menu > button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; font-size: 13px; text-align: start; white-space: nowrap; cursor: pointer; }
+.twui-menu > button:hover, .twui-menu > button:focus-visible { background: var(--twui-hover); outline: none; }
+.twui-menu > button[data-danger] { color: var(--twui-danger, #c2261d); }
+.twui-kb-doc { display: grid; gap: 0; }
+.twui-kb-doc-head { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--twui-border); background: var(--twui-bg); font-size: 13px; }
+.twui-kb-back { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 160px; padding: 4px 6px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg-muted); font: inherit; cursor: pointer; }
+.twui-kb-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-back:hover { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-kb-sep { flex: none; width: 1px; height: 18px; background: var(--twui-border); }
+.twui-kb-crumb { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; }
+.twui-kb-crumb > span { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.twui-kb-crumb strong { min-width: 0; font-weight: 600; color: var(--twui-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-version { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.twui-kb-doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-inline-start: auto; }
+.twui-kb-doc-actions .twui-agent-menu { order: 10; }
+.twui-kb-toggle { position: relative; display: inline-flex; }
+.twui-kb-count { position: absolute; top: -2px; right: -2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--twui-fg); color: var(--twui-bg); font-size: 10px; line-height: 16px; text-align: center; pointer-events: none; }
+.twui-kb-doc-body { display: grid; gap: 24px; margin-top: 24px; align-items: start; }
+.twui-kb-doc-body[data-rail] { grid-template-columns: minmax(0, 1fr) 248px; }
+.twui-kb-main { container-type: inline-size; display: grid; gap: 16px; min-width: 0; }
+.twui-kb-title { margin: 0; font-size: 26px; font-weight: 700; line-height: 34px; color: inherit; overflow-wrap: anywhere; }
+.twui-kb-title .twui-kb-title-link { font-weight: inherit; }
+.twui-kb-rail { position: sticky; top: 60px; display: grid; gap: 16px; max-height: calc(100vh - 140px); overflow-y: auto; }
+.twui-kb-below { display: grid; gap: 16px; padding-top: 16px; border-top: 1px solid var(--twui-border); font-size: 13px; }
+.twui-kb-below h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--twui-fg); }
+.twui-confirm .twui-kb-settings { padding: 0; border: 0; }
+.twui-confirm .twui-kb-settings > h3:first-child { display: none; }
+@container twui-kb-page (max-width: 720px) {
+  .twui-kb-doc-body[data-rail] { grid-template-columns: minmax(0, 1fr); }
+  .twui-kb-rail { position: static; max-height: none; }
+  .twui-kb-outline { display: none; }
+  .twui-kb-version { display: none; }
+}
 .twui-kb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .twui-kb-head > div { min-width: 0; flex: 1 1 16rem; }
 .twui-kb-head h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--twui-fg); overflow-wrap: anywhere; }
@@ -683,11 +741,61 @@ export const css = String.raw`
 .twui-kb-text { min-width: 0; }
 .twui-kb-text .kui { background: transparent; }
 .twui-kb-plain { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 14px; line-height: 22px; }
-.twui-kb-feed { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
-.twui-kb-feed > li { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--twui-border); }
-.twui-kb-feed > li:last-child { border-bottom: 0; padding-bottom: 0; }
-.twui-kb-feed button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.twui-kb-feed button:hover strong { color: var(--twui-brand); }
+.twui-kb-feed { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
+.twui-kb-feed > li { display: grid; }
+.twui-kb-feed > li > :is(button, div) { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--twui-radius-md); background: none; color: inherit; font: inherit; text-align: start; }
+.twui-kb-feed > li > button { cursor: pointer; }
+.twui-kb-feed > li > button:hover { background: var(--twui-hover); }
+.twui-kb-feed > li > button:hover strong { color: var(--twui-brand); }
+.twui-kb-feed-text { display: grid; gap: 1px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+/* The home as the console's: what changed, by day, beside what waits on the member and the spaces. */
+.twui-kb-home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+@container twui-kb (max-width: 720px) { .twui-kb-home { grid-template-columns: minmax(0, 1fr); } }
+.twui-kb-changes > div { display: grid; gap: 4px; }
+.twui-kb-day { margin: 8px 0 0; font-size: 12px; font-weight: 500; }
+.twui-kb-tile { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); color: var(--twui-fg-muted); overflow: hidden; }
+.twui-kb-tile[data-agent] { background: color-mix(in srgb, var(--twui-brand) 14%, transparent); color: var(--twui-brand); }
+.twui-kb-tile[data-person] { background: none; border-radius: 50%; }
+.twui-kb-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill, var(--twui-surface)); font-size: 13px; line-height: 20px; }
+.twui-kb-card-head { display: flex; align-items: center; gap: 2px; }
+.twui-kb-card-head > h3 { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.twui-kb-card-note { margin: 0; }
+.twui-kb-card-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.twui-kb-card-list > li > :is(button, div) { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: inherit; font: inherit; text-align: start; }
+.twui-kb-card-list > li > button { cursor: pointer; }
+.twui-kb-card-list > li > button:hover { background: var(--twui-hover); }
+.twui-kb-card-list > li > * > svg { flex: none; margin-top: 3px; color: var(--twui-fg-subtle); }
+.twui-kb-card-list > li > * > span:last-child { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.twui-kb-card-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.twui-kb-card-foot { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 6px; border-top: 1px solid var(--twui-border); }
+.twui-kb-dot-inline { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--twui-warning); }
+.twui-kb-brand { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; margin-top: 0; border-radius: var(--twui-radius-sm); background: color-mix(in srgb, var(--twui-brand) 14%, transparent); color: var(--twui-brand); }
+.twui-kb-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.twui-kb-spaces, .twui-kb-recent { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
+.twui-kb-spaces button { display: grid; gap: 1px; width: 100%; padding: 8px; border: 0; border-radius: var(--twui-radius-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.twui-kb-spaces button:hover, .twui-kb-recent button:hover { background: var(--twui-hover); }
+.twui-kb-spaces-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.twui-kb-spaces-name strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-kb-reading { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.twui-kb-recent button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.twui-kb-recent button > .twui-subtle:last-child { flex: none; font-size: 12px; }
+/* A suggested change as the console's: the change, and beside it who suggested it and why. */
+.twui-kb-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
+.twui-kb-notice > span { flex: 1; min-width: 0; }
+.twui-kb-proposal { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: start; }
+@container twui-kb-page (max-width: 720px) { .twui-kb-proposal { grid-template-columns: minmax(0, 1fr); } }
+.twui-kb-proposal-side { display: grid; gap: 16px; font-size: 13px; line-height: 20px; }
+.twui-kb-proposal-side h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--twui-fg-subtle); }
+.twui-kb-proposal-side p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.twui-kb-proposer { display: flex; align-items: center; gap: 10px; }
+.twui-kb-proposer > div { display: grid; min-width: 0; }
+/* Editing in place: how the save stands, in the page's bar; a heading's link, a comment on words picked out. */
+.twui-kb-slot { display: contents; }
+.twui-kb-savestate { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 4px; font-size: 12px; }
+.twui-kb-savestate .twui-kbd { margin-inline-start: 6px; }
+.twui-kb-anchor { position: fixed; z-index: 4; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; transform: translate(-130%, -50%); border: 0; border-radius: var(--twui-radius-sm); background: var(--twui-bg); color: var(--twui-fg-subtle); cursor: pointer; }
+.twui-kb-anchor:hover { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-kb-quote { position: fixed; z-index: 40; transform: translateX(-50%); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); }
 .twui-kb-links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-links button, .twui-kb-links a { padding: 0; border: 0; background: none; color: var(--twui-accent); font: inherit; text-align: start; cursor: pointer; text-decoration: none; }
 .twui-kb-links button:hover, .twui-kb-links a:hover { text-decoration: underline; }

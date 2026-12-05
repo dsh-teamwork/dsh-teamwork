@@ -71,6 +71,11 @@ function suggestAttachmentName(name, taken) {
     if (!used.has(next)) return next;
   }
 }
+function fillTemplate(text, title, today) {
+  const p = (n) => String(n).padStart(2, "0");
+  const date = `${today.getFullYear()}-${p(today.getMonth() + 1)}-${p(today.getDate())}`;
+  return text.replace(/\{\{\s*(title|date)\s*\}\}/g, (_m, key) => key === "title" ? title : date);
+}
 var ARTIFACT_EMBED = "artifact:";
 function readableLine(line, nameOf) {
   return line.replace(/@\[([^\]\n]*)\]\(([\w-]+)\)/g, (_m, name, id) => `@${nameOf(id) ?? name}`).replace(/!?\[\[([^[\]\n]+)\]\]/g, (_m, raw) => parseWikiTarget(raw).label || raw);
@@ -131,6 +136,7 @@ export {
   MAX_ATTACHMENT,
   attachmentNameOf,
   attachmentNamesIn,
+  fillTemplate,
   findDocument,
   folderPaths,
   headingSlug,
