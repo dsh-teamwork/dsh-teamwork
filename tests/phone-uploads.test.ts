@@ -49,6 +49,17 @@ describe('phone uploads', () => {
     expect(() => uploads.start('p', { ...input(1), name: 'image.heic' }, sink(1))).toThrowError('file_type');
     expect(() => uploads.start('p', input(uploadLimits.maxFileBytes + 1), sink(1))).toThrowError('file_too_large');
   });
+  it('accepts common phone videos and keeps their receipts as ordinary files', async () => {
+    expect(uploadLimits.extensions).toEqual(expect.arrayContaining(['mp4', 'mov', 'm4v', 'webm', '3gp']));
+    const uploads = new PhoneUploads(); const data = Buffer.from('video bytes');
+    const start = uploads.start('p', { ...input(data.length), name: 'clip.mov' }, sink(data.length));
+    await uploads.chunk('p', 's1', start.uploadId, 0, data.toString('base64'));
+    const receipt = await uploads.finish('p', 's1', start.uploadId);
+    const part = { type: 'file', receiptId: receipt.receiptId };
+    const ids = uploads.validate('p', 's1', [part]);
+    expect(uploads.resolveImages([part], ids)).toEqual([part]);
+    uploads.drop('p');
+  });
   it('resolves each completed image receipt to its exact bytes in selection order', async () => {
     const uploads = new PhoneUploads();
     const data = Buffer.alloc(uploadLimits.chunkBytes + 1, 42);

@@ -411,8 +411,10 @@ on send. Budgets: five files, 20 MiB each, 50 MiB total, 256 KiB chunks, one act
 transfer per pairing and two per host. Idle/total expiry is 60 seconds/five minutes;
 completed receipts expire after ten minutes. Cancellation/revocation release
 transfer state, not stored DSH objects or workspace files. Native file receipts and
-stable request IDs support deduplication. Ordinary files are supported; image input
-and document extraction are not implemented in this slice.
+stable request IDs support deduplication. Ordinary files and common phone videos
+(MP4, MOV, M4V, WebM and 3GP) use native file receipts under the same limits;
+image input uses native image parts after the model capability check. Document
+extraction is separate from attachment transport.
 
 A session's list row offers what DSH's own sidebar does that fits a phone:
 `session/rename`, and `workspace/pinSession`, `unpinSession`, `archiveSession`
