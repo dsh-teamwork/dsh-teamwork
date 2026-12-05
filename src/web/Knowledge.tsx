@@ -190,8 +190,16 @@ function TreeColumn({ ctx, view, spaceId, pending }: { ctx: Ctx; view: View; spa
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
   const openId = view.kind === 'document' ? view.id : '';
   const searching = query.trim() !== '';
-  const current = ctx.tree.spaces.find(s => s.id === spaceId);
+  const [lastSpaceId, setLastSpaceId] = useState(spaceId);
+  useEffect(() => { if (spaceId) setLastSpaceId(spaceId); }, [spaceId]);
+  const current = ctx.tree.spaces.find(s => s.id === (spaceId || (view.kind === 'deleted' ? lastSpaceId : '')));
   const spaces = searching || !current ? ctx.tree.spaces : [current];
+  const deletedView = view.kind === 'deleted';
+  const [deleted, reloadDeleted] = useRead(() => deletedView
+    ? api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`)
+    : Promise.resolve({ documents: [] as Deleted[] }), [ctx.base, deletedView, ctx.tree]);
+  const deletedDocuments = deleted?.documents.filter(d => (!current || d.spaceId === current.id)
+    && d.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const stopFinding = () => { setQuery(''); setFinding(false); };
   const glyph = (icon: string) => {
     const file = <Icon name="fileText" size={14} />;
@@ -251,10 +259,8 @@ function TreeColumn({ ctx, view, spaceId, pending }: { ctx: Ctx; view: View; spa
         {current && <p className="twui-subtle"><Icon name={current.reading === 'members' ? 'lock' : 'users'} size={12} />
           <span>{t(current.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}</span></p>}
       </div>
-      {columnButton('home', t('kb.home'), { kind: 'home' }, false)}
       {columnButton('pullRequest', pending ? t('kb.proposalsWaiting', { n: pending }) : t('kb.proposals'), { kind: 'proposals' }, view.kind === 'proposals', pending > 0)}
       {columnButton('atSign', t('kb.mentions'), { kind: 'mentions' }, view.kind === 'mentions')}
-      {ctx.tree.spaces.some(s => s.canEdit) && columnButton('trash', t('kb.deleted'), { kind: 'deleted' }, view.kind === 'deleted')}
       {current?.canEdit && columnButton('settings', t('kb.manage.settings'), () => setDialog({ kind: 'settings', space: current }), false)}
     </div>
     {current?.canEdit && <Button block variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'new', what: 'document', space: current, folderId: '' })}>
@@ -264,13 +270,27 @@ function TreeColumn({ ctx, view, spaceId, pending }: { ctx: Ctx; view: View; spa
         ? <Input autoFocus icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.find')} aria-label={t('kb.find')}
             onKeyDown={e => { if (e.key === 'Escape') stopFinding(); }} onBlur={() => { if (!query) setFinding(false); }} />
         : <>
-          <span className="twui-kb-tree-bar-label">{t('kb.documentList')}</span>
+          <span className="twui-kb-tree-bar-label">{t(view.kind === 'deleted' ? 'kb.deleted' : 'kb.documentList')}</span>
           <Button size="sm" variant="ghost" icon="search" aria-label={t('kb.find')} title={t('kb.find')} onClick={() => setFinding(true)} />
-          {current && <ActionMenu label={t('kb.spaceActions', { name: current.name })} items={spaceActions(current, false)} />}
+          <ActionMenu icon="slidersHorizontal" label={t('kb.viewOptions')} items={[
+            { label: t('kb.documentList'), heading: t('kb.filterBy'), checked: view.kind !== 'deleted', onSelect: () => ctx.go(current ? { kind: 'space', id: current.id } : { kind: 'home' }) },
+            ...(ctx.tree.spaces.some(s => s.canEdit) ? [{ label: t('kb.deleted'), checked: view.kind === 'deleted', onSelect: () => ctx.go({ kind: 'deleted' }) }] : []),
+            ...(current ? spaceActions(current, false).map((action, index) => ({ ...action, ...(index === 0 ? { heading: t('kb.spaceActions', { name: current.name }) } : {}) })) : []),
+          ]} />
         </>}
       {finding && <Button size="sm" variant="ghost" icon="close" aria-label={t('kb.clearFind')} title={t('kb.clearFind')} onClick={stopFinding} />}
     </div>
-    {spaces.map(space => {
+    {deletedView ? <div className="twui-kb-deleted-tree">
+      {deleted === undefined && <Skeleton height={12} />}
+      {deleted === null && <Failed retry={reloadDeleted} />}
+      {deletedDocuments && !deletedDocuments.length && <p className="twui-subtle">{t('kb.noDeleted')}</p>}
+      {!!deletedDocuments?.length && <ul>{deletedDocuments.map(d => <li key={d.id}>
+        <button type="button" className="twui-kb-row" onClick={() => document.getElementById(`twui-deleted-${d.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
+          <span className="twui-kb-glyph" aria-hidden="true"><Icon name="fileText" size={14} /></span>
+          <span className="twui-kb-label">{d.title}</span>
+        </button>
+      </li>)}</ul>}
+    </div> : spaces.map(space => {
       const node = nestSpace(space, query.trim() || undefined);
       const empty = !node.folders.length && !node.documents.length;
       if (searching && empty) return null;
@@ -1131,7 +1151,7 @@ function DeletedList({ ctx }: { ctx: Ctx }) {
   const { busy, act } = useAct(ctx.notify);
   const [purging, setPurging] = useState<Deleted | null>(null);
   const restore = (d: Deleted) => act(d.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(d.id)}/restore`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.restored', { title: d.title }));
-  const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`).then(reload), t('kb.manage.purged', { title: d.title }));
+  const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.purged', { title: d.title }));
   return <section className="twui-stack" aria-label={t('kb.deleted')}>
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
     {data === undefined && <Skeleton height={12} />}
@@ -1140,7 +1160,7 @@ function DeletedList({ ctx }: { ctx: Ctx }) {
     {data && !!data.documents.length && <div className="twui-resource-list">
       {data.documents.map(d => {
         const by = ctx.person(d.deletedBy);
-        return <Item key={d.id} icon="fileText" title={d.title}
+        return <div key={d.id} id={`twui-deleted-${d.id}`}><Item icon="fileText" title={d.title}
           subtitle={<Byline person={by}>{[
             t('kb.deletedBy', { name: personName(by) ?? t('inbox.someone'), when: ago(t, d.deletedAt) }),
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
@@ -1149,7 +1169,7 @@ function DeletedList({ ctx }: { ctx: Ctx }) {
           actions={<>
             <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
-          </>} />;
+          </>} /></div>;
       })}
     </div>}
     {purging && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}

@@ -693,6 +693,37 @@ test('the knowledge pages hand work to the team’s assistant, and name the sess
   } finally { sessionsById = {}; }
 });
 
+test('knowledge view options replace the home and trash toolbar shortcuts', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] }
+    : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
+    : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
+    : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });
+  await mount(); await pick(); await navTo('知识库');
+  await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-kb-spaces button')].find(b => b.querySelector('strong')?.textContent === 'Handbook')!.click(); });
+  const toolbar = document.querySelector('.twui-kb-tree-head')!;
+  expect(toolbar.querySelector('[aria-label="知识库首页"]')).toBeNull();
+  expect(toolbar.querySelector('[aria-label="最近删除"]')).toBeNull();
+  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="视图选项"]')!.click(); });
+  const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+  expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
+  await act(async () => { choices()[1]!.click(); });
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.querySelector('.twui-kb-tree-bar-label')?.textContent).toBe('最近删除');
+  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).toContain('Deleted runbook');
+  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="查找文档"]')!.click(); });
+  await input('input[aria-label="查找文档"]', 'no match');
+  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).not.toContain('Deleted runbook');
+  await input('input[aria-label="查找文档"]', 'runbook');
+  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).toContain('Deleted runbook');
+  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="结束查找"]')!.click(); });
+  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="视图选项"]')!.click(); });
+  expect(choices()[1]!.getAttribute('aria-checked')).toBe('true');
+  await act(async () => { choices()[0]!.click(); });
+  expect(document.querySelector('.twui-kb-tree-bar-label')?.textContent).toBe('文档');
+});
+
 test('the workbench shows what waits for the member in the team’s knowledge, and the team’s artifacts by list', async () => {
   const now = Date.now(), iso = (minutesAgo: number) => new Date(now - minutesAgo * 60000).toISOString();
   vi.mocked(api.inbox).mockResolvedValue({

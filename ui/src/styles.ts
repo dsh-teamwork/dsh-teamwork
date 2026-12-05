@@ -709,9 +709,12 @@ export const css = String.raw`
 .twui-kb-glyph .teamwork-kui-glyph { display: inline-flex; background: transparent; }
 .twui-menu-anchor { position: relative; display: inline-flex; flex: none; }
 .twui-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 180px; padding: 4px; border-radius: var(--twui-radius-md); background: var(--twui-card-fill); box-shadow: 0 0 0 0.5px var(--twui-border), 0 8px 24px rgba(0, 0, 0, 0.14); }
-.twui-menu > button { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; font-size: 13px; text-align: start; white-space: nowrap; cursor: pointer; }
-.twui-menu > button:hover, .twui-menu > button:focus-visible { background: var(--twui-hover); outline: none; }
-.twui-menu > button[data-danger] { color: var(--twui-danger, #c2261d); }
+.twui-menu-heading { padding: 6px 8px; color: var(--twui-fg-subtle); font-size: 12px; }
+.twui-menu > div + div:has(> .twui-menu-heading) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--twui-border); }
+.twui-menu > div > button > span { flex: 1; }
+.twui-menu > div > button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; font-size: 13px; text-align: start; white-space: nowrap; cursor: pointer; }
+.twui-menu > div > button:hover, .twui-menu > div > button:focus-visible { background: var(--twui-hover); outline: none; }
+.twui-menu > div > button[data-danger] { color: var(--twui-danger, #c2261d); }
 .twui-kb-doc { container-type: inline-size; display: grid; gap: 0; }
 /* The top spans the page, as the console's: its cover is as wide as the document's column (the container), from the bar down. */
 .twui-kb-top { padding: 32px 32px 16px; }
