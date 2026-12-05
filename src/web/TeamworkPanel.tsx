@@ -25,7 +25,7 @@ type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => st
 const REFRESH_MS = 5000;
 const SUMMARY_MS = 30000;
 // Restore browsing context when DSH unmounts the panel to show a conversation.
-const views = new Map<string, { team: string; tab: Tab; query: string }>();
+const views = new Map<string, { team: string; tab: Tab; query: string; page: Page; section: Section; knowledgeView: KnowledgeView }>();
 
 const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   ready: ['plugin.ready', 'success'],
@@ -214,6 +214,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
   const [section, setSection] = useState<Section>('account');
+  const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
   const [selectedTeam, setTeam] = useState('');
   const browsed = state?.authenticated
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
@@ -224,6 +225,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [profileError, setProfileError] = useState<unknown>();
   const [profileAttempt, setProfileAttempt] = useState(0);
   const identity = useRef<string>();
+  const restoringKnowledge = useRef<{ team: string; view: KnowledgeView }>();
   const touched = useRef(false);
   const browsing = useRef({ team, tab, query });
   browsing.current = { team, tab, query };
@@ -233,6 +235,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const authenticated = state?.authenticated, server = state?.server;
   useEffect(() => {
     identity.current = undefined;
+    restoringKnowledge.current = undefined;
     touched.current = false;
     setProfile(undefined); setPage('home'); setTeam(''); setQuery('');
   }, [authenticated, server]);
@@ -256,24 +259,34 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
       try { saved = localStorage.getItem(key); } catch { /* Storage may be unavailable in embedded clients. */ }
       saved ??= view?.team ?? null;
       const teams = latest.current?.teams ?? [];
-      setTeam(teams.find(t => t.id === saved)?.id ?? teams[0]?.id ?? '');
+      const chosen = teams.find(t => t.id === saved)?.id ?? teams[0]?.id ?? '';
+      const restore = view?.team === chosen ? view : undefined;
+      restoringKnowledge.current = restore ? { team: chosen, view: restore.knowledgeView } : undefined;
+      setPage(restore?.page ?? 'home'); setSection(restore?.section ?? 'account');
+      setKnowledgeView(restore?.knowledgeView ?? { kind: 'home' });
+      setTeam(chosen);
       if (saved === null && teams.length > 1) setPage('choose');
     }).catch(error => { if (!cancelled) setProfileError(error); });
     return () => { cancelled = true; };
   }, [authenticated, server, profileAttempt]);
 
   useEffect(() => {
-    if (profile && identity.current) views.set(identity.current, { team, tab, query });
-  }, [profile, team, tab, query]);
+    if (profile && identity.current) views.set(identity.current, { team, tab, query, page, section, knowledgeView });
+  }, [profile, team, tab, query, page, section, knowledgeView]);
 
   const navigate = (next: Page) => {
     touched.current = true;
     setPage(next);
   };
   // The knowledge page's own page, which the side navigation opens; another team starts at its home.
-  const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
   const [place, setPlace] = useState({ spaceId: '', canCreateSpace: false });
-  useEffect(() => { setKnowledgeView({ kind: 'home' }); }, [team]);
+  useEffect(() => {
+    const restore = restoringKnowledge.current;
+    if (restore?.team === team) {
+      setKnowledgeView(restore.view);
+      restoringKnowledge.current = undefined;
+    } else setKnowledgeView({ kind: 'home' });
+  }, [team]);
   /** Opens a section of the settings; the account's profile is read again there. */
   const openSettings = (next: Section) => {
     touched.current = true;
@@ -357,8 +370,16 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
-        navFoot={<NavFoot state={state} budget={browsed ? (summary === undefined ? undefined : summary?.budget ?? null) : false} run={run}
-          settings={<NavItem icon="settings" label={t('settings.title')} current={shown === 'settings'} signal={!!pending} count={pending || undefined} onClick={() => { if (!(inWindow && settingsWindow.open())) openSettings(section); }} />} />}>
+        navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
+          onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
+          settings={<span className="twui-nav-settings">
+            <Button variant="ghost" icon="settings" aria-label={t('settings.title')} title={t('settings.title')}
+              aria-current={shown === 'settings' ? 'page' : undefined}
+              onClick={() => { if (!(inWindow && settingsWindow.open())) openSettings(section); }} />
+            {!!pending && <span className="twui-nav-settings-count" aria-hidden="true">{pending}</span>}
+          </span>} />}
+        footer={shown === 'home' ? <HomeFooter state={state} budget={browsed ? (summary === undefined ? undefined : summary?.budget ?? null) : false}
+          spent={summary?.points} run={run} openConnection={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }} /> : undefined}>
         {loadError !== undefined && <StatusNotice action={retry}>{t('load.staleLine', { reason: describe(t, loadError) })}</StatusNotice>}
         {state.sync.lastError && (
           <Banner tone="warning" title={t('sync.failedTitle')} action={<Button size="sm" icon="refresh" onClick={() => run(() => api.sync(), t('sync.done'))}>{t('common.retry')}</Button>}>
@@ -478,20 +499,45 @@ function TeamSwitcher({ state, team, selectTeam, choose }: { state: PanelState; 
   </div>;
 }
 
-/** The bottom of the navigation: the last sync with a way to run one, the browsed team's budget, and the settings. */
-function NavFoot({ state, budget, run, settings }: { state: PanelState; budget: PanelSummary['budget'] | null | undefined | false; run: Run; settings: ReactNode }) {
+/** The account row and settings at the bottom of the navigation, as in the web console. */
+function NavFoot({ profile, detail, onProfile, settings }: {
+  profile?: PanelProfile; detail: string; onProfile(): void; settings: ReactNode;
+}) {
+  const t = useT();
+  return <div className="twui-nav-account">
+    <button type="button" className="twui-nav-profile" title={t('account.title')} onClick={onProfile}>
+      <PersonAvatar id={profile?.id} name={profile?.name} email={profile?.email} image={profile?.image} size={30} />
+      <span className="twui-nav-profile-text">
+        <strong>{profile?.name || t('account.title')}</strong><small>{detail}</small>
+      </span>
+    </button>
+    {settings}
+  </div>;
+}
+
+/** The home page's thin status bar: its server, a point budget when one applies, sync state and refresh. */
+function HomeFooter({ state, budget, spent, run, openConnection }: {
+  state: PanelState; budget: PanelSummary['budget'] | null | undefined | false; spent?: string; run: Run; openConnection(): void;
+}) {
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const status = state.sync.running ? t('sync.running') : state.sync.lastError ? t('sync.failed') : synced(t, state.sync.lastSuccess);
+  const source = host(state.server);
   return <>
-    <div className="twui-nav-note">
-      <span className="twui-signal-dot" style={{ background: state.sync.lastError ? 'var(--twui-warning)' : 'var(--twui-success)' }} aria-hidden="true" />
-      <span className="twui-nav-label" role="status">{status}</span>
-      <Button variant="ghost" size="sm" icon="refresh" aria-label={t('sync.refresh')} title={t('sync.refresh')} busy={busy || state.sync.running}
-        onClick={async () => { setBusy(true); await run(() => api.sync(), t('sync.done')); setBusy(false); }} />
+    <div className="twui-footer-identity">
+      <span className="twui-footer-name">Teamwork</span>
+      <Button variant="ghost" size="sm" icon="server" className="twui-footer-connection"
+        aria-label={`${t('account.connection')} · ${source}`} title={state.server} onClick={openConnection}>
+        <span className="twui-footer-service">{source}</span>
+      </Button>
     </div>
-    {budget !== false && <div className="twui-nav-note" data-wide-only=""><span className="twui-nav-label"><Budget budget={budget} /></span></div>}
-    {settings}
+    <div className="twui-row twui-footer-actions">
+      {budget && budget.state === 'known' && budget.remaining !== null && spent !== undefined && <Budget budget={budget} spent={spent} />}
+      <span role="status"><Badge tone={state.sync.lastError ? 'warning' : 'success'} dot>
+        {state.sync.running ? t('sync.running') : state.sync.lastError ? t('sync.failed') : synced(t, state.sync.lastSuccess)}
+      </Badge></span>
+      <Button variant="ghost" size="sm" icon="refresh" aria-label={t('sync.refresh')} busy={busy || state.sync.running}
+        onClick={async () => { setBusy(true); await run(() => api.sync(), t('sync.done')); setBusy(false); }}>{t('sync.refresh')}</Button>
+    </div>
   </>;
 }
 
@@ -1240,11 +1286,19 @@ const budgetLabel = (t: Translate, budget: PanelSummary['budget']) => budget.exh
   : budget.state === 'known' && budget.remaining !== null ? t('budget.remaining', { points: formatPoints(budget.remaining, t.locale) })
   : budget.tokenLimited ? t('budget.tokenLimited') : t('budget.unlimited');
 
-/** The browsed team's budget for this member; changing the browsed team never changes a running conversation. */
-function Budget({ budget }: { budget: PanelSummary['budget'] | null | undefined }) {
+/** A point budget's remaining label and use meter; unlimited and unavailable budgets have no meter. */
+function Budget({ budget, spent }: { budget: PanelSummary['budget']; spent: string }) {
   const t = useT();
-  const label = budget === undefined ? t('budget.loading') : budget === null ? t('budget.unavailable') : budgetLabel(t, budget);
-  return <span className="twui-footer-service" role="status" title={t('budget.hint')}>{budget?.exhausted && <span className="twui-signal-dot" aria-hidden="true" />}{label}</span>;
+  const used = Number(spent), remaining = Number(budget.remaining);
+  const total = used + remaining;
+  const percent = budget.exhausted ? 100 : total > 0 && Number.isFinite(total) ? Math.min(100, Math.max(0, used / total * 100)) : 0;
+  return <span className="twui-budget-body" title={t('budget.hint')}>
+    <span className="twui-footer-service" role="status">{budget.exhausted && <span className="twui-signal-dot" aria-hidden="true" />}{budgetLabel(t, budget)}</span>
+    <span className="twui-budget-track" role="progressbar" aria-label={t('team.budgetTitle')}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>
+      <span style={{ width: `${percent}%` }} />
+    </span>
+  </span>;
 }
 
 /** What stops a preset from starting a session. */

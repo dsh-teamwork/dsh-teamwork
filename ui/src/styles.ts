@@ -430,6 +430,8 @@ export const css = String.raw`
 .twui .twui-input-framed:focus-within { border-color: var(--twui-accent); }
 .twui-input-icon { display: inline-flex; flex: none; color: var(--twui-fg-subtle); }
 .twui-input-bare { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; font: inherit; color: inherit; }
+/* Only the framed wrapper shows focus; the generic ring must not draw around the text inside it. */
+.twui .twui-input-bare:focus, .twui .twui-input-bare:focus-visible { outline: none; }
 .twui-input-bare::placeholder { color: var(--twui-placeholder); }
 .twui-input-bare::-webkit-search-cancel-button { cursor: pointer; }
 .twui-input-framed[data-disabled] { opacity: .6; }
@@ -538,7 +540,21 @@ export const css = String.raw`
 .twui-shell-nav { width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--twui-surface-muted); border-right: 0.5px solid var(--twui-border); }
 .twui-shell-nav-head { padding: 12px 12px 8px; }
 .twui-shell-nav-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; }
-.twui-shell-nav-foot { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; border-top: 0.5px solid var(--twui-border); }
+.twui-shell-nav-foot { display: flex; flex-direction: column; flex: none; }
+.twui-nav-account { display: flex; align-items: center; gap: 4px; padding: 10px 12px 12px; border-top: 0.5px solid var(--twui-border); }
+.twui-nav-profile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; flex: 1; padding: 4px 6px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg); font: inherit; text-align: left; cursor: pointer; }
+.twui-nav-profile:hover { background: var(--twui-hover); }
+.twui-nav-profile-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
+.twui-nav-profile-text > strong, .twui-nav-profile-text > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-nav-profile-text > strong { font-size: 14px; font-weight: 500; }
+.twui-nav-profile-text > small { color: var(--twui-fg-muted); font-size: 12px; }
+.twui-nav-settings { position: relative; display: inline-flex; flex: none; }
+.twui-nav-settings .twui-btn[aria-current="page"] { background: var(--twui-fill); color: var(--twui-fg); }
+.twui-nav-settings-count { position: absolute; top: -2px; right: -2px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--twui-warning); color: var(--twui-bg); font-size: 10px; pointer-events: none; }
+.twui-budget-body { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.twui-budget-track { display: block; flex: none; width: 64px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--twui-skeleton); }
+.twui-budget-track > span { display: block; height: 100%; border-radius: inherit; background: var(--twui-brand); transition: width .2s ease; }
+.twui-budget-track[aria-valuenow="100"] > span { background: var(--twui-danger); }
 .twui-nav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .twui-nav-item:hover { background: var(--twui-hover); }
 .twui-nav-item[aria-current="page"] { background: var(--twui-fill); font-weight: 500; }
@@ -582,10 +598,13 @@ export const css = String.raw`
 }
 @container (max-width: 720px) {
   .twui-shell-nav { width: 56px; align-items: center; }
-  .twui-shell-nav-head, .twui-shell-nav-list, .twui-shell-nav-foot { padding-inline: 8px; align-items: center; }
+  .twui-shell-nav-head, .twui-shell-nav-list { padding-inline: 8px; align-items: center; }
+  .twui-nav-account { width: 100%; flex-direction: column; padding: 8px 0; }
+  .twui-nav-profile { width: 40px; height: 40px; flex: none; justify-content: center; padding: 5px; }
+  .twui-nav-settings .twui-tooltip-anchor { display: inline-flex; }
   .twui-shell-nav-list { overflow-x: hidden; }
   .twui-nav-item { width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
-  .twui-nav-label, .twui-nav-team-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .twui-nav-label, .twui-nav-team-text, .twui-nav-profile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .twui-shell [data-wide-only] { display: none; }
   .twui-nav-note { flex-direction: column; gap: 4px; }
   .twui-nav-count { position: absolute; top: 8px; right: 8px; }
@@ -613,6 +632,7 @@ export const css = String.raw`
 .twui-select[data-split] { display: inline-flex; align-items: stretch; border: 0.5px solid transparent; border-radius: var(--twui-radius-md); background: transparent; }
 .twui-select[data-split]:hover, .twui-select[data-split]:focus-within { border-color: var(--twui-control-stroke); background: var(--twui-selector-fill); }
 .twui-select-primary { display: flex; align-items: center; min-width: 0; min-height: 33px; padding: 0 12px; border: 0; border-radius: calc(var(--twui-radius-md) - 0.5px) 0 0 calc(var(--twui-radius-md) - 0.5px); background: transparent; color: var(--twui-fg); font: inherit; font-size: 13px; cursor: pointer; }
+.twui .twui-select-primary:focus-visible { outline: none; }
 .twui-select-primary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .twui-select-primary:hover:not(:disabled) { background: var(--twui-hover); } }
 .twui-select-primary:disabled { color: var(--twui-fg-subtle); cursor: default; }
@@ -623,6 +643,8 @@ export const css = String.raw`
 /* DSH's dropdown card: the translucent menu fill, its blur and its prominent elevation, rows of 34px. */
 .twui-select-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; box-sizing: border-box; min-width: 100%; width: max-content; max-width: min(360px, 80cqw); max-height: min(288px, 45vh); overflow-y: auto; padding: 4px; border: 0; border-radius: var(--twui-radius-lg); background: var(--dsw-specific-menu, var(--twui-surface)); -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, none); backdrop-filter: var(--dsw-menu-backdrop-filter, none); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1, transparent); color: var(--twui-fg); box-shadow: var(--dsw-elevation-prominent, 0 0 0 0.5px var(--twui-border), 0 8px 28px color-mix(in srgb, var(--twui-fg) 15%, transparent)); }
 .twui-select-menu[data-side="top"] { top: auto; bottom: calc(100% + 4px); }
+/* The active option carries listbox focus, not a second ring around the popup. */
+.twui .twui-select-menu:focus-visible { outline: none; }
 .twui-select-option { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 34px; box-sizing: border-box; padding: 6px 8px; border-radius: var(--twui-radius-md); font-size: 13px; line-height: 20px; cursor: pointer; overflow-wrap: anywhere; }
 .twui-select-option > span { display: grid; gap: 2px; }
 .twui-select-option small { font-size: 12px; color: var(--twui-fg-subtle); }
@@ -634,6 +656,14 @@ export const css = String.raw`
 
 /* Screen composition */
 .twui-panel-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 32px; padding: 2px 12px; border-top: 0.5px solid var(--twui-border); background: var(--twui-surface); color: var(--twui-fg-muted); font-size: 11px; }
+.twui-shell-footer { flex: none; }
+.twui-footer-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-width: 0; }
+.twui-footer-name { font-weight: 500; }
+.twui-footer-connection { min-width: 0; max-width: 100%; }
+.twui-footer-connection > svg { flex-shrink: 0; }
+.twui-footer-actions { margin-left: auto; gap: 4px; flex-wrap: nowrap; }
+.twui-footer-actions .twui-badge { background: transparent; font-size: 11px; height: 20px; padding: 0 4px; }
+.twui-footer-actions .twui-btn { font-size: 11px; height: 24px; padding-inline: 6px; }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
@@ -734,7 +764,8 @@ export const css = String.raw`
 .twui-kb-crumb strong { min-width: 0; font-weight: 600; color: var(--twui-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-kb-version { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .twui-kb-doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-inline-start: auto; }
-.twui-kb-doc-actions .twui-agent-menu { order: 10; }
+/* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
+.twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; height: 40px; padding-inline: 16px; border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
 .twui-kb-toggle { position: relative; display: inline-flex; }
 .twui-kb-count { position: absolute; top: -2px; right: -2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--twui-fg); color: var(--twui-bg); font-size: 10px; line-height: 16px; text-align: center; pointer-events: none; }
 .twui-kb-doc-body { display: grid; gap: 24px; align-items: start; }
@@ -753,9 +784,11 @@ export const css = String.raw`
   .twui-kb-rail { position: static; max-height: none; }
   .twui-kb-outline { display: none; }
   .twui-kb-version { display: none; }
+  .twui-kb-doc-ask { right: 16px; bottom: 16px; }
 }
 .twui-kb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .twui-kb-head > div { min-width: 0; flex: 1 1 16rem; }
+.twui-kb-head > .twui-kb-editbar-actions { flex: 0 0 auto; justify-content: flex-end; }
 .twui-kb-head h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--twui-fg); overflow-wrap: anywhere; }
 .twui-kb-head p { margin: 4px 0 0; }
 .twui-kb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
@@ -832,8 +865,6 @@ export const css = String.raw`
 .twui-kb-editbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
 .twui-agent-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 10px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); }
 .twui-agent-menu > .twui-subtle { margin-inline-end: auto; }
-.twui-kb-ask { display: flex; align-items: center; gap: 8px; }
-.twui-kb-ask > :first-child { flex: 1; min-width: 0; }
 .twui-kb-conflict { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--twui-warning); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
 .twui-kb-conflict p { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
 .twui-kb-conflict .twui-kb-editbar-actions { margin-inline-start: 0; }

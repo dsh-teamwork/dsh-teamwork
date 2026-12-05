@@ -570,7 +570,7 @@ export class TeamworkClient {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) throw new Error(say('summary.unavailable'));
-    const result = z.object({ budget: budgetSchema }).parse(await response.json());
+    const result = z.object({ points: pointsSchema, budget: budgetSchema }).parse(await response.json());
     if (epoch !== this.epoch || endpoint !== this.endpoint || this.token !== token) throw new Error(say('auth.changed'));
     return result;
   }

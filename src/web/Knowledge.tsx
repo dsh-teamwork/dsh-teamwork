@@ -24,7 +24,7 @@ import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
 import type { Quote, TableRow } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
-import { ActionMenu, AgentMenu, AgentSource, ago, useAgent, type AgentTask, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
+import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
   CommentsRail, DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, NewSpace, RenameFolder, SpaceSettings, useAct, useComments, type Notify,
@@ -345,19 +345,6 @@ function Failed({ retry }: { retry?: () => void }) {
   return <p className="twui-muted" role="alert">{t('kb.loadFailed')} {retry && <Button size="sm" variant="ghost" onClick={retry}>{t('common.retry')}</Button>}</p>;
 }
 
-/** "Ask the knowledge base": a question the team's assistant answers from the documents, in a session of its own. */
-function AskKnowledge() {
-  const t = useT();
-  const agent = useAgent();
-  const [question, setQuestion] = useState('');
-  if (!agent.start) return null;
-  const words = question.trim();
-  return <form className="twui-kb-ask" onSubmit={e => { e.preventDefault(); if (words) { agent.start!(t('agent.askPrompt', { question: words })); setQuestion(''); } }}>
-    <Input icon="bot" value={question} maxLength={2000} onChange={e => setQuestion(e.target.value)} placeholder={t('agent.askPlaceholder')} aria-label={t('agent.askLabel')} />
-    <Button type="submit" size="sm" variant="secondary" disabled={!words}>{t('agent.askSend')}</Button>
-  </form>;
-}
-
 /**
  * The home, as the console's: search over every document, and under it two columns, what changed lately by day
  * beside what waits on the member and the spaces; a narrow panel stacks them. Then the copy on this computer.
@@ -374,7 +361,6 @@ function Home({ ctx, local, newSpace }: { ctx: Ctx; local: ReactNode; newSpace: 
   return <section className="twui-stack" aria-label={t('knowledge.title')}>
     <Head note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
     <Input type="search" icon="search" size="lg" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.search')} aria-label={t('kb.search')} />
-    <AskKnowledge />
     {query.trim() ? <SearchResults ctx={ctx} query={query} /> : <div className="twui-kb-home">
       <Changes ctx={ctx} changes={changes} activity={activity?.entries} />
       <aside className="twui-stack">
@@ -616,18 +602,6 @@ function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
 }
 
 /** A space's own page: who reads it, how it is edited, and its documents, the most recently changed first. */
-/** What the agent is offered to do with a space, a document. */
-const SPACE_TASKS: AgentTask[] = [
-  { label: 'agent.space.overview', prompt: 'agent.space.overviewPrompt' },
-  { label: 'agent.space.stale', prompt: 'agent.space.stalePrompt' },
-  { label: 'agent.space.tidy', prompt: 'agent.space.tidyPrompt' },
-];
-const DOCUMENT_TASKS: AgentTask[] = [
-  { label: 'agent.document.summary', prompt: 'agent.document.summaryPrompt' },
-  { label: 'agent.document.review', prompt: 'agent.document.reviewPrompt' },
-  { label: 'agent.document.improve', prompt: 'agent.document.improvePrompt' },
-];
-
 function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
   const t = useT();
   const kui = useKnowledge();
@@ -665,7 +639,6 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
           ] : []),
           ...(ctx.consoleUrl ? [{ label: t('knowledge.console'), icon: 'external' as const, onSelect: () => open(`${ctx.consoleUrl}/knowledge/spaces/${encodeURIComponent(space.id)}`) }] : []),
         ]} />
-        <AgentMenu tasks={SPACE_TASKS} subject={t('agent.space', { name: space.name, id: space.id })} />
       </div>
     </div>
     {!recent.length && (space.canEdit
@@ -727,6 +700,7 @@ function size(bytes: number) {
 function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'document' }> }) {
   const t = useT();
   const kui = useKnowledge();
+  const agent = useAgent();
   const path = `${ctx.base}/documents/${encodeURIComponent(view.id)}`;
   const [copy] = useRead<PanelKnowledgeCopy | null>(() => api.knowledgeCopy(ctx.team, view.id).catch(() => null), [ctx.team, view.id]);
   const [online, setOnline] = useState<Doc | null | 'gone'>();
@@ -782,7 +756,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     const kept = latestShown ? draftMode(ctx.team, view.id) : null;
     if (inPlace) setEditing('edit');
     else if (kept) setEditing(doc!.canEdit ? kept : 'propose');
-  }, [latestShown, inPlace]);
+  }, [latestShown, inPlace, editing]);
   // A version past, or the history, closes the editor; it saves as it goes.
   const editingNow = editing && latestShown && tab === 'read' ? editing : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -887,9 +861,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <div className="twui-kb-doc-actions">
         {editingNow === 'edit' && <span ref={setSlot} className="twui-kb-slot" />}
         {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
-        {latestShown && reading && kui && doc && (doc.canEdit
-          ? <Button size="sm" variant="primary" icon="pencil" onClick={() => setEditing('edit')}>{t('kb.edit.start')}</Button>
-          : <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>)}
+        {latestShown && reading && kui && doc && !doc.canEdit &&
+          <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>}
         {latestShown && tab === 'read' && editingNow !== 'propose' && <span className="twui-kb-toggle">
           <Button size="sm" variant="ghost" icon="messageSquare" aria-pressed={commentsOpen} aria-label={t('kb.comments.title')} title={t('kb.comments.title')}
             onClick={() => setCommentsOpen(x => !x)} />
@@ -897,10 +870,11 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         </span>}
         {doc && editingNow !== 'propose' && <Button size="sm" variant="ghost" icon="history" aria-pressed={tab === 'history'} aria-label={t('kb.history')} title={t('kb.history')}
           onClick={() => set({ tab: tab === 'history' ? 'read' : 'history', compare: undefined })} />}
-        {latestShown && editingNow !== 'propose' && <AgentMenu tasks={DOCUMENT_TASKS} subject={t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })} />}
         <ActionMenu label={t('kb.more')} items={more} />
       </div>
     </header>
+    {agent.start && doc && latestShown && tab === 'read' && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"
+      onClick={() => agent.start!(`${t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })}\n\n${t('agent.document.askTemplate')}`)}>{t('agent.askSend')}</Button>}
     {latestShown && !!waiting.length && <div className="twui-kb-notice" role="status">
       <Icon name="pullRequest" size={14} />
       <span>{toDecide ? t('kb.pendingToDecide', { n: toDecide }) : t('kb.pendingMine', { n: waiting.length })}</span>

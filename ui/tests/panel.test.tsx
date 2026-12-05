@@ -74,6 +74,42 @@ async function input(selector: string, value: string) {
   });
 }
 
+test('only the home footer shows sync information; the navigation foot keeps profile and settings', async () => {
+  vi.mocked(api.summary).mockResolvedValue({ points: '0', budget: { remaining: null, state: 'unlimited', resetAt: null, tokenLimited: false, exhausted: false } });
+  await mount(); await pick();
+  const foot = document.querySelector('.twui-shell-nav-foot')!;
+  const status = document.querySelector('.twui-shell-footer')!;
+  expect(foot.textContent).not.toContain('尚未同步');
+  expect(foot.textContent).not.toContain('example.com');
+  expect(status.textContent).toContain('尚未同步');
+  expect(status.textContent).toContain('example.com');
+  expect(status.textContent).not.toContain('未设预算上限');
+  expect(status.querySelector('[role="progressbar"]')).toBeNull();
+  const profileButton = foot.querySelector<HTMLButtonElement>('.twui-nav-profile')!;
+  expect(profileButton.textContent).toContain('Ada');
+  expect(profileButton.textContent).toContain('管理员');
+  expect(profileButton.querySelector('.twui-person-avatar')).not.toBeNull();
+  expect(foot.querySelector('.twui-nav-account > .twui-nav-settings [aria-label="Teamwork 设置"]')).not.toBeNull();
+  expect(foot.lastElementChild?.classList.contains('twui-nav-account')).toBe(true);
+  await act(async () => { profileButton.click(); });
+  expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('账号与服务器');
+  expect(document.querySelector('.twui-account-identity')?.textContent).toContain('ada@example.com');
+  expect(document.querySelector('.twui-shell-footer')).toBeNull();
+});
+
+test('a limited home budget shows its remaining points and use meter', async () => {
+  vi.mocked(api.summary).mockResolvedValue({ points: '30', budget: { remaining: '10', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } });
+  await mount(); await pick();
+  const footer = document.querySelector('.twui-shell-footer')!;
+  const meter = footer.querySelector<HTMLElement>('.twui-budget-body [role="progressbar"]');
+  expect(footer.querySelector('.twui-budget-body')?.textContent).toContain('预算剩余 10 积分');
+  expect(document.querySelector('.twui-shell-nav-foot [role="progressbar"]')).toBeNull();
+  expect(meter?.getAttribute('aria-valuenow')).toBe('75');
+  expect(meter?.firstElementChild?.getAttribute('style')).toContain('width: 75%');
+  await navTo('预设与插件');
+  expect(document.querySelector('.twui-shell-footer')).toBeNull();
+});
+
 test('offers local preset sharing with the same inline preview as plugins', async () => {
   vi.mocked(api.localPresets).mockResolvedValue([
     { id: 'local-reviewer', name: 'Local reviewer', description: 'Review locally', shareable: true },
@@ -298,6 +334,23 @@ test('the navigation follows the console’s workspace: home, artifacts, knowled
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
+test('returns from a session to the last Teamwork page and knowledge location', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
+    : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/changes') ? { changes: [] }
+    : path.endsWith('/mentions') ? { documents: [] } : { members: [] });
+  await mount(); await pick(); await navTo('知识库');
+  await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-kb-spaces button')].find(b => b.querySelector('strong')?.textContent === 'Handbook')!.click(); });
+  expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+  act(() => root.unmount());
+  await mount();
+  expect(document.querySelector('.twui-shell-main > h1')?.textContent).toBe('知识库');
+  expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-spaces')).toBeNull();
+});
+
 test('locks pairing generation and lets the member hide a still-valid code', async () => {
   let resolve!: (value: { code: string; link: string; expiresAt: string }) => void;
   vi.mocked(api.pairPhone).mockReturnValue(new Promise(r => { resolve = r; }));
@@ -323,7 +376,7 @@ test('retries rejecting a request, then confirms a new request and revokes the r
   await click('拒绝'); expect(document.body.textContent).toContain('等待你确认');
   await click('拒绝'); expect(document.body.textContent).not.toContain('等待你确认');
   current = { ...current, phones: [pending] };
-  await press('刷新'); await click('确认配对');
+  await navTo('首页'); await press('刷新'); await settings('设备与远程访问'); await click('确认配对');
   expect(document.body.textContent).toContain('Test phone 已配对');
   expect(document.body.textContent).not.toContain('等待你确认');
   await click('解除配对'); await act(async () => document.querySelector<HTMLButtonElement>('.twui-confirm [data-variant="primary"]')!.click());
@@ -358,9 +411,10 @@ test('chooses a team, filters its resources without changing sessions, and shows
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(document.body.textContent).toContain('Preset a'); expect(document.body.textContent).not.toContain('Preset b');
   expect(api.use).not.toHaveBeenCalled(); expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
-  // The team menu leads the navigation; the sync and its refresh sit at its foot.
+  // The team menu leads the navigation; sync and refresh sit in the home page's thin footer.
   expect(document.querySelector('nav .twui-select')).not.toBeNull();
-  expect(document.querySelector('nav button[aria-label="刷新"]')).not.toBeNull();
+  expect(document.querySelector('nav button[aria-label="刷新"]')).toBeNull();
+  expect(document.querySelector('.twui-shell-footer button[aria-label="刷新"]')).not.toBeNull();
   expect(document.querySelector('header')!.textContent).toContain('首页');
   await settings('账号与服务器');
   const account = document.querySelector('.twui-account')!;
@@ -404,7 +458,7 @@ test('never overlaps state polling while a slow request is pending', async () =>
 
 test('switching resource teams discards a late summary and does not block resource rendering', async () => {
   let finish!: (value: Awaited<ReturnType<typeof api.summary>>) => void;
-  vi.mocked(api.summary).mockImplementation(id => id === 'a' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ budget: { remaining: '2', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
+  vi.mocked(api.summary).mockImplementation(id => id === 'a' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ points: '8', budget: { remaining: '2', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
   await mount(); await click('选择团队');
   const select = async (index: number) => {
     await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
@@ -412,7 +466,7 @@ test('switching resource teams discards a late summary and does not block resour
   };
   expect(document.body.textContent).toContain('Preset a');
   await select(1); expect(document.body.textContent).toContain('预算剩余 2 积分');
-  await act(async () => finish({ budget: { remaining: '999', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
+  await act(async () => finish({ points: '1', budget: { remaining: '999', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
   expect(document.body.textContent).not.toContain('999');
   expect(api.use).not.toHaveBeenCalled();
 });
@@ -664,12 +718,17 @@ test('the knowledge pages hand work to the team’s assistant, and name the sess
   const at = new Date().toISOString();
   const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
   const change = (n: number, sessionId: string, computer: string) => ({ documentId: 'd1', title: 'Runbook', spaceId: 'sp1', number: n, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer, sessionId });
-  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
     documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at }] }] };
+  const doc = { ...tree.spaces[0]!.documents[0]!, spaceId: 'sp1', canEdit: true, version: 3, text: '# Runbook\n\nRelease carefully.', updatedBy: who,
+    versions: [{ number: 3, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer: 'this-box', sessionId: 's-here' }], attachments: [], backlinks: [] };
+  vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
+  vi.mocked(api.knowledgeFiles).mockRejectedValue(new Error('Unavailable'));
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? tree
     : path.endsWith('/changes') ? { changes: [change(3, 's-here', 'this-box'), change(2, 's-far', 'MacBook')] }
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/mentions') ? { documents: [] }
+    : path.endsWith('/comments') ? { comments: [] } : path.endsWith('/documents/d1') ? doc
     : path === 'teams/a' ? { members: [] } : Promise.reject(new Error('Unavailable')));
   try {
     await mount(); await pick(); await navTo('知识库');
@@ -679,17 +738,24 @@ test('the knowledge pages hand work to the team’s assistant, and name the sess
     expect(feed).toContain('Lee的智能体 · 在 MacBook 上');
     await click('本机会话「Release prep」');
     expect(host.uiWorkspace.openSession).toHaveBeenCalledWith('s-here');
-    // A question for the knowledge base starts a session with the assistant, typed in and unsent.
-    await input('input[aria-label="问知识库"]', '发版流程是怎样的？');
-    await act(async () => { document.querySelector<HTMLFormElement>('.twui-kb-ask')!.requestSubmit(); });
-    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: '根据团队知识库回答，并注明用到的文档：发版流程是怎样的？', whenDraftExists: 'replace' });
-    // A space a member only reads still offers the agent's tasks.
+    // The trial has one contextual entry, rather than competing inputs on home and hidden space actions.
+    expect(document.querySelector('input[aria-label="问知识库"]')).toBeNull();
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-kb-spaces button')].find(b => b.querySelector('strong')?.textContent === 'Handbook')!.click(); });
-    await click('让智能体处理');
-    await click('找出过时文档');
+    expect(document.body.textContent).not.toContain('让智能体处理');
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-recent button')!.click(); });
+    // The test host has no editor chunk; an editable document still has no Edit/Done escape to a separate reading mode.
+    expect([...document.querySelectorAll('button')].some(button => button.textContent === '编辑')).toBe(false);
+    expect(document.body.textContent).not.toContain('完成');
+    // One click hands a useful, editable template to the session composer; there is no second composer here.
+    const ask = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '问智能体')!;
+    expect(ask.classList.contains('twui-kb-doc-ask')).toBe(true);
+    expect(document.querySelector('.twui-kb-doc-head')!.contains(ask)).toBe(false);
+    await click('问智能体');
+    expect(host.uiWorkspace.startSession).toHaveBeenCalledTimes(1);
     expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a',
-      prompt: '团队知识空间「Handbook」（空间 sp1）。\n\n逐篇看一遍，列出看起来已经过时或者彼此重复的文档，并说明原因。', whenDraftExists: 'replace' });
-    expect(document.querySelector('.twui-agent-menu')).toBeNull();
+      prompt: '团队知识文档《Runbook》（knowledge:d1@3）。\n\n请根据这篇文档回答，并注明依据的章节。\n\n我的问题：【在这里替换为你的问题】\n\n例如：\n- 这篇文档的核心要点是什么？\n- 按文档完成【具体任务】时，有哪些步骤和注意事项？\n- 哪些内容不清楚、前后矛盾或可能已经过时？', whenDraftExists: 'replace' });
+    expect(document.querySelector('.twui-kb-agent')).toBeNull();
+    expect(document.querySelector('input[aria-label="就这篇文档提问"]')).toBeNull();
   } finally { sessionsById = {}; }
 });
 

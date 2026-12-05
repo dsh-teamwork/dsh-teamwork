@@ -66,6 +66,25 @@ describe('@dsh-teamwork/ui', () => {
     expect(container.querySelector('[role="listbox"]')).toBeNull();
     unmount();
   });
+  it('draws focus once on composite fields instead of around their inner content', () => {
+    const { container, unmount } = render(<div className="twui">
+      <Input icon="search" aria-label="Search" />
+      <Select label="Team" value="a" options={[{ value: 'a', label: 'Alpha' }]} onActivate={() => {}} onChange={() => {}} />
+    </div>);
+    ensureStyles();
+    const input = container.querySelector<HTMLInputElement>('.twui-input-bare')!;
+    const primary = container.querySelector<HTMLButtonElement>('.twui-select-primary')!;
+    act(() => input.focus());
+    act(() => primary.focus());
+    act(() => container.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
+    expect(container.querySelector('.twui-select-menu')).not.toBeNull();
+    // jsdom does not compute :focus-visible; pin the selectors that override the generic ring.
+    expect(css).toContain('.twui .twui-input-bare:focus, .twui .twui-input-bare:focus-visible { outline: none; }');
+    expect(css).toContain('.twui .twui-select-primary:focus-visible { outline: none; }');
+    expect(css).toContain('.twui .twui-select-menu:focus-visible { outline: none; }');
+    unmount();
+  });
+
   it('adds its stylesheet once, however many screens mount', () => {
     render(<><Panel label="a">x</Panel><Panel label="b">y</Panel></>);
     ensureStyles();

@@ -320,6 +320,8 @@ export interface PanelQuota {
 
 /** One team's `GET /api/teams/{teamId}/summary`, reduced to what the panel shows: the member's budget. */
 export interface PanelSummary {
+  /** The caller's own points in the summary period, paired with the remaining budget for its meter. */
+  points: string;
   budget: PanelQuota;
 }
 

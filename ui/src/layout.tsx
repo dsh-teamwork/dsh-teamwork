@@ -45,7 +45,7 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, bare = false, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
@@ -56,6 +56,8 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** Status chrome below the scrolling page, pinned to the main column's bottom edge. */
+  footer?: ReactNode;
   /** No header over the page, as a page with its own columns has (the console's knowledge); the body scrolls edge to edge. */
   bare?: boolean;
   children: ReactNode;
@@ -74,6 +76,7 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
           {actions && <div className="twui-row twui-shell-actions">{actions}</div>}
         </header>}
         <div className="twui-shell-body"><div className="twui-shell-content">{children}</div></div>
+        {footer && <footer className="twui-panel-footer twui-shell-footer">{footer}</footer>}
       </div>
     </UIRoot>
   );

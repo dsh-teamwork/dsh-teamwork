@@ -302,14 +302,10 @@ export function DocumentEditor(props: EditorProps) {
     onClose();
   }
   const [giving, setGiving] = useState(false);
-  async function done() {
-    if (proposing) {
-      // A suggestion not sent is given up only once the member says so.
-      if (unchanged(mine())) onClose();
-      else setGiving(true);
-      return;
-    }
-    if (await commit()) onClose();
+  function done() {
+    // A suggestion not sent is given up only once the member says so.
+    if (unchanged(mine())) onClose();
+    else setGiving(true);
   }
 
   // Ctrl+S saves at once; closing DSH keeps the change for next time.
@@ -391,7 +387,6 @@ export function DocumentEditor(props: EditorProps) {
       ? <Button size="sm" variant="secondary" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">
           {t('kb.edit.save')}<kbd className="twui-kbd">{SAVE_KEYS}</kbd></Button>
       : <span className="twui-subtle">{conflict ? t('kb.edit.unsaved') : status === 'saving' ? t('kb.edit.saving') : t('kb.edit.saved')}</span>}
-    <Button size="sm" variant="secondary" icon="paperclip" onClick={() => picker.current?.click()}>{t('kb.attach.file')}</Button>
   </span>;
   return <div className="twui-stack">
     <Portal into={props.topSlot}>
@@ -405,9 +400,8 @@ export function DocumentEditor(props: EditorProps) {
       {start.restored && <span className="twui-subtle">{t('kb.edit.restored')}</span>}
       {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
       <span className="twui-kb-editbar-actions">
-        <Button size="sm" variant="ghost" icon="plus" onClick={() => picker.current?.click()}>{t('kb.attach.pick')}</Button>
         {!proposing && <Button size="sm" variant="secondary" busy={status === 'saving'} disabled={status === 'saved' || !!conflict} onClick={() => void commit()}>{t('kb.edit.saveNow')}</Button>}
-        <Button size="sm" variant={proposing ? 'ghost' : 'primary'} onClick={() => void done()}>{proposing ? t('common.cancel') : t('kb.edit.done')}</Button>
+        {proposing && <Button size="sm" variant="ghost" onClick={done}>{t('common.cancel')}</Button>}
       </span>
     </div>}
     <input ref={picker} type="file" multiple hidden onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void attach(files, false); }} />

@@ -126,7 +126,7 @@ test('a sign-in outlives a restart for its own server only, and signing out revo
   } finally { await rm(dir, { recursive: true }); }
 });
 
-test('summary reads keep only the caller’s budget, fail closed and discard an old account response', async () => {
+test('summary reads keep only the caller’s own usage and budget, fail closed and discard an old account response', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-summary-'));
   const budget = { remaining: '9.85', state: 'known', resetAt: null, tokenLimited: true, exhausted: false };
   let reply = Response.json({ since: '2026-10-18T00:00:00Z', calls: 4, points: '12', unpriced: 0, failedNotices: 0, nearLimit: [{ scope: 'member', subjectId: 'other', period: 'month', threshold: 80 }], budget });
@@ -144,7 +144,7 @@ test('summary reads keep only the caller’s budget, fail closed and discard an 
     client.beginLogin(); await client.completeLogin('code'); await client.sync();
     await expect(client.summary('other')).rejects.toThrow();
     const own = await client.summary('team1');
-    expect(own).toEqual({ budget });
+    expect(own).toEqual({ points: '12', budget });
     expect(JSON.stringify(own)).not.toContain('secret'); expect(JSON.stringify(own)).not.toContain('subjectId');
     expect(calls.at(-1)?.[0]).toBe('https://example.com/api/teams/team1/summary');
     expect(calls.at(-1)?.[1]?.headers).toEqual({ Authorization: 'Bearer secret' });
