@@ -342,7 +342,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={shown === 'knowledge' && !!state.teams.length}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={shown === 'knowledge' && !!state.teams.length && knowledgeView.kind !== 'home'}
         meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
@@ -382,8 +382,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div></Agent.Provider>
-          : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></Agent.Provider>
+          : shown === 'usage' && browsed ? <div className="twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">

@@ -312,10 +312,10 @@ function SpaceSettingsDialog({ ctx, space, onClose }: { ctx: Ctx; space: Knowled
 }
 
 /** The pages' common head: a title, a line under it, and the console's page for it. */
-function Head({ title, note, link }: { title: ReactNode; note?: ReactNode; link?: string }) {
+function Head({ title, note, link }: { title?: ReactNode; note?: ReactNode; link?: string }) {
   const t = useT();
   return <div className="twui-kb-head">
-    <div><h2>{title}</h2>{note && <p className="twui-muted">{note}</p>}</div>
+    <div>{title && <h2>{title}</h2>}{note && <p className="twui-muted">{note}</p>}</div>
     {link && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(link)}>{t('knowledge.console')}</Button>}
   </div>;
 }
@@ -352,7 +352,7 @@ function Home({ ctx, local, newSpace }: { ctx: Ctx; local: ReactNode; newSpace: 
   const [deleted, reloadDeleted] = useRead(() => (edits ? api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`).then(x => x.documents) : Promise.resolve([])), [ctx.base, edits]);
   const changed = () => { reloadChanges(); reloadActivity(); reloadDeleted(); ctx.reloadTree(); ctx.reloadPending(); };
   return <section className="twui-stack" aria-label={t('knowledge.title')}>
-    <Head title={t('knowledge.title')} note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
+    <Head note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
     <Input type="search" icon="search" size="lg" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.search')} aria-label={t('kb.search')} />
     <AskKnowledge />
     {query.trim() ? <SearchResults ctx={ctx} query={query} /> : <div className="twui-kb-home">

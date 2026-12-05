@@ -670,11 +670,13 @@ export const css = String.raw`
 .twui-artifact-people > li:hover { background: var(--twui-hover); }
 /* Knowledge as the console lays it out: the space's tree in a column, the page beside it; the home alone. */
 .twui-kb { container: twui-kb / inline-size; }
-.twui-kb-grid { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; min-height: 100cqh; }
+.twui-kb-grid { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; }
+.twui-kb-grid:not([data-home]) { min-height: 100cqh; }
+/* The home is a page as the panel's others: under its header, the shell's padding, across the width. */
 .twui-kb-grid[data-home] { grid-template-columns: minmax(0, 1fr); }
-.twui-kb-page { container: twui-kb-page / inline-size; min-width: 0; padding: 0 28px 32px; }
-.twui-kb-page > :not(.twui-kb-doc) { margin-top: 24px; }
-.twui-kb-grid[data-home] > .twui-kb-page { width: 100%; max-width: 920px; margin-inline: auto; box-sizing: border-box; }
+.twui-kb-page { container: twui-kb-page / inline-size; min-width: 0; }
+/* Beside the tree, a page has its own padding; a document runs edge to edge, its bar and cover across the column. */
+.twui-kb-grid:not([data-home]) > .twui-kb-page > :not(.twui-kb-doc) { padding: 24px 28px 32px; }
 .twui-kb-tree { position: sticky; top: 0; z-index: 4; box-sizing: border-box; display: grid; align-content: start; gap: 8px; height: 100cqh; overflow-y: auto; padding: 16px 12px; border-right: 0.5px solid var(--twui-border); background: var(--twui-surface); font-size: 13px; }
 @container twui-kb (max-width: 640px) {
   .twui-kb-grid { grid-template-columns: minmax(0, 1fr); }
@@ -713,11 +715,13 @@ export const css = String.raw`
 .twui-kb-doc { container-type: inline-size; display: grid; gap: 0; }
 /* The top spans the page, as the console's: its cover is as wide as the document's column (the container), from the bar down. */
 .twui-kb-top { padding: 32px 32px 16px; }
-.twui-kb-doc-body { padding-inline: 32px; }
+.twui-kb-doc-body { padding: 0 32px 32px; }
 .twui-kb-history { display: grid; gap: 16px; padding: 32px; }
-@container twui-kb-page (max-width: 720px) { .twui-kb-top, .twui-kb-doc-body, .twui-kb-history { padding-inline: 0; } }
+@container twui-kb-page (max-width: 720px) { .twui-kb-top, .twui-kb-doc-body, .twui-kb-history { padding-inline: 16px; } }
 .twui-kb-top .kui { background: transparent; }
-.twui-kb-doc-head { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--twui-border); background: var(--twui-bg); font-size: 13px; }
+/* As the console's page column: its properties stand 16px under the cover. */
+.twui-kb-top .teamwork-kui { display: flex; flex-direction: column; gap: 16px; }
+.twui-kb-doc-head { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 48px; box-sizing: border-box; padding: 6px 16px; border-bottom: 1px solid var(--twui-border); background: var(--twui-bg); font-size: 13px; }
 .twui-kb-back { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 160px; padding: 4px 6px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg-muted); font: inherit; cursor: pointer; }
 .twui-kb-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-kb-back:hover { background: var(--twui-hover); color: var(--twui-fg); }
