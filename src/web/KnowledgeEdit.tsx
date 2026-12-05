@@ -145,6 +145,8 @@ export interface EditorProps {
   /** An editor's text open to change as it is read: no Done, and the save's state stands in `statusSlot`, the page's bar. */
   inPlace?: boolean;
   statusSlot?: HTMLElement | null;
+  /** Where the page draws its top (cover, icon, title, properties), across the text and its rail, as the console's. */
+  topSlot?: HTMLElement | null;
   /** The title, which stands on the cover; an image of the document by name, for the cover. */
   heading: ReactNode;
   coverImage(name: string): string | null;
@@ -389,11 +391,13 @@ export function DocumentEditor(props: EditorProps) {
       ? <Button size="sm" variant="secondary" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">
           {t('kb.edit.save')}<kbd className="twui-kbd">{SAVE_KEYS}</kbd></Button>
       : <span className="twui-subtle">{conflict ? t('kb.edit.unsaved') : status === 'saving' ? t('kb.edit.saving') : t('kb.edit.saved')}</span>}
-    <Button size="sm" variant="ghost" icon="plus" aria-label={t('kb.attach.pick')} title={t('kb.attach.pick')} onClick={() => picker.current?.click()} />
+    <Button size="sm" variant="secondary" icon="paperclip" onClick={() => picker.current?.click()}>{t('kb.attach.file')}</Button>
   </span>;
   return <div className="twui-stack">
-    <kui.EditTop locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} frontMatter={front} coverImage={props.coverImage} members={props.members}
-      uploading={!!uploading} onChange={setFrontMatter} onUpload={uploadCover}>{props.heading}</kui.EditTop>
+    <Portal into={props.topSlot}>
+      <kui.EditTop locale={locale} frontMatter={front} coverImage={props.coverImage} members={props.members}
+        uploading={!!uploading} onChange={setFrontMatter} onUpload={uploadCover}>{props.heading}</kui.EditTop>
+    </Portal>
     {props.inPlace && <Portal into={props.statusSlot}>{state}</Portal>}
     {start.restored && props.inPlace && <p className="twui-subtle">{t('kb.edit.restored')}</p>}
     {!props.inPlace && <div className="twui-kb-editbar" role="status">

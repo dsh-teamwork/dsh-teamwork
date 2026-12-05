@@ -754,6 +754,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   // A version past, or the history, closes the editor; it saves as it goes.
   const editingNow = editing && latestShown && tab === 'read' ? editing : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   // Words picked out for a comment, with where to put the button that starts one; a heading's link to copy.
   const [picked, setPicked] = useState<Quote | null>(null);
   const [hovered, setHovered] = useState<{ id: string; top: number; left: number } | null>(null);
@@ -844,7 +845,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         <strong>{title}</strong>
       </div>
       <span className="twui-kb-version twui-subtle">
-        {view.version && doc && view.version !== doc.currentVersion ? t('kb.versionN', { n: view.version }) : t('kb.latest', { n: shownVersion ?? '' })}
+        {t('kb.versionN', { n: view.version ?? shownVersion ?? '' })}
         {current && <> · {ago(t, current.createdAt)}</>}
         {current?.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
       </span>
@@ -873,17 +874,21 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <span>{toDecide ? t('kb.pendingToDecide', { n: toDecide }) : t('kb.pendingMine', { n: waiting.length })}</span>
       <Button size="sm" variant="ghost" onClick={() => ctx.go({ kind: 'proposals', id: waiting.length === 1 ? waiting[0]!.id : undefined })}>{t('kb.pendingOpen')}</Button>
     </div>}
-    {tab === 'history' && doc ? <>
+    {tab === 'history' && doc ? <div className="twui-kb-history">
       <h2 className="twui-kb-title">{t('kb.history')}</h2>
       <History ctx={ctx} doc={doc} path={path} compare={view.compare} kui={kui} onRestored={reload}
         onView={n => set({ version: n === doc.currentVersion ? undefined : n, tab: 'read', compare: undefined })} onCompare={n => set({ compare: n })} />
-    </> : <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
+    </div> : <>
+    {/* As the console's: the cover across the page, the icon, title and properties over the text and its rail. */}
+    <div className="twui-kb-top">
+      {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
+    </div>
+    <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
       <div className="twui-kb-main">
-        {kui && !editingNow ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : !editingNow && heading}
         {kui === undefined && <Skeleton height={240} />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
-          inPlace={editingNow === 'edit'} statusSlot={slot} heading={heading} coverImage={coverImage}
+          inPlace={editingNow === 'edit'} statusSlot={slot} topSlot={topSlot} heading={heading} coverImage={coverImage}
           onComment={editingNow === 'edit' ? comment : undefined} onCopyHeading={consoleLink ? copySection : undefined}
           members={ctx.members} documents={linkable} resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} notify={ctx.notify}
           onSaved={() => { reload(); ctx.reloadTree(); }} onAttached={file => setAdded(list => [...list, file])} onClose={() => setEditing(null)} />}
@@ -918,9 +923,9 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {commentsOpen && latestShown
           ? <CommentsRail path={path} version={doc!.version} threads={comments.threads} failed={comments.data === null} reload={comments.reload}
               quote={quote} onQuoteDone={() => setQuote(null)} active={activeComment} onActive={setActiveComment} person={ctx.person} notify={ctx.notify} />
-          : kui && !editingNow && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
+          : kui && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
       </aside>}
-    </div>}
+    </div></>}
     {picked && !editingNow && <Button size="sm" variant="secondary" icon="messageSquare" className="twui-kb-quote" style={{ top: picked.top + 6, left: picked.left }}
       onMouseDown={e => e.preventDefault()} onClick={() => comment(picked)}>{t('kb.comment')}</Button>}
     {moving && doc && <Confirm title={t('kb.manage.moveTitle', { title })} cancelLabel={t('common.close')} onCancel={() => setMoving(false)}>
