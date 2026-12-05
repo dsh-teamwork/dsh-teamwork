@@ -5,6 +5,11 @@ import { Icon, type IconName } from './icons.js';
 import { UIRoot } from './root.js';
 import { Tooltip } from './tooltip.js';
 
+/** `children` drawn into `into`, another element on the page; nothing until there is one. */
+export function Portal({ into, children }: { into: Element | null | undefined; children: ReactNode }) {
+  return into ? createPortal(children, into) : null;
+}
+
 /**
  * A full-height screen: a header, optional navigation (usually `Tabs`) and a
  * scrolling body whose content is centred at a readable width. It is the

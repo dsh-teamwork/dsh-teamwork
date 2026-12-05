@@ -17,8 +17,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Badge, Button, Checkbox, Confirm, Icon, Input, Select, Skeleton } from '@dsh-teamwork/ui';
+import { Badge, Button, Checkbox, Confirm, Icon, Input, Portal, Select, Skeleton } from '@dsh-teamwork/ui';
 import {
   attachmentNameOf, fillTemplate, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
   suggestAttachmentName, type KnowledgeSpace,
@@ -395,7 +394,7 @@ export function DocumentEditor(props: EditorProps) {
   return <div className="twui-stack">
     <kui.EditTop locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} frontMatter={front} coverImage={props.coverImage} members={props.members}
       uploading={!!uploading} onChange={setFrontMatter} onUpload={uploadCover}>{props.heading}</kui.EditTop>
-    {props.inPlace && props.statusSlot && createPortal(state, props.statusSlot)}
+    {props.inPlace && <Portal into={props.statusSlot}>{state}</Portal>}
     {start.restored && props.inPlace && <p className="twui-subtle">{t('kb.edit.restored')}</p>}
     {!props.inPlace && <div className="twui-kb-editbar" role="status">
       <Badge tone={proposing ? 'accent' : status === 'saved' ? 'success' : 'neutral'} outline>{statusWord}</Badge>
