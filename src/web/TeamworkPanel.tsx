@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel,
-  DetailHeader, DetailSection, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type Tone,
+  DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type Tone,
 } from '@dsh-teamwork/ui';
 import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -14,7 +14,7 @@ import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot }
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
 import { TeamArtifacts } from './Artifacts.js';
-import { TeamKnowledgeBrowser } from './Knowledge.js';
+import { TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
@@ -270,6 +270,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     touched.current = true;
     setPage(next);
   };
+  // The knowledge page's own page, which the side navigation opens; another team starts at its home.
+  const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
+  const [place, setPlace] = useState({ spaceId: '', canCreateSpace: false });
+  useEffect(() => { setKnowledgeView({ kind: 'home' }); }, [team]);
   /** Opens a section of the settings; the account's profile is read again there. */
   const openSettings = (next: Section) => {
     touched.current = true;
@@ -329,21 +333,27 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     </div>
   </Onboarding>;
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
+  // The console's Knowledge, with its spaces under it: the one open is marked, and a new one is a click away.
+  const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
+  const knowledgeHere = shown === 'knowledge';
   const title: Record<Page, string> = {
     home: t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={shown === 'knowledge' && !!state.teams.length && knowledgeView.kind !== 'home'}
         meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
-          <NavItem icon="library" label={t('knowledge.title')} current={shown === 'knowledge'} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
-            signal={!!state.knowledge.lastError} onClick={() => navigate('knowledge')} />
+          <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
+            signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })} />
+          {spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
+            onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}
+          {place.canCreateSpace && <NavSubItem icon="plus" label={t('kb.manage.newSpace')} onClick={() => openKnowledge({ kind: 'home', newSpace: true })} />}
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
@@ -370,9 +380,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
+            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><div className="twui-readable"><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></div></Agent.Provider>
-          : shown === 'usage' && browsed ? <div className="twui-readable twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></Agent.Provider>
+          : shown === 'usage' && browsed ? <div className="twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">

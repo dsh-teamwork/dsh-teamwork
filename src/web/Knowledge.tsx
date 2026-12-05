@@ -55,8 +55,9 @@ type Activity = Origin & {
 };
 type Member = { userId: string; name?: string; handle: string; image: string | null };
 
+export type KnowledgeView = View;
 type View =
-  | { kind: 'home' }
+  | { kind: 'home'; newSpace?: boolean }
   | { kind: 'space'; id: string }
   | { kind: 'table'; spaceId: string; folderId: string }
   | { kind: 'document'; id: string; anchor?: string; version?: number; tab?: 'read' | 'history'; compare?: number }
@@ -95,9 +96,18 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
   </Byline>;
 }
 
-export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: PanelState; team: string; local: ReactNode; notify: Notify }) {
+/**
+ * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
+ * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
+ */
+export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace }: {
+  state: PanelState; team: string; local: ReactNode; notify: Notify;
+  view?: View; onView?(view: View): void; onPlace?(place: { spaceId: string; canCreateSpace: boolean }): void;
+}) {
   const t = useT();
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const [ownView, setOwnView] = useState<View>({ kind: 'home' });
+  const view = shownView ?? ownView;
+  const setView = onView ?? setOwnView;
   setKnowledgeServer(state.server);
   const base = knowledgePath(team);
   const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
@@ -111,6 +121,8 @@ export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: Pa
   const openDocument = view.kind === 'document' && tree ? findDocument(tree, view.id) : null;
   const spaceId = view.kind === 'space' ? view.id : view.kind === 'table' ? view.spaceId : openDocument?.space.id ?? '';
   const go = (next: View) => { setView(next); document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 }); };
+  const canCreateSpace = !!tree?.canCreateSpace;
+  useEffect(() => { onPlace?.({ spaceId, canCreateSpace }); }, [spaceId, canCreateSpace]);
 
   // Without the server, the copy on this computer is still what agents read, so it stays on the page.
   if (tree === undefined) return <div className="twui-stack"><Skeleton height={160} />{local}</div>;
@@ -123,7 +135,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: Pa
 
   const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting };
   const page = view.kind === 'home'
-    ? <Home ctx={ctx} local={local} />
+    ? <Home key={view.newSpace ? 'new' : 'home'} ctx={ctx} local={local} newSpace={!!view.newSpace} />
     : view.kind === 'space' ? <SpacePage key={view.id} ctx={ctx} id={view.id} />
     : view.kind === 'table' ? <TablePage key={`${view.spaceId}/${view.folderId}`} ctx={ctx} spaceId={view.spaceId} folderId={view.folderId} />
     : view.kind === 'document' ? <DocumentPage key={view.id} ctx={ctx} view={view} />
@@ -300,10 +312,10 @@ function SpaceSettingsDialog({ ctx, space, onClose }: { ctx: Ctx; space: Knowled
 }
 
 /** The pages' common head: a title, a line under it, and the console's page for it. */
-function Head({ title, note, link }: { title: ReactNode; note?: ReactNode; link?: string }) {
+function Head({ title, note, link }: { title?: ReactNode; note?: ReactNode; link?: string }) {
   const t = useT();
   return <div className="twui-kb-head">
-    <div><h2>{title}</h2>{note && <p className="twui-muted">{note}</p>}</div>
+    <div>{title && <h2>{title}</h2>}{note && <p className="twui-muted">{note}</p>}</div>
     {link && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(link)}>{t('knowledge.console')}</Button>}
   </div>;
 }
@@ -330,17 +342,17 @@ function AskKnowledge() {
  * The home, as the console's: search over every document, and under it two columns, what changed lately by day
  * beside what waits on the member and the spaces; a narrow panel stacks them. Then the copy on this computer.
  */
-function Home({ ctx, local }: { ctx: Ctx; local: ReactNode }) {
+function Home({ ctx, local, newSpace }: { ctx: Ctx; local: ReactNode; newSpace: boolean }) {
   const t = useT();
   const [query, setQuery] = useState('');
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState(newSpace && ctx.tree.canCreateSpace);
   const [changes, reloadChanges] = useRead(() => api.team<{ changes: Change[] }>('GET', `${ctx.base}/changes`), [ctx.base]);
   const [activity, reloadActivity] = useRead(() => api.team<{ entries: Activity[] }>('GET', `${ctx.base}/activity`), [ctx.base]);
   const edits = ctx.tree.spaces.some(s => s.canEdit);
   const [deleted, reloadDeleted] = useRead(() => (edits ? api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`).then(x => x.documents) : Promise.resolve([])), [ctx.base, edits]);
   const changed = () => { reloadChanges(); reloadActivity(); reloadDeleted(); ctx.reloadTree(); ctx.reloadPending(); };
   return <section className="twui-stack" aria-label={t('knowledge.title')}>
-    <Head title={t('knowledge.title')} note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
+    <Head note={t('kb.lead')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge`} />
     <Input type="search" icon="search" size="lg" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.search')} aria-label={t('kb.search')} />
     <AskKnowledge />
     {query.trim() ? <SearchResults ctx={ctx} query={query} /> : <div className="twui-kb-home">
@@ -365,7 +377,7 @@ function Home({ ctx, local }: { ctx: Ctx; local: ReactNode }) {
       </aside>
     </div>}
     {local}
-    {making && <NewSpace base={ctx.base} notify={ctx.notify} onClose={() => setMaking(false)}
+    {making && <NewSpace base={ctx.base} notify={ctx.notify} onClose={() => { setMaking(false); if (newSpace) ctx.go({ kind: 'home' }); }}
       onMade={made => { setMaking(false); ctx.reloadTree(); ctx.go({ kind: 'space', id: made }); }} />}
   </section>;
 }
@@ -754,6 +766,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   // A version past, or the history, closes the editor; it saves as it goes.
   const editingNow = editing && latestShown && tab === 'read' ? editing : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   // Words picked out for a comment, with where to put the button that starts one; a heading's link to copy.
   const [picked, setPicked] = useState<Quote | null>(null);
   const [hovered, setHovered] = useState<{ id: string; top: number; left: number } | null>(null);
@@ -844,7 +857,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         <strong>{title}</strong>
       </div>
       <span className="twui-kb-version twui-subtle">
-        {view.version && doc && view.version !== doc.currentVersion ? t('kb.versionN', { n: view.version }) : t('kb.latest', { n: shownVersion ?? '' })}
+        {t('kb.versionN', { n: view.version ?? shownVersion ?? '' })}
         {current && <> · {ago(t, current.createdAt)}</>}
         {current?.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
       </span>
@@ -873,17 +886,21 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <span>{toDecide ? t('kb.pendingToDecide', { n: toDecide }) : t('kb.pendingMine', { n: waiting.length })}</span>
       <Button size="sm" variant="ghost" onClick={() => ctx.go({ kind: 'proposals', id: waiting.length === 1 ? waiting[0]!.id : undefined })}>{t('kb.pendingOpen')}</Button>
     </div>}
-    {tab === 'history' && doc ? <>
+    {tab === 'history' && doc ? <div className="twui-kb-history">
       <h2 className="twui-kb-title">{t('kb.history')}</h2>
       <History ctx={ctx} doc={doc} path={path} compare={view.compare} kui={kui} onRestored={reload}
         onView={n => set({ version: n === doc.currentVersion ? undefined : n, tab: 'read', compare: undefined })} onCompare={n => set({ compare: n })} />
-    </> : <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
+    </div> : <>
+    {/* As the console's: the cover across the page, the icon, title and properties over the text and its rail. */}
+    <div className="twui-kb-top">
+      {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
+    </div>
+    <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
       <div className="twui-kb-main">
-        {kui && !editingNow ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : !editingNow && heading}
         {kui === undefined && <Skeleton height={240} />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
-          inPlace={editingNow === 'edit'} statusSlot={slot} heading={heading} coverImage={coverImage}
+          inPlace={editingNow === 'edit'} statusSlot={slot} topSlot={topSlot} heading={heading} coverImage={coverImage}
           onComment={editingNow === 'edit' ? comment : undefined} onCopyHeading={consoleLink ? copySection : undefined}
           members={ctx.members} documents={linkable} resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} notify={ctx.notify}
           onSaved={() => { reload(); ctx.reloadTree(); }} onAttached={file => setAdded(list => [...list, file])} onClose={() => setEditing(null)} />}
@@ -918,9 +935,9 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {commentsOpen && latestShown
           ? <CommentsRail path={path} version={doc!.version} threads={comments.threads} failed={comments.data === null} reload={comments.reload}
               quote={quote} onQuoteDone={() => setQuote(null)} active={activeComment} onActive={setActiveComment} person={ctx.person} notify={ctx.notify} />
-          : kui && !editingNow && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
+          : kui && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
       </aside>}
-    </div>}
+    </div></>}
     {picked && !editingNow && <Button size="sm" variant="secondary" icon="messageSquare" className="twui-kb-quote" style={{ top: picked.top + 6, left: picked.left }}
       onMouseDown={e => e.preventDefault()} onClick={() => comment(picked)}>{t('kb.comment')}</Button>}
     {moving && doc && <Confirm title={t('kb.manage.moveTitle', { title })} cancelLabel={t('common.close')} onCancel={() => setMoving(false)}>

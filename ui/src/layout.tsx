@@ -45,7 +45,7 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, bare = false, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
@@ -56,21 +56,23 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** No header over the page, as a page with its own columns has (the console's knowledge); the body scrolls edge to edge. */
+  bare?: boolean;
   children: ReactNode;
 }) {
   return (
-    <UIRoot className="twui-shell" role="region" aria-label={label}>
+    <UIRoot className="twui-shell" role="region" aria-label={label} data-bare={bare || undefined}>
       <nav className="twui-shell-nav" aria-label={navLabel}>
         {navHead && <div className="twui-shell-nav-head">{navHead}</div>}
         <div className="twui-shell-nav-list">{nav}</div>
         {navFoot && <div className="twui-shell-nav-foot">{navFoot}</div>}
       </nav>
       <div className="twui-shell-main">
-        <header className="twui-shell-header">
+        {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header">
           <h1 className="twui-shell-title">{title}</h1>
           {meta && <span className="twui-shell-meta">{meta}</span>}
           {actions && <div className="twui-row twui-shell-actions">{actions}</div>}
-        </header>
+        </header>}
         <div className="twui-shell-body"><div className="twui-shell-content">{children}</div></div>
       </div>
     </UIRoot>
@@ -103,6 +105,16 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
     </button>
     </Tooltip>
   );
+}
+
+/**
+ * An entry under a `NavItem`, as the console lists a section's spaces under it: indented, a bar beside the open one.
+ * The folded rail leaves it out.
+ */
+export function NavSubItem({ label, icon, current = false, onClick }: { label: string; icon?: IconName; current?: boolean; onClick(): void }) {
+  return <button type="button" className="twui-nav-sub" data-icon={icon ? '' : undefined} aria-current={current ? 'page' : undefined} onClick={onClick}>
+    {icon && <Icon name={icon} size={12} />}<span className="twui-nav-label">{label}</span>
+  </button>;
 }
 
 /** A bordered surface for a group of content. */

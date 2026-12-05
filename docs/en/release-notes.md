@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The panel's navigation lists the team's spaces under **Knowledge**, with
+  **New space** for those who may make one, as the console's does. Every page
+  has the panel's header over content across the width, the knowledge home
+  too; a space's pages have its tree as a column from the top of the panel to
+  its foot that stays put while the page scrolls, and a document's bar and
+  cover run edge to edge. Covers are no longer dimmed in a light DSH on a
+  system set to dark.
 - The panel's **Knowledge** home, space and document pages now work as the
   console's. The home lists changes by day, with each author's face or their
   agent's mark, beside a card of what waits on you, where an agent's change in a
