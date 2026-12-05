@@ -546,6 +546,11 @@ export const css = String.raw`
 .twui-nav-item[aria-current="page"] > svg { color: var(--twui-fg); }
 .twui-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
+.twui-nav-sub { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 0 10px 0 36px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.twui-nav-sub[data-icon] { padding-inline-start: 34px; }
+.twui-nav-sub:hover { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-nav-sub[aria-current="page"] { background: var(--twui-fill); color: var(--twui-fg); font-weight: 500; }
+.twui-nav-sub[aria-current="page"]::before { content: ''; position: absolute; left: 26px; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--twui-brand); }
 .twui-nav-note { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-nav-note > .twui-nav-label { flex: 1; }
 .twui-nav-team { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; }
@@ -562,6 +567,9 @@ export const css = String.raw`
 .twui-shell-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-shell-actions { margin-left: auto; flex-wrap: nowrap; }
 .twui-shell-body { flex: 1; min-height: 0; overflow-y: auto; }
+/* No header: the page's own columns run from the top of the panel to its foot (100cqh is the body's height). */
+.twui-shell[data-bare] .twui-shell-body { container: twui-shell-body / size; }
+.twui-shell[data-bare] .twui-shell-content { padding: 0; gap: 0; }
 .twui-shell-content { display: grid; gap: 20px; align-content: start; padding: 24px 28px 32px; }
 .twui-shell-content > * { min-width: 0; }
 .twui-columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
@@ -585,6 +593,7 @@ export const css = String.raw`
   .twui-nav-team { padding: 0; }
   .twui-shell-header { padding-inline: 16px; }
   .twui-shell-content { padding: 16px; }
+  .twui-nav-sub { display: none; }
 }
 
 /* A settings page inside DSH's own settings window: its tabs over grouped rows. */
@@ -661,14 +670,16 @@ export const css = String.raw`
 .twui-artifact-people > li:hover { background: var(--twui-hover); }
 /* Knowledge as the console lays it out: the space's tree in a column, the page beside it; the home alone. */
 .twui-kb { container: twui-kb / inline-size; }
-.twui-kb-grid { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
-.twui-kb-grid[data-home] { grid-template-columns: minmax(0, 820px); }
-.twui-kb-page { container: twui-kb-page / inline-size; min-width: 0; max-width: 1080px; }
+.twui-kb-grid { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; min-height: 100cqh; }
+.twui-kb-grid[data-home] { grid-template-columns: minmax(0, 1fr); }
+.twui-kb-page { container: twui-kb-page / inline-size; min-width: 0; padding: 0 28px 32px; }
+.twui-kb-page > :not(.twui-kb-doc) { margin-top: 24px; }
+.twui-kb-grid[data-home] > .twui-kb-page { width: 100%; max-width: 920px; margin-inline: auto; box-sizing: border-box; }
+.twui-kb-tree { position: sticky; top: 0; z-index: 4; box-sizing: border-box; display: grid; align-content: start; gap: 8px; height: 100cqh; overflow-y: auto; padding: 16px 12px; border-right: 0.5px solid var(--twui-border); background: var(--twui-surface); font-size: 13px; }
 @container twui-kb (max-width: 640px) {
   .twui-kb-grid { grid-template-columns: minmax(0, 1fr); }
-  .twui-kb-tree { position: static; max-height: none; padding-bottom: 12px; border-bottom: 1px solid var(--twui-border); }
+  .twui-kb-tree { position: static; height: auto; border-right: 0; border-bottom: 0.5px solid var(--twui-border); }
 }
-.twui-kb-tree { position: sticky; top: 0; display: grid; align-content: start; gap: 8px; max-height: calc(100vh - 120px); overflow-y: auto; padding-right: 4px; font-size: 13px; }
 .twui-kb-tree ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-tree section { display: grid; gap: 2px; }
 .twui-kb-row, .twui-kb-space { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 3px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
@@ -839,10 +850,6 @@ export const css = String.raw`
 .twui-kb-settings { padding: 12px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); }
 .twui-kb-access { width: 100%; border-collapse: collapse; font-size: 13px; }
 .twui-kb-access th, .twui-kb-access td { padding: 4px 6px; border-bottom: 1px solid var(--twui-border); text-align: start; }
-@container (max-width: 760px) {
-  .twui-kb { grid-template-columns: minmax(0, 1fr); }
-  .twui-kb-tree { position: static; max-height: 280px; }
-}
 /* A list of entries, as DSH's plugin rows: no frame, on the page ground, one
    hairline apart, the icon in a 40px hairline square. A row that opens takes
    DSH's hover fill. Standing alone, an entry stays a settings card. */

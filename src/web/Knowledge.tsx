@@ -55,8 +55,9 @@ type Activity = Origin & {
 };
 type Member = { userId: string; name?: string; handle: string; image: string | null };
 
+export type KnowledgeView = View;
 type View =
-  | { kind: 'home' }
+  | { kind: 'home'; newSpace?: boolean }
   | { kind: 'space'; id: string }
   | { kind: 'table'; spaceId: string; folderId: string }
   | { kind: 'document'; id: string; anchor?: string; version?: number; tab?: 'read' | 'history'; compare?: number }
@@ -95,9 +96,18 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
   </Byline>;
 }
 
-export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: PanelState; team: string; local: ReactNode; notify: Notify }) {
+/**
+ * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
+ * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
+ */
+export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace }: {
+  state: PanelState; team: string; local: ReactNode; notify: Notify;
+  view?: View; onView?(view: View): void; onPlace?(place: { spaceId: string; canCreateSpace: boolean }): void;
+}) {
   const t = useT();
-  const [view, setView] = useState<View>({ kind: 'home' });
+  const [ownView, setOwnView] = useState<View>({ kind: 'home' });
+  const view = shownView ?? ownView;
+  const setView = onView ?? setOwnView;
   setKnowledgeServer(state.server);
   const base = knowledgePath(team);
   const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
@@ -111,6 +121,8 @@ export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: Pa
   const openDocument = view.kind === 'document' && tree ? findDocument(tree, view.id) : null;
   const spaceId = view.kind === 'space' ? view.id : view.kind === 'table' ? view.spaceId : openDocument?.space.id ?? '';
   const go = (next: View) => { setView(next); document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 }); };
+  const canCreateSpace = !!tree?.canCreateSpace;
+  useEffect(() => { onPlace?.({ spaceId, canCreateSpace }); }, [spaceId, canCreateSpace]);
 
   // Without the server, the copy on this computer is still what agents read, so it stays on the page.
   if (tree === undefined) return <div className="twui-stack"><Skeleton height={160} />{local}</div>;
@@ -123,7 +135,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify }: { state: Pa
 
   const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting };
   const page = view.kind === 'home'
-    ? <Home ctx={ctx} local={local} />
+    ? <Home key={view.newSpace ? 'new' : 'home'} ctx={ctx} local={local} newSpace={!!view.newSpace} />
     : view.kind === 'space' ? <SpacePage key={view.id} ctx={ctx} id={view.id} />
     : view.kind === 'table' ? <TablePage key={`${view.spaceId}/${view.folderId}`} ctx={ctx} spaceId={view.spaceId} folderId={view.folderId} />
     : view.kind === 'document' ? <DocumentPage key={view.id} ctx={ctx} view={view} />
@@ -330,10 +342,10 @@ function AskKnowledge() {
  * The home, as the console's: search over every document, and under it two columns, what changed lately by day
  * beside what waits on the member and the spaces; a narrow panel stacks them. Then the copy on this computer.
  */
-function Home({ ctx, local }: { ctx: Ctx; local: ReactNode }) {
+function Home({ ctx, local, newSpace }: { ctx: Ctx; local: ReactNode; newSpace: boolean }) {
   const t = useT();
   const [query, setQuery] = useState('');
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState(newSpace && ctx.tree.canCreateSpace);
   const [changes, reloadChanges] = useRead(() => api.team<{ changes: Change[] }>('GET', `${ctx.base}/changes`), [ctx.base]);
   const [activity, reloadActivity] = useRead(() => api.team<{ entries: Activity[] }>('GET', `${ctx.base}/activity`), [ctx.base]);
   const edits = ctx.tree.spaces.some(s => s.canEdit);
@@ -365,7 +377,7 @@ function Home({ ctx, local }: { ctx: Ctx; local: ReactNode }) {
       </aside>
     </div>}
     {local}
-    {making && <NewSpace base={ctx.base} notify={ctx.notify} onClose={() => setMaking(false)}
+    {making && <NewSpace base={ctx.base} notify={ctx.notify} onClose={() => { setMaking(false); if (newSpace) ctx.go({ kind: 'home' }); }}
       onMade={made => { setMaking(false); ctx.reloadTree(); ctx.go({ kind: 'space', id: made }); }} />}
   </section>;
 }
