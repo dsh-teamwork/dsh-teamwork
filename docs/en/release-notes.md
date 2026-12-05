@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.28.0
 
 - The panel's navigation lists the team's spaces under **Knowledge**, with
   **New space** for those who may make one, as the console's does. Every page
