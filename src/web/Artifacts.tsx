@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Confirm, Icon, Input, Item, Skeleton, Tabs } from '@dsh-teamwork/ui';
+import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
@@ -115,7 +116,12 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
   const openArtifact = (a: Summary) => setView({ kind: 'artifact', id: a.id, from: list });
   const via = (a: Summary) => <Byline person={a.owner}>{personName(a.owner) ?? t('inbox.someone')} · {t(a.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}</Byline>;
   const origin = (a: Summary) => a.via ? via(a) : <SharingBadge t={t} sharing={a.sharing as Sharing} />;
-  const updated = (a: Summary) => `${t('artifacts.versionN', { n: a.currentVersion })} · ${personName(a.updatedBy ?? a.owner) ?? t('inbox.someone')} · ${ago(t, a.updatedAt)}`;
+  const updated = (a: Summary) => {
+    const raw = a.updatedBy ?? a.owner;
+    const by = { ...raw, image: accountImage(raw.image, state.server) };
+    return <span className="twui-artifact-updated"><span>{t('artifacts.versionN', { n: a.currentVersion })} · </span>
+      <PersonAvatar id={by.id} name={by.name} image={by.image} size={16} /><span>{by.name ?? (by.handle ? `@${by.handle}` : null) ?? t('inbox.someone')} · {ago(t, a.updatedAt)}</span></span>;
+  };
   return <section className="twui-stack twui-artifacts" aria-label={t('artifacts.title')}>
     <div className="twui-artifact-list-head">
       <p className="twui-muted">{t('artifacts.lead')}</p>

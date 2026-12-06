@@ -193,15 +193,21 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
   const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
   const glyph = (icon: string) => {
-    const file = <Icon name="fileText" size={14} />;
+    const file = <Icon name="fileText" size={22} />;
     if (kui) return <kui.Glyph icon={icon} fallback={file} />;
     return icon && !icon.startsWith('tw:') ? icon : file;
   };
   const documentRow = (d: KnowledgeDocumentSummary, depth: number) => <li key={d.id}>
-    <button type="button" className="twui-kb-row" style={{ paddingInlineStart: 8 + depth * 14 }} onClick={() => ctx.go({ kind: 'document', id: d.id })}>
+    <button type="button" className="twui-kb-row twui-kb-document-row" style={{ paddingInlineStart: 8 + depth * 14 }} onClick={() => ctx.go({ kind: 'document', id: d.id })}>
       <span className="twui-kb-glyph" aria-hidden="true">{glyph(d.icon)}</span>
-      <span className="twui-kb-label">{d.title}</span>
-      {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}
+      <span className="twui-kb-document-copy">
+        <span className="twui-kb-document-title"><span className="twui-kb-label">{d.title}</span>
+          {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}</span>
+        <span className="twui-kb-document-meta"><span>{paths.get(d.folderId) ? `${paths.get(d.folderId)} · ` : ''}{t('kb.versionN', { n: d.currentVersion })}</span>
+          <span className="twui-kb-document-author"><PersonAvatar id={d.updatedBy.id} name={d.updatedBy.name} image={ctx.person(d.updatedBy).image} size={16} />
+            <span>{personName(ctx.person(d.updatedBy)) ?? t('inbox.someone')}</span></span>
+          <span>{ago(t, d.updatedAt)}</span></span>
+      </span>
     </button>
   </li>;
   const folderRows = (node: FolderNode, depth: number): ReactNode => {
@@ -225,6 +231,7 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
     </li>;
   };
   const node = nestSpace(space);
+  const paths = new Map(folderPaths(space).map(f => [f.id, f.path.join(' / ')]));
   const changed = () => ctx.reloadTree();
   return <section className="twui-stack twui-kb-space-documents" aria-label={t('kb.documentList')}>
     <div className="twui-kb-head">

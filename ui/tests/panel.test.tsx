@@ -791,7 +791,7 @@ test('knowledge opens its first space and hands the current document to the team
   const proposal = { id: 'p1', documentId: 'd1', documentTitle: 'Runbook', spaceId: 'sp1', baseVersion: 2, author: who, note: '', state: 'pending', stale: false, canDecide: true, reason: '', version: 3, createdAt: at, decidedAt: null, actor: 'person', client: 'web', computer: '', sessionId: '' };
   const mention = { id: 'd1', title: 'Runbook', spaceId: 'sp1', version: 3, titleMatch: false, heading: 'Release', snippet: '@[You](user)', updatedAt: at };
   const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
-    documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at }] }] };
+    documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at, updatedBy: who }] }] };
   const doc = { ...tree.spaces[0]!.documents[0]!, spaceId: 'sp1', canEdit: true, version: 3, text: '# Runbook\n\nRelease carefully.', updatedBy: who,
     versions: [{ number: 3, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer: 'this-box', sessionId: 's-here' }], attachments: [], backlinks: [] };
   vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
@@ -861,14 +861,16 @@ test('knowledge opens its first space and hands the current document to the team
 test('space home holds the document tree and recently-deleted filter in one column', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
-    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString() }] }] }
+    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString(), updatedBy: { id: 'u2', name: 'Lee', handle: 'lee', image: null } }] }] }
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
     : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });
   await mount(); await pick(); await navTo('知识库');
   expect(document.querySelector('.twui-kb-tree')).toBeNull();
   expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
-  expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('版本');
+  expect(document.querySelector('.twui-kb-document-meta')?.textContent).not.toContain('Handbook');
+  expect(document.querySelector('.twui-kb-document-author .twui-person-avatar')).not.toBeNull();
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
   const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
   expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
@@ -914,7 +916,8 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   const shared = section('共享页面').textContent!;
   expect(shared).toContain('Roadmap');
   expect(shared).toContain('@lee · 全队');
-  expect(shared).toContain('版本 2 · @lee · 30 分钟前');
+  expect(shared).toContain('版本 2 ·');
+  expect(shared).toContain('@lee · 30 分钟前');
   expect(byline('@lee · 全队').querySelector('.twui-person-avatar')).not.toBeNull();
   expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · 全队'));
   expect(shared).not.toContain('Q4 report');
