@@ -83,6 +83,7 @@ export const api = {
   login: () => call<{ url: string; automatic: boolean }>('login'),
   authorize: (code: string) => call('authorize', { code }),
   sync: () => call('sync'),
+  syncKnowledge: () => call<void>('knowledge-sync'),
   logout: () => call('logout'),
   signOutPreview: () => call<PanelSignOutPreview>('sign-out-preview'),
   chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),

@@ -3,6 +3,7 @@ import {
   Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel,
   DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type Tone,
 } from '@dsh-teamwork/ui';
+import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
 import { TeamIcon } from './TeamIcon.js';
@@ -215,11 +216,14 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [page, setPage] = useState<Page>('home');
   const [section, setSection] = useState<Section>('account');
   const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
+  const [artifactStage, setArtifactStage] = useState(false);
   const [selectedTeam, setTeam] = useState('');
   const browsed = state?.authenticated
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
     : undefined;
   const team = browsed?.id ?? '';
+  const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
+    .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -237,7 +241,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     identity.current = undefined;
     restoringKnowledge.current = undefined;
     touched.current = false;
-    setProfile(undefined); setPage('home'); setTeam(''); setQuery('');
+    setProfile(undefined); setPage('home'); setTeam(''); setQuery(''); setArtifactStage(false);
   }, [authenticated, server]);
   useEffect(() => {
     setProfileError(undefined);
@@ -276,6 +280,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
 
   const navigate = (next: Page) => {
     touched.current = true;
+    if (next !== 'artifacts') setArtifactStage(false);
     setPage(next);
   };
   // The knowledge page's own page, which the side navigation opens; another team starts at its home.
@@ -290,6 +295,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   /** Opens a section of the settings; the account's profile is read again there. */
   const openSettings = (next: Section) => {
     touched.current = true;
+    setArtifactStage(false);
     if (next === 'account' && profile) setProfileAttempt(n => n + 1);
     setSection(next); setPage('settings');
   };
@@ -297,6 +303,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   /** Shows team `id` on the page that is open. */
   const selectTeam = (id: string) => {
     touched.current = true;
+    setArtifactStage(false);
     setTeam(id); setPage(current => current === 'choose' ? 'home' : current); setQuery('');
     if (profile) try { localStorage.setItem(teamKey(server!, profile.id), id); } catch { /* Selection remains usable without persistence. */ }
   };
@@ -355,18 +362,18 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={shown === 'knowledge' && !!state.teams.length && knowledgeView.kind !== 'home'}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && artifactStage && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
         meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
-          <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId} count={spaces.length ? t('nav.spaces', { count: spaces.filter(space => space.synced).length }) : undefined}
-            signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })} />
-          {spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
-            onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}
-          {place.canCreateSpace && <NavSubItem icon="plus" label={t('kb.manage.newSpace')} onClick={() => openKnowledge({ kind: 'home', newSpace: true })} />}
+          <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
+            signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
+            action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), onClick: () => openKnowledge({ ...knowledgeView, newSpace: true }) } : undefined} />
+          {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
+            onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
@@ -401,9 +408,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
+            sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} onStageChange={setArtifactStage} /></Agent.Provider>
           : shown === 'usage' && browsed ? <div className="twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>
@@ -1339,7 +1347,7 @@ function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t
   const preset = presets.find(p => p.assistant) ?? presets[0];
   const ready = !!state && !!preset && !presetState(t, preset, state).blocked;
   return useMemo<AgentEntry>(() => ({
-    start: ready ? (prompt: string) => startSession(dsh, preset!, state!, prompt) : undefined,
+    start: ready ? (prompt?: string) => startSession(dsh, preset!, state!, prompt) : undefined,
     session(id) {
       const title = id ? sessions.get(id) : undefined;
       return title === undefined ? undefined : { title, open: () => dsh.uiWorkspace.openSession(id) };

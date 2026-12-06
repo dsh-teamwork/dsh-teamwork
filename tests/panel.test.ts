@@ -11,6 +11,7 @@ const ops: PanelOps = {
   login: async () => ({ url: 'https://teamwork.example.com/plugin?challenge=abc', automatic: true }),
   authorize: async (code) => { calls.push(['authorize', [code]]); },
   sync: async () => { throw new Error('Sync failed'); },
+  syncKnowledge: async () => { calls.push(['knowledge-sync', []]); },
   logout: async () => {},
   signOutPreview: async () => ({ teams: [], knowledgeDocuments: 0, archives: null }),
   chooseKnowledgeSpace: async () => {},
@@ -72,8 +73,14 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-plugins', 'local-presets', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'profile', 'revoke-phone', 'server', 'share-plugin', 'share-preset', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-inbox', 'team-usage', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
+  });
+
+  it('refreshes only the knowledge copy through its dedicated route', async () => {
+    calls.length = 0;
+    expect((await post('knowledge-sync')).status).toBe(200);
+    expect(calls).toEqual([['knowledge-sync', []]]);
   });
 
   it('puts an item on this DSH or takes it off only with an explicit on', async () => {

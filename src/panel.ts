@@ -277,7 +277,7 @@ export interface PanelInbox {
 export type PanelArtifactListName = 'mine' | 'shared' | 'all';
 /** One page of a team's artifacts, newest change first; `next` continues it. `counts.all` is null for a member. */
 export interface PanelArtifactList {
-  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; via: 'you' | 'team' | null }[];
+  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; updatedBy?: PanelPerson; via: 'you' | 'team' | null }[];
   next: string | null;
   counts: { mine: number; shared: number; all: number | null };
 }
@@ -362,6 +362,8 @@ export interface PanelOps {
   login(manual?: boolean): Promise<{ url: string; automatic: boolean }>;
   authorize(code: string): Promise<void>;
   sync(): Promise<void>;
+  /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
+  syncKnowledge(): Promise<void>;
   logout(): Promise<void>;
   /** What signing out would remove from and keep on this computer, for the confirmation. */
   signOutPreview(): Promise<PanelSignOutPreview>;
@@ -550,6 +552,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('login', (body) => ops.login(body.manual === true)),
     post('authorize', (body) => ops.authorize(text(body.code, 'field.code'))),
     post('sync', () => ops.sync()),
+    post('knowledge-sync', () => ops.syncKnowledge()),
     post('logout', () => ops.logout()),
     post('sign-out-preview', () => ops.signOutPreview()),
     post('knowledge-search', (body) => {

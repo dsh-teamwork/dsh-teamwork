@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Checkbox, Confirm, Icon, Input, Portal, Select, Skeleton } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, Icon, Input, Portal, Select, Skeleton } from '@dsh-teamwork/ui';
 import {
   attachmentNameOf, fillTemplate, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
   suggestAttachmentName, type KnowledgeSpace,
@@ -37,7 +37,7 @@ type Person = { id: string; name: string | null; handle: string; image: string |
 type Origin = { actor: 'person' | 'agent'; client: string; computer: string; sessionId: string };
 /** A document as the platform answers it, as far as changing it needs. */
 export interface EditableDoc { id: string; title: string; spaceId: string; folderId: string; canEdit: boolean; version: number; currentVersion: number; text: string; attachments: { name: string; size: number }[] }
-type Member = { userId: string; name?: string; handle: string; image: string | null };
+type Member = { userId: string; name?: string; handle: string; image: string | null; role?: 'admin' | 'member'; email?: string };
 
 const CODES: Record<string, PanelMessage> = {
   knowledge_stale: 'kb.err.stale',
@@ -196,6 +196,8 @@ export function DocumentEditor(props: EditorProps) {
     return frontNow.current + start.parts.lead + (last.current ?? start.parts.body);
   };
   const unchanged = (text: string) => text === saved.current.stored || text === saved.current.normalised;
+  // Saving is platform-first; only after it succeeds do we refresh the read-only copy agents use.
+  const syncCopy = () => { void api.syncKnowledge().catch(() => notify(t('knowledge.failedTitle'), 'danger')); };
   const writeDraft = () => {
     const text = mine();
     if (unchanged(text)) {
@@ -241,6 +243,7 @@ export function DocumentEditor(props: EditorProps) {
         forgetDraft(team, doc.id);
         setStatus(mine() === edited ? 'saved' : 'dirty');
         onSaved();
+        syncCopy();
         return true;
       } catch (error) {
         setStatus('dirty');
@@ -363,6 +366,7 @@ export function DocumentEditor(props: EditorProps) {
           }
         }
       }
+      if (names.length) syncCopy();
     } finally {
       setUploading(n => n - files.length);
       editor.current?.redraw();
@@ -633,56 +637,85 @@ interface Access { reading: 'team' | 'members'; readers: string[]; editors: stri
  * A space's settings, for its editors: its name, its owner, whether an editor's agent changes it directly or
  * proposes, who reads and who edits it; and deleting it.
  */
-export function SpaceSettings({ base, space, members, notify, onChanged, onDeleted }: {
-  base: string; space: KnowledgeSpace; members: Member[]; notify: Notify; onChanged(): void; onDeleted(): void;
+export function SpaceSettings({ base, space, members, notify, onChanged, onDeleted, onCancel }: {
+  base: string; space: KnowledgeSpace; members: Member[]; notify: Notify; onChanged(): void; onDeleted(): void; onCancel(): void;
 }) {
   const t = useT();
   const path = `${base}/spaces/${encodeURIComponent(space.id)}`;
   const [access, reloadAccess] = useRead(() => api.team<Access>('GET', `${path}/access`), [path]);
   const [draft, setDraft] = useState<Access | null>(null);
+  const [name, setName] = useState(space.name);
+  const [templates, setTemplates] = useState(space.templatesFolderId);
+  const [owner, setOwner] = useState(space.ownerId);
+  const [edits, setEdits] = useState(space.edits);
   const { busy, act } = useAct(notify);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState('');
   const [mismatch, setMismatch] = useState(false);
   useEffect(() => { if (access) setDraft(access); }, [access]);
-  const patch = (body: Record<string, string>) => act('patch', () => api.team('PATCH', path, { body }).then(onChanged), t('kb.manage.saved'));
-  const name = (id: string) => { const m = members.find(x => x.userId === id); return m ? m.name || `@${m.handle}` : id; };
-  const toggle = (list: 'readers' | 'editors', id: string, on: boolean) => setDraft(d => d && { ...d, [list]: on ? [...d[list], id] : d[list].filter(x => x !== id) });
-  const changedAccess = draft && access && JSON.stringify(draft) !== JSON.stringify(access);
+  const nameOf = (id: string) => { const m = members.find(x => x.userId === id); return m ? m.name || `@${m.handle}` : id; };
+  const admins = new Set(members.filter(m => m.role === 'admin').map(m => m.userId));
+  const choosable = members.filter(m => !admins.has(m.userId));
+  const owners = draft ? members.filter(m => admins.has(m.userId) || draft.editors.includes(m.userId) || m.userId === space.ownerId) : [];
+  const save = () => act('save', async () => {
+    if (!draft) return;
+    await api.team('PUT', `${path}/access`, { body: draft.reading === 'team' ? { ...draft, readers: [] } : draft });
+    const patch = {
+      ...(name.trim() !== space.name ? { name: name.trim() } : {}),
+      ...(templates !== space.templatesFolderId ? { templatesFolderId: templates } : {}),
+      ...(owner !== space.ownerId ? { ownerId: owner } : {}),
+      ...(edits !== space.edits ? { edits } : {}),
+    };
+    if (Object.keys(patch).length) await api.team('PATCH', path, { body: patch });
+    reloadAccess(); onChanged();
+  }, t('kb.manage.saved'));
   return <section className="twui-stack twui-kb-settings" aria-label={t('kb.manage.settings')}>
-    <h3 className="twui-kb-h3">{t('kb.manage.settings')}</h3>
-    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.spaceName')}</span>
-      <NameEditor value={space.name} label={t('kb.manage.renameSpace')} onSave={next => void patch({ name: next })} /></label>
-    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.owner')}</span>
-      <Select value={space.ownerId} disabled={busy === 'patch'} label={t('kb.manage.owner')}
-        options={[...(members.some(m => m.userId === space.ownerId) ? [] : [{ value: space.ownerId, label: name(space.ownerId) }]), ...members.map(m => ({ value: m.userId, label: name(m.userId) }))]}
-        onChange={ownerId => void patch({ ownerId })} /></label>
-    <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.agentEdits')}</span>
-      <Select value={space.edits} disabled={busy === 'patch'} label={t('kb.manage.agentEdits')}
-        options={[{ value: 'direct', label: t('kb.manage.editsDirect') }, { value: 'review', label: t('kb.manage.editsReview') }]} onChange={edits => void patch({ edits })} /></label>
+    <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.spaceName')}</span>
+      <Input value={name} maxLength={80} disabled={busy === 'save'} aria-label={t('kb.manage.spaceName')} onChange={event => setName(event.target.value)} /></label>
+    <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.templates')}</span>
+      <Select value={templates} disabled={busy === 'save'} label={t('kb.manage.templates')}
+        options={[{ value: '', label: t('kb.manage.noTemplates') }, ...folderPaths(space).map(f => ({ value: f.id, label: f.path.join(' / ') }))]} onChange={setTemplates} />
+      <span className="twui-subtle">{t('kb.manage.templatesNote')}</span></label>
     {access === undefined && <Skeleton height={60} />}
     {access === null && <p className="twui-muted">{t('kb.loadFailed')} <Button size="sm" variant="ghost" onClick={reloadAccess}>{t('common.retry')}</Button></p>}
-    {draft && <div className="twui-stack">
-      <label className="twui-kb-field"><span className="twui-subtle">{t('kb.manage.reading')}</span>
-        <Select value={draft.reading} label={t('kb.manage.reading')} options={[{ value: 'team', label: t('kb.readTeam') }, { value: 'members', label: t('kb.readMembers') }]}
-          onChange={reading => setDraft({ ...draft, reading: reading as Access['reading'] })} /></label>
-      <table className="twui-kb-access">
-        <thead><tr><th>{t('kb.manage.member')}</th>{draft.reading === 'members' && <th>{t('kb.manage.reads')}</th>}<th>{t('kb.manage.edits')}</th></tr></thead>
-        <tbody>{members.map(m => <tr key={m.userId}>
-          <td>{name(m.userId)}</td>
-          {draft.reading === 'members' && <td><Checkbox checked={draft.readers.includes(m.userId) || draft.editors.includes(m.userId)} disabled={draft.editors.includes(m.userId)}
-            onChange={on => toggle('readers', m.userId, on)}><span className="twui-sr-only">{t('kb.manage.reads')}</span></Checkbox></td>}
-          <td><Checkbox checked={draft.editors.includes(m.userId)} onChange={on => toggle('editors', m.userId, on)}><span className="twui-sr-only">{t('kb.manage.edits')}</span></Checkbox></td>
-        </tr>)}</tbody>
-      </table>
-      {changedAccess && <div className="twui-kb-editbar-actions">
-        <Button size="sm" variant="ghost" onClick={() => setDraft(access)}>{t('common.cancel')}</Button>
-        <Button size="sm" variant="primary" busy={busy === 'access'}
-          onClick={() => void act('access', () => api.team<Access>('PUT', `${path}/access`, { body: draft }).then(() => { reloadAccess(); onChanged(); }), t('kb.manage.saved'))}>{t('kb.manage.saveAccess')}</Button>
-      </div>}
-    </div>}
-    <div><Button size="sm" variant="danger" icon="trash" onClick={() => setDeleting(true)}>{t('kb.manage.deleteSpace')}</Button></div>
-    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteSpaceTitle', { name: space.name })} description={t('kb.manage.deleteSpaceNote')}
+    {draft && <>
+      <fieldset className="twui-kb-field"><legend className="twui-field-label">{t('kb.manage.reading')}</legend>
+        <div role="radiogroup" aria-label={t('kb.manage.reading')} className="twui-kb-choice-list">
+          {(['team', 'members'] as const).map(mode => <button key={mode} type="button" role="radio" aria-checked={draft.reading === mode}
+            data-active={draft.reading === mode || undefined} onClick={() => setDraft({ ...draft, reading: mode })}>
+            <Icon name={mode === 'team' ? 'users' : 'user'} size={16} /><span><strong>{t(mode === 'team' ? 'kb.readTeam' : 'kb.readMembers')}</strong>
+              <small>{t(mode === 'team' ? 'kb.manage.readingTeamNote' : 'kb.manage.readingMembersNote')}</small></span>
+            {draft.reading === mode && <Icon name="check" size={14} />}</button>)}
+        </div>
+      </fieldset>
+      {draft.reading === 'members' && <MemberPicker label={t('kb.manage.readers')} hint={t('kb.manage.readersHint')}
+        members={choosable.filter(m => !draft.editors.includes(m.userId))} picked={draft.readers} all={members}
+        change={readers => setDraft({ ...draft, readers })} />}
+      <MemberPicker label={t('kb.manage.editors')} hint={t('kb.manage.editorsHint')} members={choosable} picked={draft.editors} all={members}
+        change={editors => setDraft({ ...draft, editors, readers: draft.readers.filter(id => !editors.includes(id)) })} />
+      <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.owner')}</span>
+        <Select value={owner} disabled={busy === 'save'} label={t('kb.manage.owner')}
+          options={[...(owners.some(m => m.userId === owner) ? [] : [{ value: owner, label: nameOf(owner) }]),
+            ...owners.map(m => ({ value: m.userId, label: [m.name, `@${m.handle}`].filter(Boolean).join(' · ') }))]} onChange={setOwner} />
+        <span className="twui-subtle">{t('kb.manage.ownerHint')}</span></label>
+      <fieldset className="twui-kb-field"><legend className="twui-field-label">{t('kb.manage.agentEdits')}</legend>
+        <div role="radiogroup" aria-label={t('kb.manage.agentEdits')} className="twui-kb-choice-list">
+          {(['direct', 'review'] as const).map(mode => <button key={mode} type="button" role="radio" aria-checked={edits === mode}
+            data-active={edits === mode || undefined} onClick={() => setEdits(mode)}>
+            <Icon name={mode === 'direct' ? 'pencil' : 'pullRequest'} size={16} /><span><strong>{t(mode === 'direct' ? 'kb.manage.editsDirect' : 'kb.manage.editsReview')}</strong>
+              <small>{t(mode === 'direct' ? 'kb.manage.editsDirectNote' : 'kb.manage.editsReviewNote')}</small></span>
+            {edits === mode && <Icon name="check" size={14} />}</button>)}
+        </div>
+      </fieldset>
+    </>}
+    <div className="twui-kb-settings-footer">
+      <Button size="sm" variant="danger" icon="trash" disabled={busy === 'save'} onClick={() => setDeleting(true)}>{t('kb.manage.deleteSpace')}</Button>
+      <div className="twui-kb-editbar-actions">
+        <Button size="sm" variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button size="sm" variant="primary" busy={busy === 'save'} disabled={!draft || !name.trim()} onClick={() => void save()}>{t('kb.manage.save')}</Button>
+      </div>
+    </div>
+    {deleting && <Confirm tone="warning" confirmDanger title={t('kb.manage.deleteSpaceTitle', { name: space.name })} description={t('kb.manage.deleteSpaceNote')}
       confirmLabel={t('kb.manage.deleteSpace')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
       onConfirm={() => { if (typed.trim() === space.name) void act('delete', () => api.team('DELETE', path).then(onDeleted)).then(() => setDeleting(false)); else setMismatch(true); }}
       onCancel={() => { setDeleting(false); setTyped(''); setMismatch(false); }}>
@@ -692,15 +725,43 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
   </section>;
 }
 
+/** Searchable member selection, matching the web console's space settings. */
+function MemberPicker({ label, hint, members, picked, change, all }: {
+  label: string; hint: string; members: Member[]; picked: string[]; change(ids: string[]): void; all: Member[];
+}) {
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const nameOf = (id: string) => { const m = all.find(x => x.userId === id); return m ? m.name || `@${m.handle}` : id; };
+  const q = query.trim().toLocaleLowerCase();
+  const matches = members.filter(m => !picked.includes(m.userId) && `${m.name ?? ''} ${m.handle} ${m.email ?? ''}`.toLocaleLowerCase().includes(q));
+  return <div className="twui-kb-field">
+    <div><span className="twui-field-label">{label}</span><p className="twui-subtle">{hint}</p></div>
+    <div className="twui-kb-member-picker">
+      <Input icon="search" value={query} placeholder={t('kb.manage.find')} aria-label={`${label}: ${t('kb.manage.find')}`}
+        onChange={event => setQuery(event.target.value)} />
+      {!!q && !matches.length && <p className="twui-subtle">{t('kb.manage.noMatch')}</p>}
+      {(!!q || !picked.length) && !!matches.length && <ul className="twui-kb-member-options">{matches.map(m => <li key={m.userId}>
+        <button type="button" onClick={() => { change([...picked, m.userId]); setQuery(''); }}>{nameOf(m.userId)}</button></li>)}</ul>}
+      {!!picked.length && <ul className="twui-kb-member-selected">{picked.map(id => <li key={id}><span>{nameOf(id)}</span>
+        <Button size="sm" variant="ghost" icon="close" aria-label={t('kb.manage.remove', { name: nameOf(id) })} onClick={() => change(picked.filter(x => x !== id))} />
+      </li>)}</ul>}
+    </div>
+  </div>;
+}
+
 /** A new space, for an administrator of the team. */
 export function NewSpace({ base, notify, onMade, onClose }: { base: string; notify: Notify; onMade(id: string): void; onClose(): void }) {
   const t = useT();
   const [name, setName] = useState('');
   const { busy, act } = useAct(notify);
   const make = () => act('make', async () => onMade((await api.team<{ id: string }>('POST', `${base}/spaces`, { body: { name: name.trim() } })).id));
-  return <Confirm title={t('kb.manage.newSpace')} confirmLabel={t('kb.manage.create')} cancelLabel={t('common.cancel')} busy={busy === 'make'}
+  return <Confirm title={t('kb.manage.newSpace')} description={t('kb.manage.newSpaceNote')} confirmLabel={t('kb.manage.create')} cancelLabel={t('common.cancel')}
+    busy={busy === 'make'} confirmDisabled={!name.trim()}
     onConfirm={() => { if (name.trim()) void make(); }} onCancel={onClose}>
-    <Input data-autofocus value={name} maxLength={80} placeholder={t('kb.manage.spacePlaceholder')} aria-label={t('kb.manage.spaceName')}
-      onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && name.trim()) void make(); }} />
+    <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.newSpaceName')}</span>
+      <Input data-autofocus className="twui-kb-create-space-input" value={name} maxLength={80} aria-label={t('kb.manage.newSpaceName')}
+        onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && name.trim()) void make(); }} />
+      <span className="twui-subtle">{t('kb.manage.spaceNameHint')}</span>
+    </label>
   </Confirm>;
 }

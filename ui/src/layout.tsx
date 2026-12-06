@@ -90,15 +90,17 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
  */
 const labelHidden = (anchor: HTMLElement) => anchor.querySelector('.twui-nav-label')?.getClientRects().length === 0;
 
-export function NavItem({ icon, label, current = false, count, signal = false, onClick }: {
+export function NavItem({ icon, label, current = false, count, signal = false, onClick, action }: {
   icon: IconName;
   label: string;
   current?: boolean;
   count?: ReactNode;
   signal?: boolean;
   onClick(): void;
+  /** A quiet action at the row's right, separate from opening the page. */
+  action?: { label: string; icon?: IconName; onClick(): void };
 }) {
-  return (
+  const item = (
     // Folded to a rail, the label is hidden: the tooltip names the entry, as on DSH's own collapsed sidebar.
     <Tooltip label={label} side="right" describe={false} when={labelHidden}>
     <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} onClick={onClick}>
@@ -108,6 +110,14 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
     </button>
     </Tooltip>
   );
+  if (!action) return item;
+  return <div className="twui-nav-item-with-action">{item}
+    <Tooltip label={action.label} side="right" describe={false}>
+      <button type="button" className="twui-nav-item-action" aria-label={action.label} onClick={action.onClick}>
+        <Icon name={action.icon ?? 'plus'} size={14} />
+      </button>
+    </Tooltip>
+  </div>;
 }
 
 /**
@@ -227,7 +237,7 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  * own (settings that save as they change): the close button and Escape shut it,
  * and `wide` gives a body with more in it the room.
  */
-export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone, wide }: {
+export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone, wide, confirmDisabled = false, confirmDanger = false }: {
   title: ReactNode;
   description?: ReactNode;
   /** More than a sentence: a list of what will happen, or the fields the action takes. */
@@ -240,6 +250,10 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
   /** `warning` puts DSH's warning glyph before the title, for an action that removes something. */
   tone?: 'warning';
   wide?: boolean;
+  /** Disables the primary action while a required field is empty or invalid. */
+  confirmDisabled?: boolean;
+  /** A solid danger action for irreversible deletion. */
+  confirmDanger?: boolean;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -286,7 +300,7 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
         </div>
         {onConfirm && <div className="twui-confirm-footer">
           <Button disabled={busy} onClick={dismiss}>{cancelLabel}</Button>
-          <Button variant="primary" busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant="primary" className={confirmDanger ? 'twui-confirm-danger' : undefined} busy={busy} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
         </div>}
       </div>
     </div>

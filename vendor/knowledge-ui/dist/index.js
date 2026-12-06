@@ -1309,7 +1309,7 @@ function selectedQuote(root) {
 // src/block-handle.tsx
 import { editorViewCtx as editorViewCtx2 } from "@milkdown/kit/core";
 import { TextSelection as TextSelection2 } from "@milkdown/kit/prose/state";
-import { Copy, GripVertical, Link2, Plus, Trash2 as Trash22 } from "lucide-react";
+import { Copy, GripVertical, Link2, Plus, Repeat2, Trash2 as Trash22 } from "lucide-react";
 import { DropdownMenu as DropdownMenu2 } from "radix-ui";
 import { useState } from "react";
 
@@ -1542,77 +1542,72 @@ function BlockHandle({ provider, run, onCopyLink }) {
     view.dispatch(view.state.tr.setSelection(TextSelection2.near(view.state.doc.resolve(at.pos + 1))));
     turnInto(ctx, kind);
   });
+  const add = () => onHeld((ctx, at) => {
+    const view = ctx.get(editorViewCtx2);
+    const after = at.pos + at.node.nodeSize;
+    const tr = view.state.tr.insert(after, view.state.schema.nodes.paragraph.create());
+    view.dispatch(tr.setSelection(TextSelection2.create(tr.doc, after + 1)).insertText("/"));
+  });
   const node = held?.node;
   const button = "grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
-  return /* @__PURE__ */ jsxs4("div", { className: "flex items-center", onPointerDown: hold, children: [
-    /* @__PURE__ */ jsx5(
-      "button",
-      {
-        type: "button",
-        "aria-label": t("handle.add"),
-        title: t("handle.add"),
-        className: button,
-        onClick: () => onHeld((ctx, at) => {
-          const view = ctx.get(editorViewCtx2);
-          const after = at.pos + at.node.nodeSize;
-          const tr = view.state.tr.insert(after, view.state.schema.nodes.paragraph.create());
-          view.dispatch(tr.setSelection(TextSelection2.create(tr.doc, after + 1)).insertText("/"));
-        }),
-        children: /* @__PURE__ */ jsx5(Plus, { className: "size-4", "aria-hidden": true })
-      }
-    ),
-    /* @__PURE__ */ jsxs4(DropdownMenu2.Root, { modal: false, children: [
-      /* @__PURE__ */ jsx5(DropdownMenu2.Trigger, { className: cn(button, "cursor-grab active:cursor-grabbing"), "aria-label": t("handle.menu"), title: t("handle.menu"), children: /* @__PURE__ */ jsx5(GripVertical, { className: "size-4", "aria-hidden": true }) }),
-      /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsxs4(DropdownMenu2.Content, { align: "start", side: "bottom", sideOffset: 4, onCloseAutoFocus: (e) => e.preventDefault(), className: "z-50 min-w-44 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: [
-        node && turnable(node) && /* @__PURE__ */ jsxs4(DropdownMenu2.Sub, { children: [
-          /* @__PURE__ */ jsx5(DropdownMenu2.SubTrigger, { className: "rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent", children: t("format.turnInto") }),
-          /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsx5(DropdownMenu2.SubContent, { sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: TURNS.map((kind) => /* @__PURE__ */ jsx5(DropdownMenu2.Item, { onSelect: () => into(kind), className: "rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(`turn.${kind}`) }, kind)) }) })
+  return /* @__PURE__ */ jsx5("div", { className: "flex items-center", onPointerDown: hold, children: /* @__PURE__ */ jsxs4(DropdownMenu2.Root, { modal: false, children: [
+    /* @__PURE__ */ jsx5(DropdownMenu2.Trigger, { className: cn(button, "cursor-grab active:cursor-grabbing"), "aria-label": t("handle.menu"), title: t("handle.menu"), children: /* @__PURE__ */ jsx5(GripVertical, { className: "size-4", "aria-hidden": true }) }),
+    /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsxs4(DropdownMenu2.Content, { align: "start", side: "bottom", sideOffset: 4, onCloseAutoFocus: (e) => e.preventDefault(), className: "z-50 min-w-44 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: [
+      /* @__PURE__ */ jsxs4(DropdownMenu2.Item, { onSelect: add, className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: [
+        /* @__PURE__ */ jsx5(Plus, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+        t("handle.add")
+      ] }),
+      node && turnable(node) && /* @__PURE__ */ jsxs4(DropdownMenu2.Sub, { children: [
+        /* @__PURE__ */ jsxs4(DropdownMenu2.SubTrigger, { className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent", children: [
+          /* @__PURE__ */ jsx5(Repeat2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+          t("format.turnInto")
         ] }),
-        node?.type.name === "heading" && /* @__PURE__ */ jsxs4(
-          DropdownMenu2.Item,
-          {
-            onSelect: () => {
-              const id = held?.node.attrs.id;
-              if (typeof id === "string" && id) onCopyLink(id);
-            },
-            className: "flex items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
-            children: [
-              /* @__PURE__ */ jsx5(Link2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
-              t("handle.copyLink")
-            ]
-          }
-        ),
-        /* @__PURE__ */ jsxs4(
-          DropdownMenu2.Item,
-          {
-            onSelect: () => onHeld((ctx, at) => {
-              const view = ctx.get(editorViewCtx2);
-              view.dispatch(view.state.tr.insert(at.pos + at.node.nodeSize, at.node.copy(at.node.content)));
-            }),
-            className: "flex items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
-            children: [
-              /* @__PURE__ */ jsx5(Copy, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
-              t("handle.duplicate")
-            ]
-          }
-        ),
-        /* @__PURE__ */ jsxs4(
-          DropdownMenu2.Item,
-          {
-            onSelect: () => onHeld((ctx, at) => {
-              const view = ctx.get(editorViewCtx2);
-              view.dispatch(view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
-            }),
-            className: "flex items-center gap-2 rounded-md px-2 py-1.5 text-destructive outline-none data-[highlighted]:bg-accent",
-            children: [
-              /* @__PURE__ */ jsx5(Trash22, { className: "size-4", "aria-hidden": true }),
-              t("handle.delete")
-            ]
-          }
-        )
-      ] }) })
-    ] })
-  ] });
+        /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsx5(DropdownMenu2.SubContent, { sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: TURNS.map((kind) => /* @__PURE__ */ jsx5(DropdownMenu2.Item, { onSelect: () => into(kind), className: "cursor-pointer rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(`turn.${kind}`) }, kind)) }) })
+      ] }),
+      node?.type.name === "heading" && /* @__PURE__ */ jsxs4(
+        DropdownMenu2.Item,
+        {
+          onSelect: () => {
+            const id = held?.node.attrs.id;
+            if (typeof id === "string" && id) onCopyLink(id);
+          },
+          className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
+          children: [
+            /* @__PURE__ */ jsx5(Link2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+            t("handle.copyLink")
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs4(
+        DropdownMenu2.Item,
+        {
+          onSelect: () => onHeld((ctx, at) => {
+            const view = ctx.get(editorViewCtx2);
+            view.dispatch(view.state.tr.insert(at.pos + at.node.nodeSize, at.node.copy(at.node.content)));
+          }),
+          className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
+          children: [
+            /* @__PURE__ */ jsx5(Copy, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+            t("handle.duplicate")
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs4(
+        DropdownMenu2.Item,
+        {
+          onSelect: () => onHeld((ctx, at) => {
+            const view = ctx.get(editorViewCtx2);
+            view.dispatch(view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
+          }),
+          className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-destructive outline-none data-[highlighted]:bg-accent",
+          children: [
+            /* @__PURE__ */ jsx5(Trash22, { className: "size-4", "aria-hidden": true }),
+            t("handle.delete")
+          ]
+        }
+      )
+    ] }) })
+  ] }) });
 }
 
 // src/format-bar.tsx

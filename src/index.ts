@@ -903,6 +903,7 @@ export async function apply(ctx: Context, config: Config) {
     login: beginLogin,
     authorize: (code) => authorize(code),
     sync: () => configSync.sync(),
+    syncKnowledge: () => knowledge.sync(),
     logout,
     signOutPreview,
     async searchKnowledge(teamId, query) {

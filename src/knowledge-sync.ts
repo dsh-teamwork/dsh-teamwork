@@ -204,6 +204,8 @@ export class KnowledgeSync {
   private lastError?: string;
   /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
   private revision = -1;
+  private flight?: Promise<void>;
+  private repeat = false;
   constructor(private client: TeamworkClient) {}
   /** The copy's folder, which the agent is told about. */
   get root() { return this.client.knowledgePath; }
@@ -324,11 +326,17 @@ export class KnowledgeSync {
     await rename(temporary, target);
   }
 
-  /**
-   * Brings the copy in step with the server. A document that cannot be fetched keeps the version it had; the sync
-   * then fails with how many, after doing everything else. Throws only messages that carry no credentials.
-   */
-  async sync(signal?: AbortSignal) {
+  /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */
+  sync(signal?: AbortSignal): Promise<void> {
+    if (this.flight) { this.repeat = true; return this.flight; }
+    this.flight = (async () => {
+      do { this.repeat = false; await this.run(signal); } while (this.repeat);
+    })().finally(() => { this.flight = undefined; });
+    return this.flight;
+  }
+
+  /** Brings the copy in step with the server; a failed item keeps its previous version. */
+  private async run(signal?: AbortSignal) {
     if (!this.client.authenticated()) return;
     const revision = this.client.sessionRevision();
     const changed = () => this.client.sessionRevision() !== revision;
