@@ -521,6 +521,7 @@ export const css = String.raw`
 .twui-onboarding-point-icon { flex: none; display: inline-flex; padding-top: 2px; color: var(--twui-caption); }
 .twui-onboarding-points strong { display: block; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--twui-fg); }
 .twui-onboarding-points p { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
+.twui-onboarding-access { display: grid; gap: 12px; }
 
 /* Card */
 .twui-card { border: 0.5px solid var(--twui-card-stroke); border-radius: var(--twui-radius-xl); background: var(--twui-card-fill); padding: 12px 14px; }
@@ -587,15 +588,21 @@ export const css = String.raw`
 .twui-nav-team-text { display: grid; min-width: 0; flex: 1; line-height: 1.3; }
 .twui-nav-team-text > small { font-size: 12px; color: var(--twui-fg-muted); padding-inline: 2px; }
 .twui-nav-team-text > strong { padding-inline: 2px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-nav-team .twui-select-trigger { min-height: 28px; padding: 3px 4px 3px 2px; border-color: transparent; background: transparent; font-size: 14px; font-weight: 600; }
+.twui-nav-team-switch { padding: 0; }
+.twui-nav-team-switch > .twui-select { width: 100%; min-width: 0; }
+.twui-nav-team .twui-select-trigger { min-height: 48px; padding: 6px 4px; gap: 10px; border-color: transparent; background: transparent; font-size: 14px; font-weight: 600; }
+.twui-nav-team .twui-select-trigger > .twui-nav-team-text { white-space: normal; }
+.twui-nav-team .twui-select-trigger > svg { flex: none; }
+.twui-nav-team-text > small { font-weight: 400; }
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
 .twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; cursor: pointer; }
 .twui-tile-media > img { display: block; width: 100%; height: 100%; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
+.twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .twui-shell-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
 .twui-shell-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--twui-fg-muted); }
-.twui-shell-actions { margin-left: auto; flex-wrap: nowrap; }
+.twui-shell-actions { align-self: center; margin-left: auto; flex-wrap: nowrap; }
 .twui-shell-body { flex: 1; min-height: 0; overflow-y: auto; }
 /* No header: the page's own columns run from the top of the panel to its foot (100cqh is the body's height). */
 .twui-shell[data-bare] .twui-shell-body { container: twui-shell-body / size; }
@@ -694,10 +701,10 @@ export const css = String.raw`
 .twui-resource-toolbar .twui-segmented { flex: 0 1 auto; }
 /* Artifacts: the console's list/grid browser, first-run guide and full-height reading stage. */
 .twui-artifacts { gap: 16px; }
-.twui-artifact-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-.twui-artifact-list-head > p { flex: 1 1 320px; margin: 0; }
+.twui-artifact-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 24px; }
 .twui-artifact-list-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 .twui-artifact-list-actions > .twui-input { width: 240px; height: 36px; }
+.twui-artifact-header-search { width: 200px; max-width: 30cqw; height: 32px; }
 .twui-artifact-tabs { display: flex; align-items: flex-end; gap: 12px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-artifact-tabs > .twui-tabs { flex: 1; min-width: 0; gap: 24px; border-bottom: 0; }
 .twui-artifact-tabs .twui-tab:last-child { margin-left: auto; }
@@ -1087,7 +1094,37 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-tile.twui-tile-media { background: none; overflow: hidden; }
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
 .twui-featured .twui-item-desc { max-width: 68ch; }
-.twui-account { display: grid; gap: 24px; width: 100%; max-width: 720px; }
+.twui-loading-team { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; }
+.twui-loading-team > :first-child { flex: none; }
+.twui-loading-team > div { flex: 1; display: grid; gap: 6px; }
+.twui-loading-nav-items { display: grid; gap: 18px; padding: 14px 16px; }
+.twui-loading-rows { display: grid; gap: 0; min-width: 0; }
+.twui-loading-row { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 12px 4px; }
+.twui-loading-row + .twui-loading-row { border-top: 0.5px solid var(--twui-border); }
+.twui-loading-row > :first-child { flex: none; }
+.twui-loading-row > div { display: grid; gap: 10px; flex: 1; min-width: 0; }
+.twui-loading-document { width: 100%; max-width: 880px; padding: 20px 0; }
+.twui-loading-space { display: grid; gap: 20px; }
+.twui-loading-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.twui-loading-chart { height: 140px; display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; margin-top: 20px; }
+.twui-account-page { display: grid; gap: 28px; width: 100%; max-width: 800px; }
+.twui-account-page .twui-account { max-width: none; }
+.twui-account-sync-server { margin-left: 6px; color: var(--twui-fg-muted); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
+.twui-account-team-list { display: grid; }
+.twui-account-team-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border: 0; border-radius: 0; background: transparent; }
+.twui-account-team-row + .twui-account-team-row { border-top: 0.5px solid var(--twui-border); }
+.twui-account-team-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.twui-account-team-identity .twui-item-title { overflow-wrap: anywhere; }
+.twui-account-team-row > .twui-btn { flex: none; }
+.twui-account { display: grid; gap: 16px; width: 100%; max-width: 720px; }
+.twui-settings-loading { display: grid; gap: 24px; }
+.twui-setting-skeleton-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 60px; gap: 12px; align-items: center; }
+.twui-account-identity > .twui-stack { flex: 1; min-width: 0; }
+.twui-home-settings-sections { display: grid; gap: 20px; }
+.twui-home-settings-sections > :not(:first-child) { padding-top: 16px; border-top: 0.5px solid var(--twui-border); }
+.twui-home-team-settings .twui-detail-section-head { flex-wrap: wrap; }
+.twui-home-team-settings .twui-section-desc, .twui-home-team-settings .twui-muted { font-size: 12px; }
+.twui-home-team-settings .twui-setting-row { flex-wrap: wrap; }
 
 .twui-page-toolbar a.twui-btn { text-decoration: none; }
 .twui-account h3 { font-size: 15px; font-weight: 600; }
@@ -1095,7 +1132,13 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-account-identity strong { font-size: 14px; font-weight: 500; }
 .twui-account-identity p { margin: 0; color: var(--twui-fg-subtle); }
 .twui-account-identity > :first-child { flex-shrink: 0; }
+.twui-account-profile { flex-wrap: wrap; gap: 14px; padding: 8px 0; }
+.twui-account-profile-copy { flex: 1; min-width: 160px; display: grid; gap: 2px; }
+.twui-account-profile-copy strong { font-size: 18px; line-height: 24px; font-weight: 600; }
+.twui-account-profile-copy .twui-account-handle { font-size: 12px; }
+.twui-account-profile-action { flex: none; margin-left: auto; white-space: nowrap; }
 .twui-sign-out { border-top: 0.5px solid var(--twui-border); padding-top: 12px; }
+.twui-sign-out-actions { display: flex; justify-content: flex-end; }
 .twui-sign-out-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .twui-sign-out-list { display: grid; gap: 6px; align-content: start; }
 .twui-sign-out-list h4 { margin: 0; font-size: 12px; font-weight: 600; }

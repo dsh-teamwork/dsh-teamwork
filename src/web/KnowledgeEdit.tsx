@@ -17,7 +17,8 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Portal, Select, Skeleton } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, Icon, Input, Portal, Select } from '@dsh-teamwork/ui';
+import { RowsSkeleton } from './Loading.js';
 import {
   attachmentNameOf, fillTemplate, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
   suggestAttachmentName, type KnowledgeSpace,
@@ -676,7 +677,7 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
       <Select value={templates} disabled={busy === 'save'} label={t('kb.manage.templates')}
         options={[{ value: '', label: t('kb.manage.noTemplates') }, ...folderPaths(space).map(f => ({ value: f.id, label: f.path.join(' / ') }))]} onChange={setTemplates} />
       <span className="twui-subtle">{t('kb.manage.templatesNote')}</span></label>
-    {access === undefined && <Skeleton height={60} />}
+    {access === undefined && <RowsSkeleton count={3} />}
     {access === null && <p className="twui-muted">{t('kb.loadFailed')} <Button size="sm" variant="ghost" onClick={reloadAccess}>{t('common.retry')}</Button></p>}
     {draft && <>
       <fieldset className="twui-kb-field"><legend className="twui-field-label">{t('kb.manage.reading')}</legend>

@@ -350,6 +350,7 @@ export interface PanelTeamUsage {
 
 export interface PanelProfile {
   id: string;
+  handle?: string | null;
   email: string | null;
   name: string | null;
   image: string | null;

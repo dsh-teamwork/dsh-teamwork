@@ -14,6 +14,7 @@
  * (src/knowledge-files.ts).
  */
 
+import { RowsSkeleton, DocumentSkeleton } from './Loading.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
 import {
@@ -130,7 +131,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   useEffect(() => { onPlace?.({ spaceId, canCreateSpace }); }, [spaceId, canCreateSpace]);
 
   // Without the server, the copy on this computer is still what agents read, so it stays on the page.
-  if (tree === undefined) return <div className="twui-stack"><Skeleton height={160} />{local}</div>;
+  if (tree === undefined) return <div className="twui-stack"><div className="twui-loading-space"><Skeleton width="35%" height={24} /><Skeleton width="60%" height={14} /><RowsSkeleton count={4} /></div>{local}</div>;
   if (tree === null) {
     return <div className="twui-stack">
       <p className="twui-muted" role="alert">{t('kb.failed')} <Button size="sm" variant="ghost" onClick={reloadTree}>{t('common.retry')}</Button></p>
@@ -430,7 +431,7 @@ function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; 
   }, [ctx.base, q]);
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
   const icons = new Map(ctx.tree.spaces.flatMap(s => s.documents.map(d => [d.id, d.icon] as const)));
-  if (!found || found.q !== q) return <Skeleton height={12} />;
+  if (!found || found.q !== q) return <RowsSkeleton count={2} />;
   if (found.results === null) return <p className="twui-muted" role="status">{t('knowledge.searchFailed')}</p>;
   const results = found.results.filter(f => !spaceId || f.spaceId === spaceId);
   if (!results.length) return <p className="twui-muted" role="status">{t('knowledge.noHits')}</p>;
@@ -486,7 +487,7 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
     {!!recent.length && <Input type="search" icon="search" value={query} onChange={event => setQuery(event.target.value)}
       placeholder={t('kb.searchSpace', { space: space.name })} aria-label={t('kb.searchSpace', { space: space.name })} />}
     {!recent.length ? (space.canEdit
-      ? kui === undefined ? <Skeleton height={160} />
+      ? kui === undefined ? <DocumentSkeleton />
         : kui ? <kui.Starter locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} space={space.name} busy={busy === 'start'} onStart={start} />
         : <p className="twui-muted">{t('kb.spaceEmpty')}</p>
       : <p className="twui-muted">{t('kb.spaceEmpty')}</p>)
@@ -635,7 +636,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     window.getSelection()?.removeAllRanges();
   };
   if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
-  if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <Skeleton height={240} />;
+  if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <DocumentSkeleton />;
   const current = doc?.versions.find(v => v.number === shownVersion);
   const canChange = !!doc && doc.canEdit;
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
@@ -719,7 +720,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     </div>
     <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
       <div className="twui-kb-main">
-        {kui === undefined && <Skeleton height={240} />}
+        {kui === undefined && <DocumentSkeleton />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
           inPlace={editingNow === 'edit'} statusSlot={slot} topSlot={topSlot} heading={heading} coverImage={coverImage}
@@ -816,7 +817,7 @@ function Compare({ path, n, title, kui }: { path: string; n: number; title: stri
   const [texts] = useRead(() => Promise.all([n - 1, n].map(v => api.team<Doc>('GET', path, { query: { version: String(v) } }).then(d => d.text))), [path, n]);
   return <section className="twui-stack" aria-label={t('kb.compareTitle', { n })}>
     <h3 className="twui-kb-h3">{t('kb.compareTitle', { n })}</h3>
-    {(texts === undefined || kui === undefined) && <Skeleton height={120} />}
+    {(texts === undefined || kui === undefined) && <DocumentSkeleton />}
     {(texts === null || kui === null) && <Failed />}
     {texts && kui && <kui.Diff locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} before={readableBody(texts[0], title)} after={readableBody(texts[1], title)}
       beforeLabel={t('kb.versionN', { n: n - 1 })} afterLabel={t('kb.versionN', { n })} />}
@@ -836,7 +837,7 @@ function ProposalList({ ctx }: { ctx: Ctx }) {
     <Head title={t('kb.proposals')} note={t('kb.proposalsNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/proposals`} />
     <SegmentedTabs<'pending' | 'all'> label={t('kb.proposals')} value={list} onChange={setList}
       items={[{ id: 'pending', label: t('kb.state.pending') }, { id: 'all', label: t('kb.allProposals') }]} />
-    {data === undefined && <Skeleton height={12} />}
+    {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {data && !data.proposals.length && <p className="twui-muted">{t(list === 'pending' ? 'kb.noPending' : 'kb.noProposals')}</p>}
     {data && !!data.proposals.length && <div className="twui-resource-list">
@@ -868,7 +869,7 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
   const decide = (how: 'accept' | 'decline' | 'withdraw', done: PanelMessage) =>
     act(how, () => api.team('POST', `${ctx.base}/proposals/${encodeURIComponent(id)}/${how}`, how === 'decline' ? { body: { reason: reason.trim() } } : {}).then(() => { reload(); ctx.reloadTree(); ctx.reloadPending(); }), t(done));
   const back = <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'proposals' })}>{t('kb.proposals')}</Button>;
-  if (p === undefined) return <section className="twui-stack">{back}<Skeleton height={240} /></section>;
+  if (p === undefined) return <section className="twui-stack">{back}<DocumentSkeleton /></section>;
   if (p === null) return <section className="twui-stack">{back}<Failed retry={reload} /></section>;
   const consoleLink = ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/proposals/${encodeURIComponent(p.id)}`;
   const pending = p.state === 'pending';
@@ -899,7 +900,7 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
       <div className="twui-stack">
         <SegmentedTabs<'text' | 'lines'> label={t('kb.showAs')} value={showAs} onChange={setShowAs}
           items={[{ id: 'text', label: t('kb.inText') }, { id: 'lines', label: t('kb.byLine') }]} />
-        {kui === undefined && <Skeleton height={160} />}
+        {kui === undefined && <DocumentSkeleton />}
         {kui === null && <Failed />}
         {kui && (showAs === 'text'
           ? <kui.InlineDiff locale={locale} before={before} after={after} />
@@ -933,7 +934,7 @@ function Mentions({ ctx }: { ctx: Ctx }) {
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
   return <section className="twui-stack" aria-label={t('kb.mentions')}>
     <Head title={t('kb.mentions')} note={t('kb.mentionsNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/mentions`} />
-    {data === undefined && <Skeleton height={12} />}
+    {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {data && !data.documents.length && <p className="twui-muted">{t('kb.noMentions')}</p>}
     {data && !!data.documents.length && <div className="twui-resource-list">
@@ -959,7 +960,7 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
   return <section className="twui-stack" aria-label={t('kb.deleted')}>
     {current && <div><Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'space', id: current.id })}>{current.name}</Button></div>}
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
-    {data === undefined && <Skeleton height={12} />}
+    {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {documents && !documents.length && <p className="twui-muted">{t('kb.noDeleted')}</p>}
     {documents && !!documents.length && <div className="twui-resource-list">

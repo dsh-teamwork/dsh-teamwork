@@ -71,8 +71,10 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
       </nav>
       <div className="twui-shell-main">
         {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header">
-          <h1 className="twui-shell-title">{title}</h1>
-          {meta && <span className="twui-shell-meta">{meta}</span>}
+          <div className="twui-shell-heading">
+            <h1 className="twui-shell-title">{title}</h1>
+            {meta && <span className="twui-shell-meta">{meta}</span>}
+          </div>
           {actions && <div className="twui-row twui-shell-actions">{actions}</div>}
         </header>}
         <div className="twui-shell-body"><div className="twui-shell-content">{children}</div></div>

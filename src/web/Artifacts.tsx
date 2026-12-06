@@ -7,7 +7,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Item, Skeleton, Tabs } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, Icon, Input, Item, Tabs } from '@dsh-teamwork/ui';
+import { RowsSkeleton, DocumentSkeleton, CardsSkeleton } from './Loading.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
@@ -36,7 +37,7 @@ const artifactPath = (team: string, id: string) => `${teamPath(team)}/artifacts/
 const copyText = (text: string) => navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('Clipboard unavailable'));
 
 /** The team owns the browsing location so DSH can restore this detail after showing a conversation. */
-export function TeamArtifacts({ state, team, notify, view, onView }: { state: PanelState; team: string; notify: Notify; view: ArtifactView; onView(view: ArtifactView): void }) {
+export function TeamArtifacts({ state, team, notify, view, onView, query = '' }: { state: PanelState; team: string; notify: Notify; view: ArtifactView; onView(view: ArtifactView): void; query?: string }) {
   const setView = onView;
   /** Bumped by a change a list would show, so it reads again when it is next shown. */
   const [changes, setChanges] = useState(0);
@@ -49,7 +50,7 @@ export function TeamArtifacts({ state, team, notify, view, onView }: { state: Pa
       onChanged={deleted => { changed(); if (deleted) back(); }} />;
   }
   if (view.kind === 'sample') return <SampleStage back={() => setView({ kind: 'list', list: view.from })} />;
-  return <ArtifactList key={changes} state={state} team={team} view={view} setView={setView} person={person} notify={notify} onChanged={changed} />;
+  return <ArtifactList key={changes} state={state} team={team} view={view} setView={setView} query={query} person={person} notify={notify} onChanged={changed} />;
 }
 
 type ArtifactLayout = 'list' | 'grid';
@@ -90,8 +91,8 @@ function useArtifactList(team: string, list: PanelArtifactListName) {
   return { items: shown?.items, next: current?.next ?? null, counts: shown?.counts, error: current?.error, stale: !current && !!shown, loading, moreFailed, reload, more };
 }
 
-function ArtifactList({ state, team, view, setView, person, notify, onChanged }: {
-  state: PanelState; team: string; view: Exclude<ArtifactView, { kind: 'artifact' | 'sample' }>; setView(view: ArtifactView): void;
+function ArtifactList({ state, team, view, setView, query, person, notify, onChanged }: {
+  state: PanelState; team: string; view: Exclude<ArtifactView, { kind: 'artifact' | 'sample' }>; setView(view: ArtifactView): void; query: string;
   person(p: Person): PanelPerson; notify: Notify; onChanged(): void;
 }) {
   const t = useT();
@@ -99,7 +100,6 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
   // Recently deleted keeps the tabs' counts of the list it was opened from.
   const [list, setList] = useState<PanelArtifactListName>(view.kind === 'list' ? view.list : 'mine');
   const listed = useArtifactList(team, list);
-  const [query, setQuery] = useState('');
   const [layout, setLayout] = useState<ArtifactLayout>(() => {
     try { return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'; } catch { return 'list'; }
   });
@@ -124,12 +124,6 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
       <span> · {t('artifacts.versionN', { n: a.currentVersion })}</span></span>;
   };
   return <section className="twui-stack twui-artifacts" aria-label={t('artifacts.title')}>
-    <div className="twui-artifact-list-head">
-      <p className="twui-muted">{t('artifacts.lead')}</p>
-      <div className="twui-artifact-list-actions">
-        {!deleted && !!items.length && <Input icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} />}
-      </div>
-    </div>
     <div className="twui-artifact-tabs">
       <Tabs<PanelArtifactListName | 'deleted'> label={t('artifacts.lists')} value={tab} onChange={id => {
         if (id === 'deleted') setView({ kind: 'deleted' });
@@ -146,7 +140,7 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
       </div>}
     </div>
     {deleted ? <DeletedArtifacts team={team} person={person} notify={notify} onChanged={onChanged} /> : <>
-      {!listed.items && !listed.error && <Skeleton height={12} />}
+      {!listed.items && !listed.error && (layout === 'grid' ? <CardsSkeleton /> : <RowsSkeleton />)}
       {listed.error !== undefined && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={() => void listed.reload()}>{t('common.retry')}</Button></p>}
       {listed.items?.length === 0 && !listed.error && !listed.stale && (list === 'mine'
         ? <FirstArtifact openSample={() => setView({ kind: 'sample', from: list })} notify={notify} />
@@ -330,7 +324,7 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
   };
   return <>
     <p className="twui-muted">{t('artifacts.deleted.note')}</p>
-    {data === undefined && <Skeleton height={12} />}
+    {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {data && !data.artifacts.length && <p className="twui-muted">{t('artifacts.deleted.none')}</p>}
     {data && !!data.artifacts.length && <div className="twui-resource-list">
@@ -389,7 +383,7 @@ function ArtifactFrame({ title, url }: { title: string; url: string }) {
 
 function Stage({ title, url }: { title: string; url: string | false | null }) {
   const t = useT();
-  if (url === null) return <div className="twui-artifact-stage-loading"><Skeleton height={320} /></div>;
+  if (url === null) return <div className="twui-artifact-stage-loading"><DocumentSkeleton /></div>;
   if (url === false) return <p className="twui-muted twui-artifact-stage-message" role="alert">{t('artifacts.noView')}</p>;
   return <ArtifactFrame title={title} url={url} />;
 }
@@ -442,7 +436,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   };
 
   const backButton = <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>;
-  if (artifact === undefined) return <section className="twui-artifact-page twui-artifact-page-message">{backButton}<Skeleton height={320} /></section>;
+  if (artifact === undefined) return <section className="twui-artifact-page twui-artifact-page-message">{backButton}<DocumentSkeleton /></section>;
   if (artifact === null || artifact === 'gone') {
     return <section className="twui-artifact-page twui-artifact-page-message">{backButton}
       <p className="twui-muted" role="alert">{artifact === 'gone' ? t('artifacts.unavailable') : t('artifacts.loadFailed')}
@@ -659,7 +653,7 @@ function ShareDialog({ team, artifact, person, onClose, onSaved }: {
     </fieldset>
     {mode === 'members' && <div className="twui-stack">
       <Input icon="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('artifacts.share.find')} aria-label={t('artifacts.share.find')} />
-      {members === undefined && <Skeleton height={12} />}
+      {members === undefined && <RowsSkeleton count={2} />}
       {!!matches.length && words && <ul className="twui-artifact-people">
         {matches.map(m => <li key={m.userId}>
           <span>{name(m.userId)}</span>

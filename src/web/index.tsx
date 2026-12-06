@@ -21,7 +21,7 @@ interface Slots {
 /** The part of DSH's settings shell store (`@deepseek-ai/dsh-client-ui-settings-general`) that opens it at a section. */
 interface SettingsShellEntry { store?: { create?(): { actions?: { openSection?(id: string): void } } } }
 
-export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale'];
+export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale', 'layout'];
 
 export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => void)): void }) {
   const trackSession = currentSessionTracker(ctx.sessions.list);
@@ -29,6 +29,7 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
   ctx.effect(() => ctx.sessions.list.subscribe(() => { trackSession(); }));
   const host: Host = {
     locale: ctx.locale,
+    layout: ctx.layout,
     currentSession: trackSession,
     get sessions() { return ctx.sessions; },
     get uiWorkspace() { return ctx.uiWorkspace; },
