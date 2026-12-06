@@ -45,7 +45,7 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, bare = false, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
@@ -56,6 +56,8 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** Status chrome below the scrolling page, pinned to the main column's bottom edge. */
+  footer?: ReactNode;
   /** No header over the page, as a page with its own columns has (the console's knowledge); the body scrolls edge to edge. */
   bare?: boolean;
   children: ReactNode;
@@ -69,11 +71,14 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
       </nav>
       <div className="twui-shell-main">
         {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header">
-          <h1 className="twui-shell-title">{title}</h1>
-          {meta && <span className="twui-shell-meta">{meta}</span>}
+          <div className="twui-shell-heading">
+            <h1 className="twui-shell-title">{title}</h1>
+            {meta && <span className="twui-shell-meta">{meta}</span>}
+          </div>
           {actions && <div className="twui-row twui-shell-actions">{actions}</div>}
         </header>}
         <div className="twui-shell-body"><div className="twui-shell-content">{children}</div></div>
+        {footer && <footer className="twui-panel-footer twui-shell-footer">{footer}</footer>}
       </div>
     </UIRoot>
   );
@@ -87,15 +92,17 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
  */
 const labelHidden = (anchor: HTMLElement) => anchor.querySelector('.twui-nav-label')?.getClientRects().length === 0;
 
-export function NavItem({ icon, label, current = false, count, signal = false, onClick }: {
+export function NavItem({ icon, label, current = false, count, signal = false, onClick, action }: {
   icon: IconName;
   label: string;
   current?: boolean;
   count?: ReactNode;
   signal?: boolean;
   onClick(): void;
+  /** A quiet action at the row's right, separate from opening the page. */
+  action?: { label: string; text?: string; icon?: IconName; onClick(): void };
 }) {
-  return (
+  const item = (
     // Folded to a rail, the label is hidden: the tooltip names the entry, as on DSH's own collapsed sidebar.
     <Tooltip label={label} side="right" describe={false} when={labelHidden}>
     <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} onClick={onClick}>
@@ -105,6 +112,15 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
     </button>
     </Tooltip>
   );
+  if (!action) return item;
+  return <div className="twui-nav-item-with-action">{item}
+    <Tooltip label={action.label} side="right" describe={false}>
+      <button type="button" className="twui-nav-item-action" aria-label={action.label} onClick={action.onClick}>
+        <Icon name={action.icon ?? 'plus'} size={14} />
+        {action.text && <span>{action.text}</span>}
+      </button>
+    </Tooltip>
+  </div>;
 }
 
 /**
@@ -120,6 +136,41 @@ export function NavSubItem({ label, icon, current = false, onClick }: { label: s
 /** A bordered surface for a group of content. */
 export function Card({ children, padding }: { children: ReactNode; /** Overrides DSH's 12px 14px. */ padding?: number }) {
   return <div className="twui-card" style={padding === undefined ? undefined : { padding }}>{children}</div>;
+}
+
+/** A section's title, optional quiet introduction and an action at the right. */
+export function SectionTitle({ id, title, note, action, children }: { id: string; title: string; note?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return <div className="twui-group-head">
+    <div className="twui-group-line" data-note={note ? '' : undefined}><h3 id={id} className="twui-group-title">{title}</h3>
+      {note && <span className="twui-group-note">{note}</span>}{action && <div className="twui-group-more">{action}</div>}</div>
+    {children && <p className="twui-group-desc">{children}</p>}
+  </div>;
+}
+
+/** A compact entity row: identity and second-line metadata on the left, time at the far right. */
+export function EntityRow({ icon, media, title, meta, time, trailing, onActivate, disabled = false, tooltip }: {
+  icon?: IconName;
+  media?: ReactNode;
+  title: ReactNode;
+  meta?: ReactNode;
+  time?: ReactNode;
+  /** A non-interactive action affordance; the row itself owns activation. */
+  trailing?: ReactNode;
+  onActivate?: () => void;
+  disabled?: boolean;
+  tooltip?: string;
+}) {
+  const content = <>
+    {media ? <span className="twui-tile twui-tile-media">{media}</span> : icon && <span className="twui-tile"><Icon name={icon} size={18} /></span>}
+    <span className="twui-artifact-row-main">
+      <span className="twui-artifact-row-title">{title}</span>
+      {meta !== undefined && <span className="twui-artifact-row-meta">{meta}</span>}
+    </span>
+    {trailing ?? <span className="twui-artifact-time">{time}</span>}
+  </>;
+  return onActivate
+    ? <button type="button" className="twui-artifact-row" onClick={onActivate} disabled={disabled} title={tooltip}>{content}</button>
+    : <div className="twui-artifact-row" title={tooltip}>{content}</div>;
 }
 
 /**
@@ -224,7 +275,7 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  * own (settings that save as they change): the close button and Escape shut it,
  * and `wide` gives a body with more in it the room.
  */
-export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone, wide }: {
+export function Confirm({ title, description, children, confirmLabel, cancelLabel, onConfirm, onCancel, busy = false, tone, wide, confirmDisabled = false, confirmDanger = false }: {
   title: ReactNode;
   description?: ReactNode;
   /** More than a sentence: a list of what will happen, or the fields the action takes. */
@@ -237,6 +288,10 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
   /** `warning` puts DSH's warning glyph before the title, for an action that removes something. */
   tone?: 'warning';
   wide?: boolean;
+  /** Disables the primary action while a required field is empty or invalid. */
+  confirmDisabled?: boolean;
+  /** A solid danger action for irreversible deletion. */
+  confirmDanger?: boolean;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -283,7 +338,7 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
         </div>
         {onConfirm && <div className="twui-confirm-footer">
           <Button disabled={busy} onClick={dismiss}>{cancelLabel}</Button>
-          <Button variant="primary" busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button variant="primary" className={confirmDanger ? 'twui-confirm-danger' : undefined} busy={busy} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
         </div>}
       </div>
     </div>

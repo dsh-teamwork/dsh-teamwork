@@ -50,6 +50,11 @@ export declare function attachmentSegment(name: string): {
  * the id of the later document, or the start of the later attachment's digest. An attachment larger than the server's
  * limit is left out, should a manifest ever list one.
  */
+export declare function knowledgePaths(manifest: KnowledgeManifest): {
+    documents: Map<string, KnowledgeEntry>;
+    spaces: Map<string, string>;
+};
+/** The document layout alone, for callers that do not need the space paths shown by the panel. */
 export declare function knowledgeLayout(manifest: KnowledgeManifest): Map<string, KnowledgeEntry>;
 /** One attachment of a sync's plan: its document and name, and where its wanted bytes go. */
 export interface KnowledgeAttachmentItem {
@@ -90,6 +95,8 @@ export declare class KnowledgeSync {
     private lastError?;
     /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
     private revision;
+    private flight?;
+    private repeat;
     constructor(client: TeamworkClient);
     /** The copy's folder, which the agent is told about. */
     get root(): string;
@@ -139,10 +146,9 @@ export declare class KnowledgeSync {
     private writeState;
     /** Puts a file written beside the tree at `path` in it, replacing what is there; read-only, as every file of the copy. */
     private place;
-    /**
-     * Brings the copy in step with the server. A document that cannot be fetched keeps the version it had; the sync
-     * then fails with how many, after doing everything else. Throws only messages that carry no credentials.
-     */
+    /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */
     sync(signal?: AbortSignal): Promise<void>;
+    /** Brings the copy in step with the server; a failed item keeps its previous version. */
+    private run;
 }
 //# sourceMappingURL=knowledge-sync.d.ts.map

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, readdir, stat, writeFile, rm, symlink } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
-import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
+import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePaths, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
 import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
 import { knowledgeGuide } from '../src/preset-context.js';
 
@@ -45,6 +45,14 @@ test('the layout is team, space, folders and title, telling apart names that col
     d4: 'Core/Handbook/Glossary.md_/x.md',
   });
   expect(layout.get('d2')).toEqual({ teamId: 't1', version: 3, reviewBy: '', path: 'Core/Handbook/Ops/On call/Runbook.md', attachments: {} });
+});
+
+test('space paths use the same collision-safe layout, including empty spaces', () => {
+  const paths = knowledgePaths({ teams: [
+    { teamId: 't1', teamName: 'Core', spaces: [{ id: 's1', name: 'Handbook', documents: [] }, { id: 's2', name: 'handbook', documents: [] }] },
+    { teamId: 't2', teamName: 'core', spaces: [{ id: 's3', name: 'Handbook', documents: [] }] },
+  ] });
+  expect(Object.fromEntries(paths.spaces)).toEqual({ s1: 'Core/Handbook', s2: 'Core/handbook (s2)', s3: 'core (t2)/Handbook' });
 });
 
 test('attachments go in {title}.files beside their document, keeping the extension and telling apart names that collide', () => {
@@ -287,6 +295,42 @@ test('a sync writes read-only files, then fetches only what changed, moves renam
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('a sync requested during a flight follows it with another incremental pass, never a concurrent writer', async () => {
+  let documents = [{ id: 'd1', title: 'Glossary', version: 1 }];
+  const s = server(() => manifest(documents));
+  s.texts.set('d1', ['# v1', '# v2']);
+  const respond = s.request.getMockImplementation()!;
+  let release!: () => void, started!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const firstStarted = new Promise<void>(resolve => { started = resolve; });
+  let manifests = 0, active = 0, maxActive = 0;
+  s.request.mockImplementation(async (url, init) => {
+    if (new URL(String(url)).pathname === '/api/knowledge') {
+      const snapshot = manifest(documents);
+      manifests++; active++; maxActive = Math.max(maxActive, active);
+      if (manifests === 1) { started(); await gate; }
+      active--;
+      return new Response(JSON.stringify(snapshot), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return respond(url, init);
+  });
+  const { dir, client } = await signedIn(s.request as unknown as typeof fetch);
+  try {
+    const knowledge = new KnowledgeSync(client);
+    await knowledge.restore();
+    const first = knowledge.sync();
+    await firstStarted;
+    const second = knowledge.sync();
+    documents = [{ id: 'd1', title: 'Glossary', version: 2 }];
+    release();
+    await Promise.all([first, second]);
+    expect(manifests).toBe(2);
+    expect(maxActive).toBe(1);
+    expect(s.fetched).toEqual(['d1@1', 'd1@2']);
+    expect(await knowledge.read('t1', 'd1')).toEqual({ version: 2, text: '# v2' });
+  } finally { release(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test('a document that cannot be fetched keeps its version and fails the sync without the transport detail', async () => {
   const s = server(() => manifest([{ id: 'd1', title: 'A', version: 2 }]));
   s.texts.set('d1', ['# v1', '# v2']);
@@ -412,8 +456,8 @@ test('the copy reports its last sync and failure, and holds only the spaces the 
     expect(synced.lastError).toBeUndefined();
     expect(Date.parse(synced.lastSuccess!)).not.toBeNaN();
     expect(synced.spaces).toEqual([
-      { teamId: 't1', id: 's1', name: 'Handbook', documents: 1, synced: true },
-      { teamId: 't2', id: 's2', name: 'Playbook', documents: 1, synced: true },
+      { teamId: 't1', id: 's1', name: 'Handbook', documents: 1, synced: true, path: join(dir, 'teamwork-knowledge', 'Core', 'Handbook') },
+      { teamId: 't2', id: 's2', name: 'Playbook', documents: 1, synced: true, path: join(dir, 'teamwork-knowledge', 'Sales', 'Playbook') },
     ]);
 
     // Not syncing a space deletes its documents on the next sync; the choice survives a restart.
@@ -425,6 +469,9 @@ test('the copy reports its last sync and failure, and holds only the spaces the 
     await again.restore();
     expect(again.status()).toMatchObject({ documents: 1, lastSuccess: knowledge.status().lastSuccess });
     expect(again.status().spaces.map(space => space.synced)).toEqual([true, false]);
+    expect(again.status().spaces.map(space => space.path)).toEqual([
+      join(dir, 'teamwork-knowledge', 'Core', 'Handbook'), join(dir, 'teamwork-knowledge', 'Sales', 'Playbook'),
+    ]);
     await again.chooseSpace('s2', true);
     await again.sync();
     expect(again.find('d2')).toMatchObject({ teamId: 't2' });

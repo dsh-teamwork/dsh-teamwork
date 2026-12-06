@@ -1,5 +1,27 @@
 # Release notes
 
+## 0.29.0
+
+- The panel's home follows the web console: the team's name appears as a
+  Teamwork Space, the sidebar shows its member count, and members can start from
+  its presets and model services, recent knowledge and artifacts, team updates
+  and the mobile app links. Each team has its own default workspace, with local
+  paths and copy actions for the workspace and knowledge copies.
+- Personal usage now puts the current quota first, offers 7, 30 and 90-day
+  periods, breaks usage down by DSH, model and metered service, and switches
+  daily charts between points and calls without treating zero-point activity as
+  no usage.
+- Knowledge and artifact lists name their collaborators and versions more
+  consistently. Knowledge spaces share their tree and local-copy status, while
+  artifact details keep their source session, versions, readers and activity
+  together. Phones can attach video as well as images and documents.
+- Sign-in and settings are simpler: the three team benefits lead the login page,
+  the account shows its handle and teams, local team choices live on the home,
+  and remote access opens the device settings directly. Loading placeholders
+  follow the panel, list, document and settings layouts. Opening a team from
+  settings now enters that team's workbench instead of leaving the old session
+  on screen.
+
 ## 0.28.0
 
 - The panel's navigation lists the team's spaces under **Knowledge**, with

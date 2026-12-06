@@ -60,20 +60,30 @@ settings** page.
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
 the phone app or the web console, unless the member picks another folder there.
-Until you choose one it is DSH's default workspace, or else DSH's first
-workspace; only with no workspace at all is it the folder DSH was started in.
-Change it in Teamwork's
-**Teams** settings, for the team the panel shows, from DSH's own workspace menu,
-where **Add workspace…** offers any folder. A session started in a workspace is
-listed under it in DSH's sidebar; one started in a folder that is not a
-workspace is listed under Ungrouped.
+Teams already in the local cache when this feature first runs keep the old
+fallback: DSH's default workspace, or else DSH's first workspace; only with no
+workspace at all is it the folder DSH was started in. A team first discovered by
+a later successful configuration sync gets
+`dsh-teamwork/workspaces/{cleanedTeamName}-{last8OfTeamId}/` in DSH home (or
+`workspaces/` beside a custom `cachePath`), created and registered as a DSH
+workspace titled with the team's name and saved as that team's default. A choice
+the member already made is never replaced, and an existing workspace is not
+moved when the team is renamed or the naming rule changes. If creation or
+registration fails, the fallback stays in place and a later sync retries.
+Change it in Teamwork's **Teams** settings, for the team the panel shows, from
+DSH's own workspace menu, where **Add workspace…** offers any folder. A session
+started in a workspace is listed under it in DSH's sidebar; one started in a
+folder that is not a workspace is listed under Ungrouped.
 
-The panel's **My usage** page shows your own last 30 days in the shown team, laid
-out as the web console's **My usage**: calls, points, input tokens (with cache hits)
-and output tokens (with reasoning), each day's points, which models (and metered
-services, such as a cloud computer) they went to, and your budget with when it
-resets and any limit near its end. Points are shown as whole numbers. The web
-console's **My usage** has each call.
+The panel's **My usage** page puts your current quota, reset time and any limit
+near its end first. It then shows your own last 7, 30 or 90 days in the shown
+team: points, calls, input tokens (with cache hits) and output tokens (with
+reasoning), broken down by DSH and by models and metered services such as a cloud
+computer. Daily usage switches between points and calls, automatically using
+calls when points total 0 but calls exist. Points are whole numbers except that
+a non-zero amount below one appears as `<1`. Only team-routed usage is counted;
+historical usage without a reliable origin is listed as “DSH not recorded”, never
+assigned by guessing. The page can refresh and retry.
 
 Create or join teams in the web console. New teams receive a built-in assistant;
 existing teams are unchanged. Team renaming does not automatically rename the

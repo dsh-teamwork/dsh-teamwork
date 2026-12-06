@@ -1,6 +1,6 @@
 {
   "name": "@dsh-teamwork/dsh-teamwork",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Shared team models, agent presets, and approved plugins for DeepSeek Harness",
   "icon": "icon.svg",
   "license": "Apache-2.0",
@@ -114,6 +114,7 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }

@@ -9,7 +9,7 @@ import { archiveDirectory, recordDownload } from './package-archives.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
-const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive() };
+const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
@@ -363,12 +363,12 @@ export class TeamworkClient {
   async listArtifacts(teamId:string,list:PanelArtifactListName,before?:string,signal?:AbortSignal):Promise<PanelArtifactList> {
     const epoch=this.epoch;
     const page=z.object({
-      artifacts:z.array(z.object({id:z.string(),title:z.string(),kind:z.string(),sharing:z.string(),owner:personSchema,currentVersion:z.number().int(),updatedAt:z.string(),via:z.enum(['you','team']).nullable().default(null)})),
+      artifacts:z.array(z.object({id:z.string(),title:z.string(),kind:z.string(),sharing:z.string(),owner:personSchema,currentVersion:z.number().int(),updatedAt:z.string(),updatedBy:personSchema.optional(),via:z.enum(['you','team']).nullable().default(null)})),
       next:z.string().nullable().default(null),
       counts:z.object({mine:z.number().int(),shared:z.number().int(),all:z.number().int().nullable().default(null)}),
     }).parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/artifacts?${new URLSearchParams({list,...(before?{before}:{})})}`,{},signal));
     if(epoch!==this.epoch)throw new Error(say('auth.changed'));
-    return {...page,artifacts:page.artifacts.map(a=>({...a,owner:this.person(a.owner)}))};
+    return {...page,artifacts:page.artifacts.map(a=>({...a,owner:this.person(a.owner),updatedBy:a.updatedBy?this.person(a.updatedBy):undefined}))};
   }
   /** A person with their picture as an address the panel can load from anywhere (`accountImage`). */
   private person(p:z.infer<typeof personSchema>):PanelPerson { return {...p,image:accountImage(p.image,this.endpoint)}; }
@@ -497,10 +497,10 @@ export class TeamworkClient {
     const [configs, choices, team] = await Promise.all([get('/configs'), get('/asset-choices'), get('')]);
     if (epoch !== this.epoch) throw new Error('Account changed during the catalog read');
     return {
-      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
+      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
       choices: z.object({ defaults: z.record(z.string(), z.object({ version: z.number() })), users: z.record(z.string(), z.number()) }).parse(choices),
       // A teammate is named by name and handle; the server gives their email to the team's admin alone (platform ADR 0088).
-      members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional() })) }).parse(team).members,
+      members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional(), image: z.string().nullable().optional() })) }).parse(team).members,
     };
   }
   /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */
@@ -570,12 +570,14 @@ export class TeamworkClient {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000),
     });
     if (!response.ok) throw new Error(say('summary.unavailable'));
-    const result = z.object({ budget: budgetSchema }).parse(await response.json());
+    const result = z.object({ points: pointsSchema, budget: budgetSchema }).parse(await response.json());
     if (epoch !== this.epoch || endpoint !== this.endpoint || this.token !== token) throw new Error(say('auth.changed'));
     return result;
   }
-  /** The member's own last 30 days in one team, for its settings page; dropped if the account changed meanwhile. */
-  async teamUsage(teamId: string): Promise<PanelTeamUsage> {
+  /** The member's own selected rolling period; current quota is read independently, and stale accounts are dropped. */
+  async teamUsage(teamId: string, days = 30): Promise<PanelTeamUsage> {
+    if (![7, 30, 90].includes(days)) throw new Error("Invalid usage period");
+    const until = new Date().toISOString(), since = new Date(Date.now() - days * 86400000).toISOString();
     if (!this.token || !this.snapshot?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
     const epoch = this.epoch, endpoint = this.endpoint, token = this.token;
     /** One read, its failure named by the route and what went wrong, so the panel can say why it has nothing. */
@@ -600,17 +602,19 @@ export class TeamworkClient {
     // An admin's stats are the whole team's unless they name a member: these are the caller's own. Days are this
     // computer's calendar days, as the web console counts them in the browser's.
     const count = z.number().int().nonnegative();
-    const query = new URLSearchParams({ userId: me.id, since: own.since, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-    const { totals, days, sources } = await read(`${team}/usage/stats?${query}`, z.object({
+    const query = new URLSearchParams({ userId: me.id, since, until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+    const { totals, days: daily, sources, computers, timezone } = await read(`${team}/usage/stats?${query}`, z.object({
+      timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"),
+      computers: z.array(z.object({ id: z.string(), name: z.string(), calls: count, points: pointsSchema, input: count, output: count })).optional(),
       totals: z.object({ calls: count, points: pointsSchema, unpriced: count, input: count, cacheRead: count, output: count, reasoning: count }),
       days: z.array(z.object({ day: z.string(), calls: count, points: pointsSchema })),
       sources: z.array(z.object({
         kind: z.enum(['model', 'meter']), name: z.string(), labels: z.record(z.string(), z.string()).nullable().default({}).transform(labels => labels ?? {}),
-        calls: count, points: pointsSchema,
+        calls: count, points: pointsSchema, input: count.optional(), output: count.optional(),
       })),
     }));
     if (epoch !== this.epoch || endpoint !== this.endpoint || this.token !== token) throw new Error(say('auth.changed'));
-    return { since: own.since, totals, days, sources, budget: own.budget, nearLimit: own.nearLimit.map(({ scope, period, threshold }) => ({ scope, period, threshold })) };
+    return { since, until, timezone, computers, totals, days: daily, sources, budget: own.budget, nearLimit: own.nearLimit.map(({ scope, period, threshold }) => ({ scope, period, threshold })) };
   }
   profile(): Promise<PanelProfile> {
     if (!this.token) return Promise.reject(new Error(say('auth.signedOut')));

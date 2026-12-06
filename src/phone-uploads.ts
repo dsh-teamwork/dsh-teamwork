@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { PhoneSessionError } from './phone-session.js';
 
 const imageExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+const videoExtensions = ['mp4', 'mov', 'm4v', 'webm', '3gp'];
 const maxImageBytes = 512 * 1024;
 const maxMessageImageBytes = 1536 * 1024;
 
@@ -12,7 +13,7 @@ export const uploadLimits = {
   maxImageBytes, maxMessageImageBytes,
   maxFiles: 5, maxFileBytes: 20 * 1024 * 1024, maxMessageBytes: 50 * 1024 * 1024,
   chunkBytes: 256 * 1024,
-  extensions: ['txt', 'text', 'md', 'markdown', 'csv', 'json', 'jsonl', 'log', 'pdf', 'js', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'c', 'cc', 'cpp', 'h', 'hpp', 'java', 'cs', 'css', 'html', 'xml', 'yaml', 'yml', 'toml', 'ini', 'sh', 'sql', 'rb', 'php', 'swift', 'kt', 'patch', 'diff', ...imageExtensions],
+  extensions: ['txt', 'text', 'md', 'markdown', 'csv', 'json', 'jsonl', 'log', 'pdf', 'js', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'c', 'cc', 'cpp', 'h', 'hpp', 'java', 'cs', 'css', 'html', 'xml', 'yaml', 'yml', 'toml', 'ini', 'sh', 'sql', 'rb', 'php', 'swift', 'kt', 'patch', 'diff', ...imageExtensions, ...videoExtensions],
 };
 const identity = { sessionId: z.string().min(1).max(256), uploadId: z.string().uuid() };
 export const uploadSchemas = {

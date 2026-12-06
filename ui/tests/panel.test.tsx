@@ -8,9 +8,9 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), inbox: vi.fn(), artifacts: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const profile = { id: 'user', name: 'Ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
+const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
   locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
   sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
@@ -25,6 +25,7 @@ const listeners = new Set<() => void>();
 let sessionsById: Record<string, { id: string; title?: string; displayTitle?: string }> = {};
 const addWorkspace = (workspace: { workspaceId: string; path: string; title: string }) => { workspaces = { items: [...workspaces.items, workspace] }; listeners.forEach(listener => listener()); };
 const host: Host = {
+  layout: { selectPanel: vi.fn() },
   sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
   // DSH's list is a class instance whose methods use `this`, so the panel must not call them detached.
   workspaces: { list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
@@ -38,7 +39,7 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.inbox).mockResolvedValue({ mentions: [], toReview: [], proposals: [], changes: [] }); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -73,6 +74,42 @@ async function input(selector: string, value: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+test('only the home footer shows sync information; the navigation foot keeps profile and settings', async () => {
+  vi.mocked(api.summary).mockResolvedValue({ points: '0', budget: { remaining: null, state: 'unlimited', resetAt: null, tokenLimited: false, exhausted: false } });
+  await mount(); await pick();
+  const foot = document.querySelector('.twui-shell-nav-foot')!;
+  const status = document.querySelector('.twui-shell-footer')!;
+  expect(foot.textContent).not.toContain('尚未同步');
+  expect(foot.textContent).not.toContain('example.com');
+  expect(status.textContent).toContain('尚未同步');
+  expect(status.textContent).toContain('example.com');
+  expect(status.textContent).not.toContain('未设预算上限');
+  expect(status.querySelector('[role="progressbar"]')).toBeNull();
+  const profileButton = foot.querySelector<HTMLButtonElement>('.twui-nav-profile')!;
+  expect(profileButton.textContent).toContain('Ada');
+  expect(profileButton.textContent).toContain('管理员');
+  expect(profileButton.querySelector('.twui-person-avatar')).not.toBeNull();
+  expect(foot.querySelector('.twui-nav-account > .twui-nav-settings [aria-label="Teamwork 设置"]')).not.toBeNull();
+  expect(foot.lastElementChild?.classList.contains('twui-nav-account')).toBe(true);
+  await act(async () => { profileButton.click(); });
+  expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('账号与服务器');
+  expect(document.querySelector('.twui-account-identity')?.textContent).toContain('ada@example.com');
+  expect(document.querySelector('.twui-shell-footer')).toBeNull();
+});
+
+test('a limited home budget shows its remaining points and use meter', async () => {
+  vi.mocked(api.summary).mockResolvedValue({ points: '30', budget: { remaining: '10', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } });
+  await mount(); await pick();
+  const footer = document.querySelector('.twui-shell-footer')!;
+  const meter = footer.querySelector<HTMLElement>('.twui-budget-body [role="progressbar"]');
+  expect(footer.querySelector('.twui-budget-body')?.textContent).toContain('预算剩余 10 积分');
+  expect(document.querySelector('.twui-shell-nav-foot [role="progressbar"]')).toBeNull();
+  expect(meter?.getAttribute('aria-valuenow')).toBe('75');
+  expect(meter?.firstElementChild?.getAttribute('style')).toContain('width: 75%');
+  await navTo('预设与插件');
+  expect(document.querySelector('.twui-shell-footer')).toBeNull();
+});
 
 test('offers local preset sharing with the same inline preview as plugins', async () => {
   vi.mocked(api.localPresets).mockResolvedValue([
@@ -126,7 +163,6 @@ test('a slow profile never redirects someone who already opened the phone page',
 });
 
 test.each([
-  ['切换账号', '退出并切换'],
   ['退出登录', '确认退出'],
 ])('confirms %s before returning to sign-in', async (action, confirm) => {
   vi.mocked(api.logout).mockImplementation(async () => {
@@ -147,7 +183,7 @@ test.each([
   expect(document.querySelector('.twui-confirm')).toBeNull();
   await click(action); await click(confirm);
   expect(api.logout).toHaveBeenCalledTimes(1);
-  expect(document.body.textContent).toContain('在浏览器中登录');
+  expect(document.body.textContent).toContain('在浏览器中继续');
 });
 
 test('says nothing is removed when the installed plugins cannot be read', async () => {
@@ -178,14 +214,58 @@ test('explains an expired pairing code and offers a new one', async () => {
   expect([...document.querySelectorAll('button')].some(b => b.textContent === '重新生成')).toBe(true);
 });
 
+test('explains the team value before asking for a browser sign-in', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [] });
+  await mount();
+  const onboarding = document.querySelector('.twui-onboarding')!;
+  expect(onboarding.querySelector('h1')?.textContent).toBe('DSH Teamwork 团队协作空间');
+  expect(onboarding.querySelector('.twui-onboarding-subtitle')).toBeNull();
+  expect(onboarding.textContent).toContain('登录 / 注册 Teamwork');
+  expect([...onboarding.querySelectorAll('.twui-onboarding-points strong')].map(point => point.textContent)).toEqual([
+    '统一管理 AI 资源',
+    '共享 Agent 最佳实践',
+    '沉淀业务数字资产',
+  ]);
+  expect([...onboarding.children].map(block => block.className)).toEqual([
+    'twui-onboarding-hero',
+    'twui-onboarding-points',
+    'twui-onboarding-access',
+  ]);
+  const access = onboarding.querySelector('.twui-onboarding-access')!;
+  expect([...access.children].map(block => block.className)).toEqual(['twui-onboarding-card', 'twui-card']);
+  expect(onboarding.textContent).not.toContain('团队资源与个人配置并存');
+});
+
+test('uses only the brand name in the English sign-in hero', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', authenticated: false, teams: [] });
+  await mount();
+  expect(document.querySelector('.twui-onboarding h1')?.textContent).toBe('DSH Teamwork');
+});
+
+test('the team sidebar shows member count and the home title names the team space', async () => {
+  vi.mocked(api.team).mockResolvedValue({ members: [{}, {}] });
+  await mount(); await pick();
+  const team = document.querySelector('.twui-nav-team')!;
+  expect(team.querySelector('small')?.textContent).toBe('2 人');
+  expect(team.textContent).not.toContain('管理员');
+  expect(team.textContent).not.toContain('2 个团队');
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - 团队协作空间');
+});
+
+test('the English home title uses Teamwork Space', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  await mount(); await pick();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - Teamwork Space');
+});
+
 test.each([0, 1, 2])('completes first sign-in and lands correctly with %i teams', async count => {
   vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [], presets: [] });
   vi.mocked(api.login).mockResolvedValue({ url: 'https://example.com/plugin', automatic: true });
   vi.mocked(api.authorize).mockImplementation(async () => { vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, count), presets: [] }); });
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
-    await mount(); await click('在浏览器中登录');
-    expect(document.body.textContent).toContain('等待浏览器确认授权');
+    await mount(); await click('在浏览器中继续');
+    expect(document.body.textContent).toContain('等待你在浏览器中确认');
     expect(document.querySelector('a')?.href).toBe('https://example.com/plugin');
     await input('#teamwork-code', 'code'); await click('完成授权');
     if (!count) expect(document.body.textContent).toContain('接下来加入团队');
@@ -203,7 +283,7 @@ test('reports a timed-out login and starts a fresh authorization request', async
   vi.mocked(api.login).mockResolvedValue({ url: 'https://example.com/plugin', automatic: true });
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
-    await mount(); await click('在浏览器中登录');
+    await mount(); await click('在浏览器中继续');
     await act(async () => { await vi.advanceTimersByTimeAsync(600001); });
     expect(document.body.textContent).toContain('本次登录等待已超时');
     await click('重新开始登录'); expect(api.login).toHaveBeenCalledTimes(2);
@@ -231,18 +311,56 @@ test('switches teams and survives a removed membership without changing the phon
 });
 
 const settingsOf = async (team: string) => {
-  await settings('团队');
+  await settings('账号与服务器');
   const row = [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === team)!;
-  // The settings show the team the workbench shows; another one is shown from its row.
-  const show = [...row.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === '在工作台查看');
-  if (show) await act(async () => show.click());
+  await act(async () => { row.querySelector<HTMLButtonElement>('button')!.click(); });
 };
 
-test('sets a team’s default workspace from DSH’s own workspace menu on its settings page, including a folder added there', async () => {
+test('the home header opens the team overview after remote access, without a duplicate settings action', async () => {
+  const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+  try {
+    await mount(); await pick();
+    const actions = [...document.querySelectorAll('.twui-shell-actions button')].map(button => button.textContent);
+    expect(actions).toEqual(['远程访问', '管理团队']);
+    expect(document.querySelector('.twui-home-team-settings')?.textContent).not.toContain('管理团队');
+    const title = document.getElementById('teamwork-home-start')!;
+    const note = title.nextElementSibling!;
+    expect(note.textContent).toBe('在团队的默认工作区用团队预设新建会话；模型沿用会话自己的选择。');
+    expect(note.classList.contains('twui-group-note')).toBe(true);
+    expect(note.nextElementSibling?.textContent).toBe('管理预设和插件');
+    await click('管理团队');
+    expect(opened).toHaveBeenCalledWith('https://example.com/teams/a/overview', '_blank', 'noopener');
+  } finally {
+    opened.mockRestore();
+  }
+});
+
+test('the home sidebar opens the published iOS and Android apps', async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    await mount(); await pick();
+    const card = document.getElementById('teamwork-home-mobile')!.closest('section')!;
+    expect(card.textContent).toContain('配对这台电脑');
+    await click('App Store');
+    expect(opened).toHaveBeenLastCalledWith('https://apps.apple.com/us/app/dsh-teamwork/id6836742245', '_blank', 'noopener');
+    await click('Google Play');
+    expect(opened).toHaveBeenLastCalledWith('https://play.google.com/store/apps/details?id=com.dshteamwork.app', '_blank', 'noopener');
+  } finally { opened.mockRestore(); }
+});
+
+test('sets a team’s default workspace from DSH’s own workspace menu on its home page, including a folder added there', async () => {
   vi.mocked(api.setWorkspace).mockResolvedValue(undefined);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   await mount(); await settingsOf('Beta');
-  // Where DSH started, which is not a workspace, shows by its folder name.
+  // Where DSH started, which is not a workspace, shows by its folder name; its full path stays on one line and copies.
   expect([...document.querySelectorAll('button')].some(b => b.textContent === 'ada')).toBe(true);
+  const path = document.querySelector('.twui-home-workspace-line .twui-home-local-path')!;
+  expect(path.textContent).toBe('/home/ada');
+  expect(path.getAttribute('title')).toBe('/home/ada');
+  await press('复制工作区路径');
+  expect(writeText).toHaveBeenCalledWith('/home/ada');
+  expect(document.body.textContent).toContain('已复制工作区路径');
   await click('ada'); await click('Pick Work');
   expect(api.setWorkspace).toHaveBeenCalledWith('b', '/home/ada/work');
   expect(document.body.textContent).toContain('已保存Beta的默认工作区');
@@ -259,8 +377,8 @@ test('My usage shows the member’s own use of the browsed team as the console d
     totals: { calls: 12, points: '1234.916349266', unpriced: 1, input: 24000, cacheRead: 8000, output: 6000, reasoning: 2000 },
     days: [{ day: '2026-11-19', calls: 2, points: '0.4' }, { day: '2026-11-20', calls: 10, points: '1234.516349266' }],
     sources: [
-      { kind: 'model', name: 'Claude Opus', labels: {}, calls: 10, points: '1234.5' },
-      { kind: 'meter', name: 'cloud.computer', labels: { 'zh-CN': '云电脑' }, calls: 2, points: '0.4' },
+      { kind: 'model', name: 'Claude Opus', labels: {}, calls: 10, points: '1234.5', input: 20000, output: 5000 },
+      { kind: 'meter', name: 'cloud.computer', labels: { 'zh-CN': '云电脑' }, calls: 2, points: '0.4', input: 0, output: 0 },
     ],
     budget: { remaining: '96.5', state: 'known', resetAt: '2026-12-01T00:00:00Z', tokenLimited: false, exhausted: false },
     nearLimit: [{ scope: 'member', period: 'month', threshold: 80 }],
@@ -270,23 +388,63 @@ test('My usage shows the member’s own use of the browsed team as the console d
   expect(document.body.textContent).toContain('默认工作区');
   expect(document.body.textContent).not.toContain('每日积分');
   expect(api.teamUsage).not.toHaveBeenCalled();
-  await click('打开工作台');
   expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
   expect(document.body.textContent).toContain('开始工作');
   await navTo('我的用量');
-  expect(api.teamUsage).toHaveBeenCalledWith('a');
+  expect(api.teamUsage).toHaveBeenCalledWith('a', 30);
   const text = document.body.textContent!;
-  for (const shown of ['Alpha', '近 30 天', '1,235', '1 次尚无积分', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日积分', '单日最高 1,235 积分', 'Claude Opus', '1,235 积分 · 10 次', '云电脑', '0 积分 · 2 次', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
+  for (const shown of ['Alpha', '近 30 天', '1,235', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日用量', '当前额度', '按 DSH', 'Claude Opus', '云电脑', '<1', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
+  const models = document.querySelectorAll('table[aria-label="按模型与服务"] tbody tr');
+  expect(models[0]?.textContent).toContain('20,000'); expect(models[0]?.textContent).toContain('5,000');
+  expect(models[1]?.textContent).toContain('云电脑');
+  expect(models[0]?.querySelector('.twui-provider-mark svg')).not.toBeNull();
+  expect(models[1]?.querySelector('.twui-provider-mark')).toBeNull();
+  expect(document.querySelector('.twui-shell-content > .twui-usage')).not.toBeNull();
+  expect(document.querySelector('.twui-usage-daily-head + .twui-usage-readout')).not.toBeNull();
+  expect(text).not.toContain('本期用量');
+  expect(document.querySelector('[role="group"][aria-label="时间范围"]')?.parentElement?.querySelector('p')?.textContent).toContain('2026');
+  expect(text.indexOf('当前额度')).toBeLessThan(text.indexOf('每日用量'));
+  expect(text.indexOf('每日用量')).toBeLessThan(text.indexOf('按 DSH'));
+  expect(text.indexOf('按 DSH')).toBeLessThan(text.indexOf('按模型与服务'));
   // Amounts are whole points everywhere on the page.
   expect(text).not.toMatch(/\d\.\d+ ?积分|1234\.9|96\.5/);
   // A meter shows by its name in the panel's language, never by its key.
   expect(text).not.toContain('cloud.computer');
 });
 
+test('My usage shows zero-point calls, DSH totals, period changes and retries without call details', async () => {
+  vi.mocked(api.teamUsage).mockResolvedValue({
+    since: '2026-11-06T00:00:00Z', until: '2026-12-06T00:00:00Z', timezone: 'UTC',
+    totals: { calls: 33, points: '0', unpriced: 0, input: 100, cacheRead: 80, output: 20, reasoning: 0 },
+    days: [{ day: '2026-12-05', calls: 33, points: '0' }],
+    sources: [{ kind: 'model', name: 'MiniMax', labels: {}, calls: 33, points: '0' }],
+    computers: [{ id: 'relay:one', name: 'My laptop', calls: 30, points: '0', input: 90, output: 18 }, { id: '', name: '', calls: 3, points: '0', input: 10, output: 2 }],
+    budget: { remaining: null, state: 'unlimited', resetAt: null, tokenLimited: false, exhausted: false }, nearLimit: [],
+  });
+  await mount(); await pick(); await navTo('我的用量');
+  expect(document.body.textContent).toContain('My laptop');
+  expect(document.body.textContent).toContain('未记录 DSH');
+  expect(document.body.textContent).not.toContain('没有调用');
+  expect(document.body.textContent).not.toContain('最近调用');
+  expect(document.body.textContent).not.toContain('当前额度');
+  expect(document.body.textContent).not.toContain('在 Web 控制台打开');
+  const header = document.querySelector('.twui-shell-header')!;
+  expect(header.querySelector('.twui-shell-meta')?.textContent).toBe('仅统计你在当前团队的用量');
+  expect(header.textContent).not.toContain('Demo');
+  expect(header.querySelector('.twui-shell-actions button')?.textContent).toBe('刷新');
+  expect(document.querySelector('.twui-usage-periods')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-usage-table')).toHaveLength(2);
+  expect(document.querySelector('button[aria-label*="33 次"]')).not.toBeNull();
+  await click('近 7 天'); expect(api.teamUsage).toHaveBeenLastCalledWith('a', 7);
+  vi.mocked(api.teamUsage).mockRejectedValueOnce(new Error('offline'));
+  await click('刷新'); expect(document.body.textContent).toContain('暂时读取不到');
+  await click('重试'); expect(document.body.textContent).toContain('My laptop');
+});
+
 test('My usage says so when the usage cannot be read, and why', async () => {
   vi.mocked(api.teamUsage).mockRejectedValue(new Error('团队摘要暂不可用。 (teams/b/usage/stats: HTTP 403)'));
   await mount(); await settingsOf('Beta'); await navTo('我的用量');
-  expect(api.teamUsage).toHaveBeenCalledWith('b');
+  expect(api.teamUsage).toHaveBeenCalledWith('b', 30);
   expect(document.body.textContent).toContain('暂时读取不到');
   expect(document.body.textContent).toContain('teams/b/usage/stats: HTTP 403');
 });
@@ -296,6 +454,103 @@ test('the navigation follows the console’s workspace: home, artifacts, knowled
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
   const order = ['首页', '共享页面', '知识库', '预设与插件', '我的用量'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
+});
+
+test('the artifacts header shows the page lead instead of the team name', async () => {
+  await mount(); await pick(); await navTo('共享页面');
+  const lead = '团队的智能体做出来、给人看的成果。想改哪一页，回到它的会话里说一句。';
+  const header = document.querySelector('.twui-shell-header')!;
+  expect(header.querySelector('.twui-shell-meta')?.textContent).toBe(lead);
+  expect(header.textContent).not.toContain('Alpha');
+  expect(document.querySelector('.twui-artifact-list-head')).toBeNull();
+  expect(document.querySelector('.twui-artifacts')?.firstElementChild?.className).toBe('twui-artifact-tabs');
+});
+
+test('returns from a session to the last Teamwork page and knowledge location', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
+    : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/changes') ? { changes: [] }
+    : path.endsWith('/mentions') ? { documents: [] } : { members: [] });
+  await mount(); await pick(); await navTo('知识库');
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
+
+  act(() => root.unmount());
+  await mount();
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-spaces')).toBeNull();
+});
+
+test('new space is an action beside Knowledge instead of a child entry', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.sync).mockResolvedValue(undefined);
+  const tree = { canCreateSpace: true, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    _method === 'POST' && path === 'teams/a/knowledge/spaces' ? { id: 'sp2' }
+    : path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
+    : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/changes') ? { changes: [] }
+    : path.endsWith('/mentions') ? { documents: [] } : { members: [] });
+  await mount(); await pick();
+  const action = document.querySelector<HTMLButtonElement>('nav button[aria-label="新建空间"]')!;
+  expect(action).not.toBeNull();
+  expect(action.textContent).toBe('空间');
+  expect(action.closest('.twui-nav-item-with-action')?.querySelector('[aria-label="知识库"]')).not.toBeNull();
+  expect(action.closest('.twui-nav-item-with-action')?.querySelector('.twui-nav-count')).toBeNull();
+  expect(document.querySelector('.twui-nav-children')).not.toBeNull();
+  expect([...document.querySelectorAll('.twui-nav-sub')].some(item => item.textContent === '新建空间')).toBe(false);
+  await act(async () => { action.click(); });
+  expect(document.querySelector('.twui-confirm')?.textContent).toContain('新建空间');
+  expect(document.querySelector('.twui-confirm input[aria-label="空间名称"]')?.classList.contains('twui-kb-create-space-input')).toBe(true);
+  expect(document.querySelector('.twui-confirm')?.textContent).toContain('新空间对全队可读');
+  expect(document.querySelector('.twui-confirm')?.textContent).toContain('最多 80 个字符');
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-empty-guide')).toBeNull();
+  const create = [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '创建')!;
+  expect(create.disabled).toBe(true);
+  await input('.twui-confirm input[aria-label="空间名称"]', 'New space');
+  expect(create.disabled).toBe(false);
+  await click('创建');
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/knowledge/spaces', { body: { name: 'New space' } });
+  expect(api.sync).toHaveBeenCalledTimes(1);
+});
+
+test('deleting a space automatically syncs and refreshes the panel', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.sync).mockResolvedValue(undefined);
+  let removed = false;
+  const space = { id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
+  vi.mocked(api.team).mockImplementation(async (method, path) => {
+    if (method === 'DELETE' && path.endsWith('/spaces/sp1')) { removed = true; return {}; }
+    if (path === 'teams/a/knowledge') return { canCreateSpace: true, spaces: removed ? [] : [space] };
+    if (path.endsWith('/proposals')) return { proposals: [] };
+    if (path.endsWith('/activity')) return { entries: [] };
+    if (path.endsWith('/changes')) return { changes: [] };
+    if (path.endsWith('/mentions')) return { documents: [] };
+    if (path.endsWith('/access')) return { reading: 'team', readers: [], editors: [] };
+    return { members: [] };
+  });
+  await mount(); await pick(); await navTo('知识库'); await click('设置');
+  await click('删除空间');
+  await input('.twui-confirm input[aria-label="空间名称"]', 'Handbook');
+  await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '删除空间')!.click(); });
+  expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/knowledge/spaces/sp1');
+  expect(api.sync).toHaveBeenCalledTimes(1);
+});
+
+test('knowledge home is only a guide when no space exists', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? { canCreateSpace: true, spaces: [] }
+    : path.endsWith('/proposals') ? { proposals: [] } : { members: [] });
+  await mount(); await pick(); await navTo('知识库');
+  expect(document.querySelector('.twui-kb-empty-guide')?.textContent).toContain('创建第一个空间');
+  expect(document.querySelector('.twui-kb-feed')).toBeNull();
+  expect(document.querySelector('.twui-kb-spaces')).toBeNull();
+  expect(document.querySelector('.twui-kb-ask, .twui-kb-home input[type="search"]')).toBeNull();
+  await click('新建空间');
+  expect(document.querySelector('.twui-confirm')?.textContent).toContain('新建空间');
+  expect(document.querySelector('.twui-kb-empty-guide')).not.toBeNull();
 });
 
 test('locks pairing generation and lets the member hide a still-valid code', async () => {
@@ -323,7 +578,7 @@ test('retries rejecting a request, then confirms a new request and revokes the r
   await click('拒绝'); expect(document.body.textContent).toContain('等待你确认');
   await click('拒绝'); expect(document.body.textContent).not.toContain('等待你确认');
   current = { ...current, phones: [pending] };
-  await press('刷新'); await click('确认配对');
+  await navTo('首页'); await press('刷新'); await settings('设备与远程访问'); await click('确认配对');
   expect(document.body.textContent).toContain('Test phone 已配对');
   expect(document.body.textContent).not.toContain('等待你确认');
   await click('解除配对'); await act(async () => document.querySelector<HTMLButtonElement>('.twui-confirm [data-variant="primary"]')!.click());
@@ -358,22 +613,23 @@ test('chooses a team, filters its resources without changing sessions, and shows
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(document.body.textContent).toContain('Preset a'); expect(document.body.textContent).not.toContain('Preset b');
   expect(api.use).not.toHaveBeenCalled(); expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
-  // The team menu leads the navigation; the sync and its refresh sit at its foot.
+  // The team menu leads the navigation; sync and refresh sit in the home page's thin footer.
   expect(document.querySelector('nav .twui-select')).not.toBeNull();
-  expect(document.querySelector('nav button[aria-label="刷新"]')).not.toBeNull();
-  expect(document.querySelector('header')!.textContent).toContain('首页');
+  expect(document.querySelector('nav button[aria-label="刷新"]')).toBeNull();
+  expect(document.querySelector('.twui-shell-footer button[aria-label="刷新"]')).not.toBeNull();
+  expect(document.querySelector('header')!.textContent).toContain('Alpha');
+  expect(document.querySelector('header')!.textContent).toContain('从这里开始今天的工作。');
   await settings('账号与服务器');
   const account = document.querySelector('.twui-account')!;
   expect(account.textContent).toContain(profile.email);
   expect(account.querySelector('#teamwork-locale')).toBeNull();
   expect(account.querySelector('input, form')).toBeNull();
   expect(account.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe(`${state.server}/account`);
-  // Memberships live in Settings › Teams, each with its console; a member leaves on the web.
-  await settings('团队');
+  // Memberships are listed with the account; each opens its team home.
   const rows = [...document.querySelectorAll('.twui-item')].filter(row => row.querySelector('.twui-badge'));
   expect(rows.map(row => row.querySelector('.twui-item-title')?.textContent)).toEqual(['Alpha', 'Beta']);
-  expect([...document.querySelectorAll('button')].filter(b => b.getAttribute('aria-label') === '在网页退出 Beta')).toHaveLength(1);
-  await click('在工作台查看');
+  const beta = rows.find(row => row.querySelector('.twui-item-title')?.textContent === 'Beta')!;
+  await act(async () => { beta.querySelector<HTMLButtonElement>('button')!.click(); });
   await navTo('首页');
   expect(document.body.textContent).toContain('Preset b');
   expect(document.body.textContent).not.toContain('Preset a');
@@ -404,7 +660,7 @@ test('never overlaps state polling while a slow request is pending', async () =>
 
 test('switching resource teams discards a late summary and does not block resource rendering', async () => {
   let finish!: (value: Awaited<ReturnType<typeof api.summary>>) => void;
-  vi.mocked(api.summary).mockImplementation(id => id === 'a' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ budget: { remaining: '2', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
+  vi.mocked(api.summary).mockImplementation(id => id === 'a' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ points: '8', budget: { remaining: '2', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
   await mount(); await click('选择团队');
   const select = async (index: number) => {
     await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
@@ -412,7 +668,7 @@ test('switching resource teams discards a late summary and does not block resour
   };
   expect(document.body.textContent).toContain('Preset a');
   await select(1); expect(document.body.textContent).toContain('预算剩余 2 积分');
-  await act(async () => finish({ budget: { remaining: '999', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
+  await act(async () => finish({ points: '1', budget: { remaining: '999', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
   expect(document.body.textContent).not.toContain('999');
   expect(api.use).not.toHaveBeenCalled();
 });
@@ -437,24 +693,25 @@ test('words a request that never reached the host in the panel’s language', as
   expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
-test('leads with the team assistant, starts a session with it, and displays only the selected team', async () => {
+test('leads with the team assistant, starts a session from its whole card, and displays only the selected team', async () => {
   const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [assistant, ...state.presets] });
   await mount(); await click('Choose');
-  const featured = document.querySelector('.twui-featured')!;
-  expect(featured.textContent).toContain('Alpha assistant'); expect(featured.textContent).toContain('Team assistant');
+  const featured = document.querySelector<HTMLButtonElement>('.twui-home-preset')!;
+  expect(featured.textContent).toContain('Alpha assistant'); expect(featured.textContent).not.toContain('Team assistant');
+  expect(featured.querySelector('.twui-home-preset-title')?.textContent).toContain('v1');
+  expect(featured.textContent).not.toContain('a · v1');
+  expect(featured.querySelector('.twui-person-avatar')).toBeNull();
   expect(document.body.textContent).not.toContain('Preset b');
-  expect(document.querySelector('.twui-resource-list')!.textContent).not.toContain('Alpha assistant');
-  // Only the assistant's action is primary; every other row's new session is secondary.
-  expect([...document.querySelectorAll('.twui-btn[data-variant="primary"]')].map(b => b.textContent)).toEqual(['Ask the assistant']);
-  await click('Ask the assistant');
+  expect(document.querySelectorAll('.twui-home-presets .twui-btn')).toHaveLength(0);
+  await act(async () => featured.click());
   // Team a's default folder is a DSH workspace, so the session opens there.
   expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
-  // An example question opens the same session with the question in its input, unsent.
+  // The resources page keeps the assistant's example questions.
+  await navTo('Presets and plugins');
   await click('What did I spend this month?');
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: 'What did I spend this month?', whenDraftExists: 'replace' });
-  expect(document.querySelector('.twui-resource-list .twui-item-subtitle')).toBeNull();
-  expect(document.querySelector('.twui-featured .twui-item-subtitle')).toBeNull();
+  expect(document.querySelector('.twui-resource-list .twui-item-tags')?.textContent).toContain('a · v1');
 });
 
 test('still offers a new session with the assistant while the open session already uses it', async () => {
@@ -462,9 +719,9 @@ test('still offers a new session with the assistant while the open session alrea
   const session = { id: 's1', model: null, preset: { id: 'assistant-a', teamId: 'a', name: 'Alpha assistant', version: 1 }, started: false, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session, presets: [assistant, ...state.presets] });
   await mount(); await click('Choose');
-  const featured = document.querySelector('.twui-featured')!;
+  const featured = document.querySelector<HTMLButtonElement>('.twui-home-preset')!;
   expect(featured.textContent).not.toContain('In use'); expect(featured.textContent).not.toContain('Use here');
-  await click('Ask the assistant');
+  await act(async () => featured.click());
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
 });
 
@@ -472,10 +729,10 @@ test('a preset always starts a session, even the one a started open session uses
   const session = { id: 's1', model: null, preset: { id: 'preset-a', teamId: 'a', name: 'Preset a', version: 1 }, started: true, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session });
   await mount(); await click('Choose');
-  const rows = document.querySelector('.twui-resource-list')!;
+  const rows = document.querySelector('.twui-home-presets')!;
   expect(rows.textContent).not.toContain('In use'); expect(rows.textContent).not.toContain('blank session');
   expect(rows.textContent).not.toContain('has started');
-  const starts = [...rows.querySelectorAll<HTMLButtonElement>('button')].filter(b => b.textContent === 'Start a session');
+  const starts = [...rows.querySelectorAll<HTMLButtonElement>('.twui-home-preset')];
   expect(starts.map(b => b.disabled)).toEqual([false]);
   await act(async () => starts[0].click());
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:preset-a' });
@@ -485,7 +742,7 @@ test('a preset always starts a session, even the one a started open session uses
 test('draws each preset with the avatar its admin chose, or the one its name picks', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [{ ...state.presets[0], avatar: 'legal' }, state.presets[1]] });
   await mount(); await click('Choose');
-  const plate = () => document.querySelector('.twui-resource-list .twui-tile-media rect')?.getAttribute('fill');
+  const plate = () => document.querySelector('.twui-home-presets .twui-home-preset-avatar rect')?.getAttribute('fill');
   expect(plate()).toBe(presetAvatar('legal', 'Preset a').plate);
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="option"][data-index="1"]')!.click());
@@ -494,11 +751,12 @@ test('draws each preset with the avatar its admin chose, or the one its name pic
 
 test('offers the team’s presets that do not sync here and installs one on this DSH alone', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  vi.mocked(api.catalog).mockResolvedValue([{ id: 'x', kind: 'preset', name: 'Daily notes', description: 'Standup notes', author: 'Alice', users: 3, recommended: false }]);
+  vi.mocked(api.catalog).mockResolvedValue([{ id: 'x', kind: 'preset', name: 'Daily notes', description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: false }]);
   vi.mocked(api.here).mockResolvedValue(undefined);
   await mount(); await click('Choose'); await settings('Presets and plugins');
   expect(document.body.textContent).toContain('More presets from the team');
-  expect(document.body.textContent).toContain('Alice · 3 using');
+  expect(document.body.textContent).toContain('Alice · v2 · 3 using');
+  expect(document.querySelector('section[aria-labelledby="teamwork-more"] .twui-item-tags svg')).not.toBeNull();
   await click('Install here');
   expect(api.here).toHaveBeenCalledWith('a', 'x', true);
 });
@@ -545,7 +803,8 @@ test('the navigation leads back home from any settings section', async () => {
   expect(document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')).toBe('Teamwork 设置');
   await navTo('首页');
   expect(document.body.textContent).toContain('开始工作');
-  expect(document.body.textContent).toContain('当前会话');
+  expect(document.body.textContent).toContain('团队最近更新');
+  expect(document.body.textContent).not.toContain('当前会话');
 });
 
 test('follows DSH locale when the account has no explicit preference', async () => {
@@ -572,9 +831,9 @@ test('follows DSH locale when the account has no explicit preference', async () 
 const knowledge: PanelState['knowledge'] = {
   documents: 5, lastSuccess: new Date().toISOString(),
   spaces: [
-    { teamId: 'a', id: 's1', name: 'Handbook', documents: 3, synced: true },
-    { teamId: 'a', id: 's2', name: 'Sales', documents: 9, synced: false },
-    { teamId: 'b', id: 's3', name: 'Beta notes', documents: 2, synced: true },
+    { teamId: 'a', id: 's1', name: 'Handbook', documents: 3, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook' },
+    { teamId: 'a', id: 's2', name: 'Sales', documents: 9, synced: false, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales' },
+    { teamId: 'b', id: 's3', name: 'Beta notes', documents: 2, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Beta/Beta notes' },
   ],
 };
 const pick = async () => act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -583,8 +842,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge: { ...knowledge, lastError: 'Teamwork knowledge sync failed: the server could not be reached' } });
   vi.mocked(api.sync).mockResolvedValue(undefined);
   await mount(); await pick();
-  // Home sums the knowledge up; its page shows the spaces and the failure.
-  expect(document.body.textContent).toContain('本机 1 个空间 · 3 篇');
+  // The knowledge page keeps the local copy and its sync failure; the home lists platform changes instead.
   await navTo('知识库');
   const text = document.body.textContent!;
   expect(text).toContain('本机 1 个空间 · 3 篇');
@@ -606,22 +864,32 @@ test('Settings › Teams lists the shown team’s spaces, and a switch chooses w
   await mount(); await pick(); await navTo('知识库');
   await click('选择同步的空间');
   const switches = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
-  expect(switches.map(box => [box.closest('li')?.textContent, box.getAttribute('aria-checked'), box.getAttribute('aria-label')])).toEqual([['Handbook3 篇', 'true', '同步「Handbook」到本机'], ['Sales9 篇 · 未同步', 'false', '同步「Sales」到本机']]);
+  expect(switches.map(box => [
+    box.closest('li')?.querySelector('.twui-home-space-name')?.textContent,
+    box.closest('li')?.querySelector('.twui-home-local-path')?.textContent,
+    box.getAttribute('aria-checked'), box.getAttribute('aria-label'),
+  ])).toEqual([
+    ['Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', 'true', '同步「Handbook」到本机'],
+    ['Sales', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales', 'false', '同步「Sales」到本机'],
+  ]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  await press('复制「Handbook」的副本路径');
+  expect(writeText).toHaveBeenCalledWith(knowledge.spaces[0].path);
+  expect(document.body.textContent).toContain('已复制知识副本路径');
   await act(async () => switches[1].click());
   expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s2', true);
   expect(document.body.textContent).toContain('已开始同步「Sales」');
 });
 
-test('the current session shows its preset, a newer version, what it reads and what it made', async () => {
+test('the home does not show the current session even when one is open', async () => {
   const preset = { ...state.presets[0], version: 3, tools: [{ name: 'read', required: true, state: 'available' as const }] };
   const session = { id: 's1', model: { provider: 'teamwork-a', model: 'deepseek-v4', team: true }, preset: { id: preset.id, teamId: 'a', name: preset.name, version: 2 }, started: true, produced: { artifacts: 1, proposals: 2 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [preset, state.presets[1]], session });
   host.sessions.list.getSnapshot = () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } } }) as never;
   try {
     await mount(); await pick();
-    const card = [...document.querySelectorAll('section')].find(s => s.querySelector('h3')?.textContent === '当前会话')!;
-    const text = card.textContent!;
-    for (const shown of ['Preset a v2', 'Alpha', 'deepseek-v4 · 团队模型', '团队已有新版本 v3，新会话生效', '必需工具 1/1 就绪', '只读 Alpha 的知识', '本会话发布产物 1 个 · 知识修改 2 个']) expect(text).toContain(shown);
+    expect(document.body.textContent).not.toContain('当前会话');
   } finally { host.sessions.list.getSnapshot = () => ({ byId: sessionsById }); }
 });
 
@@ -657,63 +925,166 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   expect(item.textContent).toContain('打开');
 });
 
-test('the knowledge pages hand work to the team’s assistant, and name the session of this computer that made a change', async () => {
+test('knowledge opens its first space and hands the current document to the team assistant', async () => {
   const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [assistant, ...state.presets] });
   sessionsById = { 's-here': { id: 's-here', title: 'Release prep', displayTitle: 'Release prep' } };
   const at = new Date().toISOString();
   const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
   const change = (n: number, sessionId: string, computer: string) => ({ documentId: 'd1', title: 'Runbook', spaceId: 'sp1', number: n, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer, sessionId });
-  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
-    documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at }] }] };
+  const proposal = { id: 'p1', documentId: 'd1', documentTitle: 'Runbook', spaceId: 'sp1', baseVersion: 2, author: who, note: '', state: 'pending', stale: false, canDecide: true, reason: '', version: 3, createdAt: at, decidedAt: null, actor: 'person', client: 'web', computer: '', sessionId: '' };
+  const mention = { id: 'd1', title: 'Runbook', spaceId: 'sp1', version: 3, titleMatch: false, heading: 'Release', snippet: '@[You](user)', updatedAt: at };
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
+    documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at, updatedBy: who }] }] };
+  const doc = { ...tree.spaces[0]!.documents[0]!, spaceId: 'sp1', canEdit: true, version: 3, text: '# Runbook\n\nRelease carefully.', updatedBy: who,
+    versions: [{ number: 3, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer: 'this-box', sessionId: 's-here' }], attachments: [], backlinks: [] };
+  vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
+  vi.mocked(api.knowledgeFiles).mockRejectedValue(new Error('Unavailable'));
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? tree
     : path.endsWith('/changes') ? { changes: [change(3, 's-here', 'this-box'), change(2, 's-far', 'MacBook')] }
-    : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/mentions') ? { documents: [] }
+    : path.endsWith('/proposals') ? { proposals: [proposal] } : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/mentions') ? { documents: [mention] }
+    : path.endsWith('/access') ? { reading: 'team', readers: [], editors: [] }
+    : path.endsWith('/comments') ? { comments: [] } : path.endsWith('/documents/d1') ? doc
+    : _method === 'PUT' || _method === 'PATCH' ? {}
     : path === 'teams/a' ? { members: [] } : Promise.reject(new Error('Unavailable')));
   try {
     await mount(); await pick(); await navTo('知识库');
-    // A change from a session of this DSH names it and opens it; one from elsewhere names the computer.
-    const feed = document.querySelector('.twui-kb-feed')!.textContent!;
-    expect(feed).toContain('Lee的智能体 · 本机会话「Release prep」');
-    expect(feed).toContain('Lee的智能体 · 在 MacBook 上');
-    await click('本机会话「Release prep」');
-    expect(host.uiWorkspace.openSession).toHaveBeenCalledWith('s-here');
-    // A question for the knowledge base starts a session with the assistant, typed in and unsent.
-    await input('input[aria-label="问知识库"]', '发版流程是怎样的？');
-    await act(async () => { document.querySelector<HTMLFormElement>('.twui-kb-ask')!.requestSubmit(); });
-    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: '根据团队知识库回答，并注明用到的文档：发版流程是怎样的？', whenDraftExists: 'replace' });
-    // A space a member only reads still offers the agent's tasks.
-    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-kb-spaces button')].find(b => b.querySelector('strong')?.textContent === 'Handbook')!.click(); });
-    await click('让智能体处理');
-    await click('找出过时文档');
+    // A space is the landing page, with its own search and waiting card instead of the global feed.
+    expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
+    expect(document.querySelector('.twui-kb-feed')).toBeNull();
+    expect(document.querySelectorAll('.twui-kb-attention').length).toBeGreaterThan(0);
+    expect(document.querySelector('.twui-kb-tree')).toBeNull();
+    expect(document.querySelector('.twui-kb-page [aria-label="修改建议"]')).toBeNull();
+    expect(document.querySelector('.twui-kb-page [aria-label="提到我的"]')).toBeNull();
+    const spaceHeader = document.querySelector('.twui-kb-head')!;
+    for (const action of ['新建文档', '新建文件夹', '设置']) expect(spaceHeader.textContent).toContain(action);
+    expect(spaceHeader.textContent).not.toContain('在控制台打开');
+    expect(spaceHeader.textContent).not.toContain('以表格打开');
+    expect(spaceHeader.querySelector('[aria-label^="“Handbook”的更多操作"]')).toBeNull();
+    await click('设置');
+    expect(document.querySelector('.twui-kb-head h2')?.textContent).toBe('Handbook 设置');
+    expect(document.querySelector('.twui-kb-settings')?.textContent).toContain('模板目录');
+    expect(document.querySelector('.twui-kb-settings')?.textContent).toContain('负责人');
+    expect(document.querySelector('.twui-kb-settings [role="radiogroup"]')).not.toBeNull();
+    expect(document.querySelector('.twui-confirm')).toBeNull();
+    await input('input[aria-label="名称"]', 'Handbook 2');
+    expect(vi.mocked(api.team).mock.calls.some(([method]) => method === 'PATCH')).toBe(false);
+    await click('保存');
+    const writes = vi.mocked(api.team).mock.calls.filter(([method]) => method === 'PUT' || method === 'PATCH');
+    expect(writes.map(([method]) => method)).toEqual(['PUT', 'PATCH']);
+    expect(writes[0]?.[1]).toContain('/spaces/sp1/access');
+    expect(writes[1]?.[2]).toEqual({ body: { name: 'Handbook 2' } });
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-head .twui-btn')!.click(); });
+    expect(document.querySelector('input[aria-label="搜索Handbook中的文档"]')).not.toBeNull();
+    expect(document.querySelector('.twui-kb-card')?.textContent).toContain('待我处理');
+    expect(document.querySelector('input[aria-label="问知识库"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('让智能体处理');
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click(); });
+    expect(document.body.textContent).toContain('这篇文档提到了你');
+    expect(document.body.textContent).toContain('确认修改');
+    // The test host has no editor chunk; an editable document still has no Edit/Done escape to a separate reading mode.
+    expect([...document.querySelectorAll('button')].some(button => button.textContent === '编辑')).toBe(false);
+    expect(document.body.textContent).not.toContain('完成');
+    expect(document.querySelector('.twui-kb-doc-head')?.textContent).not.toContain('在控制台打开');
+    // One click hands a useful, editable template to the session composer; there is no second composer here.
+    const ask = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '问智能体')!;
+    expect(ask.classList.contains('twui-kb-doc-ask')).toBe(true);
+    expect(document.querySelector('.twui-kb-doc-head')!.contains(ask)).toBe(false);
+    await click('问智能体');
+    expect(host.uiWorkspace.startSession).toHaveBeenCalledTimes(1);
     expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a',
-      prompt: '团队知识空间「Handbook」（空间 sp1）。\n\n逐篇看一遍，列出看起来已经过时或者彼此重复的文档，并说明原因。', whenDraftExists: 'replace' });
-    expect(document.querySelector('.twui-agent-menu')).toBeNull();
+      prompt: '团队知识文档《Runbook》（knowledge:d1@3）。\n\n请根据这篇文档回答，并注明依据的章节。\n\n我的问题：【在这里替换为你的问题】\n\n例如：\n- 这篇文档的核心要点是什么？\n- 按文档完成【具体任务】时，有哪些步骤和注意事项？\n- 哪些内容不清楚、前后矛盾或可能已经过时？', whenDraftExists: 'replace' });
+    expect(document.querySelector('.twui-kb-agent')).toBeNull();
+    expect(document.querySelector('input[aria-label="就这篇文档提问"]')).toBeNull();
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click(); });
+    expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
   } finally { sessionsById = {}; }
 });
 
-test('the workbench shows what waits for the member in the team’s knowledge, and the team’s artifacts by list', async () => {
+test('space home holds the document tree and recently-deleted filter in one column', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.team).mockImplementation(async (_method, path) =>
+    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString(), updatedBy: { id: 'u2', name: 'Lee', handle: 'lee', image: null } }] }] }
+    : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
+    : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
+    : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });
+  await mount(); await pick(); await navTo('知识库');
+  expect(document.querySelector('.twui-kb-tree')).toBeNull();
+  expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
+  expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('版本');
+  expect(document.querySelector('.twui-kb-document-meta')?.textContent).not.toContain('Handbook');
+  expect(document.querySelector('.twui-kb-document-author .twui-person-avatar')).not.toBeNull();
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
+  const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+  expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
+  await act(async () => { choices()[1]!.click(); });
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.querySelector('.twui-kb-page [aria-label="最近删除"]')?.textContent).toContain('Deleted runbook');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-page .twui-btn')!.click(); });
+  expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
+});
+
+test('a home model row shows its id, context and capabilities, and the whole row starts a session with it', async () => {
+  const model = { id: 'model-config', teamId: 'a', teamName: 'Alpha', name: 'DeepSeek', version: 1, model: 'deepseek-v4', contextWindow: 131072, maxTokens: 8192, vision: true, reasoningEfforts: ['low', 'high'], contextWindowMissing: false, modelOffline: false };
+  vi.mocked(api.state).mockResolvedValue({ ...state, models: [model] });
+  vi.mocked(host.uiWorkspace.connectWorkspace).mockResolvedValue('session-new');
+  vi.mocked(api.use).mockResolvedValue({ message: 'Selected' });
+  await mount(); await pick();
+  const section = [...document.querySelectorAll('section')].find(s => s.querySelector('h3')?.textContent === '模型服务')!;
+  expect(section.textContent).toContain('deepseek-v4');
+  expect(section.textContent).toContain('上下文 131K');
+  expect(section.textContent).toContain('文本 · 视觉 · 推理');
+  expect(section.querySelector('.twui-provider-mark')).not.toBeNull();
+  const row = section.querySelector<HTMLButtonElement>('button.twui-artifact-row')!;
+  expect(row.lastElementChild?.classList.contains('twui-home-model-start')).toBe(true);
+  await act(async () => { row.click(); await Promise.resolve(); });
+  expect(host.uiWorkspace.connectWorkspace).toHaveBeenCalledWith('ws-work');
+  expect(api.use).toHaveBeenCalledWith('session-new', 'model-config');
+  expect(host.uiWorkspace.openSession).toHaveBeenCalledWith('session-new');
+});
+
+test('the home shows recent knowledge, artifacts and team updates, and the artifact browser keeps its lists', async () => {
   const now = Date.now(), iso = (minutesAgo: number) => new Date(now - minutesAgo * 60000).toISOString();
-  vi.mocked(api.inbox).mockResolvedValue({
-    mentions: [{ documentId: 'doc_1', title: 'Onboarding', version: 3, heading: 'Owners', snippet: '@[You](user) reviews this', updatedAt: iso(5) }],
-    toReview: [{ id: 'p7', documentId: 'doc_4', title: 'Glossary', author: { id: 'u3', name: 'Kim', image: 'https://example.com/api/avatars/kim' }, source: 'agent', note: 'Add SLA', stale: false, createdAt: iso(90) }],
-    proposals: [{ id: 'p1', documentId: 'doc_2', title: 'Runbook', state: 'declined', stale: false, reason: 'Covered elsewhere', createdAt: iso(600), decidedAt: iso(120) }],
-    changes: [{ documentId: 'doc_3', title: 'Pricing', version: 7, author: { id: 'u2', name: 'Lee' }, source: 'agent', note: 'New tiers', createdAt: iso(60 * 30) }],
+  const author = { id: 'u3', name: 'Kim', handle: 'kim', image: 'https://example.com/api/avatars/kim' };
+  vi.mocked(api.team).mockImplementation(async (_method, path) => {
+    if (path === 'teams/a/knowledge/changes') return { changes: [{ documentId: 'doc_3', title: 'Pricing', spaceId: 'sp1', number: 7, author, actor: 'agent', client: 'plugin', computer: '', sessionId: '', note: 'New tiers', createdAt: iso(60 * 30) }] };
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'doc_3', folderId: '', title: 'Pricing', icon: 'tw:roadmap', currentVersion: 7, updatedAt: iso(60 * 30), updatedBy: author }] }] };
+    if (path === 'teams/a/configs') return [
+      { id: 'preset-1', kind: 'preset', name: 'Researcher', version: 3, updatedAt: iso(20) },
+      { id: 'plugin-1', kind: 'plugin', name: 'Usage Stats', version: 2, updatedAt: iso(40) },
+      { id: 'model-1', kind: 'model', name: 'DeepSeek', version: 1, updatedAt: iso(60) },
+    ];
+    return { members: [] };
   });
   vi.mocked(api.artifacts).mockImplementation(async (_team, list, before) => list === 'mine'
     ? before ? { artifacts: [{ id: 'art_2', title: 'Older chart', kind: 'svg', sharing: 'private', owner: { id: 'me', name: null }, currentVersion: 1, updatedAt: iso(9000), via: null }], next: null, counts: { mine: 2, shared: 1, all: null } }
       : { artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: { id: 'me', name: null }, currentVersion: 4, updatedAt: iso(10), via: null }], next: 'cursor', counts: { mine: 2, shared: 1, all: null } }
     : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: null, handle: 'lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1, all: null } });
   await mount(); await pick();
-  expect(api.inbox).toHaveBeenCalledWith('a');
   const section = (title: string) => [...document.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title || s.querySelector('h3')?.textContent === title)!;
-  const inbox = section('与你相关').textContent!;
-  // Each person's line carries their face: their picture, or the drawn face when they have none.
+  const homeKnowledge = section('知识库');
+  expect(homeKnowledge.textContent).toContain('Pricing');
+  expect(homeKnowledge.textContent).toContain('Kim · 智能体 · 版本 7 · Handbook · New tiers');
+  expect(homeKnowledge.querySelector('.twui-artifact-time')?.textContent).toBe('1 天前');
+  expect(homeKnowledge.querySelector('img.twui-person-avatar')?.getAttribute('src')).toBe('https://example.com/api/avatars/kim');
+  expect(homeKnowledge.querySelector('input[type="search"]')).toBeNull();
+  expect(homeKnowledge.querySelector('.twui-home-table')).not.toBeNull();
+  const homeArtifacts = section('共享页面');
+  expect(homeArtifacts.textContent).toContain('我的 2 · 共享给我 1');
+  expect(homeArtifacts.querySelector('#teamwork-home-artifacts')?.nextElementSibling?.textContent).toBe('我的 2 · 共享给我 1');
+  expect(homeArtifacts.textContent).toContain('Q4 report');
+  expect(homeArtifacts.textContent).toContain('Roadmap');
+  expect(homeArtifacts.querySelector('.twui-home-table')).not.toBeNull();
+  expect(homeArtifacts.querySelector('.twui-artifact-row')?.lastElementChild?.classList.contains('twui-artifact-time')).toBe(true);
+  const recent = section('团队最近更新');
+  expect(recent.querySelector('.twui-home-table')).not.toBeNull();
+  expect(recent.querySelector('.twui-artifact-row-title')?.textContent).toContain('v3');
+  expect(recent.querySelector('.twui-artifact-row-meta')).toBeNull();
+  for (const shown of ['Researcher', '预置', 'v3', 'Usage Stats', '插件', 'DeepSeek', '模型']) expect(recent.textContent).toContain(shown);
+  expect(document.body.textContent).not.toContain('与你相关');
+  expect(document.body.textContent).not.toContain('当前会话');
   const byline = (text: string) => [...document.querySelectorAll('.twui-byline')].find(b => b.textContent!.includes(text))!;
-  expect(byline('Kim').querySelector('img.twui-person-avatar')?.getAttribute('src')).toBe('https://example.com/api/avatars/kim');
-  expect(byline('Lee').querySelector('svg.twui-person-avatar')).not.toBeNull();
-  for (const shown of ['Onboarding', '提及了你 · 5 分钟前', 'Owners · @[You](user) reviews this', 'Glossary', '待你审核', 'Kim 的智能体提交了修改建议 · 2 小时前', 'Add SLA', 'Runbook', '已拒绝', 'Covered elsewhere', 'Pricing', 'Lee 的智能体保存了 v7 · 1 天前', 'New tiers']) expect(inbox).toContain(shown);
   await navTo('共享页面');
   expect(api.artifacts).toHaveBeenCalledWith('a', 'mine');
   expect(section('共享页面').textContent).toContain('Q4 report');
@@ -721,18 +1092,44 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   expect(api.artifacts).toHaveBeenCalledWith('a', 'mine', 'cursor');
   expect(section('共享页面').textContent).toContain('Older chart');
   expect(section('共享页面').textContent).not.toContain('显示更多');
-  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === '共享给我1')!;
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === '共享给我的1')!;
   expect(section('共享页面').textContent).toContain('我的2');
   await act(async () => { tab.click(); await Promise.resolve(); });
   expect(api.artifacts).toHaveBeenCalledWith('a', 'shared');
   const shared = section('共享页面').textContent!;
   expect(shared).toContain('Roadmap');
-  expect(shared).toContain('@lee · v2 · 30 分钟前');
-  expect(byline('@lee · v2').querySelector('.twui-person-avatar')).not.toBeNull();
-  expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · v2'));
+  expect(shared).toContain('@lee · 全队');
+  expect(shared).toContain('@lee · 版本 2');
+  expect(section('共享页面').querySelector('.twui-artifact-row')?.lastElementChild?.textContent).toBe('30 分钟前');
+  expect(byline('@lee · 全队').querySelector('.twui-person-avatar')).not.toBeNull();
+  expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · 全队'));
   expect(shared).not.toContain('Q4 report');
   // An administrator also has the team's every artifact.
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('全部');
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('团队全部');
+});
+
+test('returns from a session to the last shared artifact detail', async () => {
+  const person = { id: 'me', name: 'Ada', handle: 'ada', image: null };
+  vi.mocked(api.artifacts).mockResolvedValue({
+    artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), updatedBy: person, via: null }],
+    next: null, counts: { mine: 1, shared: 0, all: 1 },
+  });
+  const detail = {
+    id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), access: 'owner', members: [],
+    versions: [{ number: 2, author: person, createdAt: new Date().toISOString(), note: 'Latest', actor: 'agent', client: 'dsh', computer: 'this-box', sessionId: 'source-session', size: 100 }],
+  };
+  vi.mocked(api.team).mockImplementation(async (_method, path) => path === 'teams/a/knowledge' ? { canCreateSpace: false }
+    : path.endsWith('/activity') ? { entries: [] } : path === 'teams/a/artifacts/art_1' ? detail : { members: [] });
+  vi.mocked(api.artifactView).mockResolvedValue({ path: '/teamwork-a/art_1/2/', origin: null, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+  await mount(); await pick(); await navTo('共享页面');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
+  expect(document.querySelector('.twui-artifact-page')?.getAttribute('aria-label')).toBe('Q4 report');
+
+  act(() => root.unmount());
+  await mount();
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(document.querySelector('.twui-artifact-page')?.getAttribute('aria-label')).toBe('Q4 report');
+  expect(document.querySelector('.twui-artifacts')).toBeNull();
 });
 
 test('DSH’s settings window holds Teamwork’s page: the account, the teams and their spaces, and devices; a team opens in the panel', async () => {
@@ -740,14 +1137,79 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} renderFactorySlot={renderFactorySlot} close={close} />); });
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '团队', '设备与远程访问']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问']);
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
-  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent === '团队')!;
-  await act(async () => { tab.click(); await Promise.resolve(); });
-  expect([...document.querySelectorAll('button[role="switch"]')].map(box => box.closest('li')?.textContent)).toEqual(['Handbook3 篇', 'Sales9 篇 · 未同步']);
+  expect(document.querySelector('button[role="switch"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('切换账号');
   await click('打开工作台');
   expect(close).toHaveBeenCalledTimes(1);
+  expect(host.layout?.selectPanel).toHaveBeenCalledWith('dsh-teamwork');
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
+});
+
+test('account settings group identity, teams, sync and server, with logout last', async () => {
+  await mount(); await settings('账号与服务器');
+  const page = document.querySelector('.twui-account-page')!;
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问']);
+  expect(page.lastElementChild?.classList.contains('twui-sign-out')).toBe(true);
+  const identity = page.querySelector('.twui-account-profile')!;
+  expect(identity.closest('.twui-card')).toBeNull();
+  expect(identity.textContent).toContain('@ada');
+  expect(identity.textContent!.indexOf('@ada')).toBeLessThan(identity.textContent!.indexOf(profile.email));
+  expect(identity.querySelector('a.twui-account-profile-action')?.getAttribute('href')).toBe(`${state.server}/account`);
+  const text = page.textContent!;
+  expect(text).not.toContain('加入或创建团队');
+  expect(text.indexOf('我的账号')).toBeLessThan(text.indexOf('我的团队'));
+  expect(text.indexOf('我的团队')).toBeLessThan(text.indexOf('同步'));
+  expect(text).not.toContain('DSH 连接');
+  expect(text).not.toContain('更改');
+  const sync = [...page.querySelectorAll('.twui-detail-section')].find(section => section.querySelector('.twui-section-title')?.textContent?.startsWith('同步'))!;
+  expect(sync.querySelector('.twui-section-title')?.textContent).toBe('同步');
+  expect(sync.querySelector('.twui-setting-title')?.textContent).toContain('自动同步');
+  expect(sync.querySelector('.twui-setting-title')?.textContent).toContain('example.com');
+  expect(sync.querySelectorAll('.twui-setting-row')).toHaveLength(1);
+  expect(text).not.toContain('切换账号');
+  expect(page.querySelector('button[role="switch"]')).toBeNull();
+});
+
+test('home settings only change knowledge spaces for the currently selected team', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  await mount(); await pick();
+  const local = () => document.querySelector('.twui-home-team-settings')!;
+  expect(local().textContent).toContain('/home/ada/work');
+  expect([...local().querySelectorAll('button[role="switch"]')].map(box => box.closest('li')?.querySelector('.twui-home-space-name')?.textContent)).toEqual(['Handbook', 'Sales']);
+  expect([...local().querySelectorAll('.twui-home-space-row .twui-home-local-path')].map(path => path.textContent)).toEqual([
+    '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales',
+  ]);
+  await act(async () => { local().querySelector<HTMLButtonElement>('button[role="switch"]')!.click(); });
+  expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s1', false);
+  await settingsOf('Beta');
+  expect(local().textContent).toContain('/home/ada');
+  expect(local().textContent).not.toContain('Handbook');
+});
+
+test.each(['account', 'devices'] as const)('settings loading skeleton matches the %s layout', async section => {
+  vi.mocked(api.state).mockReturnValue(new Promise(() => {}));
+  settingsWindow.open(section);
+  const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+  await act(async () => { root.render(<TeamworkSettings host={host} renderFactorySlot={renderFactorySlot} close={() => {}} />); });
+  const loading = document.querySelector('.twui-settings-loading')!;
+  expect(loading.getAttribute('aria-busy')).toBe('true');
+  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(2);
+  expect(loading.querySelector('.twui-setting-skeleton-row')).not.toBeNull();
+  expect(loading.querySelector('.twui-account-identity') !== null).toBe(section === 'account');
+  const nextTab = loading.querySelectorAll<HTMLButtonElement>('[role="tab"]')[section === 'account' ? 1 : 0]!;
+  await act(async () => { nextTab.click(); });
+  expect(loading.querySelector('.twui-account-identity') !== null).toBe(section !== 'account');
+  act(() => { settingsWindow.open('account'); });
+});
+
+test('initial plugin loading preserves the sidebar and home columns', async () => {
+  vi.mocked(api.state).mockReturnValue(new Promise(() => {}));
+  await mount();
+  expect(document.querySelector('.twui-shell-nav')).not.toBeNull();
+  expect(document.querySelector('.twui-columns[aria-busy="true"]')).not.toBeNull();
+  expect(document.querySelector('.twui-loading-document')).not.toBeNull();
 });
 
 test('draws each team’s icon as the web console does: its background and initials, or its picture until that fails', async () => {
@@ -788,11 +1250,15 @@ test('with DSH’s settings window, Teamwork settings open it at Teamwork’s pa
   expect(open).toHaveBeenCalledTimes(1);
   expect(document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')).toBe('首页');
   expect(document.body.textContent).toContain('开始工作');
+  await click('远程访问');
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(settingsWindow.section()).toBe('devices');
+  act(() => { settingsWindow.open('account'); });
   // A DSH whose window cannot be opened at a page: the panel says where the settings went instead of keeping its own.
   settingsWindow.declare(() => { throw new Error('No shell'); });
   await navTo('Teamwork 设置');
   expect(document.querySelector('[role="tab"]')).toBeNull();
-  expect(document.body.textContent).toContain('Teamwork 的账号、团队和设备设置在 DSH 的设置窗口里');
+  expect(document.body.textContent).toContain('Teamwork 的账号和设备设置在 DSH 的设置窗口里');
   expect(document.body.textContent).toContain('有 1 台设备在「设备」里等你批准');
 });
 

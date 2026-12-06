@@ -21,6 +21,8 @@ export interface Host {
   locale?: Observable<{ active: string }>;
   /** Tracked for the entire client plugin lifetime, including while the panel is closed. */
   currentSession?(): string | undefined;
+  /** `ctx.layout` (`@deepseek-ai/dsh-client-ui-layout`): opens a main panel without replacing the current session. */
+  layout?: { selectPanel(panelId: string | null): void };
   /** `ctx.sessions` (`@deepseek-ai/dsh-api-session-controller`). */
   sessions: { list: Observable<{ byId: Record<string, SessionSummary> }> };
   /** `ctx.uiWorkspace` (`@deepseek-ai/dsh-client-ui-workspace`). */

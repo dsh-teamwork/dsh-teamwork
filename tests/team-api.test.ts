@@ -14,6 +14,8 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/artifacts/deleted/a1/restore')).toBe(true);
     expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/deleted/a1')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/configs')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/configs')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/knowledge/tree')).toBe(true);
     expect(teamApiAllowed('PATCH', 'teams/t1/knowledge/documents/d1')).toBe(true);
   });

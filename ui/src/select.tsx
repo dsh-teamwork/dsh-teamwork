@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons.js';
 
 export interface SelectOption {
@@ -9,7 +9,7 @@ export interface SelectOption {
 }
 
 /** A button/listbox select with native keyboard conventions and no native popup. */
-export function Select({ id, label, value, options, onChange, onActivate, disabled = false }: {
+export function Select({ id, label, value, options, onChange, onActivate, triggerContent, disabled = false }: {
   id?: string;
   label: string;
   value: string;
@@ -17,6 +17,8 @@ export function Select({ id, label, value, options, onChange, onActivate, disabl
   onChange(value: string): void;
   /** Splits the selected label into a primary action and a separate popup toggle. */
   onActivate?(): void;
+  /** Custom contents of the single popup trigger, such as a team identity row. */
+  triggerContent?: ReactNode;
   disabled?: boolean;
 }) {
   const generated = useId();
@@ -70,7 +72,7 @@ export function Select({ id, label, value, options, onChange, onActivate, disabl
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} disabled={disabled}
       onClick={() => open ? close(true) : show()}
       onKeyDown={e => { if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) { e.preventDefault(); show(e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : undefined); } }}>
-      {!onActivate && <span>{options[selected]?.label ?? label}</span>}<Icon name="chevronDown" size={14} />
+      {!onActivate && (triggerContent ?? <span>{options[selected]?.label ?? label}</span>)}<Icon name="chevronDown" size={14} />
     </button>
     {open && <div ref={list} id={listId} role="listbox" aria-label={label} tabIndex={-1} className="twui-select-menu" data-side={side} style={{ maxHeight: height }}
       aria-activedescendant={`${listId}-${active}`} onKeyDown={e => {

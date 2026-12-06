@@ -66,6 +66,36 @@ describe('@dsh-teamwork/ui', () => {
     expect(container.querySelector('[role="listbox"]')).toBeNull();
     unmount();
   });
+  it('draws focus once on composite fields instead of around their inner content', () => {
+    const { container, unmount } = render(<div className="twui">
+      <Input icon="search" aria-label="Search" />
+      <Select label="Team" value="a" options={[{ value: 'a', label: 'Alpha' }]} onActivate={() => {}} onChange={() => {}} />
+    </div>);
+    ensureStyles();
+    const input = container.querySelector<HTMLInputElement>('.twui-input-bare')!;
+    const primary = container.querySelector<HTMLButtonElement>('.twui-select-primary')!;
+    act(() => input.focus());
+    act(() => primary.focus());
+    act(() => container.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
+    expect(container.querySelector('.twui-select-menu')).not.toBeNull();
+    // jsdom does not compute :focus-visible; pin the selectors that override the generic ring.
+    expect(css).toContain('.twui .twui-input-bare:focus, .twui .twui-input-bare:focus-visible { outline: none; }');
+    expect(css).toContain('.twui .twui-select-primary:focus-visible { outline: none; }');
+    expect(css).toContain('.twui .twui-select-menu:focus-visible { outline: none; }');
+    unmount();
+  });
+
+  it('keeps dialog text inputs at the standard height without flex shrinking', () => {
+    const { unmount } = render(<Confirm title="Delete" cancelLabel="Cancel" onCancel={() => {}}><Input aria-label="Name" /></Confirm>);
+    ensureStyles();
+    const style = getComputedStyle(document.querySelector<HTMLInputElement>('.twui-confirm-body input.twui-input')!);
+    expect(style.height).toBe('36px');
+    expect(style.minHeight).toBe('36px');
+    expect(style.flexGrow).toBe('0');
+    expect(style.flexShrink).toBe('0');
+    unmount();
+  });
+
   it('adds its stylesheet once, however many screens mount', () => {
     render(<><Panel label="a">x</Panel><Panel label="b">y</Panel></>);
     ensureStyles();
@@ -119,7 +149,7 @@ describe('@dsh-teamwork/ui', () => {
     const cancels: string[] = [], confirms: number[] = [];
     const opener = document.createElement('button'); document.body.appendChild(opener); opener.focus();
     const dialog = (busy: boolean) => <Confirm title="Remove Pixel?" description="It stops reaching this computer." confirmLabel="Remove" cancelLabel="Cancel"
-      tone="warning" busy={busy} onConfirm={() => confirms.push(1)} onCancel={() => cancels.push('x')} />;
+      tone="warning" confirmDanger busy={busy} onConfirm={() => confirms.push(1)} onCancel={() => cancels.push('x')} />;
     const { rerender, unmount } = render(dialog(false));
     const box = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(box.getAttribute('aria-modal')).toBe('true');
@@ -127,6 +157,7 @@ describe('@dsh-teamwork/ui', () => {
     expect(document.activeElement).toBe(box);
     const footer = [...box.querySelectorAll('.twui-confirm-footer button')].map(b => b.textContent);
     expect(footer).toEqual(['Cancel', 'Remove']);
+    expect(box.querySelector('.twui-confirm-danger')).not.toBeNull();
     act(() => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     act(() => document.querySelector<HTMLElement>('.twui-modal-mask')!.click());
     act(() => document.querySelector<HTMLButtonElement>('.twui-confirm-close')!.click());

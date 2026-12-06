@@ -20,6 +20,13 @@ export interface KnowledgeDocumentSummary {
     icon: string;
     currentVersion: number;
     updatedAt: string;
+    /** Who saved the current version. */
+    updatedBy: {
+        id: string;
+        name: string | null;
+        handle: string;
+        image: string | null;
+    };
 }
 export interface KnowledgeSpace {
     id: string;

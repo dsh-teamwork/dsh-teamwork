@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Icon, type IconName } from '@dsh-teamwork/ui';
 import type { PanelPerson } from '../panel.js';
-import { useT, type PanelMessage, type Translate } from './messages.js';
+import { useT, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
 
 /** Opens an address in a new tab, as a link the panel shows. */
@@ -61,37 +61,14 @@ export function Byline({ person, children }: { person: PanelPerson; children: Re
  * prompt typed in and left unsent; and a session of this DSH that made a change, to open it.
  */
 export interface AgentEntry {
-  /** Starts a session with the team's assistant; absent while none of the team's presets can start one. */
-  start?(prompt: string): void;
+  /** Starts a session with the team's assistant; a prompt is typed but left unsent. Absent while no team preset can start one. */
+  start?(prompt?: string): void;
   /** The session of this DSH by its id, as the platform recorded it on a change; none for another computer's. */
   session(id: string): { title: string; open(): void } | undefined;
 }
 
 export const Agent = createContext<AgentEntry>({ session: () => undefined });
 export const useAgent = () => useContext(Agent);
-
-/** One thing to ask the agent: its label and what it is asked, after the line that names the subject. */
-export type AgentTask = { label: PanelMessage; prompt: PanelMessage };
-
-/**
- * "Ask the agent" on a document, a space or an artifact: a few tasks to start with, each opening a session with the
- * subject named and the task typed in, unsent; "Something else" names the subject alone for the member to go on.
- */
-export function AgentMenu({ subject, tasks }: { subject: string; tasks: AgentTask[] }) {
-  const t = useT();
-  const agent = useAgent();
-  const [shown, setShown] = useState(false);
-  if (!agent.start) return null;
-  const start = (task?: PanelMessage) => { setShown(false); agent.start!(task ? `${subject}\n\n${t(task)}` : `${subject}\n\n`); };
-  return <>
-    <Button size="sm" variant="ghost" icon="bot" aria-expanded={shown} onClick={() => setShown(x => !x)}>{t('agent.ask')}</Button>
-    {shown && <div className="twui-agent-menu" role="group" aria-label={t('agent.ask')}>
-      <span className="twui-subtle">{t('agent.lead')}</span>
-      {tasks.map(task => <Button key={task.label} size="sm" onClick={() => start(task.prompt)}>{t(task.label)}</Button>)}
-      <Button size="sm" variant="ghost" onClick={() => start()}>{t('agent.other')}</Button>
-    </div>}
-  </>;
-}
 
 /** Where an agent's change came from: the session of this DSH that made it, opened on a click; else the computer it ran on. */
 export function AgentSource({ sessionId, computer }: { sessionId?: string; computer?: string }) {
@@ -106,7 +83,7 @@ export function AgentSource({ sessionId, computer }: { sessionId?: string; compu
 }
 
 /** One choice in an action menu; `danger` for one that removes something. */
-export type MenuAction = { label: string; icon?: IconName; onSelect(): void; danger?: boolean };
+export type MenuAction = { label: string; icon?: IconName; onSelect(): void; danger?: boolean; checked?: boolean; heading?: string };
 
 /**
  * The console's "…" menu (its `ActionMenu`): a quiet icon button that opens a short list of actions under it, shut by
@@ -117,6 +94,7 @@ export function ActionMenu({ label, items, icon = 'more' }: { label: string; ite
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!shown) return;
+    box.current?.querySelector<HTMLButtonElement>('[role="menu"] button')?.focus();
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setShown(false); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setShown(false); box.current?.querySelector('button')?.focus(); } };
     document.addEventListener('pointerdown', away, true);
@@ -126,11 +104,22 @@ export function ActionMenu({ label, items, icon = 'more' }: { label: string; ite
   if (!items.length) return null;
   return <span ref={box} className="twui-menu-anchor">
     <Button size="sm" variant="ghost" icon={icon} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(x => !x)} />
-    {shown && <div className="twui-menu" role="menu" aria-label={label}>
-      {items.map(item => <button key={item.label} type="button" role="menuitem" data-danger={item.danger || undefined}
-        onClick={() => { setShown(false); item.onSelect(); }}>
-        {item.icon && <Icon name={item.icon} size={14} />}<span>{item.label}</span>
-      </button>)}
+    {shown && <div className="twui-menu" role="menu" aria-label={label} onKeyDown={event => {
+      const choices = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
+      const index = choices.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'ArrowDown' ? (index + 1) % choices.length
+        : event.key === 'ArrowUp' ? (index - 1 + choices.length) % choices.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1 : undefined;
+      if (next !== undefined) { event.preventDefault(); choices[next]?.focus(); }
+    }}>
+      {items.map(item => <div key={item.label}>
+        {item.heading && <div className="twui-menu-heading">{item.heading}</div>}
+        <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} data-danger={item.danger || undefined}
+          onClick={() => { setShown(false); item.onSelect(); box.current?.querySelector('button')?.focus(); }}>
+          {item.icon && <Icon name={item.icon} size={14} />}<span>{item.label}</span>
+          {item.checked && <Icon name="check" size={14} />}
+        </button>
+      </div>)}
     </div>}
   </span>;
 }

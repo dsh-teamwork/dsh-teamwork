@@ -125,9 +125,13 @@ export interface PanelCatalogItem {
   kind: 'preset' | 'plugin';
   name: string;
   description: string;
+  version: number;
+  updatedAt?: string;
   avatar?: string;
   /** Who shares it; empty for the team's own. */
   author: string;
+  /** Their identity and picture when they are still a member. */
+  authorPerson?: PanelPerson;
   /** Members it reaches. */
   users: number;
   /** The team's own, or recommended by its admin. */
@@ -141,6 +145,7 @@ export interface PanelPreset {
   teamName: string;
   name: string;
   version: number;
+  updatedAt?: string;
   /** Its avatar's id in the platform's shared library, which the console and the phone draw; none when the admin chose none. */
   avatar?: string;
   description: string;
@@ -239,14 +244,14 @@ export interface PanelState {
     id: string; teamId: string; teamName: string; name: string; version: number;
     /** The model the configuration calls, shown under the name where it differs: the console's and the phone's rule (relay-client's modelDetail), with no provider. */
     model: string;
-    contextWindow?: number; maxTokens?: number; vision?: boolean;
+    contextWindow?: number; maxTokens?: number; vision?: boolean; reasoningEfforts?: string[];
     contextWindowMissing: boolean; modelOffline: boolean;
   }>;
   plugins: PanelPlugin[];
 }
 
-/** A space the member may read, in the knowledge copy (src/knowledge-sync.ts), as the last manifest listed it, and whether the copy holds it. */
-export interface KnowledgeSpace { teamId: string; id: string; name: string; documents: number; synced: boolean }
+/** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */
+export interface KnowledgeSpace { teamId: string; id: string; name: string; documents: number; synced: boolean; /** Absolute local path; empty until the first sync that lays out the copy. */ path?: string }
 /** A document of the copy that matches a search: where it is, and the words around the first match. */
 export interface KnowledgeHit {
   documentId: string; version: number; title: string;
@@ -277,7 +282,7 @@ export interface PanelInbox {
 export type PanelArtifactListName = 'mine' | 'shared' | 'all';
 /** One page of a team's artifacts, newest change first; `next` continues it. `counts.all` is null for a member. */
 export interface PanelArtifactList {
-  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; via: 'you' | 'team' | null }[];
+  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; updatedBy?: PanelPerson; via: 'you' | 'team' | null }[];
   next: string | null;
   counts: { mine: number; shared: number; all: number | null };
 }
@@ -320,29 +325,35 @@ export interface PanelQuota {
 
 /** One team's `GET /api/teams/{teamId}/summary`, reduced to what the panel shows: the member's budget. */
 export interface PanelSummary {
+  /** The caller's own points in the summary period, paired with the remaining budget for its meter. */
+  points: string;
   budget: PanelQuota;
 }
 
 /**
- * The member's own last 30 days in one team, for its settings page, laid out as the web console's My usage: what
- * they called, spent and sent (the team's `summary` and `usage/stats`, both in the caller's own scope), each day's
- * points, which models and meters it went to, their budget, and the limits near their end.
+ * The member's own selected period in one team: current quota, totals, daily points/calls,
+ * DSH attribution, and models/meters. Both reads are in the caller's own scope; DSH rows
+ * are absent when an older server cannot provide them.
  */
 export interface PanelTeamUsage {
   since: string;
+  until?: string;
+  timezone?: string;
+  computers?: Array<{ id: string; name: string; calls: number; points: string; input: number; output: number }>;
   /** Points are decimal strings; calls without a price yet are counted in `unpriced` instead. Input includes cache
    * reads, and output includes reasoning. */
   totals: { calls: number; points: string; unpriced: number; input: number; cacheRead: number; output: number; reasoning: number };
   /** Every calendar day of the period on this computer, oldest first, spent on or not. */
   days: Array<{ day: string; calls: number; points: string }>;
   /** Most points first; a meter's `labels` name it in each language its edition registered. */
-  sources: Array<{ kind: 'model' | 'meter'; name: string; labels: Record<string, string>; calls: number; points: string }>;
+  sources: Array<{ kind: 'model' | 'meter'; name: string; labels: Record<string, string>; calls: number; points: string; input?: number; output?: number }>;
   budget: PanelQuota;
   nearLimit: Array<{ scope: 'team' | 'member' | 'provider'; period: 'day' | 'month'; threshold: number }>;
 }
 
 export interface PanelProfile {
   id: string;
+  handle?: string | null;
   email: string | null;
   name: string | null;
   image: string | null;
@@ -352,7 +363,7 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export interface PanelOps {
   summary(teamId: string): Promise<PanelSummary>;
-  teamUsage(teamId: string): Promise<PanelTeamUsage>;
+  teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
   profile(): Promise<PanelProfile>;
   updateProfile(input: { name?: string | null; locale: Locale }): Promise<PanelProfile>;
   state(sessionId: string | undefined): Promise<PanelState>;
@@ -360,6 +371,8 @@ export interface PanelOps {
   login(manual?: boolean): Promise<{ url: string; automatic: boolean }>;
   authorize(code: string): Promise<void>;
   sync(): Promise<void>;
+  /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
+  syncKnowledge(): Promise<void>;
   logout(): Promise<void>;
   /** What signing out would remove from and keep on this computer, for the confirmation. */
   signOutPreview(): Promise<PanelSignOutPreview>;
@@ -367,8 +380,6 @@ export interface PanelOps {
   chooseKnowledgeSpace(spaceId: string, synced: boolean): Promise<void>;
   /** Searches team `teamId`'s documents in the copy on this computer. */
   searchKnowledge(teamId: string, query: string): Promise<KnowledgeHit[]>;
-  /** What waits for the member in team `teamId`'s knowledge, read from the server. */
-  inbox(teamId: string): Promise<PanelInbox>;
   /** One page of team `teamId`'s artifacts, read from the server. */
   artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
   /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */
@@ -539,7 +550,10 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('state', (body) => ops.state(session(body))),
     post('profile', () => ops.profile()),
     post('summary', (body) => ops.summary(text(body.teamId, 'field.team'))),
-    post('team-usage', (body) => ops.teamUsage(text(body.teamId, 'field.team'))),
+    post('team-usage', (body) => {
+      if (body.days !== undefined && ![7, 30, 90].includes(Number(body.days))) throw new Error('Invalid usage period');
+      return ops.teamUsage(text(body.teamId, 'field.team'), body.days === undefined ? undefined : Number(body.days));
+    }),
     post('update-profile', (body) => {
       if (body.name !== undefined && body.name !== null && (typeof body.name !== 'string' || body.name.length > 80)) throw new Error(say('profile.nameTooLong'));
       if (body.locale !== 'en' && body.locale !== 'zh-CN') throw new Error(say('profile.badLocale'));
@@ -548,13 +562,13 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('login', (body) => ops.login(body.manual === true)),
     post('authorize', (body) => ops.authorize(text(body.code, 'field.code'))),
     post('sync', () => ops.sync()),
+    post('knowledge-sync', () => ops.syncKnowledge()),
     post('logout', () => ops.logout()),
     post('sign-out-preview', () => ops.signOutPreview()),
     post('knowledge-search', (body) => {
       if (typeof body.query !== 'string' || body.query.length > 200) throw new Error(say('request.invalid'));
       return ops.searchKnowledge(text(body.teamId, 'field.team'), body.query);
     }),
-    post('team-inbox', (body) => ops.inbox(text(body.teamId, 'field.team'))),
     post('team-artifacts', (body) => {
       if (body.list !== 'mine' && body.list !== 'shared' && body.list !== 'all') throw new Error(say('request.invalid'));
       if (body.before !== undefined && (typeof body.before !== 'string' || body.before.length > 100)) throw new Error(say('request.invalid'));

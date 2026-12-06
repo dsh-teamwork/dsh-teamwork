@@ -1,19 +1,19 @@
 /**
- * The browsed team's artifacts in the panel, laid out as the web console's Artifacts screen (platform
- * apps/web/src/pages/team/artifacts.tsx, artifact-stage.tsx, artifacts-deleted.tsx): the member's own, those shared
- * with them, or an admin's whole team, each tab with its count, filtered by title, a page at a time; then Recently
- * deleted. One artifact opens on a stage: its version in a sandboxed frame this DSH serves (src/team-api.ts), any two
- * versions side by side, and below it where the version came from (whose agent, on which computer, what it changed),
- * every version, who reads it, and what was done to it. Its owner renames, shares and restores it, and an owner or
- * admin deletes it, here as in the console; each change is the member's own, from this computer (platform ADR 0090).
+ * The browsed team's artifacts as the web console presents them: list rows or lazy page previews with a remembered
+ * layout, stable lists while another tab loads, and a first-run guide with prompts and a local sample. One artifact
+ * takes a full-height stage with its actions above and provenance, versions, readers and activity in a folding rail.
+ * The owner renames, shares and restores it, and an owner or admin deletes it; every change is the member's own, from
+ * this computer (platform ADR 0090).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton } from '@dsh-teamwork/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, SectionTitle, Tabs } from '@dsh-teamwork/ui';
+import { RowsSkeleton, DocumentSkeleton, CardsSkeleton } from './Loading.js';
+import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
-import { AgentMenu, AgentSource, ago, Byline, open, personName, servedAddress, useRead, type AgentTask } from './common.js';
+import { AgentSource, ago, Byline, open, personName, servedAddress, useAgent, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
@@ -28,21 +28,17 @@ type Detail = {
 type Activity = { id: string; action: string; before: string; after: string; actor: 'person' | 'agent'; computer: string; sessionId?: string; createdAt: string; by: Person };
 type Deleted = { id: string; title: string; kind: string; owner: Person; deletedBy: Person; deletedAt: string; purgedAt: string };
 type TeamMember = { userId: string; name?: string; handle: string; image: string | null };
+type Summary = PanelArtifactList['artifacts'][number];
 
-type View = { kind: 'list'; list: PanelArtifactListName } | { kind: 'deleted' } | { kind: 'artifact'; id: string; from: PanelArtifactListName };
-
-/** What the agent is offered to do with an artifact: its owner's agent changes it; anyone's reads it. */
-const ARTIFACT_TASKS: AgentTask[] = [
-  { label: 'agent.artifact.summary', prompt: 'agent.artifact.summaryPrompt' },
-  { label: 'agent.artifact.review', prompt: 'agent.artifact.reviewPrompt' },
-];
-const OWN_ARTIFACT_TASKS: AgentTask[] = [{ label: 'agent.artifact.change', prompt: 'agent.artifact.changePrompt' }, ...ARTIFACT_TASKS];
+export type ArtifactView = { kind: 'list'; list: PanelArtifactListName } | { kind: 'deleted' } | { kind: 'artifact'; id: string; from: PanelArtifactListName } | { kind: 'sample'; from: PanelArtifactListName };
 
 const teamPath = (team: string) => `teams/${encodeURIComponent(team)}`;
 const artifactPath = (team: string, id: string) => `${teamPath(team)}/artifacts/${encodeURIComponent(id)}`;
+const copyText = (text: string) => navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('Clipboard unavailable'));
 
-export function TeamArtifacts({ state, team, notify }: { state: PanelState; team: string; notify: Notify }) {
-  const [view, setView] = useState<View>({ kind: 'list', list: 'mine' });
+/** The team owns the browsing location so DSH can restore this detail after showing a conversation. */
+export function TeamArtifacts({ state, team, notify, view, onView, query = '' }: { state: PanelState; team: string; notify: Notify; view: ArtifactView; onView(view: ArtifactView): void; query?: string }) {
+  const setView = onView;
   /** Bumped by a change a list would show, so it reads again when it is next shown. */
   const [changes, setChanges] = useState(0);
   const changed = () => setChanges(n => n + 1);
@@ -53,80 +49,288 @@ export function TeamArtifacts({ state, team, notify }: { state: PanelState; team
     return <ArtifactStage key={view.id} team={team} id={view.id} consoleUrl={consoleUrl} person={person} notify={notify} back={back}
       onChanged={deleted => { changed(); if (deleted) back(); }} />;
   }
-  return <ArtifactList key={changes} state={state} team={team} view={view} setView={setView} consoleUrl={consoleUrl} person={person} notify={notify} onChanged={changed} />;
+  if (view.kind === 'sample') return <SampleStage back={() => setView({ kind: 'list', list: view.from })} />;
+  return <ArtifactList key={changes} state={state} team={team} view={view} setView={setView} query={query} person={person} notify={notify} onChanged={changed} />;
 }
 
-function ArtifactList({ state, team, view, setView, consoleUrl, person, notify, onChanged }: {
-  state: PanelState; team: string; view: Exclude<View, { kind: 'artifact' }>; setView(view: View): void; consoleUrl?: string;
+type ArtifactLayout = 'list' | 'grid';
+const LAYOUT_KEY = 'artifacts.layout';
+
+/** One list at a time, retaining the last answer while another list loads so its rows and counts do not blink out. */
+function useArtifactList(team: string, list: PanelArtifactListName) {
+  const key = `${team}/${list}`;
+  const request = useRef(0);
+  const [state, setState] = useState<{ key: string; items: Summary[]; next: string | null; counts?: PanelArtifactList['counts']; error?: unknown } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const reload = useCallback(async () => {
+    const attempt = ++request.current;
+    setMoreFailed(false);
+    try {
+      const page = await api.artifacts(team, list);
+      if (attempt === request.current) setState({ key, items: page.artifacts, next: page.next, counts: page.counts });
+    } catch (error) {
+      if (attempt === request.current) setState({ key, items: [], next: null, error });
+    }
+  }, [team, list, key]);
+  useEffect(() => { void reload(); }, [reload]);
+  const current = state?.key === key ? state : null;
+  const shown = current ?? (state?.key.startsWith(`${team}/`) ? state : null);
+  const more = async () => {
+    if (!current?.next || loading) return;
+    setLoading(true); setMoreFailed(false);
+    try {
+      const page = await api.artifacts(team, list, current.next);
+      setState(previous => previous === current ? { ...current, items: [...current.items, ...page.artifacts], next: page.next, counts: page.counts } : previous);
+    } catch {
+      setMoreFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return { items: shown?.items, next: current?.next ?? null, counts: shown?.counts, error: current?.error, stale: !current && !!shown, loading, moreFailed, reload, more };
+}
+
+/** The member's own and shared pages on the team home, newest first, opening in the panel's existing artifact stage. */
+export function HomeArtifacts({ state, team, onView }: { state: PanelState; team: string; onView(view: ArtifactView): void }) {
+  const t = useT();
+  const [lists, reload] = useRead(() => Promise.all([api.artifacts(team, 'mine'), api.artifacts(team, 'shared')]), [team]);
+  const shown = lists && [...lists[0].artifacts.map(artifact => ({ artifact, list: 'mine' as const })), ...lists[1].artifacts.map(artifact => ({ artifact, list: 'shared' as const }))]
+    .filter((entry, index, all) => all.findIndex(other => other.artifact.id === entry.artifact.id) === index)
+    .sort((a, b) => b.artifact.updatedAt.localeCompare(a.artifact.updatedAt)).slice(0, 5);
+  return <section className="twui-stack" aria-labelledby="teamwork-home-artifacts">
+    <SectionTitle id="teamwork-home-artifacts" title={t('artifacts.title')}
+      note={lists && t('home.artifactCounts', { mine: lists[0].counts.mine, shared: lists[0].counts.shared })}
+      action={<Button size="sm" variant="ghost" onClick={() => onView({ kind: 'list', list: 'mine' })}>{t('home.allArtifacts')}</Button>} />
+    {lists === undefined && <RowsSkeleton count={2} />}
+    {lists === null && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {shown && !shown.length && <p className="twui-muted">{t('artifacts.none')}</p>}
+    {!!shown?.length && <ul className="twui-home-table">
+      {shown.map(({ artifact, list }) => {
+        const raw = artifact.updatedBy ?? artifact.owner;
+        const by = { ...raw, image: accountImage(raw.image, state.server) };
+        const name = personName(by) ?? t('inbox.someone');
+        return <li key={artifact.id}><EntityRow icon="shapes" title={artifact.title}
+          onActivate={() => onView({ kind: 'artifact', id: artifact.id, from: list })}
+          meta={<>
+            <Byline person={by}>{name} · {t('artifacts.versionN', { n: artifact.currentVersion })}</Byline>
+            {artifact.via ? <Byline person={{ ...artifact.owner, image: accountImage(artifact.owner.image, state.server) }}>
+              {personName(artifact.owner) ?? t('inbox.someone')} · {t(artifact.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}
+            </Byline> : <SharingBadge t={t} sharing={artifact.sharing as Sharing} />}
+          </>}
+          time={ago(t, artifact.updatedAt)} /></li>;
+      })}
+    </ul>}
+  </section>;
+}
+
+function ArtifactList({ state, team, view, setView, query, person, notify, onChanged }: {
+  state: PanelState; team: string; view: Exclude<ArtifactView, { kind: 'artifact' | 'sample' }>; setView(view: ArtifactView): void; query: string;
   person(p: Person): PanelPerson; notify: Notify; onChanged(): void;
 }) {
   const t = useT();
   const admin = state.teams.find(x => x.id === team)?.role === 'admin';
   // Recently deleted keeps the tabs' counts of the list it was opened from.
   const [list, setList] = useState<PanelArtifactListName>(view.kind === 'list' ? view.list : 'mine');
-  const [page, reload] = useRead<PanelArtifactList>(() => api.artifacts(team, list), [team, list]);
-  /** Later pages, appended as the member asks for more. */
-  const [more, setMore] = useState<{ items: PanelArtifactList['artifacts']; next: string | null; loading?: boolean; failed?: boolean }>({ items: [], next: null });
-  /** The page later pages continue; a page that answers after it changed is dropped. */
-  const shown = useRef(page);
-  useEffect(() => { shown.current = page; setMore({ items: [], next: null }); }, [team, list, page]);
-  const [query, setQuery] = useState('');
-  const next = more.items.length ? more.next : page?.next ?? null;
-  const items = [...(page?.artifacts ?? []), ...more.items];
+  const listed = useArtifactList(team, list);
+  const [layout, setLayout] = useState<ArtifactLayout>(() => {
+    try { return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'; } catch { return 'list'; }
+  });
+  const chooseLayout = (next: ArtifactLayout) => {
+    setLayout(next);
+    try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* The choice still holds for this screen. */ }
+  };
+  const items = listed.items ?? [];
   const words = query.trim().toLocaleLowerCase();
   const matching = words ? items.filter(a => a.title.toLocaleLowerCase().includes(words)) : items;
-  const loadMore = () => {
-    if (!next) return;
-    const from = page;
-    setMore(m => ({ ...m, loading: true, failed: false }));
-    api.artifacts(team, list, next).then(
-      got => { if (shown.current === from) setMore(m => ({ items: [...m.items, ...got.artifacts], next: got.next })); },
-      () => { if (shown.current === from) setMore(m => ({ ...m, loading: false, failed: true })); },
-    );
-  };
-  const count = (n: number | null | undefined) => (n === undefined || n === null ? {} : { count: n });
   const deleted = view.kind === 'deleted';
   const tab = deleted ? 'deleted' : list;
-  return <section className="twui-stack" aria-label={t('artifacts.title')}>
-    <p className="twui-muted">{t('artifacts.lead')}</p>
-    <div className="twui-resource-toolbar">
-      <SegmentedTabs<PanelArtifactListName | 'deleted'> label={t('artifacts.lists')} value={tab} onChange={id => {
+  const count = (n: number | null | undefined) => (n === undefined || n === null ? {} : { count: n });
+  const openArtifact = (a: Summary) => setView({ kind: 'artifact', id: a.id, from: list });
+  const via = (a: Summary) => <Byline person={a.owner}>{personName(a.owner) ?? t('inbox.someone')} · {t(a.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}</Byline>;
+  const origin = (a: Summary) => a.via ? via(a) : <SharingBadge t={t} sharing={a.sharing as Sharing} />;
+  const updated = (a: Summary) => {
+    const raw = a.updatedBy ?? a.owner;
+    const by = { ...raw, image: accountImage(raw.image, state.server) };
+    return <span className="twui-artifact-updated">
+      <PersonAvatar id={by.id} name={by.name} image={by.image} size={16} /><span>{by.name ?? (by.handle ? `@${by.handle}` : null) ?? t('inbox.someone')}</span>
+      <span> · {t('artifacts.versionN', { n: a.currentVersion })}</span></span>;
+  };
+  return <section className="twui-stack twui-artifacts" aria-label={t('artifacts.title')}>
+    <div className="twui-artifact-tabs">
+      <Tabs<PanelArtifactListName | 'deleted'> label={t('artifacts.lists')} value={tab} onChange={id => {
         if (id === 'deleted') setView({ kind: 'deleted' });
         else { setList(id); setView({ kind: 'list', list: id }); }
       }} items={[
-        { id: 'mine', label: t('artifacts.mine'), ...count(page?.counts.mine) },
-        { id: 'shared', label: t('artifacts.shared'), ...count(page?.counts.shared) },
-        ...(admin ? [{ id: 'all' as const, label: t('artifacts.all'), ...count(page?.counts.all) }] : []),
+        { id: 'mine', label: t('artifacts.mine'), ...count(listed.counts?.mine) },
+        { id: 'shared', label: t('artifacts.shared'), ...count(listed.counts?.shared) },
+        ...(admin ? [{ id: 'all' as const, label: t('artifacts.all'), ...count(listed.counts?.all) }] : []),
         { id: 'deleted', label: t('artifacts.deletedTab') },
       ]} />
-      <div className="twui-resource-toolbar-actions">
-        {!deleted && !!items.length && <Input icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} />}
-        {consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/artifacts${deleted ? '?list=deleted' : ''}`)}>{t('knowledge.console')}</Button>}
-      </div>
+      {!deleted && <div className="twui-artifact-layout" role="radiogroup" aria-label={t('artifacts.layout.label')}>
+        {(['list', 'grid'] as const).map(mode => <Button key={mode} size="sm" variant="ghost" icon={mode === 'list' ? 'list' : 'layoutGrid'}
+          role="radio" aria-checked={layout === mode} aria-label={t(`artifacts.layout.${mode}`)} title={t(`artifacts.layout.${mode}`)} onClick={() => chooseLayout(mode)} />)}
+      </div>}
     </div>
     {deleted ? <DeletedArtifacts team={team} person={person} notify={notify} onChanged={onChanged} /> : <>
-      {page === undefined && <Skeleton height={12} />}
-      {page === null && <p className="twui-muted">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-      {page && !items.length && <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.none')}</p>}
+      {!listed.items && !listed.error && (layout === 'grid' ? <CardsSkeleton /> : <RowsSkeleton />)}
+      {listed.error !== undefined && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={() => void listed.reload()}>{t('common.retry')}</Button></p>}
+      {listed.items?.length === 0 && !listed.error && !listed.stale && (list === 'mine'
+        ? <FirstArtifact openSample={() => setView({ kind: 'sample', from: list })} notify={notify} />
+        : <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.noneAll')}</p>)}
       {!!items.length && !matching.length && <p className="twui-muted">{t('artifacts.noMatch')}</p>}
-      {!!matching.length && <div className="twui-resource-list">
-        {matching.map(a => <Item key={a.id} icon="shapes" title={a.title} onActivate={() => setView({ kind: 'artifact', id: a.id, from: list })}
-          subtitle={list === 'mine' ? t('artifacts.updated', { version: a.currentVersion, when: ago(t, a.updatedAt) })
-            : <Byline person={a.owner}>{t('artifacts.updatedBy', { who: personName(a.owner) ?? t('inbox.someone'), version: a.currentVersion, when: ago(t, a.updatedAt) })}</Byline>}
-          tags={<>
-            <SharingBadge t={t} sharing={a.sharing as Sharing} />
-            {a.via === 'team' ? <Badge outline>{t('artifacts.viaTeam')}</Badge> : a.via === 'you' ? <Badge outline>{t('artifacts.viaYou')}</Badge> : null}
-          </>} />)}
-      </div>}
-      {more.failed && <p className="twui-muted">{t('artifacts.failed')}</p>}
-      {next && <div><Button size="sm" variant="ghost" busy={more.loading} onClick={loadMore}>{t('artifacts.more')}</Button></div>}
+      {!!matching.length && layout === 'list' && <ul className="twui-artifact-list" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
+        {matching.map(a => <li key={a.id}>
+          <button type="button" className="twui-artifact-row" onClick={() => openArtifact(a)}>
+            <span className="twui-tile"><Icon name="shapes" size={18} /></span>
+            <span className="twui-artifact-row-main">
+              <span className="twui-artifact-row-title">{a.title}</span>
+              <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}</span>
+            </span>
+            <span className="twui-artifact-time">{ago(t, a.updatedAt)}</span>
+          </button>
+        </li>)}
+      </ul>}
+      {!!matching.length && layout === 'grid' && <ul className="twui-artifact-grid" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
+        {matching.map(a => <li key={a.id}>
+          <button type="button" className="twui-artifact-card" onClick={() => openArtifact(a)}>
+            <Preview team={team} artifact={a} />
+            <span className="twui-artifact-card-copy">
+              <span className="twui-artifact-row-title">{a.title}</span>
+              <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}<span className="twui-artifact-time">{ago(t, a.updatedAt)}</span></span>
+            </span>
+          </button>
+        </li>)}
+      </ul>}
+      {listed.moreFailed && <p className="twui-muted" role="alert">{t('artifacts.failed')}</p>}
+      {listed.next && !query && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={listed.loading} onClick={() => void listed.more()}>{t('artifacts.more')}</Button></div>}
     </>}
   </section>;
 }
 
+/** The width a shared page is laid out at before its preview is scaled into a card. */
+const PAGE_WIDTH = 1280;
+
+function useFitScale(width: number) {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [scale, setScale] = useState(0);
+  useEffect(() => {
+    if (!box) return;
+    const fit = () => setScale(Math.min(1, (box.clientWidth || width) / width));
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box, width]);
+  return { ref: setBox, box, scale };
+}
+
+/** A real, inert page preview minted only when the card approaches the viewport. */
+function Preview({ team, artifact }: { team: string; artifact: Summary }) {
+  const { ref, box, scale } = useFitScale(PAGE_WIDTH);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!box || near) return;
+    if (typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setNear(true);
+    }, { rootMargin: '200px' });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box, near]);
+  const url = useArtifactFrame(team, artifact.id, near ? artifact.currentVersion : undefined);
+  return <span ref={ref} className="twui-artifact-preview">
+    {typeof url === 'string' && scale > 0 ? <iframe title={artifact.title} src={url} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy"
+      tabIndex={-1} aria-hidden className="twui-artifact-preview-frame"
+      style={{ width: PAGE_WIDTH + 20, height: PAGE_WIDTH / 1.6, transform: `scale(${scale})` }} />
+      : <span className="twui-artifact-preview-empty"><Icon name="shapes" size={32} /></span>}
+  </span>;
+}
+
 function SharingBadge({ t, sharing }: { t: Translate; sharing: Sharing }) {
   if (sharing !== 'private' && sharing !== 'members' && sharing !== 'team') return null;
-  return <Badge tone={sharing === 'private' ? 'neutral' : 'accent'} outline>{t(`artifacts.sharing.${sharing}`)}</Badge>;
+  return <Badge outline><Icon name={sharing === 'private' ? 'lock' : sharing === 'members' ? 'users' : 'usersRound'} size={12} />{t(`artifacts.sharing.${sharing}`)}</Badge>;
+}
+
+/** A first page is made in a session, never here: show the steps, useful prompts and a local, unsaved sample. */
+function FirstArtifact({ openSample, notify }: { openSample(): void; notify: Notify }) {
+  const t = useT();
+  const agent = useAgent();
+  const [copied, setCopied] = useState('');
+  const prompts = [t('artifacts.first.prompts.weekly'), t('artifacts.first.prompts.dashboard'), t('artifacts.first.prompts.diagram')];
+  const { ref, scale } = useFitScale(880);
+  return <div className="twui-artifact-first">
+    <div className="twui-artifact-first-head">
+      <h2>{t('artifacts.first.title')}</h2>
+      <p>{t('artifacts.first.how')}</p>
+    </div>
+    <ol className="twui-artifact-first-steps">
+      {(['ask', 'publish', 'share'] as const).map((step, index) => <li key={step}>
+        <span>{t('artifacts.first.step', { n: index + 1 })}</span>
+        <strong>{t(`artifacts.first.steps.${step}`)}</strong>
+      </li>)}
+    </ol>
+    <div className="twui-artifact-first-columns">
+      <section>
+        <h3>{t('artifacts.first.try')}</h3>
+        <ul className="twui-artifact-prompts">
+          {prompts.map(prompt => <li key={prompt}>
+            <span>{prompt}</span>
+            <Button size="sm" variant="ghost" icon={copied === prompt ? 'check' : 'copy'} aria-label={t('artifacts.first.copy')} title={t('artifacts.first.copy')}
+              onClick={() => void copyText(prompt).then(() => setCopied(prompt), () => notify(t('artifacts.actionFailed'), 'danger'))} />
+          </li>)}
+        </ul>
+        {agent.start && <div><Button icon="messageSquare" onClick={() => agent.start!()}>{t('artifacts.first.newSession')}</Button></div>}
+      </section>
+      <section>
+        <h3>{t('artifacts.first.sampleTitle')}</h3>
+        <button ref={ref} type="button" className="twui-artifact-sample-preview" aria-label={t('artifacts.first.sampleOpen')} onClick={openSample}
+          style={{ height: 520 * (scale || 0.5) }}>
+          <iframe title={t('artifacts.first.sample.title')} sandbox="" tabIndex={-1} aria-hidden srcDoc={sampleArtifact(t)}
+            style={{ width: 880, height: 520, transform: `scale(${scale || 0.5})` }} />
+          <span>{t('artifacts.first.sampleBadge')}</span>
+        </button>
+        <p className="twui-subtle">{t('artifacts.first.sampleNote')}</p>
+      </section>
+    </div>
+  </div>;
+}
+
+/** The sample has the same stage as a real page, but no server state, sharing or version actions. */
+function SampleStage({ back }: { back(): void }) {
+  const t = useT();
+  const agent = useAgent();
+  return <section className="twui-artifact-page" aria-label={t('artifacts.first.sample.title')}>
+    <header className="twui-artifact-header">
+      <div className="twui-artifact-heading">
+        <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>
+        <span className="twui-artifact-divider" aria-hidden="true" />
+        <h2 className="twui-artifact-title">{t('artifacts.first.sample.title')}</h2>
+        <Badge>{t('artifacts.first.sampleBadge')}</Badge>
+      </div>
+      {agent.start && <div className="twui-artifact-actions"><Button size="sm" icon="messageSquare" onClick={() => agent.start!()}>{t('artifacts.first.newSession')}</Button></div>}
+    </header>
+    <div className="twui-artifact-workspace" data-rail="">
+      <div className="twui-artifact-stage"><iframe title={t('artifacts.first.sample.title')} sandbox="" srcDoc={sampleArtifact(t)} className="twui-artifact-frame" /></div>
+      <aside className="twui-artifact-rail" aria-label={t('artifacts.first.sampleTitle')}>
+        <section><h3>{t('artifacts.first.sampleTitle')}</h3><p className="twui-muted">{t('artifacts.first.sampleNote')}</p></section>
+        <section><h3>{t('artifacts.first.title')}</h3><p className="twui-muted">{t('artifacts.first.how')}</p></section>
+      </aside>
+    </div>
+  </section>;
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** A compact, script-free report in the reader's language; it is never saved or exposed to an agent. */
+function sampleArtifact(t: Translate) {
+  type SampleKey = 'title' | 'subtitle' | 'newTeams' | 'retention' | 'conversion' | 'vsLast' | 'highlights' | 'note1' | 'note2' | 'note3' | 'source';
+  const s = (key: SampleKey) => escapeHtml(t(`artifacts.first.sample.${key}`));
+  const metric = (label: SampleKey, value: string) => `<div class="metric"><span>${s(label)}</span><strong>${value}</strong><small>${s('vsLast')}</small></div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#18181b;background:#fff}main{padding:30px 36px}header{margin-bottom:24px}h1{margin:0 0 5px;font-size:28px}header p{margin:0;color:#71717a}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.metric{display:flex;flex-direction:column;padding:16px;border:1px solid #e4e4e7;border-radius:10px}.metric span,.metric small{color:#71717a}.metric strong{font-size:28px}.metric small{color:#15803d}.card{margin-top:20px;padding:20px;border:1px solid #e4e4e7;border-radius:10px}.card h2{margin:0 0 12px;font-size:16px}.card ul{margin:0;padding-left:20px}.card li+li{margin-top:9px}footer{margin-top:20px;color:#a1a1aa;font-size:12px}
+  </style></head><body><main><header><h1>${s('title')}</h1><p>${s('subtitle')}</p></header><div class="metrics">${metric('newTeams', '128')}${metric('retention', '41%')}${metric('conversion', '6.2%')}</div><section class="card"><h2>${s('highlights')}</h2><ul><li>${s('note1')}</li><li>${s('note2')}</li><li>${s('note3')}</li></ul></section><footer>${s('source')}</footer></main></body></html>`;
 }
 
 /** Recently deleted: what the member owns, or deleted as the team's admin, in the last 30 days. */
@@ -153,25 +357,26 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
   };
   return <>
     <p className="twui-muted">{t('artifacts.deleted.note')}</p>
-    {data === undefined && <Skeleton height={12} />}
+    {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {data && !data.artifacts.length && <p className="twui-muted">{t('artifacts.deleted.none')}</p>}
     {data && !!data.artifacts.length && <div className="twui-resource-list">
       {data.artifacts.map(p => {
         const by = person(p.deletedBy);
-        return <Item key={p.id} icon="shapes" title={p.title}
+        return <Item key={p.id} title={p.title}
           subtitle={<Byline person={by}>{[
-            t('artifacts.deleted.by', { name: personName(by) ?? t('inbox.someone'), when: ago(t, p.deletedAt) }),
+            personName(by) ?? t('inbox.someone'),
             p.owner.id !== p.deletedBy.id && t('artifacts.deleted.owner', { name: personName(person(p.owner)) ?? '' }),
             t('artifacts.deleted.purgedOn', { date: new Date(p.purgedAt).toLocaleDateString(t.locale) }),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
             <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
+            <span className="twui-subtle">{ago(t, p.deletedAt)}</span>
           </>} />;
       })}
     </div>}
-    {purging && <Confirm tone="warning" title={t('artifacts.deleted.purgeTitle', { title: purging.title })} description={t('artifacts.deleted.purgeConfirm')}
+    {purging && <Confirm tone="warning" confirmDanger title={t('artifacts.deleted.purgeTitle', { title: purging.title })} description={t('artifacts.deleted.purgeConfirm')}
       confirmLabel={t('artifacts.deleted.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
       onConfirm={() => void act(purging, true)} onCancel={() => setPurging(undefined)} />}
   </>;
@@ -209,18 +414,23 @@ function ArtifactFrame({ title, url }: { title: string; url: string }) {
     sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads" />;
 }
 
-function Stage({ team, id, title, n, consoleLink }: { team: string; id: string; title: string; n: number; consoleLink?: string }) {
+function Stage({ title, url }: { title: string; url: string | false | null }) {
   const t = useT();
-  const url = useArtifactFrame(team, id, n);
-  if (url === null) return <Skeleton height={320} />;
-  if (url === false) return <p className="twui-muted">{t('artifacts.noView')} {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('artifacts.openConsole')}</Button>}</p>;
+  if (url === null) return <div className="twui-artifact-stage-loading"><DocumentSkeleton /></div>;
+  if (url === false) return <p className="twui-muted twui-artifact-stage-message" role="alert">{t('artifacts.noView')}</p>;
   return <ArtifactFrame title={title} url={url} />;
+}
+
+/** The left side of a comparison has its own address; the right side reuses the stage's current one. */
+function AgainstStage({ team, id, title, n }: { team: string; id: string; title: string; n: number }) {
+  return <Stage title={title} url={useArtifactFrame(team, id, n)} />;
 }
 
 function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }: {
   team: string; id: string; consoleUrl?: string; person(p: Person): PanelPerson; notify: Notify; back(): void; onChanged(deleted: boolean): void;
 }) {
   const t = useT();
+  const agent = useAgent();
   const base = artifactPath(team, id);
   const [artifact, setArtifact] = useState<Detail | null | 'gone'>();
   const [attempt, setAttempt] = useState(0);
@@ -235,10 +445,13 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   const reload = () => setAttempt(n => n + 1);
   const [chosen, setChosen] = useState<number>();
   const [against, setAgainst] = useState<number | null>(null);
+  const [rail, setRail] = useState(true);
   const [acting, setActing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const consoleLink = consoleUrl && `${consoleUrl}/artifacts/${encodeURIComponent(id)}`;
+  const requested = chosen ?? (artifact && artifact !== 'gone' ? artifact.currentVersion : undefined);
+  const view = useArtifactFrame(team, id, requested);
 
   const act = async (run: () => Promise<unknown>, deleted = false) => {
     setActing(true);
@@ -256,9 +469,9 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   };
 
   const backButton = <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>;
-  if (artifact === undefined) return <section className="twui-stack">{backButton}<Skeleton height={320} /></section>;
+  if (artifact === undefined) return <section className="twui-artifact-page twui-artifact-page-message">{backButton}<DocumentSkeleton /></section>;
   if (artifact === null || artifact === 'gone') {
-    return <section className="twui-stack">{backButton}
+    return <section className="twui-artifact-page twui-artifact-page-message">{backButton}
       <p className="twui-muted" role="alert">{artifact === 'gone' ? t('artifacts.unavailable') : t('artifacts.loadFailed')}
         {artifact === null && <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button>}</p>
     </section>;
@@ -268,73 +481,92 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   const owner = person(artifact.owner);
   const sharingNow = artifact.sharing === 'members' && artifact.members.length
     ? `${t('artifacts.share.membersLabel')} · ${artifact.members.length}` : t(`artifacts.share.${artifact.sharing}Label`);
-  return <section className="twui-stack" aria-label={artifact.title}>
-    <div className="twui-artifact-head">
-      {backButton}
-      <h2 className="twui-artifact-title">
-        {artifact.access === 'owner'
-          ? <TitleEditor title={artifact.title} onSave={title => void act(() => api.team('PATCH', base, { body: { title } }))} />
-          : artifact.title}
-      </h2>
-      <span className="twui-muted">{shown === artifact.currentVersion ? t('artifacts.latest', { n: shown }) : t('artifacts.versionN', { n: shown })}</span>
+  const copyLink = async () => {
+    if (!consoleLink) return;
+    try { await copyText(consoleLink); notify(t('artifacts.copied')); }
+    catch { notify(t('artifacts.actionFailed'), 'danger'); }
+  };
+  return <section className="twui-artifact-page" aria-label={artifact.title}>
+    <header className="twui-artifact-header">
+      <div className="twui-artifact-heading">
+        {backButton}
+        <span className="twui-artifact-divider" aria-hidden="true" />
+        <h2 className="twui-artifact-title">
+          {artifact.access === 'owner'
+            ? <TitleEditor title={artifact.title} onSave={title => void act(() => api.team('PATCH', base, { body: { title } }))} />
+            : artifact.title}
+        </h2>
+        <span className="twui-muted twui-artifact-current-version">{shown === artifact.currentVersion ? t('artifacts.latest', { n: shown }) : t('artifacts.versionN', { n: shown })}</span>
+      </div>
+      <div className="twui-artifact-actions">
+        {artifact.access !== 'reader' && <Button size="sm" variant="secondary" icon={artifact.sharing === 'private' ? 'lock' : artifact.sharing === 'members' ? 'users' : 'usersRound'}
+          trailingIcon="chevronDown" disabled={acting} title={artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}
+          aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}>{sharingNow}</Button>}
+        {consoleLink && <Button size="sm" variant="secondary" icon="copy" aria-label={t('artifacts.copyLink')} title={t('artifacts.copyLink')} onClick={() => void copyLink()} />}
+        <Button size="sm" variant="secondary" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
+          onClick={() => { if (typeof view === 'string') open(view); }} />
+        {against !== null && !rail && <Button size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}>{t('artifacts.stopCompare')}</Button>}
+        <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
+          aria-label={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} title={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} onClick={() => setRail(!rail)} />
+      </div>
+    </header>
+    <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>
+      <div className="twui-artifact-stage" data-compare={against !== null ? '' : undefined}>
+        {against === null ? <Stage title={artifact.title} url={view} />
+          : [against, shown].map((n, side) => <div key={side} className="twui-artifact-compare-pane">
+            <select className="twui-input" aria-label={t(side === 0 ? 'artifacts.compareLeft' : 'artifacts.compareRight')} value={n}
+              onChange={e => (side === 0 ? setAgainst(Number(e.target.value)) : setChosen(Number(e.target.value)))}>
+              {artifact.versions.map(v => <option key={v.number} value={v.number}>{t('artifacts.versionN', { n: v.number })}</option>)}
+            </select>
+            {side === 0 ? <AgainstStage team={team} id={id} title={artifact.title} n={n} />
+              : <Stage title={artifact.title} url={view} />}
+          </div>)}
+      </div>
+      {rail && <aside className="twui-artifact-rail" aria-label={t('artifacts.provenance')}>
+        {version && <section>
+          <h3>{t('artifacts.provenance')}</h3>
+          <Provenance t={t} version={version} person={person} />
+        </section>}
+        <section>
+          <div className="twui-artifact-section-head">
+            <h3>{t('artifacts.versions')}</h3>
+            {artifact.versions.length > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={against !== null}
+              onClick={() => setAgainst(against === null ? (artifact.versions.find(v => v.number < shown) ?? artifact.versions.find(v => v.number !== shown))!.number : null)}>
+              {against === null ? t('artifacts.compare') : t('artifacts.stopCompare')}</Button>}
+          </div>
+          <ol className="twui-artifact-versions">
+            {artifact.versions.map(v => <li key={v.number} aria-current={v.number === shown}>
+              <span className="twui-artifact-timeline" aria-hidden="true"><span className="twui-artifact-dot" /></span>
+              <div>
+                <button type="button" className="twui-artifact-version" aria-current={v.number === shown} onClick={() => setChosen(v.number)}>
+                  <span className="twui-artifact-version-line"><strong>{v.number === artifact.currentVersion ? t('artifacts.latest', { n: v.number }) : t('artifacts.versionN', { n: v.number })}</strong>
+                    <span className="twui-subtle">{personName(person(v.author))} · <time dateTime={v.createdAt}>{new Date(v.createdAt).toLocaleString(t.locale, { dateStyle: 'medium', timeStyle: 'short' })}</time></span></span>
+                  {v.note && <span className="twui-subtle">{v.note}</span>}
+                </button>
+                {artifact.access === 'owner' && v.number !== artifact.currentVersion && <Button size="sm" variant="ghost" icon="restore" disabled={acting}
+                  onClick={() => void act(() => api.team('POST', `${base}/versions/${v.number}/restore`).then(() => setChosen(undefined)))}>{t('artifacts.restore', { n: v.number })}</Button>}
+              </div>
+            </li>)}
+          </ol>
+        </section>
+        <section>
+          <h3>{t('artifacts.readersTitle')}</h3>
+          <div className="twui-artifact-head"><SharingBadge t={t} sharing={artifact.sharing} /><Byline person={owner}>{t('artifacts.owner', { name: personName(owner) ?? '' })}</Byline></div>
+          {artifact.sharing === 'members' && !!artifact.members.length
+            && <p className="twui-muted">{t('artifacts.readers', { names: artifact.members.map(m => personName(person(m)) ?? '').join(', ') })}</p>}
+          <p className="twui-subtle">{t('artifacts.readersNote')}</p>
+        </section>
+        <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
+        {artifact.access !== 'reader' && <div className="twui-artifact-delete-row">
+          <Button size="sm" variant="ghost" className="twui-artifact-delete" icon="trash" disabled={acting} onClick={() => setDeleting(true)}>{t('artifacts.delete')}</Button>
+        </div>}
+      </aside>}
     </div>
-    <div className="twui-artifact-head">
-      {artifact.access !== 'reader' && <Button size="sm" variant="secondary" icon={artifact.sharing === 'private' ? 'lock' : 'users'} disabled={acting}
-        aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}>{sharingNow}</Button>}
-      {artifact.versions.length > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={against !== null}
-        onClick={() => setAgainst(against === null ? (artifact.versions.find(v => v.number < shown) ?? artifact.versions.find(v => v.number !== shown))!.number : null)}>
-        {against === null ? t('artifacts.compare') : t('artifacts.stopCompare')}</Button>}
-      {consoleLink && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(consoleLink)}>{t('artifacts.openConsole')}</Button>}
-      <AgentMenu tasks={artifact.access === 'owner' ? OWN_ARTIFACT_TASKS : ARTIFACT_TASKS} subject={t('agent.artifact', { title: artifact.title, id, version: shown })} />
-    </div>
-    {against === null
-      ? <div className="twui-artifact-stage"><Stage team={team} id={id} title={artifact.title} n={shown} consoleLink={consoleLink} /></div>
-      : <div className="twui-artifact-stage" data-compare="">
-        {[against, shown].map((n, side) => <div key={side} className="twui-stack">
-          <select className="twui-input" aria-label={t(side === 0 ? 'artifacts.compareLeft' : 'artifacts.compareRight')} value={n}
-            onChange={e => (side === 0 ? setAgainst(Number(e.target.value)) : setChosen(Number(e.target.value)))}>
-            {artifact.versions.map(v => <option key={v.number} value={v.number}>{t('artifacts.versionN', { n: v.number })}</option>)}
-          </select>
-          <Stage team={team} id={id} title={artifact.title} n={n} consoleLink={consoleLink} />
-        </div>)}
-      </div>}
-    <div className="twui-artifact-rail">
-      {version && <section>
-        <h3>{t('artifacts.provenance')}</h3>
-        <Provenance t={t} version={version} person={person} />
-      </section>}
-      <section>
-        <h3>{t('artifacts.versions')}</h3>
-        <ol className="twui-artifact-versions">
-          {artifact.versions.map(v => <li key={v.number} aria-current={v.number === shown}>
-            <span className="twui-artifact-dot" aria-hidden="true" />
-            <div>
-              <button type="button" className="twui-artifact-version" onClick={() => setChosen(v.number)}>
-                <span><strong>{v.number === artifact.currentVersion ? t('artifacts.latest', { n: v.number }) : t('artifacts.versionN', { n: v.number })}</strong>
-                  <span className="twui-subtle"> · {v.actor === 'agent' ? t('artifacts.madeBy', { name: personName(person(v.author)) ?? '' }) : personName(person(v.author))} · {ago(t, v.createdAt)}</span></span>
-                {v.note && <span className="twui-subtle">{v.note}</span>}
-              </button>
-              {artifact.access === 'owner' && v.number !== artifact.currentVersion && <Button size="sm" variant="ghost" icon="restore" disabled={acting}
-                onClick={() => void act(() => api.team('POST', `${base}/versions/${v.number}/restore`).then(() => setChosen(undefined)))}>{t('artifacts.restore', { n: v.number })}</Button>}
-            </div>
-          </li>)}
-        </ol>
-      </section>
-      <section>
-        <h3>{t('artifacts.readersTitle')}</h3>
-        <div className="twui-artifact-head"><SharingBadge t={t} sharing={artifact.sharing} /><Byline person={owner}>{t('artifacts.owner', { name: personName(owner) ?? '' })}</Byline></div>
-        {artifact.sharing === 'members' && !!artifact.members.length
-          && <p className="twui-muted">{t('artifacts.readers', { names: artifact.members.map(m => personName(person(m)) ?? '').join(', ') })}</p>}
-        <p className="twui-subtle">{t('artifacts.readersNote')}</p>
-      </section>
-      <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
-      {artifact.access !== 'reader' && <div>
-        <Button size="sm" variant="danger" icon="trash" disabled={acting} onClick={() => setDeleting(true)}>{t('artifacts.delete')}</Button>
-      </div>}
-    </div>
+    {agent.start && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"
+      onClick={() => agent.start!(`${t('agent.artifact', { title: artifact.title, id, version: shown })}\n\n`)}>{t('agent.ask')}</Button>}
     {sharing && <ShareDialog team={team} artifact={artifact} person={person} onClose={() => setSharing(false)}
       onSaved={() => { setSharing(false); reload(); onChanged(false); }} />}
-    {deleting && <Confirm tone="warning" title={t('artifacts.deleteTitle', { title: artifact.title })} description={t('artifacts.deleteConfirm')}
+    {deleting && <Confirm tone="warning" confirmDanger title={t('artifacts.deleteTitle', { title: artifact.title })} description={t('artifacts.deleteConfirm')}
       confirmLabel={t('artifacts.delete')} cancelLabel={t('common.cancel')} busy={acting}
       onConfirm={() => void act(() => api.team('DELETE', base), true).then(() => setDeleting(false))} onCancel={() => setDeleting(false)} />}
   </section>;
@@ -362,13 +594,16 @@ function TitleEditor({ title, onSave }: { title: string; onSave(title: string): 
 function Provenance({ t, version, person }: { t: Translate; version: Version; person(p: Person): PanelPerson }) {
   const author = person(version.author);
   const name = personName(author) ?? t('inbox.someone');
+  const agent = useAgent();
+  const session = version.sessionId ? agent.session(version.sessionId) : undefined;
   return <>
     <Byline person={author}>
       {version.actor === 'agent' && <Icon name="bot" size={14} />}
       <strong>{version.actor === 'agent' ? t('artifacts.madeBy', { name }) : name}</strong>
     </Byline>
-    <div className="twui-subtle">{(version.computer || (version.actor === 'agent' && version.sessionId)) && <><AgentSource sessionId={version.actor === 'agent' ? version.sessionId : ''} computer={version.computer} /> · </>}{ago(t, version.createdAt)}</div>
+    <div className="twui-subtle">{version.computer && <>{t('artifacts.onComputer', { computer: version.computer })} · </>}{ago(t, version.createdAt)}</div>
     {version.note && <p className="twui-artifact-note"><span className="twui-subtle">{t('artifacts.whatChanged')}</span><br />{version.note}</p>}
+    {session && <button type="button" className="twui-link twui-artifact-session-link" onClick={session.open}>{t('artifacts.openSessionLink')}</button>}
   </>;
 }
 
@@ -451,7 +686,7 @@ function ShareDialog({ team, artifact, person, onClose, onSaved }: {
     </fieldset>
     {mode === 'members' && <div className="twui-stack">
       <Input icon="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('artifacts.share.find')} aria-label={t('artifacts.share.find')} />
-      {members === undefined && <Skeleton height={12} />}
+      {members === undefined && <RowsSkeleton count={2} />}
       {!!matches.length && words && <ul className="twui-artifact-people">
         {matches.map(m => <li key={m.userId}>
           <span>{name(m.userId)}</span>

@@ -119,9 +119,13 @@ export interface PanelCatalogItem {
     kind: 'preset' | 'plugin';
     name: string;
     description: string;
+    version: number;
+    updatedAt?: string;
     avatar?: string;
     /** Who shares it; empty for the team's own. */
     author: string;
+    /** Their identity and picture when they are still a member. */
+    authorPerson?: PanelPerson;
     /** Members it reaches. */
     users: number;
     /** The team's own, or recommended by its admin. */
@@ -134,6 +138,7 @@ export interface PanelPreset {
     teamName: string;
     name: string;
     version: number;
+    updatedAt?: string;
     /** Its avatar's id in the platform's shared library, which the console and the phone draw; none when the admin chose none. */
     avatar?: string;
     description: string;
@@ -267,18 +272,20 @@ export interface PanelState {
         contextWindow?: number;
         maxTokens?: number;
         vision?: boolean;
+        reasoningEfforts?: string[];
         contextWindowMissing: boolean;
         modelOffline: boolean;
     }>;
     plugins: PanelPlugin[];
 }
-/** A space the member may read, in the knowledge copy (src/knowledge-sync.ts), as the last manifest listed it, and whether the copy holds it. */
+/** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */
 export interface KnowledgeSpace {
     teamId: string;
     id: string;
     name: string;
     documents: number;
-    synced: boolean;
+    synced: boolean; /** Absolute local path; empty until the first sync that lays out the copy. */
+    path?: string;
 }
 /** A document of the copy that matches a search: where it is, and the words around the first match. */
 export interface KnowledgeHit {
@@ -357,6 +364,7 @@ export interface PanelArtifactList {
         owner: PanelPerson;
         currentVersion: number;
         updatedAt: string;
+        updatedBy?: PanelPerson;
         via: 'you' | 'team' | null;
     }[];
     next: string | null;
@@ -415,15 +423,27 @@ export interface PanelQuota {
 }
 /** One team's `GET /api/teams/{teamId}/summary`, reduced to what the panel shows: the member's budget. */
 export interface PanelSummary {
+    /** The caller's own points in the summary period, paired with the remaining budget for its meter. */
+    points: string;
     budget: PanelQuota;
 }
 /**
- * The member's own last 30 days in one team, for its settings page, laid out as the web console's My usage: what
- * they called, spent and sent (the team's `summary` and `usage/stats`, both in the caller's own scope), each day's
- * points, which models and meters it went to, their budget, and the limits near their end.
+ * The member's own selected period in one team: current quota, totals, daily points/calls,
+ * DSH attribution, and models/meters. Both reads are in the caller's own scope; DSH rows
+ * are absent when an older server cannot provide them.
  */
 export interface PanelTeamUsage {
     since: string;
+    until?: string;
+    timezone?: string;
+    computers?: Array<{
+        id: string;
+        name: string;
+        calls: number;
+        points: string;
+        input: number;
+        output: number;
+    }>;
     /** Points are decimal strings; calls without a price yet are counted in `unpriced` instead. Input includes cache
      * reads, and output includes reasoning. */
     totals: {
@@ -448,6 +468,8 @@ export interface PanelTeamUsage {
         labels: Record<string, string>;
         calls: number;
         points: string;
+        input?: number;
+        output?: number;
     }>;
     budget: PanelQuota;
     nearLimit: Array<{
@@ -458,6 +480,7 @@ export interface PanelTeamUsage {
 }
 export interface PanelProfile {
     id: string;
+    handle?: string | null;
     email: string | null;
     name: string | null;
     image: string | null;
@@ -466,7 +489,7 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export interface PanelOps {
     summary(teamId: string): Promise<PanelSummary>;
-    teamUsage(teamId: string): Promise<PanelTeamUsage>;
+    teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
     profile(): Promise<PanelProfile>;
     updateProfile(input: {
         name?: string | null;
@@ -480,6 +503,8 @@ export interface PanelOps {
     }>;
     authorize(code: string): Promise<void>;
     sync(): Promise<void>;
+    /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
+    syncKnowledge(): Promise<void>;
     logout(): Promise<void>;
     /** What signing out would remove from and keep on this computer, for the confirmation. */
     signOutPreview(): Promise<PanelSignOutPreview>;
@@ -487,8 +512,6 @@ export interface PanelOps {
     chooseKnowledgeSpace(spaceId: string, synced: boolean): Promise<void>;
     /** Searches team `teamId`'s documents in the copy on this computer. */
     searchKnowledge(teamId: string, query: string): Promise<KnowledgeHit[]>;
-    /** What waits for the member in team `teamId`'s knowledge, read from the server. */
-    inbox(teamId: string): Promise<PanelInbox>;
     /** One page of team `teamId`'s artifacts, read from the server. */
     artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
     /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */

@@ -45,7 +45,7 @@ import { listenForCode, type LoginCallback } from './login-callback.js';
 import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { startDirectories, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
+import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
 import { panelLocale, say, speaking } from './messages.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
@@ -55,6 +55,8 @@ export const inject = ['agentPresets', 'agents', 'llm', 'sessionProjections'];
 /** What the plugin reads of DSH's workspace registry: its workspaces, and its pin and archive sets (src/bridge.ts). */
 interface WorkspaceRegistry {
   list(): { id: string; path: string; title: string; sessionIds: readonly string[] }[];
+  create(path: string, title?: string): Promise<{ id: string; path: string }>;
+  insertBefore(id: string, beforeId?: string): Promise<unknown>;
   readonly pinnedSessionIds: readonly string[];
   readonly archivedSessionIds: readonly string[];
 }
@@ -307,10 +309,11 @@ export async function apply(ctx: Context, config: Config) {
   // The team knowledge copy (src/knowledge-sync.ts) follows each configuration sync in its flight.
   const knowledge = new KnowledgeSync(client);
   const configSync = new ConfigSync(client, overlay, config.autoSync ?? true, config.syncIntervalMs ?? 60000,
-    () => {
+    async () => {
       if (client.current()?.teams.length) relay.rejoin(); void search.refresh();
       // Keeps this profile's installed archives on record, so another profile's sign-out leaves them.
       void installedArchives().then(keep => keep && recordInstalled(config.cachePath, keep)).catch(() => {});
+      await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
     },
     () => knowledge.sync().catch(error => { ctx.logger.warn('%s', (error as Error).message); }));
   /** Whether DSH offers a local model here, as its own catalogue decides: a provider with no key lists none. */
@@ -385,6 +388,9 @@ export async function apply(ctx: Context, config: Config) {
   let commandRegistry: { execute(agent: unknown, line: string, attachments: readonly unknown[], signal: AbortSignal): Promise<{ result: { kind: string } } | undefined> } | undefined;
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
   const teamWorkspaces = new TeamWorkspaces(teamWorkspacesPath(config.cachePath));
+  const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(config.cachePath, teamWorkspaces, (team, error) => {
+    ctx.logger.warn('Could not create a workspace for new team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
+  });
   /**
    * Where a team that has not chosen lands: DSH's own first-use workspace, which DSH recognises by this title
    * (`DEFAULT_WORKSPACE_DIRECTORY`, @deepseek-ai/dsh-api-workspace-controller), else DSH's first workspace, else the
@@ -609,7 +615,12 @@ export async function apply(ctx: Context, config: Config) {
     if (!manual) callback = await listenForCode(authorize).catch((error: Error) => { ctx.logger.warn('Cannot receive the authorization code on this machine; it has to be pasted: %s', error.message); return undefined; });
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
-  const restore = async () => { await client.restore(); await knowledge.restore(); await overlay.apply(client.current()); relay.refresh(); };
+  const restore = async () => {
+    await client.restore(); await knowledge.restore();
+    try { await teamWorkspaceProvisioner.restore(client.current()?.teams ?? []); }
+    catch (error) { ctx.logger.warn('Could not restore the team workspace discovery state: %s', (error as Error).message); }
+    await overlay.apply(client.current()); relay.refresh();
+  };
   const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
   /**
    * Signing out removes the team's private plugin archives (src/package-archives.ts), except those an installed bundle
@@ -721,7 +732,7 @@ export async function apply(ctx: Context, config: Config) {
   });
   const panel: PanelOps = {
     summary: teamId => client.summary(teamId),
-    teamUsage: teamId => client.teamUsage(teamId),
+    teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
       const synced = new Set(client.current()?.teams.find(t => t.teamId === teamId)?.configs.map(c => c.id) ?? []);
       const { configs, choices, members } = await client.catalog(teamId);
@@ -733,8 +744,10 @@ export async function apply(ctx: Context, config: Config) {
           return {
             id: c.id, kind: c.kind as PanelCatalogItem['kind'], name: c.name,
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
+            version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
+            authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: choices.users[c.id] ?? 0,
             recommended: !c.assetOwnerId || (choices.defaults[c.id]?.version ?? 0) > 0,
           };
@@ -853,7 +866,7 @@ export async function apply(ctx: Context, config: Config) {
         if (item.kind !== 'preset') continue;
         const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []} as PresetContext;
         presets.push({
-          id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
+          id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, updatedAt: item.updatedAt, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
           assistant: item.builtin === 'team-assistant',
           tools: agent ? requirements(agent, candidate) : toolReport(candidate, () => 'unknown'),
           plugins: item.data.pluginDependencies?.length ? await plugins({teamId:team.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext, readInventory) : [],
@@ -886,7 +899,7 @@ export async function apply(ctx: Context, config: Config) {
           ? [{
             id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, version: c.version,
             model: c.data.model,
-            contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision,
+            contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision, reasoningEfforts: c.data.reasoningEfforts,
             contextWindowMissing: !!unsizedModel(c), modelOffline: !!offlineModel(c),
           }] : [])),
         plugins: (await plugins(undefined, readInventory)).map(plugin => {
@@ -903,6 +916,7 @@ export async function apply(ctx: Context, config: Config) {
     login: beginLogin,
     authorize: (code) => authorize(code),
     sync: () => configSync.sync(),
+    syncKnowledge: () => knowledge.sync(),
     logout,
     signOutPreview,
     async searchKnowledge(teamId, query) {
@@ -922,10 +936,6 @@ export async function apply(ctx: Context, config: Config) {
         place: [names.get(found.spaceId) ?? found.spaceId, ...(found.heading ? [found.heading] : [])], snippet: found.snippet, online: true,
       }));
       return [...local, ...more];
-    },
-    async inbox(teamId) {
-      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return client.teamInbox(teamId, AbortSignal.timeout(15000));
     },
     async artifacts(teamId, list, before) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));

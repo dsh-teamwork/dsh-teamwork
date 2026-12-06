@@ -53,6 +53,7 @@ export declare const snapshotSchema: z.ZodObject<{
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>, z.ZodObject<{
             kind: z.ZodLiteral<"preset">;
             data: z.ZodObject<{
@@ -72,6 +73,7 @@ export declare const snapshotSchema: z.ZodObject<{
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>, z.ZodObject<{
             kind: z.ZodLiteral<"plugin">;
             data: z.ZodObject<{
@@ -86,6 +88,7 @@ export declare const snapshotSchema: z.ZodObject<{
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -110,6 +113,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     name: string;
     version: number;
     builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
 } | {
     kind: "preset";
     data: {
@@ -129,6 +133,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     name: string;
     version: number;
     builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
 } | {
     kind: "plugin";
     data: {
@@ -143,6 +148,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     name: string;
     version: number;
     builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
 } | undefined;
 /** The team a configuration belongs to. */
 /** A team's model by the id DSH selects it by. */
@@ -162,6 +168,7 @@ export declare const teamModel: (snapshot: Snapshot | undefined, teamId: string,
     name: string;
     version: number;
     builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
 } | undefined;
 export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) => {
     teamId: string;
@@ -183,6 +190,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         name: string;
         version: number;
         builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
     } | {
         kind: "preset";
         data: {
@@ -202,6 +210,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         name: string;
         version: number;
         builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
     } | {
         kind: "plugin";
         data: {
@@ -216,6 +225,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         name: string;
         version: number;
         builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
     })[];
     teamIcon?: string | null | undefined;
     pluginVersions?: {
@@ -485,6 +495,7 @@ export declare class TeamworkClient {
             name: string;
             version: number;
             data: Record<string, unknown>;
+            updatedAt?: string | undefined;
             builtin?: string | undefined;
             assetOwnerId?: string | undefined;
         }[];
@@ -498,6 +509,7 @@ export declare class TeamworkClient {
             userId: string;
             handle?: string | undefined;
             name?: string | null | undefined;
+            image?: string | null | undefined;
         }[];
     }>;
     /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */
@@ -525,6 +537,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "preset";
                 data: {
@@ -544,6 +557,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
                 data: {
@@ -558,6 +572,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
             pluginVersions?: {
@@ -597,6 +612,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "preset";
                 data: {
@@ -616,6 +632,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
                 data: {
@@ -630,6 +647,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
             pluginVersions?: {
@@ -651,8 +669,8 @@ export declare class TeamworkClient {
     authenticated(): boolean;
     /** Independent of configuration sync: only the member's own budget leaves the host. */
     summary(teamId: string): Promise<PanelSummary>;
-    /** The member's own last 30 days in one team, for its settings page; dropped if the account changed meanwhile. */
-    teamUsage(teamId: string): Promise<PanelTeamUsage>;
+    /** The member's own selected rolling period; current quota is read independently, and stale accounts are dropped. */
+    teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
     profile(): Promise<PanelProfile>;
     updateProfile(input: {
         name?: string | null;
@@ -681,6 +699,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "preset";
                 data: {
@@ -700,6 +719,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
                 data: {
@@ -714,6 +734,7 @@ export declare class TeamworkClient {
                 name: string;
                 version: number;
                 builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
             pluginVersions?: {
