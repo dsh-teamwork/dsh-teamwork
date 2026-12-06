@@ -242,6 +242,22 @@ test('uses only the brand name in the English sign-in hero', async () => {
   expect(document.querySelector('.twui-onboarding h1')?.textContent).toBe('DSH Teamwork');
 });
 
+test('the team sidebar shows member count and the home title names the team space', async () => {
+  vi.mocked(api.team).mockResolvedValue({ members: [{}, {}] });
+  await mount(); await pick();
+  const team = document.querySelector('.twui-nav-team')!;
+  expect(team.querySelector('small')?.textContent).toBe('2 人');
+  expect(team.textContent).not.toContain('管理员');
+  expect(team.textContent).not.toContain('2 个团队');
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - 团队协作空间');
+});
+
+test('the English home title uses Teamwork Space', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  await mount(); await pick();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - Teamwork Space');
+});
+
 test.each([0, 1, 2])('completes first sign-in and lands correctly with %i teams', async count => {
   vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [], presets: [] });
   vi.mocked(api.login).mockResolvedValue({ url: 'https://example.com/plugin', automatic: true });
@@ -334,9 +350,17 @@ test('the home sidebar opens the published iOS and Android apps', async () => {
 
 test('sets a team’s default workspace from DSH’s own workspace menu on its home page, including a folder added there', async () => {
   vi.mocked(api.setWorkspace).mockResolvedValue(undefined);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   await mount(); await settingsOf('Beta');
-  // Where DSH started, which is not a workspace, shows by its folder name.
+  // Where DSH started, which is not a workspace, shows by its folder name; its full path stays on one line and copies.
   expect([...document.querySelectorAll('button')].some(b => b.textContent === 'ada')).toBe(true);
+  const path = document.querySelector('.twui-home-workspace-line .twui-home-local-path')!;
+  expect(path.textContent).toBe('/home/ada');
+  expect(path.getAttribute('title')).toBe('/home/ada');
+  await press('复制工作区路径');
+  expect(writeText).toHaveBeenCalledWith('/home/ada');
+  expect(document.body.textContent).toContain('已复制工作区路径');
   await click('ada'); await click('Pick Work');
   expect(api.setWorkspace).toHaveBeenCalledWith('b', '/home/ada/work');
   expect(document.body.textContent).toContain('已保存Beta的默认工作区');

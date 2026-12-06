@@ -331,9 +331,9 @@ export interface PanelSummary {
 }
 
 /**
- * The member's own last 30 days in one team, for its settings page, laid out as the web console's My usage: what
- * they called, spent and sent (the team's `summary` and `usage/stats`, both in the caller's own scope), each day's
- * points, which models and meters it went to, their budget, and the limits near their end.
+ * The member's own selected period in one team: current quota, totals, daily points/calls,
+ * DSH attribution, and models/meters. Both reads are in the caller's own scope; DSH rows
+ * are absent when an older server cannot provide them.
  */
 export interface PanelTeamUsage {
   since: string;

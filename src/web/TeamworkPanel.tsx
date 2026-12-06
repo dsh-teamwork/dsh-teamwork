@@ -373,7 +373,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
   const knowledgeHere = shown === 'knowledge';
   const title: Record<Page, string> = {
-    home: browsed?.name ?? t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
@@ -513,13 +513,14 @@ function SettingsElsewhere({ pending }: { pending: number }) {
 function TeamSwitcher({ state, team, selectTeam }: { state: PanelState; team: string; selectTeam(id: string): void; choose(): void }) {
   const t = useT();
   const shown = state.teams.find(x => x.id === team);
+  const [detail] = useRead(() => shown ? api.team<{ members: unknown[] }>('GET', `teams/${encodeURIComponent(shown.id)}`) : Promise.resolve(undefined), [shown?.id]);
   if (!shown) return <div className="twui-nav-team"><BrandMark size={30} title="DSH Teamwork" /><div className="twui-nav-team-text"><strong>Teamwork</strong></div></div>;
   const mark = <TeamIcon team={shown} size={30} />;
   const identity = <>
     <span className="twui-nav-team-mark">{mark}</span>
     <span className="twui-nav-team-text">
       <strong className="twui-team-name">{shown.name}</strong>
-      <small>{role(t, shown.role)}{state.teams.length > 1 ? ` · ${t('nav.teamCount', { count: state.teams.length })}` : ''}</small>
+      <small>{detail ? t(detail.members.length === 1 ? 'nav.memberCountOne' : 'nav.memberCount', { count: detail.members.length }) : '…'}</small>
     </span>
   </>;
   return state.teams.length > 1
