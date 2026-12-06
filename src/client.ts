@@ -9,7 +9,7 @@ import { archiveDirectory, recordDownload } from './package-archives.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
-const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive() };
+const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
@@ -497,10 +497,10 @@ export class TeamworkClient {
     const [configs, choices, team] = await Promise.all([get('/configs'), get('/asset-choices'), get('')]);
     if (epoch !== this.epoch) throw new Error('Account changed during the catalog read');
     return {
-      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
+      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
       choices: z.object({ defaults: z.record(z.string(), z.object({ version: z.number() })), users: z.record(z.string(), z.number()) }).parse(choices),
       // A teammate is named by name and handle; the server gives their email to the team's admin alone (platform ADR 0088).
-      members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional() })) }).parse(team).members,
+      members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional(), image: z.string().nullable().optional() })) }).parse(team).members,
     };
   }
   /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */

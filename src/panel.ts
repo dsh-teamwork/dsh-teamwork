@@ -125,9 +125,13 @@ export interface PanelCatalogItem {
   kind: 'preset' | 'plugin';
   name: string;
   description: string;
+  version: number;
+  updatedAt?: string;
   avatar?: string;
   /** Who shares it; empty for the team's own. */
   author: string;
+  /** Their identity and picture when they are still a member. */
+  authorPerson?: PanelPerson;
   /** Members it reaches. */
   users: number;
   /** The team's own, or recommended by its admin. */
@@ -141,6 +145,7 @@ export interface PanelPreset {
   teamName: string;
   name: string;
   version: number;
+  updatedAt?: string;
   /** Its avatar's id in the platform's shared library, which the console and the phone draw; none when the admin chose none. */
   avatar?: string;
   description: string;

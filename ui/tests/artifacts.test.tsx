@@ -88,9 +88,11 @@ test('list rows name the last editor and grid cards lazily draw the current vers
   expect(document.body.textContent).not.toContain('在控制台打开');
   const row = document.querySelector('.twui-artifact-row')!;
   expect(row.textContent).toContain('Q4 report');
-  expect(row.textContent).toContain('版本 4 ·');
-  expect(row.textContent).toContain('Kim · 10 分钟前');
+  const meta = row.querySelector('.twui-artifact-row-meta')!.textContent!;
+  expect(meta.indexOf('Kim')).toBeLessThan(meta.indexOf('版本 4'));
   expect(row.querySelector('.twui-artifact-updated .twui-person-avatar')).not.toBeNull();
+  expect(row.lastElementChild?.classList.contains('twui-artifact-time')).toBe(true);
+  expect(row.lastElementChild?.textContent).toBe('10 分钟前');
   expect(row.querySelectorAll('.twui-artifact-row-meta .twui-badge')).toHaveLength(1);
   expect(api.artifactView).not.toHaveBeenCalled();
 
@@ -118,9 +120,12 @@ test('switching lists keeps the old rows visible and busy until the new answer a
   expect(document.querySelector('.twui-artifact-list')?.getAttribute('aria-busy')).toBe('false');
   expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('Roadmap');
   expect(document.querySelector('.twui-artifact-list')?.textContent).not.toContain('Q4 report');
-  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('@lee · 全队');
-  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('版本 2 ·');
-  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('Kim · 30 分钟前');
+  const row = document.querySelector('.twui-artifact-row')!;
+  const meta = row.querySelector('.twui-artifact-row-meta')!.textContent!;
+  expect(meta).toContain('@lee · 全队');
+  expect(meta.indexOf('Kim')).toBeLessThan(meta.indexOf('版本 2'));
+  expect(row.lastElementChild?.classList.contains('twui-artifact-time')).toBe(true);
+  expect(row.lastElementChild?.textContent).toBe('30 分钟前');
   expect(document.querySelectorAll('.twui-artifact-row-meta .twui-badge')).toHaveLength(0);
 });
 

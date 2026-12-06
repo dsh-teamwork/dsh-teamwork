@@ -119,8 +119,9 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
   const updated = (a: Summary) => {
     const raw = a.updatedBy ?? a.owner;
     const by = { ...raw, image: accountImage(raw.image, state.server) };
-    return <span className="twui-artifact-updated"><span>{t('artifacts.versionN', { n: a.currentVersion })} · </span>
-      <PersonAvatar id={by.id} name={by.name} image={by.image} size={16} /><span>{by.name ?? (by.handle ? `@${by.handle}` : null) ?? t('inbox.someone')} · {ago(t, a.updatedAt)}</span></span>;
+    return <span className="twui-artifact-updated">
+      <PersonAvatar id={by.id} name={by.name} image={by.image} size={16} /><span>{by.name ?? (by.handle ? `@${by.handle}` : null) ?? t('inbox.someone')}</span>
+      <span> · {t('artifacts.versionN', { n: a.currentVersion })}</span></span>;
   };
   return <section className="twui-stack twui-artifacts" aria-label={t('artifacts.title')}>
     <div className="twui-artifact-list-head">
@@ -157,8 +158,9 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
             <span className="twui-tile"><Icon name="shapes" size={18} /></span>
             <span className="twui-artifact-row-main">
               <span className="twui-artifact-row-title">{a.title}</span>
-              <span className="twui-artifact-row-meta">{origin(a)}<span>{updated(a)}</span></span>
+              <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}</span>
             </span>
+            <span className="twui-artifact-time">{ago(t, a.updatedAt)}</span>
           </button>
         </li>)}
       </ul>}
@@ -168,7 +170,7 @@ function ArtifactList({ state, team, view, setView, person, notify, onChanged }:
             <Preview team={team} artifact={a} />
             <span className="twui-artifact-card-copy">
               <span className="twui-artifact-row-title">{a.title}</span>
-              <span className="twui-artifact-row-meta">{origin(a)}<span>{ago(t, a.updatedAt)}</span></span>
+              <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}<span className="twui-artifact-time">{ago(t, a.updatedAt)}</span></span>
             </span>
           </button>
         </li>)}
@@ -336,13 +338,14 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
         const by = person(p.deletedBy);
         return <Item key={p.id} title={p.title}
           subtitle={<Byline person={by}>{[
-            t('artifacts.deleted.by', { name: personName(by) ?? t('inbox.someone'), when: ago(t, p.deletedAt) }),
+            personName(by) ?? t('inbox.someone'),
             p.owner.id !== p.deletedBy.id && t('artifacts.deleted.owner', { name: personName(person(p.owner)) ?? '' }),
             t('artifacts.deleted.purgedOn', { date: new Date(p.purgedAt).toLocaleDateString(t.locale) }),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
             <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
+            <span className="twui-subtle">{ago(t, p.deletedAt)}</span>
           </>} />;
       })}
     </div>}

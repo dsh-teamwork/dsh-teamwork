@@ -720,6 +720,7 @@ export const css = String.raw`
 .twui-artifact-card { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 8px; padding: 0; border: 0; border-radius: var(--twui-radius-lg); background: transparent; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
 .twui-artifact-card-copy { padding: 0 2px; }
 .twui-artifact-updated { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.twui-artifact-time { flex-shrink: 0; margin-inline-start: auto; color: var(--twui-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .twui-artifact-card:hover .twui-artifact-row-title { text-decoration: underline; }
 .twui-artifact-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-surface-muted); transition: border-color .15s, box-shadow .15s; }
 .twui-artifact-card:hover .twui-artifact-preview { border-color: var(--twui-border-strong); box-shadow: var(--dsw-elevation-prominent, 0 6px 20px color-mix(in srgb, var(--twui-fg) 8%, transparent)); }
@@ -841,6 +842,7 @@ export const css = String.raw`
 .twui-kb-document-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--twui-fg-muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
 .twui-kb-document-meta > span + span::before { content: '·'; margin-inline-end: 8px; color: var(--twui-fg-subtle); }
 .twui-kb-document-author { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.twui-kb-document-time { flex-shrink: 0; margin-inline-start: auto; padding-top: 26px; color: var(--twui-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .twui-kb-tree ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-tree section { display: grid; gap: 2px; }
 .twui-kb-row, .twui-kb-space { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 3px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }

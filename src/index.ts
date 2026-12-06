@@ -733,8 +733,10 @@ export async function apply(ctx: Context, config: Config) {
           return {
             id: c.id, kind: c.kind as PanelCatalogItem['kind'], name: c.name,
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
+            version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
+            authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: choices.users[c.id] ?? 0,
             recommended: !c.assetOwnerId || (choices.defaults[c.id]?.version ?? 0) > 0,
           };
@@ -853,7 +855,7 @@ export async function apply(ctx: Context, config: Config) {
         if (item.kind !== 'preset') continue;
         const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []} as PresetContext;
         presets.push({
-          id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
+          id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, updatedAt: item.updatedAt, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
           assistant: item.builtin === 'team-assistant',
           tools: agent ? requirements(agent, candidate) : toolReport(candidate, () => 'unknown'),
           plugins: item.data.pluginDependencies?.length ? await plugins({teamId:team.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext, readInventory) : [],

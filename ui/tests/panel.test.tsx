@@ -578,7 +578,8 @@ test('leads with the team assistant, starts a session with it, and displays only
   await click('What did I spend this month?');
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: 'What did I spend this month?', whenDraftExists: 'replace' });
   expect(document.querySelector('.twui-resource-list .twui-item-subtitle')).toBeNull();
-  expect(document.querySelector('.twui-featured .twui-item-subtitle')).toBeNull();
+  expect(document.querySelector('.twui-resource-list .twui-item-tags')?.textContent).toContain('a · v1');
+  expect(document.querySelector('.twui-featured .twui-item-tags')?.textContent).toContain('a · v1');
 });
 
 test('still offers a new session with the assistant while the open session already uses it', async () => {
@@ -618,11 +619,12 @@ test('draws each preset with the avatar its admin chose, or the one its name pic
 
 test('offers the team’s presets that do not sync here and installs one on this DSH alone', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  vi.mocked(api.catalog).mockResolvedValue([{ id: 'x', kind: 'preset', name: 'Daily notes', description: 'Standup notes', author: 'Alice', users: 3, recommended: false }]);
+  vi.mocked(api.catalog).mockResolvedValue([{ id: 'x', kind: 'preset', name: 'Daily notes', description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: false }]);
   vi.mocked(api.here).mockResolvedValue(undefined);
   await mount(); await click('Choose'); await settings('Presets and plugins');
   expect(document.body.textContent).toContain('More presets from the team');
-  expect(document.body.textContent).toContain('Alice · 3 using');
+  expect(document.body.textContent).toContain('Alice · v2 · 3 using');
+  expect(document.querySelector('section[aria-labelledby="teamwork-more"] .twui-item-tags svg')).not.toBeNull();
   await click('Install here');
   expect(api.here).toHaveBeenCalledWith('a', 'x', true);
 });
@@ -916,8 +918,8 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   const shared = section('共享页面').textContent!;
   expect(shared).toContain('Roadmap');
   expect(shared).toContain('@lee · 全队');
-  expect(shared).toContain('版本 2 ·');
-  expect(shared).toContain('@lee · 30 分钟前');
+  expect(shared).toContain('@lee · 版本 2');
+  expect(section('共享页面').querySelector('.twui-artifact-row')?.lastElementChild?.textContent).toBe('30 分钟前');
   expect(byline('@lee · 全队').querySelector('.twui-person-avatar')).not.toBeNull();
   expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · 全队'));
   expect(shared).not.toContain('Q4 report');

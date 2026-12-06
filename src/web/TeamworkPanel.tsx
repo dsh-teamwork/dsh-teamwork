@@ -6,6 +6,7 @@ import {
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
+import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
@@ -362,7 +363,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        meta={shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
@@ -577,7 +578,7 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
       {tab === 'plugins' && (listed as PanelPlugin[]).map(p => <PluginItem key={p.id} plugin={p} run={run} />)}
       {!listed.length && !(tab === 'presets' && assistants.length) && <EmptyState icon="layers" title={query ? t('empty.noMatch') : t('empty.none')}>{query ? t('empty.noMatchBody') : t('empty.noneBody')}</EmptyState>}
     </div>
-    <MoreFromTeam key={`more:${team}:${tab}`} team={team} kind={tab === 'presets' ? 'preset' : 'plugin'} query={query} run={run}
+    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : 'plugin'} query={query} run={run}
       synced={[...presets, ...plugins].map(p => p.id).sort().join(',')} />
     {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
     {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
@@ -1368,12 +1369,14 @@ function AssistantItem({ preset, state, dsh }: { preset: PanelPreset; state: Pan
         title={<>{preset.name}<Badge tone="brand">{t('assistant.label')}</Badge></>}
         description={t('assistant.body')}
         tags={<>
+          <span className="twui-subtle">{preset.teamName} · v{preset.version}</span>
           <span className="twui-subtle">{t('assistant.examples')}</span>
           {(['assistant.example1', 'assistant.example2', 'assistant.example3'] as const).map(key => (
             <Button key={key} size="sm" disabled={!!blocked} onClick={() => startSession(dsh, preset, state, t(key))}>{t(key)}</Button>
           ))}
         </>}
-        actions={<Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>}
+        actions={<><Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>
+          {preset.updatedAt && <span className="twui-subtle">{ago(t, preset.updatedAt)}</span>}</>}
         notice={blocked ? <Notice tone="warning">{blocked}</Notice> : undefined}
       />
     </div>
@@ -1391,6 +1394,7 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
       description={preset.description || undefined}
       tags={
         <>
+          <span className="twui-subtle">{preset.teamName} · v{preset.version}</span>
           {!blocked ? <Badge tone={!state.session && missing.length ? 'neutral' : 'success'} dot>{!state.session && missing.length ? t('preset.checkOnStart') : t('preset.ready')}</Badge> : <Badge tone="warning" dot>{t('preset.notReady')}</Badge>}
         </>
       }
@@ -1398,6 +1402,7 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
         <>
           <Button variant="ghost" size="sm" trailingIcon={expanded ? 'chevronUp' : 'chevronDown'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t('preset.details')}</Button>
           <Button size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('preset.newSession')}</Button>
+          {preset.updatedAt && <span className="twui-subtle">{ago(t, preset.updatedAt)}</span>}
         </>
       }
       notice={blocked ? (
@@ -1497,7 +1502,7 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
  * Installing one puts it on this DSH alone (`PUT …/asset-choices/{id}/here`) and syncs; a plugin then waits above for
  * its member to confirm running its code, as every plugin does.
  */
-function MoreFromTeam({ team, kind, query, synced, run }: { team: string; kind: PanelCatalogItem['kind']; query: string; synced: string; run: Run }) {
+function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string; server: string; kind: PanelCatalogItem['kind']; query: string; synced: string; run: Run }) {
   const t = useT();
   const [items, setItems] = useState<PanelCatalogItem[] | null>();
   useEffect(() => {
@@ -1520,10 +1525,14 @@ function MoreFromTeam({ team, kind, query, synced, run }: { team: string; kind: 
           title={item.name}
           description={item.description || undefined}
           tags={<>
-            <span className="twui-subtle">{item.author || t('more.team')} · {t('more.users', { count: item.users })}</span>
+            <span className="twui-subtle">
+              {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
+              {' '}{item.author || t('more.team')} · v{item.version} · {t('more.users', { count: item.users })}
+            </span>
             {item.recommended && <Badge tone="brand">{t('more.recommended')}</Badge>}
           </>}
-          actions={<Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, true), t(item.kind === 'plugin' ? 'more.pluginAdded' : 'more.installed'))}>{t('more.install')}</Button>}
+          actions={<><Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, true), t(item.kind === 'plugin' ? 'more.pluginAdded' : 'more.installed'))}>{t('more.install')}</Button>
+            {item.updatedAt && <span className="twui-subtle">{ago(t, item.updatedAt)}</span>}</>}
         />
       ))}
     </section>

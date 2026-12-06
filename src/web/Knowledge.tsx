@@ -179,6 +179,13 @@ interface Ctx {
 }
 
 const hasAttention = (ctx: Ctx, id: string) => ctx.mentions.some(d => d.id === id) || ctx.pending.some(p => p.documentId === id);
+
+/** A document's own icon everywhere a document is listed, with the same neutral fallback. */
+function KnowledgeGlyph({ icon }: { icon: string }) {
+  const kui = useKnowledge();
+  const fallback = <Icon name="fileText" size={22} />;
+  return kui ? <kui.Glyph icon={icon} fallback={fallback} /> : icon && !icon.startsWith('tw:') ? <>{icon}</> : fallback;
+}
 /** What the tree column has open over the page: a new document or folder, or a folder renamed or deleted. */
 type TreeDialog =
   | { kind: 'new'; what: 'document' | 'folder'; space: KnowledgeSpace; folderId: string }
@@ -192,22 +199,18 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const glyph = (icon: string) => {
-    const file = <Icon name="fileText" size={22} />;
-    if (kui) return <kui.Glyph icon={icon} fallback={file} />;
-    return icon && !icon.startsWith('tw:') ? icon : file;
-  };
   const documentRow = (d: KnowledgeDocumentSummary, depth: number) => <li key={d.id}>
     <button type="button" className="twui-kb-row twui-kb-document-row" style={{ paddingInlineStart: 8 + depth * 14 }} onClick={() => ctx.go({ kind: 'document', id: d.id })}>
-      <span className="twui-kb-glyph" aria-hidden="true">{glyph(d.icon)}</span>
+      <span className="twui-kb-glyph" aria-hidden="true"><KnowledgeGlyph icon={d.icon} /></span>
       <span className="twui-kb-document-copy">
         <span className="twui-kb-document-title"><span className="twui-kb-label">{d.title}</span>
           {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}</span>
-        <span className="twui-kb-document-meta"><span>{paths.get(d.folderId) ? `${paths.get(d.folderId)} · ` : ''}{t('kb.versionN', { n: d.currentVersion })}</span>
+        <span className="twui-kb-document-meta">
           <span className="twui-kb-document-author"><PersonAvatar id={d.updatedBy.id} name={d.updatedBy.name} image={ctx.person(d.updatedBy).image} size={16} />
             <span>{personName(ctx.person(d.updatedBy)) ?? t('inbox.someone')}</span></span>
-          <span>{ago(t, d.updatedAt)}</span></span>
+          <span>{t('kb.versionN', { n: d.currentVersion })}{paths.get(d.folderId) ? ` · ${paths.get(d.folderId)}` : ''}</span></span>
       </span>
+      <span className="twui-kb-document-time">{ago(t, d.updatedAt)}</span>
     </button>
   </li>;
   const folderRows = (node: FolderNode, depth: number): ReactNode => {
@@ -426,14 +429,16 @@ function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; 
     return () => { live = false; clearTimeout(timer); };
   }, [ctx.base, q]);
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
+  const icons = new Map(ctx.tree.spaces.flatMap(s => s.documents.map(d => [d.id, d.icon] as const)));
   if (!found || found.q !== q) return <Skeleton height={12} />;
   if (found.results === null) return <p className="twui-muted" role="status">{t('knowledge.searchFailed')}</p>;
   const results = found.results.filter(f => !spaceId || f.spaceId === spaceId);
   if (!results.length) return <p className="twui-muted" role="status">{t('knowledge.noHits')}</p>;
   return <div className="twui-resource-list" aria-label={t('knowledge.hits', { count: results.length })}>
-    {results.map(f => <Item key={f.id} icon="fileText" title={f.title}
+    {results.map(f => <Item key={f.id} media={<KnowledgeGlyph icon={icons.get(f.id) ?? ''} />} title={f.title}
       onActivate={() => ctx.go({ kind: 'document', id: f.id, anchor: f.heading ? headingSlug(f.heading) : undefined })}
-      subtitle={<span className="twui-subtle">{[spaceName.get(f.spaceId), f.heading, ago(t, f.updatedAt)].filter(Boolean).join(' · ')}</span>}
+      tags={<span className="twui-subtle">{[spaceName.get(f.spaceId), f.heading, t('kb.versionN', { n: f.version })].filter(Boolean).join(' · ')}</span>}
+      actions={<span className="twui-subtle">{ago(t, f.updatedAt)}</span>}
       description={f.snippet ? readableLine(f.snippet, nameOf(ctx)) : undefined} />)}
   </div>;
 }
