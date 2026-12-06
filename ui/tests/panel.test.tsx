@@ -362,6 +362,7 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   await mount(); await pick();
   const action = document.querySelector<HTMLButtonElement>('nav button[aria-label="新建空间"]')!;
   expect(action).not.toBeNull();
+  expect(action.textContent).toBe('空间');
   expect(action.closest('.twui-nav-item-with-action')?.querySelector('[aria-label="知识库"]')).not.toBeNull();
   expect(action.closest('.twui-nav-item-with-action')?.querySelector('.twui-nav-count')).toBeNull();
   expect(document.querySelector('.twui-nav-children')).not.toBeNull();

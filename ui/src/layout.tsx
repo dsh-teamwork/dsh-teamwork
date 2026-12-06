@@ -98,7 +98,7 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
   signal?: boolean;
   onClick(): void;
   /** A quiet action at the row's right, separate from opening the page. */
-  action?: { label: string; icon?: IconName; onClick(): void };
+  action?: { label: string; text?: string; icon?: IconName; onClick(): void };
 }) {
   const item = (
     // Folded to a rail, the label is hidden: the tooltip names the entry, as on DSH's own collapsed sidebar.
@@ -115,6 +115,7 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
     <Tooltip label={action.label} side="right" describe={false}>
       <button type="button" className="twui-nav-item-action" aria-label={action.label} onClick={action.onClick}>
         <Icon name={action.icon ?? 'plus'} size={14} />
+        {action.text && <span>{action.text}</span>}
       </button>
     </Tooltip>
   </div>;

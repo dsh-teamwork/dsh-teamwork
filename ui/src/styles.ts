@@ -559,10 +559,13 @@ export const css = String.raw`
 .twui-budget-track { display: block; flex: none; width: 64px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--twui-skeleton); }
 .twui-budget-track > span { display: block; height: 100%; border-radius: inherit; background: var(--twui-brand); transition: width .2s ease; }
 .twui-budget-track[aria-valuenow="100"] > span { background: var(--twui-danger); }
-.twui-nav-item-with-action { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.twui-nav-item-with-action { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--twui-radius-md); }
+.twui-nav-item-with-action:hover { background: var(--twui-hover); }
+.twui-nav-item-with-action:has([aria-current="page"]) { background: var(--twui-fill); }
+.twui-nav-item-with-action .twui-nav-item, .twui-nav-item-with-action .twui-nav-item:hover, .twui-nav-item-with-action .twui-nav-item[aria-current="page"] { background: transparent; }
 .twui-nav-item-with-action > .twui-tooltip-anchor:first-child { min-width: 0; flex: 1; }
-.twui-nav-item-action { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--twui-radius-sm); background: transparent; color: var(--twui-fg-muted); cursor: pointer; }
-.twui-nav-item-action:hover { background: var(--twui-hover); color: var(--twui-fg); }
+.twui-nav-item-action { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 24px; height: 24px; margin-inline-end: 4px; padding: 0 6px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.twui-nav-item-action:hover { background: var(--twui-bg); color: var(--twui-fg); }
 .twui-nav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .twui-nav-item:hover { background: var(--twui-hover); }
 .twui-nav-item[aria-current="page"] { background: var(--twui-fill); font-weight: 500; }
@@ -574,8 +577,10 @@ export const css = String.raw`
 .twui-nav-children::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 18px; width: 1px; background: var(--twui-border); }
 .twui-nav-sub { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 0 10px 0 36px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .twui-nav-sub[data-icon] { padding-inline-start: 34px; }
+.twui-nav-children .twui-nav-sub { width: calc(100% - 26px); margin-inline-start: 26px; padding-inline-start: 10px; }
 .twui-nav-sub:hover { background: var(--twui-hover); color: var(--twui-fg); }
 .twui-nav-sub[aria-current="page"] { background: var(--twui-fill); color: var(--twui-fg); font-weight: 500; }
+.twui-nav-sub[aria-current="page"]::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--twui-brand); }
 .twui-nav-note { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-nav-note > .twui-nav-label { flex: 1; }
 .twui-nav-team { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; }
