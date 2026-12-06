@@ -1168,6 +1168,19 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-home-team-settings .twui-detail-section-head { flex-wrap: wrap; }
 .twui-home-team-settings .twui-section-desc, .twui-home-team-settings .twui-muted { font-size: 12px; }
 .twui-home-team-settings .twui-setting-row { flex-wrap: wrap; }
+/* Local workspace choices stay scannable in a narrow panel: control, one-line path, then the action. */
+.twui-home-workspace-line { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) 28px; align-items: center; gap: 10px; }
+.twui-home-workspace-choice { display: flex; align-items: center; min-width: 0; }
+.twui-home-workspace-button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-home-local-path { min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-family: var(--twui-mono); font-size: 11px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-home-space-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.twui-home-space-row { display: grid; grid-template-columns: fit-content(30%) minmax(0, 1fr) 28px 36px; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 0.5px solid var(--twui-border); }
+.twui-home-space-row:last-child { border-bottom: 0; }
+.twui-home-space-name { display: flex; align-items: baseline; min-width: 0; gap: 8px; }
+.twui-home-space-name > span { min-width: 0; overflow: hidden; color: var(--twui-fg); font-size: 14px; line-height: 22px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 520px) {
+  .twui-home-workspace-line { gap: 8px; }
+}
 
 .twui-page-toolbar a.twui-btn { text-decoration: none; }
 .twui-account h3 { font-size: 15px; font-weight: 600; }

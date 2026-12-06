@@ -63,11 +63,13 @@ the phone app or the web console, unless the member picks another folder there.
 Teams already in the local cache when this feature first runs keep the old
 fallback: DSH's default workspace, or else DSH's first workspace; only with no
 workspace at all is it the folder DSH was started in. A team first discovered by
-a later successful configuration sync gets `dsh-teamwork/workspaces/{teamId}/`
-in DSH home (or `workspaces/` beside a custom `cachePath`), created and
-registered as a DSH workspace titled with the team's name and saved as that
-team's default. A choice the member already made is never replaced. If creation
-or registration fails, the fallback stays in place and a later sync retries.
+a later successful configuration sync gets
+`dsh-teamwork/workspaces/{cleanedTeamName}-{last8OfTeamId}/` in DSH home (or
+`workspaces/` beside a custom `cachePath`), created and registered as a DSH
+workspace titled with the team's name and saved as that team's default. A choice
+the member already made is never replaced, and an existing workspace is not
+moved when the team is renamed or the naming rule changes. If creation or
+registration fails, the fallback stays in place and a later sync retries.
 Change it in Teamwork's **Teams** settings, for the team the panel shows, from
 DSH's own workspace menu, where **Add workspace…** offers any folder. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a

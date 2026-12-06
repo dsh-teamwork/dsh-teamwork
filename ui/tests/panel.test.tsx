@@ -773,9 +773,9 @@ test('follows DSH locale when the account has no explicit preference', async () 
 const knowledge: PanelState['knowledge'] = {
   documents: 5, lastSuccess: new Date().toISOString(),
   spaces: [
-    { teamId: 'a', id: 's1', name: 'Handbook', documents: 3, synced: true },
-    { teamId: 'a', id: 's2', name: 'Sales', documents: 9, synced: false },
-    { teamId: 'b', id: 's3', name: 'Beta notes', documents: 2, synced: true },
+    { teamId: 'a', id: 's1', name: 'Handbook', documents: 3, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook' },
+    { teamId: 'a', id: 's2', name: 'Sales', documents: 9, synced: false, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales' },
+    { teamId: 'b', id: 's3', name: 'Beta notes', documents: 2, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Beta/Beta notes' },
   ],
 };
 const pick = async () => act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -807,7 +807,19 @@ test('Settings › Teams lists the shown team’s spaces, and a switch chooses w
   await mount(); await pick(); await navTo('知识库');
   await click('选择同步的空间');
   const switches = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
-  expect(switches.map(box => [box.closest('li')?.textContent, box.getAttribute('aria-checked'), box.getAttribute('aria-label')])).toEqual([['Handbook3 篇', 'true', '同步「Handbook」到本机'], ['Sales9 篇 · 未同步', 'false', '同步「Sales」到本机']]);
+  expect(switches.map(box => [
+    box.closest('li')?.querySelector('.twui-home-space-name')?.textContent,
+    box.closest('li')?.querySelector('.twui-home-local-path')?.textContent,
+    box.getAttribute('aria-checked'), box.getAttribute('aria-label'),
+  ])).toEqual([
+    ['Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', 'true', '同步「Handbook」到本机'],
+    ['Sales', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales', 'false', '同步「Sales」到本机'],
+  ]);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  await press('复制「Handbook」的副本路径');
+  expect(writeText).toHaveBeenCalledWith(knowledge.spaces[0].path);
+  expect(document.body.textContent).toContain('已复制知识副本路径');
   await act(async () => switches[1].click());
   expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s2', true);
   expect(document.body.textContent).toContain('已开始同步「Sales」');
@@ -1071,7 +1083,10 @@ test('home settings only change knowledge spaces for the currently selected team
   await mount(); await pick();
   const local = () => document.querySelector('.twui-home-team-settings')!;
   expect(local().textContent).toContain('/home/ada/work');
-  expect([...local().querySelectorAll('button[role="switch"]')].map(box => box.closest('li')?.textContent)).toEqual(['Handbook3 篇', 'Sales9 篇 · 未同步']);
+  expect([...local().querySelectorAll('button[role="switch"]')].map(box => box.closest('li')?.querySelector('.twui-home-space-name')?.textContent)).toEqual(['Handbook', 'Sales']);
+  expect([...local().querySelectorAll('.twui-home-space-row .twui-home-local-path')].map(path => path.textContent)).toEqual([
+    '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales',
+  ]);
   await act(async () => { local().querySelector<HTMLButtonElement>('button[role="switch"]')!.click(); });
   expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s1', false);
   await settingsOf('Beta');

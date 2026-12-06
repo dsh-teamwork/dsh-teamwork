@@ -250,8 +250,8 @@ export interface PanelState {
   plugins: PanelPlugin[];
 }
 
-/** A space the member may read, in the knowledge copy (src/knowledge-sync.ts), as the last manifest listed it, and whether the copy holds it. */
-export interface KnowledgeSpace { teamId: string; id: string; name: string; documents: number; synced: boolean }
+/** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */
+export interface KnowledgeSpace { teamId: string; id: string; name: string; documents: number; synced: boolean; /** Absolute local path; empty until the first sync that lays out the copy. */ path?: string }
 /** A document of the copy that matches a search: where it is, and the words around the first match. */
 export interface KnowledgeHit {
   documentId: string; version: number; title: string;

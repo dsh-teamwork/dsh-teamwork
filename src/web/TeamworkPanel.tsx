@@ -812,18 +812,34 @@ function TeamHomeSettings({ state, team, dsh, renderFactorySlot, run }: {
   </section>;
 }
 
-/** The team's knowledge spaces with a box each: ticked ones sync to this computer for agents to search. */
+function LocalPathCopy({ path, label, run, workspace = false }: { path?: string; label: string; run: Run; workspace?: boolean }) {
+  const t = useT();
+  return <Button size="sm" variant="ghost" icon="copy" aria-label={label} title={label} disabled={!path} onClick={() => {
+    if (!path) return;
+    void run(async () => {
+      try { await navigator.clipboard.writeText(path); }
+      catch { throw new Error(t(workspace ? 'teams.workspaceCopyUnavailable' : 'knowledge.pathCopyUnavailable', { path })); }
+    }, t(workspace ? 'teams.workspaceCopied' : 'knowledge.pathCopied'));
+  }} />;
+}
+
+/** The team's knowledge spaces: name, its real folder in the local copy, and the switch at the end of one row. */
 function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string; run: Run }) {
   const t = useT();
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
   return <>
     <p className="twui-section-desc">{t('knowledge.spacesBody')}</p>
     {!spaces.length ? <p className="twui-muted">{state.knowledge.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-      : <ul className="twui-setting-rows" aria-label={t('knowledge.spacesTitle')}>
-          {spaces.map(space => <SettingRow key={space.id} title={space.name} description={t(space.synced ? 'knowledge.spaceDocs' : 'knowledge.spaceOff', { count: space.documents })}>
+      : <ul className="twui-home-space-rows" aria-label={t('knowledge.spacesTitle')}>
+          {spaces.map(space => <li key={space.id} className="twui-home-space-row">
+            <div className="twui-home-space-name">
+              <span title={space.name}>{space.name}</span>
+            </div>
+            <code className="twui-home-local-path" title={space.path}>{space.path ?? t('knowledge.pathPending')}</code>
+            <LocalPathCopy path={space.path} label={t('knowledge.copyPath', { space: space.name })} run={run} />
             <Switch checked={space.synced} label={t('knowledge.syncSpace', { space: space.name })}
               onChange={on => void run(() => api.chooseKnowledgeSpace(space.id, on), t(on ? 'knowledge.spaceOn' : 'knowledge.spaceOffDone', { space: space.name }))} />
-          </SettingRow>)}
+          </li>)}
         </ul>}
   </>;
 }
@@ -846,13 +862,16 @@ function TeamWorkspace({ team, dsh, renderFactorySlot, run }: { team: PanelState
   };
   return (
     <div className="twui-stack" style={{ gap: 8 }}>
-      <div className="twui-row">
-        <Button ref={anchor} aria-haspopup="menu" aria-expanded={open} title={team.workspace} onClick={() => setOpen(value => !value)}>
-          {current?.title ?? team.workspace.split(/[\\/]/).filter(Boolean).pop() ?? team.workspace}
-        </Button>
-        {renderFactorySlot('workspace.picker', { open, anchorRef: anchor, selectedId: current?.workspaceId, onPick: id => void pick(id), onClose: () => setOpen(false) }) as ReactNode}
+      <div className="twui-home-workspace-line">
+        <div className="twui-home-workspace-choice">
+          <Button ref={anchor} size="sm" className="twui-home-workspace-button" trailingIcon="chevronsUpDown" aria-haspopup="menu" aria-expanded={open} title={team.workspace} onClick={() => setOpen(value => !value)}>
+            {current?.title ?? team.workspace.split(/[\\/]/).filter(Boolean).pop() ?? team.workspace}
+          </Button>
+          {renderFactorySlot('workspace.picker', { open, anchorRef: anchor, selectedId: current?.workspaceId, onPick: id => void pick(id), onClose: () => setOpen(false) }) as ReactNode}
+        </div>
+        <code className="twui-home-local-path" title={team.workspace}>{team.workspace}</code>
+        <LocalPathCopy path={team.workspace} label={t('teams.workspaceCopy')} run={run} workspace />
       </div>
-      <p className="twui-mono twui-subtle" style={{ overflowWrap: 'anywhere', margin: 0 }}>{team.workspace}</p>
       <p className="twui-muted">{t('teams.workspaceHint')}</p>
     </div>
   );

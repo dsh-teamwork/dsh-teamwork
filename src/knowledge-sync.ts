@@ -26,7 +26,7 @@ export interface KnowledgeFile { digest: string; path: string }
 export interface KnowledgeEntry { teamId: string; version: number; reviewBy: string; path: string; attachments: Record<string, KnowledgeFile> }
 export type KnowledgeState = Record<string, KnowledgeEntry>;
 const fileSchema = z.object({ digest: z.string().min(1), path: z.string().min(1) });
-const spaceSchema = z.object({ teamId: z.string().min(1), id: z.string().min(1), name: z.string(), documents: z.number().int().nonnegative() });
+const spaceSchema = z.object({ teamId: z.string().min(1), id: z.string().min(1), name: z.string(), documents: z.number().int().nonnegative(), path: z.string().default('') });
 const stateSchema = z.object({ documents: z.record(z.string(), z.object({
   teamId: z.string().min(1), version: z.number().int().positive(), path: z.string().min(1),
   // A state from before review dates holds none; a document given one is fetched again to put it in its header.
@@ -102,8 +102,8 @@ export function attachmentSegment(name: string) {
  * the id of the later document, or the start of the later attachment's digest. An attachment larger than the server's
  * limit is left out, should a manifest ever list one.
  */
-export function knowledgeLayout(manifest: KnowledgeManifest) {
-  const out = new Map<string, KnowledgeEntry>();
+export function knowledgePaths(manifest: KnowledgeManifest) {
+  const out = new Map<string, KnowledgeEntry>(), spaces = new Map<string, string>();
   const taken = new Set<string>();
   // Two attachments of one document may hold the same bytes, so a suffix that is taken too is counted on.
   const claim = (parent: string, name: string, id: string, extension = '') => {
@@ -117,6 +117,7 @@ export function knowledgeLayout(manifest: KnowledgeManifest) {
     const teamPath = claim('', segment(team.teamName), team.teamId);
     for (const space of team.spaces) {
       const spacePath = claim(teamPath, segment(space.name), space.id);
+      spaces.set(space.id, spacePath);
       for (const document of space.documents) {
         if (out.has(document.id)) continue;
         // A folder never ends in .md or .files, so it cannot be mistaken for a document or its attachments beside it.
@@ -135,7 +136,12 @@ export function knowledgeLayout(manifest: KnowledgeManifest) {
       }
     }
   }
-  return out;
+  return { documents: out, spaces };
+}
+
+/** The document layout alone, for callers that do not need the space paths shown by the panel. */
+export function knowledgeLayout(manifest: KnowledgeManifest) {
+  return knowledgePaths(manifest).documents;
 }
 
 /** One attachment of a sync's plan: its document and name, and where its wanted bytes go. */
@@ -226,7 +232,8 @@ export class KnowledgeSync {
     if (!this.client.authenticated() || !this.ours()) return { documents: 0, spaces: [] };
     return {
       documents: Object.keys(this.state).length, lastSuccess: this.lastSuccess, lastError: this.lastError,
-      spaces: this.spaces.map(space => ({ ...space, synced: !this.excluded.has(space.id) })),
+      spaces: this.spaces.map(({ path, ...space }) => ({ ...space, synced: !this.excluded.has(space.id),
+        ...(path ? { path: join(this.root, ...path.split('/')) } : {}) })),
     };
   }
   /**
@@ -344,7 +351,8 @@ export class KnowledgeSync {
     try {
       const manifest = await this.client.knowledgeManifest(signal);
       if (changed()) throw new SyncFailure('the account changed during the sync');
-      this.spaces = manifest.teams.flatMap(team => team.spaces.map(space => ({ teamId: team.teamId, id: space.id, name: space.name, documents: space.documents.length })));
+      const paths = knowledgePaths(manifest);
+      this.spaces = manifest.teams.flatMap(team => team.spaces.map(space => ({ teamId: team.teamId, id: space.id, name: space.name, documents: space.documents.length, path: paths.spaces.get(space.id)! })));
       const wanted = knowledgeLayout(withoutSpaces(manifest, this.excluded));
       const before = await walk(this.root);
       const plan = knowledgePlan(this.state, wanted, before.files);

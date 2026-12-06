@@ -36,6 +36,18 @@ test('failure still reconciles permissions, hides transport details, and recover
   await expect(f.sync.sync()).rejects.toThrow(); expect(f.sync.status().lastError).toContain('Sign in again');
   await f.sync.stop();
 });
+test('post-sync workspace provisioning finishes before knowledge and completes the same flight', async () => {
+  const f = fixture(); let finish!: () => void; const order: string[] = [];
+  f.synced.mockImplementation(() => new Promise<void>(resolve => { order.push('workspaces'); finish = resolve; }));
+  f.knowledge.mockImplementation(async () => { order.push('knowledge'); });
+  const syncing = f.sync.sync();
+  await vi.waitFor(() => expect(order).toEqual(['workspaces']));
+  expect(f.knowledge).not.toHaveBeenCalled();
+  expect(f.sync.sync()).toBe(syncing);
+  finish(); await syncing;
+  expect(order).toEqual(['workspaces', 'knowledge']);
+  await f.sync.stop();
+});
 test('knowledge follows a successful sync in its flight, and its failure is not the configuration\'s', async () => {
   const f = fixture(); let finish!: () => void;
   f.knowledge.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
