@@ -45,7 +45,7 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, stacked = false, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
@@ -60,8 +60,6 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   footer?: ReactNode;
   /** No header over the page, as a page with its own columns has (the console's knowledge); the body scrolls edge to edge. */
   bare?: boolean;
-  /** Title above the subtitle, as the console's team home header. */
-  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -72,7 +70,7 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
         {navFoot && <div className="twui-shell-nav-foot">{navFoot}</div>}
       </nav>
       <div className="twui-shell-main">
-        {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header" data-heading={stacked ? 'stacked' : undefined}>
+        {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header">
           <div className="twui-shell-heading">
             <h1 className="twui-shell-title">{title}</h1>
             {meta && <span className="twui-shell-meta">{meta}</span>}
@@ -154,7 +152,7 @@ export function EntityRow({ icon, media, title, meta, time, trailing, onActivate
   icon?: IconName;
   media?: ReactNode;
   title: ReactNode;
-  meta: ReactNode;
+  meta?: ReactNode;
   time?: ReactNode;
   /** A non-interactive action affordance; the row itself owns activation. */
   trailing?: ReactNode;
@@ -166,7 +164,7 @@ export function EntityRow({ icon, media, title, meta, time, trailing, onActivate
     {media ? <span className="twui-tile twui-tile-media">{media}</span> : icon && <span className="twui-tile"><Icon name={icon} size={18} /></span>}
     <span className="twui-artifact-row-main">
       <span className="twui-artifact-row-title">{title}</span>
-      <span className="twui-artifact-row-meta">{meta}</span>
+      {meta !== undefined && <span className="twui-artifact-row-meta">{meta}</span>}
     </span>
     {trailing ?? <span className="twui-artifact-time">{time}</span>}
   </>;

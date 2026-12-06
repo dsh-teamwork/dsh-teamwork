@@ -378,7 +378,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} stacked={shown === 'home'} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
         meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
@@ -622,8 +622,7 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
     {!!recent?.length && <ul className="twui-home-table">
       {recent.map(config => <li key={config.id}><EntityRow
         icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : 'server'}
-        title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name}</span>}
-        meta={<span className="twui-subtle">v{config.version}</span>}
+        title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name} <span className="twui-subtle">v{config.version}</span></span>}
         time={ago(t, config.updatedAt)} /></li>)}
     </ul>}
   </section>;

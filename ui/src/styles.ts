@@ -647,9 +647,6 @@ export const css = String.raw`
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .twui-shell-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
-.twui-shell-header[data-heading="stacked"] { align-items: center; }
-.twui-shell-header[data-heading="stacked"] .twui-shell-heading { display: grid; gap: 4px; align-items: start; }
-.twui-shell-header[data-heading="stacked"] .twui-shell-title { font-size: 24px; line-height: 32px; letter-spacing: -0.025em; }
 .twui-shell-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-shell-actions { align-self: center; margin-left: auto; flex-wrap: nowrap; }
 .twui-shell-body { flex: 1; min-height: 0; overflow-y: auto; }

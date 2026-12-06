@@ -1055,6 +1055,8 @@ test('the home shows recent knowledge, artifacts and team updates, and the artif
   expect(homeArtifacts.querySelector('.twui-artifact-row')?.lastElementChild?.classList.contains('twui-artifact-time')).toBe(true);
   const recent = section('团队最近更新');
   expect(recent.querySelector('.twui-home-table')).not.toBeNull();
+  expect(recent.querySelector('.twui-artifact-row-title')?.textContent).toContain('v3');
+  expect(recent.querySelector('.twui-artifact-row-meta')).toBeNull();
   for (const shown of ['Researcher', '预置', 'v3', 'Usage Stats', '插件', 'DeepSeek', '模型']) expect(recent.textContent).toContain(shown);
   expect(document.body.textContent).not.toContain('与你相关');
   expect(document.body.textContent).not.toContain('当前会话');
