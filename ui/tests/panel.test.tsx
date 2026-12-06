@@ -300,6 +300,19 @@ const settingsOf = async (team: string) => {
   await act(async () => { row.querySelector<HTMLButtonElement>('button')!.click(); });
 };
 
+test('the home sidebar opens the published iOS and Android apps', async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    await mount(); await pick();
+    const card = document.getElementById('teamwork-home-mobile')!.closest('section')!;
+    expect(card.textContent).toContain('配对这台电脑');
+    await click('App Store');
+    expect(opened).toHaveBeenLastCalledWith('https://apps.apple.com/us/app/dsh-teamwork/id6836742245', '_blank', 'noopener');
+    await click('Google Play');
+    expect(opened).toHaveBeenLastCalledWith('https://play.google.com/store/apps/details?id=com.dshteamwork.app', '_blank', 'noopener');
+  } finally { opened.mockRestore(); }
+});
+
 test('sets a team’s default workspace from DSH’s own workspace menu on its home page, including a folder added there', async () => {
   vi.mocked(api.setWorkspace).mockResolvedValue(undefined);
   await mount(); await settingsOf('Beta');
