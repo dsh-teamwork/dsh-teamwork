@@ -45,7 +45,7 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, stacked = false, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
@@ -60,6 +60,8 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   footer?: ReactNode;
   /** No header over the page, as a page with its own columns has (the console's knowledge); the body scrolls edge to edge. */
   bare?: boolean;
+  /** Title above the subtitle, as the console's team home header. */
+  stacked?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -70,7 +72,7 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
         {navFoot && <div className="twui-shell-nav-foot">{navFoot}</div>}
       </nav>
       <div className="twui-shell-main">
-        {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header">
+        {bare ? <h1 className="twui-sr-only">{title}</h1> : <header className="twui-shell-header" data-heading={stacked ? 'stacked' : undefined}>
           <div className="twui-shell-heading">
             <h1 className="twui-shell-title">{title}</h1>
             {meta && <span className="twui-shell-meta">{meta}</span>}
@@ -136,6 +138,41 @@ export function NavSubItem({ label, icon, current = false, onClick }: { label: s
 /** A bordered surface for a group of content. */
 export function Card({ children, padding }: { children: ReactNode; /** Overrides DSH's 12px 14px. */ padding?: number }) {
   return <div className="twui-card" style={padding === undefined ? undefined : { padding }}>{children}</div>;
+}
+
+/** A section's title, optional quiet introduction and an action at the right. */
+export function SectionTitle({ id, title, note, action, children }: { id: string; title: string; note?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return <div className="twui-group-head">
+    <div className="twui-group-line" data-note={note ? '' : undefined}><h3 id={id} className="twui-group-title">{title}</h3>
+      {note && <span className="twui-group-note">{note}</span>}{action && <div className="twui-group-more">{action}</div>}</div>
+    {children && <p className="twui-group-desc">{children}</p>}
+  </div>;
+}
+
+/** A compact entity row: identity and second-line metadata on the left, time at the far right. */
+export function EntityRow({ icon, media, title, meta, time, trailing, onActivate, disabled = false, tooltip }: {
+  icon?: IconName;
+  media?: ReactNode;
+  title: ReactNode;
+  meta: ReactNode;
+  time?: ReactNode;
+  /** A non-interactive action affordance; the row itself owns activation. */
+  trailing?: ReactNode;
+  onActivate?: () => void;
+  disabled?: boolean;
+  tooltip?: string;
+}) {
+  const content = <>
+    {media ? <span className="twui-tile twui-tile-media">{media}</span> : icon && <span className="twui-tile"><Icon name={icon} size={18} /></span>}
+    <span className="twui-artifact-row-main">
+      <span className="twui-artifact-row-title">{title}</span>
+      <span className="twui-artifact-row-meta">{meta}</span>
+    </span>
+    {trailing ?? <span className="twui-artifact-time">{time}</span>}
+  </>;
+  return onActivate
+    ? <button type="button" className="twui-artifact-row" onClick={onActivate} disabled={disabled} title={tooltip}>{content}</button>
+    : <div className="twui-artifact-row" title={tooltip}>{content}</div>;
 }
 
 /**

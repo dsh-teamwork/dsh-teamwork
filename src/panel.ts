@@ -244,7 +244,7 @@ export interface PanelState {
     id: string; teamId: string; teamName: string; name: string; version: number;
     /** The model the configuration calls, shown under the name where it differs: the console's and the phone's rule (relay-client's modelDetail), with no provider. */
     model: string;
-    contextWindow?: number; maxTokens?: number; vision?: boolean;
+    contextWindow?: number; maxTokens?: number; vision?: boolean; reasoningEfforts?: string[];
     contextWindowMissing: boolean; modelOffline: boolean;
   }>;
   plugins: PanelPlugin[];
@@ -380,8 +380,6 @@ export interface PanelOps {
   chooseKnowledgeSpace(spaceId: string, synced: boolean): Promise<void>;
   /** Searches team `teamId`'s documents in the copy on this computer. */
   searchKnowledge(teamId: string, query: string): Promise<KnowledgeHit[]>;
-  /** What waits for the member in team `teamId`'s knowledge, read from the server. */
-  inbox(teamId: string): Promise<PanelInbox>;
   /** One page of team `teamId`'s artifacts, read from the server. */
   artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
   /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */
@@ -571,7 +569,6 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       if (typeof body.query !== 'string' || body.query.length > 200) throw new Error(say('request.invalid'));
       return ops.searchKnowledge(text(body.teamId, 'field.team'), body.query);
     }),
-    post('team-inbox', (body) => ops.inbox(text(body.teamId, 'field.team'))),
     post('team-artifacts', (body) => {
       if (body.list !== 'mine' && body.list !== 'shared' && body.list !== 'all') throw new Error(say('request.invalid'));
       if (body.before !== undefined && (typeof body.before !== 'string' || body.before.length > 100)) throw new Error(say('request.invalid'));

@@ -899,7 +899,7 @@ export async function apply(ctx: Context, config: Config) {
           ? [{
             id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, version: c.version,
             model: c.data.model,
-            contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision,
+            contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision, reasoningEfforts: c.data.reasoningEfforts,
             contextWindowMissing: !!unsizedModel(c), modelOffline: !!offlineModel(c),
           }] : [])),
         plugins: (await plugins(undefined, readInventory)).map(plugin => {
@@ -936,10 +936,6 @@ export async function apply(ctx: Context, config: Config) {
         place: [names.get(found.spaceId) ?? found.spaceId, ...(found.heading ? [found.heading] : [])], snippet: found.snippet, online: true,
       }));
       return [...local, ...more];
-    },
-    async inbox(teamId) {
-      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return client.teamInbox(teamId, AbortSignal.timeout(15000));
     },
     async artifacts(teamId, list, before) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));

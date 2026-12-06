@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelInbox, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -88,7 +88,6 @@ export const api = {
   signOutPreview: () => call<PanelSignOutPreview>('sign-out-preview'),
   chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),
   searchKnowledge: (teamId: string, query: string) => call<KnowledgeHit[]>('knowledge-search', { teamId, query }),
-  inbox: (teamId: string) => call<PanelInbox>('team-inbox', { teamId }),
   team,
   /** Where this DSH serves a version for the panel's frame; the page's address names the frame's one parent. */
   artifactView: (teamId: string, artifactId: string, version: number) => call<PanelArtifactView>('artifact-view', { teamId, artifactId, version, parent: location.href }),

@@ -274,6 +274,9 @@ export const css = String.raw`
 .twui-group-line { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .twui-group-title { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--twui-fg); }
 .twui-group-desc { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-muted); }
+.twui-group-line[data-note] { flex-wrap: wrap; align-items: baseline; }
+.twui-group-line[data-note] .twui-group-title { flex: none; }
+.twui-group-note { flex: 1; min-width: 200px; color: var(--twui-fg-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .twui-group-more { flex: none; display: flex; align-items: center; gap: 4px; margin-inline-end: -8px; }
 .twui-group-more .twui-btn[data-variant="ghost"] { padding: 0 8px; font-weight: 400; color: color-mix(in srgb, var(--twui-fg-muted) 60%, var(--twui-fg-subtle)); }
 @media (hover: hover) { .twui-group-more .twui-btn[data-variant="ghost"]:hover { color: var(--twui-fg-muted); background: transparent; } }
@@ -644,6 +647,9 @@ export const css = String.raw`
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .twui-shell-title { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
+.twui-shell-header[data-heading="stacked"] { align-items: center; }
+.twui-shell-header[data-heading="stacked"] .twui-shell-heading { display: grid; gap: 4px; align-items: start; }
+.twui-shell-header[data-heading="stacked"] .twui-shell-title { font-size: 24px; line-height: 32px; letter-spacing: -0.025em; }
 .twui-shell-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-shell-actions { align-self: center; margin-left: auto; flex-wrap: nowrap; }
 .twui-shell-body { flex: 1; min-height: 0; overflow-y: auto; }
@@ -771,6 +777,25 @@ export const css = String.raw`
 .twui-artifact-card-copy { padding: 0 2px; }
 .twui-artifact-updated { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .twui-artifact-time { flex-shrink: 0; margin-inline-start: auto; color: var(--twui-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.twui-home-table { margin: 0; padding: 0; overflow: hidden; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); list-style: none; }
+.twui-home-table > li + li { border-top: 0.5px solid var(--twui-border); }
+.twui-home-table .twui-artifact-row { gap: 12px; padding: 10px 14px; border-radius: 0; }
+.twui-home-table .twui-artifact-row:not(button) { cursor: default; }
+.twui-home-table .twui-artifact-row > .twui-tile { width: 24px; height: 24px; border: 0; background: transparent; }
+.twui-home-table .twui-artifact-row > .twui-tile svg { width: 18px; height: 18px; }
+.twui-home-table .twui-artifact-row:disabled { cursor: default; opacity: 0.6; }
+.twui-home-model-start { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 5px 10px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-md); color: var(--twui-brand); font-size: 12px; font-weight: 500; }
+.twui-home-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.twui-home-preset { display: flex; min-width: 0; min-height: 176px; flex-direction: column; gap: 12px; padding: 16px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
+.twui-home-preset:hover:not(:disabled) { background: var(--twui-hover); }
+.twui-home-preset:focus-visible { outline: 2px solid var(--twui-focus); outline-offset: 2px; }
+.twui-home-preset:disabled { cursor: default; opacity: 0.65; }
+.twui-home-preset-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.twui-home-preset-avatar, .twui-home-preset-avatar > svg { display: block; width: 36px; height: 36px; flex: none; }
+.twui-home-preset-title { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.twui-home-preset-desc { display: -webkit-box; overflow: hidden; color: var(--twui-fg-muted); font-size: 13px; line-height: 20px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.twui-home-preset-problem { color: var(--twui-warning-label); font-size: 12px; line-height: 18px; }
+.twui-home-preset-action { display: flex; align-items: center; gap: 6px; margin-top: auto; color: var(--twui-brand); font-size: 13px; }
 .twui-artifact-card:hover .twui-artifact-row-title { text-decoration: underline; }
 .twui-artifact-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-surface-muted); transition: border-color .15s, box-shadow .15s; }
 .twui-artifact-card:hover .twui-artifact-preview { border-color: var(--twui-border-strong); box-shadow: var(--dsw-elevation-prominent, 0 6px 20px color-mix(in srgb, var(--twui-fg) 8%, transparent)); }

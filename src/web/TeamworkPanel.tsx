@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel, ProviderMark,
-  DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type IconName, type Tone,
+  EntityRow, DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, SectionTitle, StepMark, UIRoot, type IconName, type Tone,
 } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
@@ -9,15 +9,15 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelInbox, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavItemsSkeleton } from './Loading.js';
-import { TeamArtifacts, type ArtifactView } from './Artifacts.js';
-import { TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
+import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
+import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
@@ -233,6 +233,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
     : undefined;
   const team = browsed?.id ?? '';
+  useEffect(() => { setArtifactQuery(''); }, [team, state?.server, state?.authenticated]);
   const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
     .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
   const [query, setQuery] = useState('');
@@ -372,14 +373,17 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
   const knowledgeHere = shown === 'knowledge';
   const title: Record<Page, string> = {
-    home: t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    home: browsed?.name ?? t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' || shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
-        actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <Button size="sm" variant="ghost" icon="laptop" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} stacked={shown === 'home'} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
+        meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
+          <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
+          {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
+        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
@@ -430,14 +434,15 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : <div className="twui-columns">
               <div>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
-                  <SectionTitle id="teamwork-home-start" title={t('home.start')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>}>{t('home.startBody')}</SectionTitle>
-                  {presets.filter(p => p.assistant).map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
-                  <div className="twui-resource-list" key={`home:${team}`}>
-                    {presets.filter(p => !p.assistant).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} onInstall={() => manage('plugins')} />)}
+                  <SectionTitle id="teamwork-home-start" title={t('home.start')} note={t('home.startBody')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>} />
+                  <div className="twui-home-presets" key={`home:${team}`}>
+                    {presets.map(preset => <HomePresetCard key={preset.id} preset={preset} state={state} dsh={dsh} />)}
                   </div>
                   {!presets.length && <p className="twui-muted">{t('home.noPresets')}</p>}
                 </section>
-                <TeamInbox key={`inbox:${team}`} state={state} team={team} />
+                <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
+                <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} open={openKnowledge} />
+                <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
               </div>
               <div>
                 {browsed && <TeamHomeSettings key={team} state={state} team={browsed} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} />}
@@ -451,8 +456,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
                     </div>
                   </div></Card>
                 </section>
-                <SessionCard state={state} />
-                <KnowledgeCard state={state} team={team} more={() => navigate('knowledge')} />
+                <TeamRecent key={`recent:${team}`} team={team} onOpen={() => manage()} />
               </div>
             </div>}
         {toastNode}
@@ -602,11 +606,27 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
   </>;
 }
 
-function SectionTitle({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children?: ReactNode }) {
-  return <div className="twui-group-head">
-    <div className="twui-group-line"><h3 id={id} className="twui-group-title">{title}</h3>{action && <div className="twui-group-more">{action}</div>}</div>
-    {children && <p className="twui-group-desc">{children}</p>}
-  </div>;
+type HomeConfig = { id: string; kind: 'preset' | 'plugin' | 'model'; name: string; version: number; updatedAt: string };
+
+/** The team's latest preset, plugin and model publications, as the web console's right-hand Recent list. */
+function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
+  const t = useT();
+  const [configs, reload] = useRead(() => api.team<HomeConfig[]>('GET', `teams/${encodeURIComponent(team)}/configs`), [team]);
+  const recent = Array.isArray(configs) ? [...configs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5) : configs === undefined ? undefined : null;
+  return <section className="twui-stack" aria-labelledby="teamwork-home-updates">
+    <SectionTitle id="teamwork-home-updates" title={t('home.updates')}
+      action={<Button size="sm" variant="ghost" onClick={onOpen}>{t('home.manage')}</Button>} />
+    {configs === undefined && <RowsSkeleton count={3} />}
+    {configs === null && <p className="twui-muted" role="alert">{t('home.updatesFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {recent && !recent.length && <p className="twui-muted">{t('home.updatesEmpty')}</p>}
+    {!!recent?.length && <ul className="twui-home-table">
+      {recent.map(config => <li key={config.id}><EntityRow
+        icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : 'server'}
+        title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name}</span>}
+        meta={<span className="twui-subtle">v{config.version}</span>}
+        time={ago(t, config.updatedAt)} /></li>)}
+    </ul>}
+  </section>;
 }
 
 /** The browsed team's knowledge on this computer: what agents read, its last sync, and a way to choose its spaces. */
@@ -636,25 +656,6 @@ function TeamKnowledge({ state, team, dsh, run, choose }: { state: PanelState; t
       </div>
     </Card>
     {!!spaces.length && <KnowledgeSearch key={team} state={state} team={team} dsh={dsh} run={run} />}
-  </section>;
-}
-
-/** The browsed team's knowledge on the home page, in a few lines, leading to the knowledge page. */
-function KnowledgeCard({ state, team, more }: { state: PanelState; team: string; more(): void }) {
-  const t = useT();
-  const k = state.knowledge;
-  const spaces = k.spaces.filter(space => space.teamId === team), held = spaces.filter(space => space.synced);
-  const documents = held.reduce((count, space) => count + space.documents, 0);
-  return <section className="twui-stack" aria-labelledby="teamwork-home-knowledge">
-    <SectionTitle id="teamwork-home-knowledge" title={t('knowledge.title')} action={<Button size="sm" variant="ghost" onClick={more}>{t('knowledge.searchOpen')}</Button>} />
-    <Card>
-      <div className="twui-knowledge-summary">
-        {!spaces.length ? <p>{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-          : !held.length ? <p>{t('knowledge.noneSynced')}</p>
-          : <><strong>{t('knowledge.summary', { spaces: held.length, documents })}</strong><span>{synced(t, k.lastSuccess)}</span></>}
-        {k.lastError && <Notice tone="warning">{t('knowledge.failedTitle')}</Notice>}
-      </div>
-    </Card>
   </section>;
 }
 
@@ -706,82 +707,6 @@ function KnowledgeSearch({ state, team, dsh, run }: { state: PanelState; team: s
 
 
 
-/**
- * What waits for the member in the browsed team's knowledge, read from the server each time the workbench shows it:
- * documents that mention them, their own proposals, and what others changed. Each opens in the console.
- */
-function TeamInbox({ state, team }: { state: PanelState; team: string }) {
-  const t = useT();
-  const [inbox, reload] = useRead<PanelInbox>(() => api.inbox(team), [team]);
-  const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
-  const doc = (id: string) => consoleUrl && open(`${consoleUrl}/knowledge/${encodeURIComponent(id)}`);
-  // A proposal opens on its own page: a new document's has no document until it is accepted.
-  const proposal = (id: string) => consoleUrl && open(`${consoleUrl}/knowledge/proposals/${encodeURIComponent(id)}`);
-  const person = (p: PanelPerson) => personName(p) ?? t('inbox.someone');
-  const empty = inbox && !inbox.mentions.length && !inbox.toReview.length && !inbox.proposals.length && !inbox.changes.length;
-  const tone = (decided: PanelInbox['proposals'][number]['state']): Tone => decided === 'accepted' ? 'success' : decided === 'declined' ? 'danger' : decided === 'pending' ? 'accent' : 'neutral';
-  return <section className="twui-stack" aria-labelledby="teamwork-home-inbox">
-    <SectionTitle id="teamwork-home-inbox" title={t('inbox.title')} action={<Button size="sm" variant="ghost" icon="refresh" onClick={reload} aria-label={t('inbox.reload')}>{t('inbox.reload')}</Button>} />
-    {inbox === undefined && <RowsSkeleton count={2} />}
-    {inbox === null && <p className="twui-muted">{t('inbox.failed')}</p>}
-    {empty && <p className="twui-muted">{t('inbox.empty')}</p>}
-    {inbox && !empty && <div className="twui-resource-list">
-      {inbox.mentions.map(m => <Item key={`m:${m.documentId}`} icon="atSign" title={m.title}
-        subtitle={t('inbox.mentioned', { when: ago(t, m.updatedAt) })}
-        description={[m.heading, m.snippet].filter(Boolean).join(' · ') || undefined}
-        actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => doc(m.documentId)}>{t('knowledge.open')}</Button>} />)}
-      {inbox.toReview.map(p => <Item key={`r:${p.id}`} icon="pullRequest" title={p.title}
-        subtitle={<Byline person={p.author}>{t(p.source === 'agent' ? 'inbox.reviewAgent' : 'inbox.review', { who: person(p.author), when: ago(t, p.createdAt) })}</Byline>}
-        description={p.note || undefined}
-        tags={<><Badge dot tone="warning">{t('inbox.toReview')}</Badge>{p.stale && <Badge tone="warning" title={t('inbox.staleHint')}>{t('inbox.stale')}</Badge>}</>}
-        actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => proposal(p.id)}>{t('inbox.decide')}</Button>} />)}
-      {inbox.proposals.map(p => <Item key={`p:${p.id}`} icon="pullRequest" title={p.title}
-        subtitle={t('inbox.proposed', { when: ago(t, p.decidedAt ?? p.createdAt) })}
-        description={p.reason || undefined}
-        tags={<><Badge dot tone={tone(p.state)}>{t(`inbox.state.${p.state}`)}</Badge>{p.stale && p.state === 'pending' && <Badge tone="warning" title={t('inbox.staleHint')}>{t('inbox.stale')}</Badge>}</>}
-        actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => proposal(p.id)}>{t('knowledge.open')}</Button>} />)}
-      {inbox.changes.map(c => <Item key={`c:${c.documentId}:${c.version}`} icon={c.source === 'agent' ? 'bot' : 'fileText'} title={c.title}
-        subtitle={<Byline person={c.author}>{t(c.source === 'agent' ? 'inbox.changedByAgent' : 'inbox.changed', { who: person(c.author), version: c.version, when: ago(t, c.createdAt) })}</Byline>}
-        description={c.note || undefined}
-        actions={consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => doc(c.documentId)}>{t('knowledge.open')}</Button>} />)}
-    </div>}
-  </section>;
-}
-
-
-
-/** The open session as Teamwork sees it: its preset and version, whether it is ready, what it reads and what it made. */
-function SessionCard({ state }: { state: PanelState }) {
-  const t = useT();
-  const session = state.session;
-  const preset = session?.preset ? state.presets.find(p => p.id === session.preset!.id && p.teamId === session.preset!.teamId) : undefined;
-  const teamName = (id: string) => state.teams.find(team => team.id === id)?.name ?? id;
-  const ready = preset ? presetState(t, preset, state) : undefined;
-  const required = preset?.tools.filter(tool => tool.required) ?? [];
-  const list = (names: string[]) => names.join(t('list.separator'));
-  const knowledge = !state.knowledge.documents ? t('session.knowledgeNone')
-    : session?.preset ? t('session.knowledgeTeam', { team: teamName(session.preset.teamId) }) : t('session.knowledgeAll');
-  return <section className="twui-stack" aria-labelledby="teamwork-home-session">
-    <SectionTitle id="teamwork-home-session" title={t('session.title')} />
-    <Card>
-      {!session ? <p className="twui-muted">{t('session.none')}</p> : <div className="twui-stack" style={{ gap: 6 }}>
-        <div className="twui-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <strong>{session.preset ? `${session.preset.name} v${session.preset.version}` : t('session.noPreset')}</strong>
-          {session.preset && <Badge tone="neutral">{teamName(session.preset.teamId)}</Badge>}
-          {session.model && <span className="twui-subtle">{session.model.model}{session.model.team ? ` · ${t('session.teamModel')}` : ''}</span>}
-        </div>
-        {session.model?.problem && <Notice tone="warning">{t(session.model.problem.kind === 'offline' ? 'model.offline' : 'model.noContextWindow', { name: session.model.problem.name })}</Notice>}
-        {preset && preset.version > session.preset!.version && <Notice tone="neutral">{t('session.newer', { version: preset.version })}</Notice>}
-        {ready && (ready.plugins.length ? <Notice tone="warning">{t('session.pluginsNotReady', { plugins: list(ready.plugins.map(p => p.name)) })}</Notice>
-          : ready.missing.length ? <Notice tone="warning">{t('session.toolsMissing', { tools: list(ready.missing.map(tool => tool.name)) })}</Notice>
-          : required.length ? <span className="twui-subtle">{t('session.ready', { ready: required.length, total: required.length })}</span> : null)}
-        <span className="twui-subtle">{knowledge}</span>
-        <span className="twui-subtle">{t('session.counts', { artifacts: session.produced.artifacts, proposals: session.produced.proposals })}</span>
-      </div>}
-    </Card>
-  </section>;
-}
-
 /** Memberships belong to the account; local team choices live on its home page. */
 function AccountTeams({ state, browse }: { state: PanelState; browse(id: string): void }) {
   const t = useT();
@@ -814,7 +739,7 @@ function TeamHomeSettings({ state, team, dsh, renderFactorySlot, run }: {
 }) {
   const t = useT();
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
-    <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} action={<Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(team.consoleUrl)}>{t(team.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>} />
+    <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
       {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></DetailSection>}
       <DetailSection title={t('knowledge.spacesTitle')}><KnowledgeSpaces state={state} team={team.id} run={run} /></DetailSection>
@@ -1355,6 +1280,55 @@ function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t
   }), [dsh, preset, state, ready, sessions]);
 }
 
+/** Every model the team provides, each row opening a session with it selected. */
+function HomeModels({ state, team, dsh, run }: { state: PanelState; team: string; dsh: Host; run: Run }) {
+  const t = useT();
+  const models = state.models.filter(model => model.teamId === team);
+  return <section className="twui-stack" aria-labelledby="teamwork-home-models">
+    <SectionTitle id="teamwork-home-models" title={t('home.models')} />
+    {!models.length && <p className="twui-muted">{t('home.modelsEmpty')}</p>}
+    {!!models.length && <ul className="twui-home-table">
+      {models.map(model => {
+        const problem = model.modelOffline ? t('model.offline', { name: model.name })
+          : model.contextWindowMissing ? t('model.noContextWindow', { name: model.name }) : undefined;
+        const capabilities = [t('home.modelText'), model.vision && t('home.modelVision'), model.reasoningEfforts?.length && t('home.modelReasoning')].filter(Boolean).join(' · ');
+        return <li key={model.id}><EntityRow
+          media={<ProviderMark name={model.name} hints={[model.model, model.name, model.teamName]} />}
+          title={model.name}
+          meta={<span><code>{model.model}</code> · {t('home.modelContext', { count: homeModelTokens(model.contextWindow) })} · {capabilities}</span>}
+          trailing={<span className="twui-home-model-start">{t('preset.newSession')}<Icon name="arrowRight" size={14} /></span>}
+          tooltip={problem}
+          disabled={!!problem}
+          onActivate={() => { if (!problem) void run(() => startModelSession(t, dsh, model, state)); }} /></li>;
+      })}
+    </ul>}
+  </section>;
+}
+
+/** 131072 → "131K", 1048576 → "1M": a model's context at a glance. */
+function homeModelTokens(value: number | undefined) {
+  if (!value) return '—';
+  if (value >= 999_500) return `${Number((value / 1_000_000).toFixed(1))}M`;
+  return value >= 1000 ? `${Math.round(value / 1000)}K` : String(value);
+}
+
+/** A home preset is one whole card that starts a session, as the console's preset cards do. */
+function HomePresetCard({ preset, state, dsh }: { preset: PanelPreset; state: PanelState; dsh: Host }) {
+  const t = useT();
+  const { blocked } = presetState(t, preset, state);
+  return <button type="button" className="twui-home-preset" disabled={!!blocked} title={blocked}
+    aria-label={`${preset.name} · ${t('preset.newSession')}`}
+    onClick={() => startSession(dsh, preset, state)}>
+    <span className="twui-home-preset-head">
+      <span className="twui-home-preset-avatar"><PresetAvatar avatar={preset.avatar} name={preset.name} /></span>
+      <span className="twui-home-preset-title">{preset.name}<Badge>v{preset.version}</Badge></span>
+    </span>
+    <span className="twui-home-preset-desc">{preset.assistant ? t('assistant.body') : preset.description}</span>
+    {blocked && <span className="twui-home-preset-problem">{blocked}</span>}
+    <span className="twui-home-preset-action">{t(preset.assistant ? 'assistant.ask' : 'preset.newSession')}<Icon name="arrowRight" size={14} /></span>
+  </button>;
+}
+
 /**
  * The team's assistant, ahead of the other presets: what it is for, what to ask it, and how to start; an example
  * question opens a session with it typed in.
@@ -1366,17 +1340,12 @@ function AssistantItem({ preset, state, dsh }: { preset: PanelPreset; state: Pan
     <div className="twui-featured">
       <Item
         media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
-        title={<>{preset.name}<Badge tone="brand">{t('assistant.label')}</Badge></>}
+        title={<>{preset.name}<Badge>v{preset.version}</Badge></>}
         description={t('assistant.body')}
-        tags={<>
-          <span className="twui-subtle">{preset.teamName} · v{preset.version}</span>
-          <span className="twui-subtle">{t('assistant.examples')}</span>
-          {(['assistant.example1', 'assistant.example2', 'assistant.example3'] as const).map(key => (
-            <Button key={key} size="sm" disabled={!!blocked} onClick={() => startSession(dsh, preset, state, t(key))}>{t(key)}</Button>
-          ))}
-        </>}
-        actions={<><Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>
-          {preset.updatedAt && <span className="twui-subtle">{ago(t, preset.updatedAt)}</span>}</>}
+        tags={(['assistant.example1', 'assistant.example2', 'assistant.example3'] as const).map(key => (
+          <Button key={key} size="sm" disabled={!!blocked} onClick={() => startSession(dsh, preset, state, t(key))}>{t(key)}</Button>
+        ))}
+        actions={<Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>}
         notice={blocked ? <Notice tone="warning">{blocked}</Notice> : undefined}
       />
     </div>

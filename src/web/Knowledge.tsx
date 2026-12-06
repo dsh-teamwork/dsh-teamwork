@@ -16,7 +16,7 @@
 
 import { RowsSkeleton, DocumentSkeleton } from './Loading.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Item, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
 import {
   findDocument, folderPaths, headingSlug, isAttachmentName, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
   type FolderNode, type KnowledgeDocumentSummary, type KnowledgeSpace, type KnowledgeTree,
@@ -182,11 +182,45 @@ interface Ctx {
 const hasAttention = (ctx: Ctx, id: string) => ctx.mentions.some(d => d.id === id) || ctx.pending.some(p => p.documentId === id);
 
 /** A document's own icon everywhere a document is listed, with the same neutral fallback. */
-function KnowledgeGlyph({ icon }: { icon: string }) {
+export function KnowledgeGlyph({ icon }: { icon: string }) {
   const kui = useKnowledge();
   const fallback = <Icon name="fileText" size={22} />;
   return kui ? <kui.Glyph icon={icon} fallback={fallback} /> : icon && !icon.startsWith('tw:') ? <>{icon}</> : fallback;
 }
+
+/** The platform's newest document changes as the team home's compact table. */
+export function HomeKnowledge({ state, team, open: go }: { state: PanelState; team: string; open(view: KnowledgeView): void }) {
+  const t = useT();
+  const base = knowledgePath(team);
+  const [changes, reload] = useRead(() => api.team<{ changes: Change[] }>('GET', `${base}/changes`).then(x => x.changes), [base]);
+  const [tree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
+  const documents = new Map(tree && Array.isArray(tree.spaces) ? tree.spaces.flatMap(space => space.documents.map(document => [document.id, { icon: document.icon, space: space.name }] as const)) : []);
+  // One row per document, its newest version: this is what changed, not each save.
+  const shown = changes?.filter((change, index, all) => all.findIndex(other => other.documentId === change.documentId) === index).slice(0, 5);
+  const person = (author: Person): PanelPerson => ({ ...author, image: accountImage(author.image, state.server) });
+  return <section className="twui-stack" aria-labelledby="teamwork-home-knowledge">
+    <SectionTitle id="teamwork-home-knowledge" title={t('knowledge.title')}
+      action={<Button size="sm" variant="ghost" onClick={() => go({ kind: 'home' })}>{t('home.openKnowledge')}</Button>} />
+    {changes === undefined && <RowsSkeleton count={2} />}
+    {changes === null && <p className="twui-muted" role="alert">{t('kb.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {shown && !shown.length && <p className="twui-muted">{t('home.knowledgeEmpty')}</p>}
+    {!!shown?.length && <ul className="twui-home-table">
+      {shown.map(change => {
+        const author = person(change.author);
+        const name = personName(author) ?? t('inbox.someone');
+        const document = documents.get(change.documentId);
+        return <li key={change.documentId}><EntityRow media={<KnowledgeGlyph icon={document?.icon ?? ''} />} title={change.title}
+          onActivate={() => go({ kind: 'document', id: change.documentId })}
+          meta={<Byline person={author}>{[
+            change.actor === 'agent' ? `${name} · ${t('kb.agent')}` : name,
+            t('kb.versionN', { n: change.number }), document?.space, change.note,
+          ].filter(Boolean).join(' · ')}</Byline>}
+          time={ago(t, change.createdAt)} /></li>;
+      })}
+    </ul>}
+  </section>;
+}
+
 /** What the tree column has open over the page: a new document or folder, or a folder renamed or deleted. */
 type TreeDialog =
   | { kind: 'new'; what: 'document' | 'folder'; space: KnowledgeSpace; folderId: string }

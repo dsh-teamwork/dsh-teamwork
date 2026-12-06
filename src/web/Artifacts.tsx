@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Item, Tabs } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, SectionTitle, Tabs } from '@dsh-teamwork/ui';
 import { RowsSkeleton, DocumentSkeleton, CardsSkeleton } from './Loading.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
@@ -89,6 +89,39 @@ function useArtifactList(team: string, list: PanelArtifactListName) {
     }
   };
   return { items: shown?.items, next: current?.next ?? null, counts: shown?.counts, error: current?.error, stale: !current && !!shown, loading, moreFailed, reload, more };
+}
+
+/** The member's own and shared pages on the team home, newest first, opening in the panel's existing artifact stage. */
+export function HomeArtifacts({ state, team, onView }: { state: PanelState; team: string; onView(view: ArtifactView): void }) {
+  const t = useT();
+  const [lists, reload] = useRead(() => Promise.all([api.artifacts(team, 'mine'), api.artifacts(team, 'shared')]), [team]);
+  const shown = lists && [...lists[0].artifacts.map(artifact => ({ artifact, list: 'mine' as const })), ...lists[1].artifacts.map(artifact => ({ artifact, list: 'shared' as const }))]
+    .filter((entry, index, all) => all.findIndex(other => other.artifact.id === entry.artifact.id) === index)
+    .sort((a, b) => b.artifact.updatedAt.localeCompare(a.artifact.updatedAt)).slice(0, 5);
+  return <section className="twui-stack" aria-labelledby="teamwork-home-artifacts">
+    <SectionTitle id="teamwork-home-artifacts" title={t('artifacts.title')}
+      note={lists && t('home.artifactCounts', { mine: lists[0].counts.mine, shared: lists[0].counts.shared })}
+      action={<Button size="sm" variant="ghost" onClick={() => onView({ kind: 'list', list: 'mine' })}>{t('home.allArtifacts')}</Button>} />
+    {lists === undefined && <RowsSkeleton count={2} />}
+    {lists === null && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {shown && !shown.length && <p className="twui-muted">{t('artifacts.none')}</p>}
+    {!!shown?.length && <ul className="twui-home-table">
+      {shown.map(({ artifact, list }) => {
+        const raw = artifact.updatedBy ?? artifact.owner;
+        const by = { ...raw, image: accountImage(raw.image, state.server) };
+        const name = personName(by) ?? t('inbox.someone');
+        return <li key={artifact.id}><EntityRow icon="shapes" title={artifact.title}
+          onActivate={() => onView({ kind: 'artifact', id: artifact.id, from: list })}
+          meta={<>
+            <Byline person={by}>{name} · {t('artifacts.versionN', { n: artifact.currentVersion })}</Byline>
+            {artifact.via ? <Byline person={{ ...artifact.owner, image: accountImage(artifact.owner.image, state.server) }}>
+              {personName(artifact.owner) ?? t('inbox.someone')} · {t(artifact.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}
+            </Byline> : <SharingBadge t={t} sharing={artifact.sharing as Sharing} />}
+          </>}
+          time={ago(t, artifact.updatedAt)} /></li>;
+      })}
+    </ul>}
+  </section>;
 }
 
 function ArtifactList({ state, team, view, setView, query, person, notify, onChanged }: {
