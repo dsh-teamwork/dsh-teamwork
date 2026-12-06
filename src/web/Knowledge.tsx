@@ -63,7 +63,7 @@ type View = (
   | { kind: 'document'; id: string; anchor?: string; version?: number; tab?: 'read' | 'history'; compare?: number }
   | { kind: 'proposals'; id?: string }
   | { kind: 'mentions' }
-  | { kind: 'deleted' }
+  | { kind: 'deleted'; spaceId?: string }
 ) & { newSpace?: boolean };
 
 /** The address a link in a document is given, which the panel opens itself: `#teamwork-knowledge/{id}[/{anchor}]`. */
@@ -123,7 +123,8 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const currentView: View = first ? { kind: 'space', id: first.id } : view;
 
   const openDocument = currentView.kind === 'document' && tree ? findDocument(tree, currentView.id) : null;
-  const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id : openDocument?.space.id ?? '';
+  const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
+    : currentView.kind === 'deleted' ? currentView.spaceId ?? '' : openDocument?.space.id ?? '';
   const go = (next: View) => { setView(next); document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 }); };
   const canCreateSpace = !!tree?.canCreateSpace;
   useEffect(() => { onPlace?.({ spaceId, canCreateSpace }); }, [spaceId, canCreateSpace]);
@@ -145,10 +146,9 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
     : currentView.kind === 'document' ? <DocumentPage key={currentView.id} ctx={ctx} view={currentView} />
     : currentView.kind === 'proposals' ? <Proposals key={currentView.id ?? ''} ctx={ctx} id={currentView.id} />
     : currentView.kind === 'mentions' ? <Mentions ctx={ctx} />
-    : <DeletedList ctx={ctx} />;
+    : <DeletedList ctx={ctx} spaceId={currentView.kind === 'deleted' ? currentView.spaceId : undefined} />;
   return <>
     <div className="twui-kb"><div className="twui-kb-grid" data-home={currentView.kind === 'home' ? '' : undefined}>
-      {currentView.kind !== 'home' && <TreeColumn ctx={ctx} view={currentView} spaceId={spaceId} />}
       <div className="twui-kb-page">{page}</div>
     </div></div>
     {view.newSpace && tree.canCreateSpace && <NewSpace base={base} notify={notify}
@@ -185,56 +185,27 @@ type TreeDialog =
   | { kind: 'rename'; space: KnowledgeSpace; folderId: string; name: string }
   | { kind: 'delete'; space: KnowledgeSpace; folderId: string; name: string };
 
-/**
- * The first column, laid out as the console's (platform apps/web/src/pages/team/knowledge/tree.tsx), itself DSH's
- * session column: the open space's name and who reads it, with the space's settings; then a new document; then the
- * list's own row, "Documents" with a find and the space's "…"; then folders and documents, with an attention dot where
- * a proposal or mention needs the reader. Finding looks in every space.
- */
-function TreeColumn({ ctx, view, spaceId }: { ctx: Ctx; view: View; spaceId: string }) {
+/** The space page's complete document hierarchy, formerly the second navigation column. */
+function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
   const t = useT();
   const kui = useKnowledge();
-  const [query, setQuery] = useState('');
-  const [finding, setFinding] = useState(false);
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const openId = view.kind === 'document' ? view.id : '';
-  const searching = query.trim() !== '';
-  const [lastSpaceId, setLastSpaceId] = useState(spaceId);
-  useEffect(() => { if (spaceId) setLastSpaceId(spaceId); }, [spaceId]);
-  const current = ctx.tree.spaces.find(s => s.id === (spaceId || (view.kind === 'deleted' ? lastSpaceId : '')));
-  const spaces = searching || !current ? ctx.tree.spaces : [current];
-  const deletedView = view.kind === 'deleted';
-  const [deleted, reloadDeleted] = useRead(() => deletedView
-    ? api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`)
-    : Promise.resolve({ documents: [] as Deleted[] }), [ctx.base, deletedView, ctx.tree]);
-  const deletedDocuments = deleted?.documents.filter(d => (!current || d.spaceId === current.id)
-    && d.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const stopFinding = () => { setQuery(''); setFinding(false); };
   const glyph = (icon: string) => {
     const file = <Icon name="fileText" size={14} />;
     if (kui) return <kui.Glyph icon={icon} fallback={file} />;
-    // Until the editor's chunk is here, Teamwork's own icons wait as the file glyph; an emoji shows as written.
     return icon && !icon.startsWith('tw:') ? icon : file;
   };
-  const spaceActions = (space: KnowledgeSpace, withSettings: boolean): MenuAction[] => [
-    ...(space.canEdit ? [
-      ...(withSettings ? [{ label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: '' }) }] : []),
-      { label: t('kb.manage.newFolder'), icon: 'folderPlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'folder', space, folderId: '' }) },
-      ...(withSettings ? [{ label: t('kb.manage.settings'), icon: 'settings' as const, onSelect: () => ctx.go({ kind: 'spaceSettings', id: space.id }) }] : []),
-    ] : []),
-  ];
   const documentRow = (d: KnowledgeDocumentSummary, depth: number) => <li key={d.id}>
-    <button type="button" className="twui-kb-row" style={{ paddingInlineStart: 8 + depth * 14 }} aria-current={d.id === openId ? 'page' : undefined}
-      onClick={() => ctx.go({ kind: 'document', id: d.id })}>
+    <button type="button" className="twui-kb-row" style={{ paddingInlineStart: 8 + depth * 14 }} onClick={() => ctx.go({ kind: 'document', id: d.id })}>
       <span className="twui-kb-glyph" aria-hidden="true">{glyph(d.icon)}</span>
       <span className="twui-kb-label">{d.title}</span>
       {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}
     </button>
   </li>;
-  const folderRows = (space: KnowledgeSpace, node: FolderNode, depth: number): ReactNode => {
-    const shut = folded.has(node.folder.id) && !searching;
+  const folderRows = (node: FolderNode, depth: number): ReactNode => {
+    const shut = folded.has(node.folder.id);
     const { id, name } = node.folder;
     return <li key={id}>
       <div className="twui-kb-folder" style={{ paddingInlineStart: 4 + depth * 14 }}>
@@ -243,77 +214,27 @@ function TreeColumn({ ctx, view, spaceId }: { ctx: Ctx; view: View; spaceId: str
           <span className="twui-kb-glyph" aria-hidden="true"><Icon name="folder" size={14} /></span>
           <span className="twui-kb-label">{name}</span>
         </button>
-        <ActionMenu label={t('kb.folderActions', { name })} items={[
-          ...(space.canEdit ? [
-            { label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: id }) },
-            { label: t('kb.manage.newFolder'), icon: 'folderPlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'folder', space, folderId: id }) },
-            { label: t('kb.manage.rename'), icon: 'pencil' as const, onSelect: () => setDialog({ kind: 'rename', space, folderId: id, name }) },
-            { label: t('kb.manage.deleteFolder'), icon: 'trash' as const, danger: true, onSelect: () => setDialog({ kind: 'delete', space, folderId: id, name }) },
-          ] : []),
-        ]} />
+        <ActionMenu label={t('kb.folderActions', { name })} items={space.canEdit ? [
+          { label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: id }) },
+          { label: t('kb.manage.newFolder'), icon: 'folderPlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'folder', space, folderId: id }) },
+          { label: t('kb.manage.rename'), icon: 'pencil' as const, onSelect: () => setDialog({ kind: 'rename', space, folderId: id, name }) },
+          { label: t('kb.manage.deleteFolder'), icon: 'trash' as const, danger: true, onSelect: () => setDialog({ kind: 'delete', space, folderId: id, name }) },
+        ] : []} />
       </div>
-      {!shut && <ul>{node.folders.map(f => folderRows(space, f, depth + 1))}{node.documents.map(d => documentRow(d, depth + 1))}</ul>}
+      {!shut && <ul>{node.folders.map(f => folderRows(f, depth + 1))}{node.documents.map(d => documentRow(d, depth + 1))}</ul>}
     </li>;
   };
-  const columnButton = (icon: IconName, label: string, to: View | (() => void), current: boolean, dot = false) =>
-    <button type="button" className="twui-kb-column-button" aria-label={label} title={label} aria-current={current ? 'page' : undefined}
-      onClick={() => (typeof to === 'function' ? to() : ctx.go(to))}>
-      <Icon name={icon} size={16} />{dot && <span className="twui-kb-dot" aria-hidden="true" />}
-    </button>;
+  const node = nestSpace(space);
   const changed = () => ctx.reloadTree();
-  return <nav className="twui-kb-tree" aria-label={t('kb.tree')}>
-    <div className="twui-kb-tree-head">
-      <div className="twui-kb-tree-title">
-        <h2><button type="button" className="twui-kb-title-link" onClick={() => ctx.go(current ? { kind: 'space', id: current.id } : { kind: 'home' })}>
-          {current?.name ?? t('kb.title')}</button></h2>
-        {current && <p className="twui-subtle"><Icon name={current.reading === 'members' ? 'lock' : 'users'} size={12} />
-          <span>{t(current.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}</span></p>}
-      </div>
-      {current?.canEdit && columnButton('settings', t('kb.manage.settings'), { kind: 'spaceSettings', id: current.id }, view.kind === 'spaceSettings')}
+  return <section className="twui-stack twui-kb-space-documents" aria-label={t('kb.documentList')}>
+    <div className="twui-kb-head">
+      <h3 className="twui-kb-h3">{t('kb.documentList')}</h3>
+      <ActionMenu icon="slidersHorizontal" label={t('kb.viewOptions')} items={[
+        { label: t('kb.documentList'), heading: t('kb.filterBy'), checked: true, onSelect: () => ctx.go({ kind: 'space', id: space.id }) },
+        ...(space.canEdit ? [{ label: t('kb.deleted'), checked: false, onSelect: () => ctx.go({ kind: 'deleted', spaceId: space.id }) }] : []),
+      ]} />
     </div>
-    {current?.canEdit && <Button block variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'new', what: 'document', space: current, folderId: '' })}>
-      {t('kb.manage.newDocument')}</Button>}
-    <div className="twui-kb-tree-bar">
-      {finding
-        ? <Input autoFocus icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('kb.find')} aria-label={t('kb.find')}
-            onKeyDown={e => { if (e.key === 'Escape') stopFinding(); }} onBlur={() => { if (!query) setFinding(false); }} />
-        : <>
-          <span className="twui-kb-tree-bar-label">{t(view.kind === 'deleted' ? 'kb.deleted' : 'kb.documentList')}</span>
-          <Button size="sm" variant="ghost" icon="search" aria-label={t('kb.find')} title={t('kb.find')} onClick={() => setFinding(true)} />
-          <ActionMenu icon="slidersHorizontal" label={t('kb.viewOptions')} items={[
-            { label: t('kb.documentList'), heading: t('kb.filterBy'), checked: view.kind !== 'deleted', onSelect: () => ctx.go(current ? { kind: 'space', id: current.id } : { kind: 'home' }) },
-            ...(ctx.tree.spaces.some(s => s.canEdit) ? [{ label: t('kb.deleted'), checked: view.kind === 'deleted', onSelect: () => ctx.go({ kind: 'deleted' }) }] : []),
-            ...(current ? spaceActions(current, false).map((action, index) => ({ ...action, ...(index === 0 ? { heading: t('kb.spaceActions', { name: current.name }) } : {}) })) : []),
-          ]} />
-        </>}
-      {finding && <Button size="sm" variant="ghost" icon="close" aria-label={t('kb.clearFind')} title={t('kb.clearFind')} onClick={stopFinding} />}
-    </div>
-    {deletedView ? <div className="twui-kb-deleted-tree">
-      {deleted === undefined && <Skeleton height={12} />}
-      {deleted === null && <Failed retry={reloadDeleted} />}
-      {deletedDocuments && !deletedDocuments.length && <p className="twui-subtle">{t('kb.noDeleted')}</p>}
-      {!!deletedDocuments?.length && <ul>{deletedDocuments.map(d => <li key={d.id}>
-        <button type="button" className="twui-kb-row" onClick={() => document.getElementById(`twui-deleted-${d.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
-          <span className="twui-kb-glyph" aria-hidden="true"><Icon name="fileText" size={14} /></span>
-          <span className="twui-kb-label">{d.title}</span>
-        </button>
-      </li>)}</ul>}
-    </div> : spaces.map(space => {
-      const node = nestSpace(space, query.trim() || undefined);
-      const empty = !node.folders.length && !node.documents.length;
-      if (searching && empty) return null;
-      return <section key={space.id} aria-label={space.name}>
-        {spaces.length > 1 && <div className="twui-kb-folder">
-          <button type="button" className="twui-kb-space" aria-current={view.kind === 'space' && view.id === space.id ? 'page' : undefined}
-            onClick={() => ctx.go({ kind: 'space', id: space.id })}>
-            <span className="twui-kb-label">{space.name}</span>{space.reading === 'members' && <Icon name="lock" size={12} />}
-          </button>
-          <ActionMenu label={t('kb.spaceActions', { name: space.name })} items={spaceActions(space, true)} />
-        </div>}
-        <ul>{node.folders.map(f => folderRows(space, f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>
-        {empty && <p className="twui-subtle">{t('kb.spaceEmpty')}</p>}
-      </section>;
-    })}
+    <ul>{node.folders.map(f => folderRows(f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>
     {dialog?.kind === 'new' && <NewInSpace base={ctx.base} space={dialog.space} spaces={ctx.tree.spaces} kind={dialog.what} folderId={dialog.folderId} notify={ctx.notify}
       onClose={() => setDialog(null)} onMade={made => {
         const document = dialog.what === 'document';
@@ -324,7 +245,7 @@ function TreeColumn({ ctx, view, spaceId }: { ctx: Ctx; view: View; spaceId: str
       onClose={() => setDialog(null)} onDone={() => { setDialog(null); changed(); }} />}
     {dialog?.kind === 'delete' && <DeleteFolder base={ctx.base} folderId={dialog.folderId} name={dialog.name} notify={ctx.notify}
       onClose={() => setDialog(null)} onDone={() => { setDialog(null); changed(); }} />}
-  </nav>;
+  </section>;
 }
 
 /** The full space settings page beside its document tree, rather than a dialog over the content. */
@@ -524,7 +445,6 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
   const changed = () => { reloadChanges(); reloadActivity(); reloadDeleted(); ctx.reloadTree(); ctx.reloadPending(); };
   const { busy, act } = useAct(ctx.notify);
   if (!space) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
-  const paths = new Map(folderPaths(space).map(f => [f.id, f.path.join(' / ')]));
   const recent = [...space.documents].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 12);
   // The guide first, then the first document, which opens ready to write in.
   const start = (documents: { title: string; text: string }[]) => void act('start', async () => {
@@ -560,17 +480,7 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
       : <p className="twui-muted">{t('kb.spaceEmpty')}</p>)
     : query.trim() ? <SearchResults ctx={ctx} query={query} spaceId={space.id} />
     : <div className="twui-kb-home">
-      <section className="twui-stack">
-        <h3 className="twui-kb-h3">{t('kb.recentlyChanged')}</h3>
-        <ul className="twui-kb-recent">
-          {recent.map(d => <li key={d.id}><button type="button" onClick={() => ctx.go({ kind: 'document', id: d.id })}>
-            <span className="twui-kb-glyph" aria-hidden="true">{kui ? <kui.Glyph icon={d.icon} fallback={<Icon name="fileText" size={14} />} /> : <Icon name="fileText" size={14} />}</span>
-            <span className="twui-kb-label">{paths.get(d.folderId) && <span className="twui-subtle">{paths.get(d.folderId)} / </span>}{d.title}</span>
-            {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}
-            <span className="twui-subtle">{ago(t, d.updatedAt)}</span>
-          </button></li>)}
-        </ul>
-      </section>
+      <SpaceDocuments ctx={ctx} space={space} />
       <Waiting ctx={ctx} spaceId={space.id} pending={ctx.pending.filter(p => p.spaceId === space.id)}
         changes={(changes ?? []).filter(c => c.spaceId === space.id)} activity={(activity ?? []).filter(a => a.spaceId === space.id)}
         deleted={(deleted ?? []).filter(d => d.spaceId === space.id)} onChanged={changed} />
@@ -1024,21 +934,24 @@ function Mentions({ ctx }: { ctx: Ctx }) {
 }
 
 /** Recently deleted: what was deleted in the last 30 days from the spaces the member edits. */
-function DeletedList({ ctx }: { ctx: Ctx }) {
+function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
   const t = useT();
   const [data, reload] = useRead(() => api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`), [ctx.base]);
   const spaces = new Map(ctx.tree.spaces.map(s => [s.id, s]));
+  const current = spaces.get(spaceId ?? '');
+  const documents = data?.documents.filter(d => !spaceId || d.spaceId === spaceId);
   const { busy, act } = useAct(ctx.notify);
   const [purging, setPurging] = useState<Deleted | null>(null);
   const restore = (d: Deleted) => act(d.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(d.id)}/restore`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.restored', { title: d.title }));
   const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.purged', { title: d.title }));
   return <section className="twui-stack" aria-label={t('kb.deleted')}>
+    {current && <div><Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'space', id: current.id })}>{current.name}</Button></div>}
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
     {data === undefined && <Skeleton height={12} />}
     {data === null && <Failed retry={reload} />}
-    {data && !data.documents.length && <p className="twui-muted">{t('kb.noDeleted')}</p>}
-    {data && !!data.documents.length && <div className="twui-resource-list">
-      {data.documents.map(d => {
+    {documents && !documents.length && <p className="twui-muted">{t('kb.noDeleted')}</p>}
+    {documents && !!documents.length && <div className="twui-resource-list">
+      {documents.map(d => {
         const by = ctx.person(d.deletedBy);
         return <div key={d.id} id={`twui-deleted-${d.id}`}><Item icon="fileText" title={d.title}
           subtitle={<Byline person={by}>{[

@@ -342,11 +342,11 @@ test('returns from a session to the last Teamwork page and knowledge location', 
     : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/mentions') ? { documents: [] } : { members: [] });
   await mount(); await pick(); await navTo('知识库');
-  expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
 
   act(() => root.unmount());
   await mount();
-  expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
   expect(document.querySelector('.twui-kb-spaces')).toBeNull();
 });
 
@@ -371,7 +371,7 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   expect(document.querySelector('.twui-confirm input[aria-label="空间名称"]')?.classList.contains('twui-kb-create-space-input')).toBe(true);
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('新空间对全队可读');
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('最多 80 个字符');
-  expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
   expect(document.querySelector('.twui-kb-empty-guide')).toBeNull();
   const create = [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '创建')!;
   expect(create.disabled).toBe(true);
@@ -806,11 +806,12 @@ test('knowledge opens its first space and hands the current document to the team
   try {
     await mount(); await pick(); await navTo('知识库');
     // A space is the landing page, with its own search and waiting card instead of the global feed.
-    expect(document.querySelector('.twui-kb-tree-title')?.textContent).toContain('Handbook');
+    expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
     expect(document.querySelector('.twui-kb-feed')).toBeNull();
     expect(document.querySelectorAll('.twui-kb-attention').length).toBeGreaterThan(0);
-    expect(document.querySelector('.twui-kb-tree-head [aria-label="修改建议"]')).toBeNull();
-    expect(document.querySelector('.twui-kb-tree-head [aria-label="提到我的"]')).toBeNull();
+    expect(document.querySelector('.twui-kb-tree')).toBeNull();
+    expect(document.querySelector('.twui-kb-page [aria-label="修改建议"]')).toBeNull();
+    expect(document.querySelector('.twui-kb-page [aria-label="提到我的"]')).toBeNull();
     const spaceHeader = document.querySelector('.twui-kb-head')!;
     for (const action of ['新建文档', '新建文件夹', '设置']) expect(spaceHeader.textContent).toContain(action);
     expect(spaceHeader.textContent).not.toContain('在控制台打开');
@@ -834,7 +835,7 @@ test('knowledge opens its first space and hands the current document to the team
     expect(document.querySelector('.twui-kb-card')?.textContent).toContain('待我处理');
     expect(document.querySelector('input[aria-label="问知识库"]')).toBeNull();
     expect(document.body.textContent).not.toContain('让智能体处理');
-    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-recent button')!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click(); });
     expect(document.body.textContent).toContain('这篇文档提到了你');
     expect(document.body.textContent).toContain('确认修改');
     // The test host has no editor chunk; an editable document still has no Edit/Done escape to a separate reading mode.
@@ -851,38 +852,29 @@ test('knowledge opens its first space and hands the current document to the team
       prompt: '团队知识文档《Runbook》（knowledge:d1@3）。\n\n请根据这篇文档回答，并注明依据的章节。\n\n我的问题：【在这里替换为你的问题】\n\n例如：\n- 这篇文档的核心要点是什么？\n- 按文档完成【具体任务】时，有哪些步骤和注意事项？\n- 哪些内容不清楚、前后矛盾或可能已经过时？', whenDraftExists: 'replace' });
     expect(document.querySelector('.twui-kb-agent')).toBeNull();
     expect(document.querySelector('input[aria-label="就这篇文档提问"]')).toBeNull();
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click(); });
+    expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
   } finally { sessionsById = {}; }
 });
 
-test('knowledge view options replace the home and trash toolbar shortcuts', async () => {
+test('space home holds the document tree and recently-deleted filter in one column', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
-    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] }
+    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString() }] }] }
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
     : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });
   await mount(); await pick(); await navTo('知识库');
-  const toolbar = document.querySelector('.twui-kb-tree-head')!;
-
-  expect(toolbar.querySelector('[aria-label="知识库首页"]')).toBeNull();
-  expect(toolbar.querySelector('[aria-label="最近删除"]')).toBeNull();
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="视图选项"]')!.click(); });
+  expect(document.querySelector('.twui-kb-tree')).toBeNull();
+  expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
   const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
   expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
   await act(async () => { choices()[1]!.click(); });
   expect(document.querySelector('[role="menu"]')).toBeNull();
-  expect(document.querySelector('.twui-kb-tree-bar-label')?.textContent).toBe('最近删除');
-  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).toContain('Deleted runbook');
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="查找文档"]')!.click(); });
-  await input('input[aria-label="查找文档"]', 'no match');
-  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).not.toContain('Deleted runbook');
-  await input('input[aria-label="查找文档"]', 'runbook');
-  expect(document.querySelector('.twui-kb-deleted-tree')?.textContent).toContain('Deleted runbook');
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="结束查找"]')!.click(); });
-  await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="视图选项"]')!.click(); });
-  expect(choices()[1]!.getAttribute('aria-checked')).toBe('true');
-  await act(async () => { choices()[0]!.click(); });
-  expect(document.querySelector('.twui-kb-tree-bar-label')?.textContent).toBe('文档');
+  expect(document.querySelector('.twui-kb-page [aria-label="最近删除"]')?.textContent).toContain('Deleted runbook');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-page .twui-btn')!.click(); });
+  expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
 });
 
 test('the workbench shows what waits for the member in the team’s knowledge, and the team’s artifacts by list', async () => {

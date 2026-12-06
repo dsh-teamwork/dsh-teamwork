@@ -815,7 +815,7 @@ export const css = String.raw`
 .twui-artifact-people > li:hover { background: var(--twui-hover); }
 /* Knowledge as the console lays it out: the space's tree in a column, the page beside it; the home alone. */
 .twui-kb { container: twui-kb / inline-size; }
-.twui-kb-grid { display: grid; grid-template-columns: 256px minmax(0, 1fr); align-items: start; }
+.twui-kb-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .twui-kb-grid:not([data-home]) { min-height: 100cqh; }
 /* The home is a page as the panel's others: under its header, the shell's padding, across the width. */
 .twui-kb-grid[data-home] { grid-template-columns: minmax(0, 1fr); }
@@ -827,6 +827,7 @@ export const css = String.raw`
   .twui-kb-grid { grid-template-columns: minmax(0, 1fr); }
   .twui-kb-tree { position: static; height: auto; border-right: 0; border-bottom: 0.5px solid var(--twui-border); }
 }
+.twui-kb-space-documents ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-tree ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .twui-kb-tree section { display: grid; gap: 2px; }
 .twui-kb-row, .twui-kb-space { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 28px; padding: 3px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
@@ -982,8 +983,15 @@ export const css = String.raw`
 .twui-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .twui-kb-editbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; background: var(--twui-bg); border-bottom: 1px solid var(--twui-border); font-size: 12px; }
 .twui-kb-editbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
+.twui-agent-inline, .twui-agent-fab { display: contents; }
 .twui-agent-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 10px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); }
 .twui-agent-menu > .twui-subtle { margin-inline-end: auto; }
+.twui-agent-menu[data-floating] { position: fixed; right: 28px; bottom: 76px; z-index: 5; box-sizing: border-box; width: min(360px, calc(100vw - 32px)); padding: 12px; background: var(--twui-surface); box-shadow: var(--dsw-elevation-prominent, 0 8px 28px color-mix(in srgb, var(--twui-fg) 18%, transparent)); }
+.twui-agent-menu[data-floating] > .twui-subtle { flex-basis: 100%; margin: 0 0 4px; }
+@media (max-width: 720px) {
+  .twui-agent-fab > .twui-kb-doc-ask { right: 16px; bottom: 16px; }
+  .twui-agent-menu[data-floating] { right: 16px; bottom: 64px; }
+}
 .twui-kb-conflict { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--twui-warning); border-radius: var(--twui-radius-md); background: var(--twui-surface-muted); font-size: 13px; }
 .twui-kb-conflict p { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
 .twui-kb-conflict .twui-kb-editbar-actions { margin-inline-start: 0; }
