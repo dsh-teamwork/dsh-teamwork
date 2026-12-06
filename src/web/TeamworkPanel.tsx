@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel,
+  Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel, ProviderMark,
   DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, StepMark, UIRoot, type IconName, type Tone,
 } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
@@ -227,6 +227,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
   const [artifactView, setArtifactView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
   const [artifactQuery, setArtifactQuery] = useState('');
+  const [usageRevision, setUsageRevision] = useState(0);
   const [selectedTeam, setTeam] = useState('');
   const browsed = state?.authenticated
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
@@ -377,8 +378,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' || shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
-        actions={shown === 'home' ? <Button size="sm" variant="ghost" icon="laptop" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
+        meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' || shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <Button size="sm" variant="ghost" icon="laptop" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
@@ -425,7 +426,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} /></Agent.Provider>
-          : shown === 'usage' && browsed ? <div className="twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
+          : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
@@ -861,49 +862,56 @@ function TeamWorkspace({ team, dsh, renderFactorySlot, run }: { team: PanelState
  * The member's own use of one team, as the web console's My usage shows it: what they spent there in the last 30
  * days and on which models, and their budget with the limits near their end.
  */
-function TeamUsage({ team, locale }: { team: PanelState['teams'][number]; locale: string }) {
+function TeamUsage({ team, locale, revision }: { team: PanelState['teams'][number]; locale: string; revision: number }) {
   const t = useT();
+  const [period, setPeriod] = useState(30);
+  const [attempt, setAttempt] = useState(0);
   const [usage, setUsage] = useState<PanelTeamUsage | null>();
   const [failure, setFailure] = useState<string>();
   useEffect(() => {
     let alive = true;
-    api.teamUsage(team.id).then(next => { if (alive) setUsage(next); }, error => { if (alive) { setUsage(null); setFailure(describe(t, error)); } });
+    setUsage(undefined); setFailure(undefined);
+    api.teamUsage(team.id, period).then(next => { if (alive) setUsage(next); }, error => { if (alive) { setUsage(null); setFailure(describe(t, error)); } });
     return () => { alive = false; };
-  }, [team.id]);
-  const unavailable = <div className="twui-stack" style={{ gap: 4 }}><p className="twui-muted">{t('team.usageUnavailable')}</p>{failure && <p className="twui-subtle">{failure}</p>}</div>;
-  return <>
-    <DetailSection title={t('team.usageTitle')}
-      action={usage ? <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${team.consoleUrl}/my-usage`)}>{t('team.usageDetail')}</Button> : undefined}>
-      {usage === undefined ? <UsageSkeleton />
-        : usage === null ? unavailable
-        : <><UsageTotals usage={usage} /><UsageDaily usage={usage} /></>}
-    </DetailSection>
-
-    {usage && <DetailSection title={t('team.byModel')} count={usage.sources.length || undefined}>
-      {usage.sources.length === 0
-        ? <p className="twui-muted">{t('team.noUsage')}</p>
-        : <DefinitionList items={usage.sources.slice(0, 8).map(source => [
-            source.labels[locale] ?? source.name,
-            <span key="value" style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{t('team.pointsCount', { points: formatPoints(source.points, t.locale) })} <span className="twui-subtle">· {t('team.callsCount', { count: source.calls })}</span></span>,
-          ] as const)} />}
-    </DetailSection>}
-
-    <DetailSection title={t('team.budgetTitle')}>
-      {usage === undefined ? <UsageSkeleton />
-        : usage === null ? unavailable
-        : <ul className="twui-setting-rows">
-            <SettingRow title={budgetLabel(t, usage.budget)} description={usage.budget.resetAt ? t('team.budgetReset', { time: shortTime(t, usage.budget.resetAt) }) : undefined} />
-            {usage.nearLimit.length > 0 && <li className="twui-stack" style={{ gap: 8, paddingTop: 12 }}>
-              {usage.nearLimit.map(limit => (
-                <Notice key={`${limit.scope}:${limit.period}:${limit.threshold}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>
-                  {t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}
-                </Notice>
-              ))}
-            </li>}
-          </ul>}
-    </DetailSection>
-  </>;
+  }, [team.id, period, attempt, revision]);
+  const date = (at: string) => new Intl.DateTimeFormat(t.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  return <div className="twui-usage">
+    {usage === null ? <div role="alert" className="twui-stack"><p>{t('team.usageUnavailable')}</p>{failure && <p className="twui-subtle">{failure}</p>}<Button onClick={() => setAttempt(n => n + 1)}>{t('common.retry')}</Button></div>
+      : usage === undefined ? <UsageSkeleton /> : <>
+        {(usage.budget.state !== 'unlimited' || usage.budget.tokenLimited || usage.nearLimit.length > 0) && <Card><div className="twui-usage-toolbar"><div className="twui-stack" style={{ gap: 4 }}><h3>{t('team.budgetTitle')}</h3><p className="twui-subtle">{t('team.currentQuota')}</p></div><strong>{budgetLabel(t, usage.budget)}</strong></div>
+          {usage.budget.resetAt && <p className="twui-muted">{t('team.budgetReset', { time: date(usage.budget.resetAt) })}</p>}
+          {usage.nearLimit.map(limit => <Notice key={`${limit.scope}:${limit.period}`} tone={limit.threshold >= 100 ? 'danger' : 'warning'}>{t('team.nearLimit', { who: t(`team.scope.${limit.scope}`), period: t(`team.period.${limit.period}`), threshold: String(limit.threshold) })}</Notice>)}
+        </Card>}
+      </>}
+    <div className="twui-usage-toolbar"><div className="twui-usage-periods" role="group" aria-label={t('team.periodLabel')}>{[7, 30, 90].map(n => <button key={n} type="button" className="twui-usage-period" aria-pressed={period === n} onClick={() => setPeriod(n)}>{t('team.periodDays', { count: n })}</button>)}</div>
+      {usage && <p className="twui-subtle">{date(usage.since)} – {usage.until ? date(usage.until) : t('team.now')} · {usage.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}</p>}</div>
+    {usage && <>
+      <UsageTotals usage={usage} />
+      <UsageDaily key={period} usage={usage} />
+      <UsageTable title={t('team.byComputer')} description={t('team.computerHint')} emptyText={usage.computers === undefined ? t('team.computersUnavailable') : undefined} rows={(usage.computers ?? []).map((r, i) => ({ ...r, key: `${r.id}:${i}`, name: r.name || t(r.id ? 'team.unnamedComputer' : 'team.unknownComputer') }))} />
+      <UsageTable title={t('team.byModel')} rows={usage.sources.map((r, i) => ({ ...r, key: String(i), name: r.labels[locale] ?? r.name, model: r.kind === 'model' }))} />
+    </>}
+  </div>;
 }
+
+type UsageRow = { key: string; name: string; calls: number; points: string; input?: number; output?: number; model?: boolean };
+function UsageTable({ title, description, rows, emptyText }: { title: string; description?: string; rows: UsageRow[]; emptyText?: string }) {
+  const t = useT();
+  const number = new Intl.NumberFormat(t.locale);
+  const points = rows.reduce((n, row) => n + Number(row.points), 0), calls = rows.reduce((n, row) => n + row.calls, 0);
+  return <Card padding={0}><div className="twui-usage-table">
+    <div className="twui-usage-table-head"><h2>{title}</h2>{description && <p className="twui-subtle">{description}</p>}</div>
+    {rows.length === 0 ? <p className="twui-usage-empty">{emptyText ?? t('team.noUsage')}</p> : <div className="twui-usage-table-wrap"><table aria-label={title}><thead><tr>
+      <th scope="col">{title}</th>{[t('team.points'), t('team.calls'), t('team.input'), t('team.output')].map(label => <th key={label} scope="col" className="twui-usage-number">{label}</th>)}
+    </tr></thead><tbody>{rows.map(row => {
+      const share = points > 0 ? Number(row.points) / points : calls > 0 ? row.calls / calls : 0;
+      return <tr key={row.key}><td className="twui-usage-name"><span className="twui-usage-model">{row.model && <ProviderMark name={row.name} />}<strong>{row.name}</strong></span><div className="twui-usage-track" aria-hidden="true"><span style={{ width: `${share * 100}%` }} /></div></td>
+        <td className="twui-usage-number twui-usage-points">{usagePoints(row.points, t.locale)}</td><td className="twui-usage-number">{number.format(row.calls)}</td><td className="twui-usage-number">{number.format(row.input ?? 0)}</td><td className="twui-usage-number">{number.format(row.output ?? 0)}</td></tr>;
+    })}</tbody></table><p className="twui-usage-note">{t(points > 0 ? 'team.sharePoints' : 'team.shareCalls')}</p></div>}
+  </div></Card>;
+}
+
+function usagePoints(value: string, locale: string) { return Number(value) > 0 && Number(value) < 1 ? '<1' : formatPoints(value, locale); }
 
 /**
  * A point amount as a whole number, rounded half up and grouped for the reader, as the web console shows it
@@ -924,14 +932,14 @@ function UsageTotals({ usage }: { usage: PanelTeamUsage }) {
   const number = new Intl.NumberFormat(t.locale);
   const { totals } = usage;
   const cells = [
-    { label: t('team.calls'), value: number.format(totals.calls), note: totals.unpriced > 0 ? t('team.unpriced', { count: totals.unpriced }) : t('team.callsNote') },
-    { label: t('team.points'), value: formatPoints(totals.points, t.locale), note: t('team.pointsNote') },
+    { label: t('team.points'), value: usagePoints(totals.points, t.locale), note: t('team.pointsNote') },
+    { label: t('team.calls'), value: number.format(totals.calls), note: t('team.callsNote') },
     { label: t('team.input'), value: number.format(totals.input), note: t('team.inputNote', { cached: number.format(totals.cacheRead) }) },
     { label: t('team.output'), value: number.format(totals.output), note: t('team.outputNote', { reasoning: number.format(totals.reasoning) }) },
   ];
   // A one-pixel gap over the border colour draws the dividers however the tiles wrap.
   return (
-    <dl className="twui-card" style={{ margin: 0, overflow: 'hidden', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 1, background: 'var(--twui-border)' }}>
+    <dl className="twui-card" style={{ margin: 0, padding: 0, overflow: 'hidden', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 1, background: 'var(--twui-border)' }}>
       {cells.map(cell => (
         <div key={cell.label} className="twui-stack" style={{ gap: 2, padding: 16, background: 'var(--twui-surface)' }}>
           <dt className="twui-muted">{cell.label}</dt>
@@ -951,49 +959,24 @@ function UsageDaily({ usage }: { usage: PanelTeamUsage }) {
   const t = useT();
   const [active, setActive] = useState<number | null>(null);
   const { days } = usage;
-  const values = days.map(day => Number(day.points));
+  const [metric, setMetric] = useState<'points' | 'calls' | null>(null);
+  const selected = metric ?? (Number(usage.totals.points) > 0 ? 'points' : 'calls');
+  const values = days.map(day => Number(day[selected]));
   const max = Math.max(0, ...values);
   const date = new Intl.DateTimeFormat(t.locale, { month: 'short', day: 'numeric' });
   const label = (day: string) => date.format(new Date(`${day}T00:00:00`));
   const shown = active === null ? undefined : days[active];
-  const ticks = days.length === 0 ? [] : [0, Math.floor((days.length - 1) / 2), days.length - 1];
-  return (
-    <Card>
-      <div className="twui-stack" style={{ gap: 12 }}>
-        <div className="twui-row" style={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-          <h4 style={{ fontSize: 14, fontWeight: 600 }}>{t('team.daily')}</h4>
-          <p aria-live="polite" style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>
-            {shown
-              ? <><span style={{ fontWeight: 600 }}>{t('team.pointsCount', { points: formatPoints(shown.points, t.locale) })}</span> <span className="twui-muted">{t('team.dayDetail', { day: label(shown.day), count: shown.calls })}</span></>
-              : <span className="twui-muted">{t('team.peak', { points: formatPoints(max, t.locale) })}</span>}
-          </p>
-        </div>
-        {max === 0 ? <p className="twui-muted" style={{ padding: '32px 0', textAlign: 'center' }}>{t('team.noUsage')}</p> : <div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 140, borderBottom: '1px solid var(--twui-border)' }} onPointerLeave={() => setActive(null)}>
-            {days.map((day, i) => (
-              <button
-                key={day.day}
-                type="button"
-                aria-label={`${label(day.day)}: ${t('team.pointsCount', { points: formatPoints(day.points, t.locale) })}, ${t('team.callsCount', { count: day.calls })}`}
-                onPointerEnter={() => setActive(i)}
-                onFocus={() => setActive(i)}
-                onBlur={() => setActive(null)}
-                style={{ flex: '1 1 0', minWidth: 0, height: '100%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 0, border: 0, background: 'none', cursor: 'default' }}
-              >
-                {/* At most 24px wide, rounded at its tip and square on the baseline; the hit area is the whole column. */}
-                <span style={{ width: '100%', maxWidth: 24, height: `${(values[i]! / max) * 100}%`, borderRadius: '4px 4px 0 0', background: 'var(--twui-accent)', opacity: active === i ? 1 : 0.75 }} />
-              </button>
-            ))}
-          </div>
-          <div className="twui-subtle" style={{ position: 'relative', height: 16, marginTop: 6 }}>
-            {ticks.map((i, n) => (
-              <span key={n} style={{ position: 'absolute', ...(n === 0 ? { left: 0 } : n === 1 ? { left: '50%', transform: 'translateX(-50%)' } : { right: 0 }) }}>{label(days[i]!.day)}</span>
-            ))}
-          </div>
-        </div>}
-      </div>
-    </Card>
-  );
+  const ticks = [...new Set([0, Math.floor((days.length - 1) / 2), days.length - 1])].filter(i => i >= 0);
+  return <Card padding={0}><div className="twui-usage-daily">
+    <div className="twui-usage-daily-head"><h2>{t('team.daily')}</h2><div role="group" aria-label={t('team.trendMetric')} className="twui-usage-metrics">{(['points', 'calls'] as const).map(m => <button key={m} type="button" className="twui-usage-metric" aria-pressed={selected === m} onClick={() => { setMetric(m); setActive(null); }}>{t(m === 'points' ? 'team.points' : 'team.calls')}</button>)}</div></div>
+    <p className="twui-usage-readout" aria-live="polite">{shown ? <><strong>{t('team.pointsCount', { points: usagePoints(shown.points, t.locale) })}</strong> <span>{t('team.dayDetail', { day: label(shown.day), count: shown.calls })}</span></> : t('team.trendHint')}</p>
+    {max === 0 ? <p className="twui-usage-empty">{t(usage.sources.length === 0 ? 'team.noUsage' : selected === 'points' ? 'team.zeroPoints' : 'team.zeroCalls')}</p> : <>
+      <div className="twui-usage-chart" onPointerLeave={() => setActive(null)}>{days.map((day, i) => <button key={day.day} type="button" className="twui-usage-day" aria-label={`${label(day.day)}: ${t('team.pointsCount', { points: usagePoints(day.points, t.locale) })}, ${t('team.callsCount', { count: day.calls })}`} onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} onClick={() => setActive(i)}>
+        <span className="twui-usage-bar" style={{ height: `${values[i]! / max * 100}%`, opacity: active === i ? 1 : 0.75 }} />
+      </button>)}</div>
+      <div className="twui-usage-ticks">{ticks.map(i => <span key={i}>{label(days[i]!.day)}</span>)}</div>
+    </>}
+  </div></Card>;
 }
 
 /** A picked workspace's folder. One just added reaches DSH's list a moment after the menu reports it, so wait a little. */

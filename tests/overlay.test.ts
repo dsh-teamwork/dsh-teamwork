@@ -180,17 +180,19 @@ test('a team’s usage for its settings page reads the member’s own summary an
     client.beginLogin(); await client.completeLogin('code'); await client.sync();
     await expect(client.teamUsage('other')).rejects.toThrow();
     const usage = await client.teamUsage('team1');
-    expect(usage).toEqual({ since: summary.since, budget, nearLimit: [{ scope: 'member', period: 'month', threshold: 80 }],
+    expect(usage).toEqual({ since: expect.any(String), until: expect.any(String), timezone: 'UTC', computers: undefined, budget, nearLimit: [{ scope: 'member', period: 'month', threshold: 80 }],
       totals: { calls: 13, points: '3.5', unpriced: 1, input: 2400, cacheRead: 800, output: 600, reasoning: 200 }, days: stats.days,
-      sources: [{ kind: 'model', name: 'Claude Opus', labels: {}, calls: 12, points: '3.5' }, { kind: 'meter', name: 'cloud.computer', labels: {}, calls: 1, points: '0' }] });
+      sources: [{ kind: 'model', name: 'Claude Opus', labels: {}, calls: 12, points: '3.5', input: 1, output: 1 }, { kind: 'meter', name: 'cloud.computer', labels: {}, calls: 1, points: '0', input: 0, output: 0 }] });
     // Both reads are the caller's own: the summary's default scope, and the stats named for the caller, since an
     // admin's stats are otherwise the whole team's. The stats cover the summary's period, in this computer's days.
     const reads = asked.filter(u => u.includes('/api/teams/team1/'));
     expect(reads[0]).toBe('https://example.com/api/teams/team1/summary');
     const statsRead = new URL(reads[1]!);
     expect(statsRead.pathname).toBe('/api/teams/team1/usage/stats');
-    expect(Object.fromEntries(statsRead.searchParams)).toEqual({ userId: 'me', since: summary.since, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    expect(Object.fromEntries(statsRead.searchParams)).toEqual({ userId: 'me', since: usage.since, until: usage.until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     expect(reads).toHaveLength(2);
+    expect(Math.abs(Date.parse(usage.until!) - Date.parse(usage.since) - 30 * 86400000)).toBeLessThan(50);
+    await expect(client.teamUsage('team1', 365)).rejects.toThrow('Invalid usage period');
     // A failure says which read and how, for the panel to show.
     summaryStatus = 403;
     await expect(client.teamUsage('team1')).rejects.toThrow('(teams/team1/summary: HTTP 403)');

@@ -77,7 +77,7 @@ async function attachKnowledge(teamId: string, documentId: string, file: File): 
 
 export const api = {
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
-  teamUsage: (teamId: string) => call<PanelTeamUsage>('team-usage', { teamId }),
+  teamUsage: (teamId: string, days = 30) => call<PanelTeamUsage>('team-usage', { teamId, days }),
   profile: () => call<PanelProfile>('profile'),
   state: (sessionId: string | undefined) => call<PanelState>('state', { sessionId }),
   login: () => call<{ url: string; automatic: boolean }>('login'),

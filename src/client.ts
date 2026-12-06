@@ -574,8 +574,10 @@ export class TeamworkClient {
     if (epoch !== this.epoch || endpoint !== this.endpoint || this.token !== token) throw new Error(say('auth.changed'));
     return result;
   }
-  /** The member's own last 30 days in one team, for its settings page; dropped if the account changed meanwhile. */
-  async teamUsage(teamId: string): Promise<PanelTeamUsage> {
+  /** The member's own selected rolling period; current quota is read independently, and stale accounts are dropped. */
+  async teamUsage(teamId: string, days = 30): Promise<PanelTeamUsage> {
+    if (![7, 30, 90].includes(days)) throw new Error("Invalid usage period");
+    const until = new Date().toISOString(), since = new Date(Date.now() - days * 86400000).toISOString();
     if (!this.token || !this.snapshot?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
     const epoch = this.epoch, endpoint = this.endpoint, token = this.token;
     /** One read, its failure named by the route and what went wrong, so the panel can say why it has nothing. */
@@ -600,17 +602,19 @@ export class TeamworkClient {
     // An admin's stats are the whole team's unless they name a member: these are the caller's own. Days are this
     // computer's calendar days, as the web console counts them in the browser's.
     const count = z.number().int().nonnegative();
-    const query = new URLSearchParams({ userId: me.id, since: own.since, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-    const { totals, days, sources } = await read(`${team}/usage/stats?${query}`, z.object({
+    const query = new URLSearchParams({ userId: me.id, since, until, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+    const { totals, days: daily, sources, computers, timezone } = await read(`${team}/usage/stats?${query}`, z.object({
+      timezone: z.string().default(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"),
+      computers: z.array(z.object({ id: z.string(), name: z.string(), calls: count, points: pointsSchema, input: count, output: count })).optional(),
       totals: z.object({ calls: count, points: pointsSchema, unpriced: count, input: count, cacheRead: count, output: count, reasoning: count }),
       days: z.array(z.object({ day: z.string(), calls: count, points: pointsSchema })),
       sources: z.array(z.object({
         kind: z.enum(['model', 'meter']), name: z.string(), labels: z.record(z.string(), z.string()).nullable().default({}).transform(labels => labels ?? {}),
-        calls: count, points: pointsSchema,
+        calls: count, points: pointsSchema, input: count.optional(), output: count.optional(),
       })),
     }));
     if (epoch !== this.epoch || endpoint !== this.endpoint || this.token !== token) throw new Error(say('auth.changed'));
-    return { since: own.since, totals, days, sources, budget: own.budget, nearLimit: own.nearLimit.map(({ scope, period, threshold }) => ({ scope, period, threshold })) };
+    return { since, until, timezone, computers, totals, days: daily, sources, budget: own.budget, nearLimit: own.nearLimit.map(({ scope, period, threshold }) => ({ scope, period, threshold })) };
   }
   profile(): Promise<PanelProfile> {
     if (!this.token) return Promise.reject(new Error(say('auth.signedOut')));

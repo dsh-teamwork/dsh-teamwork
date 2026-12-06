@@ -337,13 +337,16 @@ export interface PanelSummary {
  */
 export interface PanelTeamUsage {
   since: string;
+  until?: string;
+  timezone?: string;
+  computers?: Array<{ id: string; name: string; calls: number; points: string; input: number; output: number }>;
   /** Points are decimal strings; calls without a price yet are counted in `unpriced` instead. Input includes cache
    * reads, and output includes reasoning. */
   totals: { calls: number; points: string; unpriced: number; input: number; cacheRead: number; output: number; reasoning: number };
   /** Every calendar day of the period on this computer, oldest first, spent on or not. */
   days: Array<{ day: string; calls: number; points: string }>;
   /** Most points first; a meter's `labels` name it in each language its edition registered. */
-  sources: Array<{ kind: 'model' | 'meter'; name: string; labels: Record<string, string>; calls: number; points: string }>;
+  sources: Array<{ kind: 'model' | 'meter'; name: string; labels: Record<string, string>; calls: number; points: string; input?: number; output?: number }>;
   budget: PanelQuota;
   nearLimit: Array<{ scope: 'team' | 'member' | 'provider'; period: 'day' | 'month'; threshold: number }>;
 }
@@ -360,7 +363,7 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export interface PanelOps {
   summary(teamId: string): Promise<PanelSummary>;
-  teamUsage(teamId: string): Promise<PanelTeamUsage>;
+  teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
   profile(): Promise<PanelProfile>;
   updateProfile(input: { name?: string | null; locale: Locale }): Promise<PanelProfile>;
   state(sessionId: string | undefined): Promise<PanelState>;
@@ -549,7 +552,10 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('state', (body) => ops.state(session(body))),
     post('profile', () => ops.profile()),
     post('summary', (body) => ops.summary(text(body.teamId, 'field.team'))),
-    post('team-usage', (body) => ops.teamUsage(text(body.teamId, 'field.team'))),
+    post('team-usage', (body) => {
+      if (body.days !== undefined && ![7, 30, 90].includes(Number(body.days))) throw new Error('Invalid usage period');
+      return ops.teamUsage(text(body.teamId, 'field.team'), body.days === undefined ? undefined : Number(body.days));
+    }),
     post('update-profile', (body) => {
       if (body.name !== undefined && body.name !== null && (typeof body.name !== 'string' || body.name.length > 80)) throw new Error(say('profile.nameTooLong'));
       if (body.locale !== 'en' && body.locale !== 'zh-CN') throw new Error(say('profile.badLocale'));

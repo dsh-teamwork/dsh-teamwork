@@ -721,7 +721,7 @@ export async function apply(ctx: Context, config: Config) {
   });
   const panel: PanelOps = {
     summary: teamId => client.summary(teamId),
-    teamUsage: teamId => client.teamUsage(teamId),
+    teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
       const synced = new Set(client.current()?.teams.find(t => t.teamId === teamId)?.configs.map(c => c.id) ?? []);
       const { configs, choices, members } = await client.catalog(teamId);

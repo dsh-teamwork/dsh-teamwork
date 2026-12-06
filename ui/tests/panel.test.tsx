@@ -321,8 +321,8 @@ test('My usage shows the member’s own use of the browsed team as the console d
     totals: { calls: 12, points: '1234.916349266', unpriced: 1, input: 24000, cacheRead: 8000, output: 6000, reasoning: 2000 },
     days: [{ day: '2026-11-19', calls: 2, points: '0.4' }, { day: '2026-11-20', calls: 10, points: '1234.516349266' }],
     sources: [
-      { kind: 'model', name: 'Claude Opus', labels: {}, calls: 10, points: '1234.5' },
-      { kind: 'meter', name: 'cloud.computer', labels: { 'zh-CN': '云电脑' }, calls: 2, points: '0.4' },
+      { kind: 'model', name: 'Claude Opus', labels: {}, calls: 10, points: '1234.5', input: 20000, output: 5000 },
+      { kind: 'meter', name: 'cloud.computer', labels: { 'zh-CN': '云电脑' }, calls: 2, points: '0.4', input: 0, output: 0 },
     ],
     budget: { remaining: '96.5', state: 'known', resetAt: '2026-12-01T00:00:00Z', tokenLimited: false, exhausted: false },
     nearLimit: [{ scope: 'member', period: 'month', threshold: 80 }],
@@ -335,19 +335,60 @@ test('My usage shows the member’s own use of the browsed team as the console d
   expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
   expect(document.body.textContent).toContain('开始工作');
   await navTo('我的用量');
-  expect(api.teamUsage).toHaveBeenCalledWith('a');
+  expect(api.teamUsage).toHaveBeenCalledWith('a', 30);
   const text = document.body.textContent!;
-  for (const shown of ['Alpha', '近 30 天', '1,235', '1 次尚无积分', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日积分', '单日最高 1,235 积分', 'Claude Opus', '1,235 积分 · 10 次', '云电脑', '0 积分 · 2 次', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
+  for (const shown of ['Alpha', '近 30 天', '1,235', '24,000', '其中缓存命中 8,000', '6,000', '其中推理 2,000', '每日用量', '当前额度', '按 DSH', 'Claude Opus', '云电脑', '<1', '预算剩余 97 积分', '你的本月预算已用 80%']) expect(text).toContain(shown);
+  const models = document.querySelectorAll('table[aria-label="按模型与服务"] tbody tr');
+  expect(models[0]?.textContent).toContain('20,000'); expect(models[0]?.textContent).toContain('5,000');
+  expect(models[1]?.textContent).toContain('云电脑');
+  expect(models[0]?.querySelector('.twui-provider-mark svg')).not.toBeNull();
+  expect(models[1]?.querySelector('.twui-provider-mark')).toBeNull();
+  expect(document.querySelector('.twui-shell-content > .twui-usage')).not.toBeNull();
+  expect(document.querySelector('.twui-usage-daily-head + .twui-usage-readout')).not.toBeNull();
+  expect(text).not.toContain('本期用量');
+  expect(document.querySelector('[role="group"][aria-label="时间范围"]')?.parentElement?.querySelector('p')?.textContent).toContain('2026');
+  expect(text.indexOf('当前额度')).toBeLessThan(text.indexOf('每日用量'));
+  expect(text.indexOf('每日用量')).toBeLessThan(text.indexOf('按 DSH'));
+  expect(text.indexOf('按 DSH')).toBeLessThan(text.indexOf('按模型与服务'));
   // Amounts are whole points everywhere on the page.
   expect(text).not.toMatch(/\d\.\d+ ?积分|1234\.9|96\.5/);
   // A meter shows by its name in the panel's language, never by its key.
   expect(text).not.toContain('cloud.computer');
 });
 
+test('My usage shows zero-point calls, DSH totals, period changes and retries without call details', async () => {
+  vi.mocked(api.teamUsage).mockResolvedValue({
+    since: '2026-11-06T00:00:00Z', until: '2026-12-06T00:00:00Z', timezone: 'UTC',
+    totals: { calls: 33, points: '0', unpriced: 0, input: 100, cacheRead: 80, output: 20, reasoning: 0 },
+    days: [{ day: '2026-12-05', calls: 33, points: '0' }],
+    sources: [{ kind: 'model', name: 'MiniMax', labels: {}, calls: 33, points: '0' }],
+    computers: [{ id: 'relay:one', name: 'My laptop', calls: 30, points: '0', input: 90, output: 18 }, { id: '', name: '', calls: 3, points: '0', input: 10, output: 2 }],
+    budget: { remaining: null, state: 'unlimited', resetAt: null, tokenLimited: false, exhausted: false }, nearLimit: [],
+  });
+  await mount(); await pick(); await navTo('我的用量');
+  expect(document.body.textContent).toContain('My laptop');
+  expect(document.body.textContent).toContain('未记录 DSH');
+  expect(document.body.textContent).not.toContain('没有调用');
+  expect(document.body.textContent).not.toContain('最近调用');
+  expect(document.body.textContent).not.toContain('当前额度');
+  expect(document.body.textContent).not.toContain('在 Web 控制台打开');
+  const header = document.querySelector('.twui-shell-header')!;
+  expect(header.querySelector('.twui-shell-meta')?.textContent).toBe('仅统计你在当前团队的用量');
+  expect(header.textContent).not.toContain('Demo');
+  expect(header.querySelector('.twui-shell-actions button')?.textContent).toBe('刷新');
+  expect(document.querySelector('.twui-usage-periods')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-usage-table')).toHaveLength(2);
+  expect(document.querySelector('button[aria-label*="33 次"]')).not.toBeNull();
+  await click('近 7 天'); expect(api.teamUsage).toHaveBeenLastCalledWith('a', 7);
+  vi.mocked(api.teamUsage).mockRejectedValueOnce(new Error('offline'));
+  await click('刷新'); expect(document.body.textContent).toContain('暂时读取不到');
+  await click('重试'); expect(document.body.textContent).toContain('My laptop');
+});
+
 test('My usage says so when the usage cannot be read, and why', async () => {
   vi.mocked(api.teamUsage).mockRejectedValue(new Error('团队摘要暂不可用。 (teams/b/usage/stats: HTTP 403)'));
   await mount(); await settingsOf('Beta'); await navTo('我的用量');
-  expect(api.teamUsage).toHaveBeenCalledWith('b');
+  expect(api.teamUsage).toHaveBeenCalledWith('b', 30);
   expect(document.body.textContent).toContain('暂时读取不到');
   expect(document.body.textContent).toContain('teams/b/usage/stats: HTTP 403');
 });

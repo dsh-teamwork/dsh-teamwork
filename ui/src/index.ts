@@ -14,3 +14,4 @@ export { Banner, Card, Confirm, DefinitionList, DetailHeader, DetailSection, Dis
 export { css, STYLE_ELEMENT_ID } from './styles.js';
 export { Select, type SelectOption } from './select.js';
 export { Tooltip, type TooltipSide } from './tooltip.js';
+export { ProviderMark } from './provider-mark.js';
