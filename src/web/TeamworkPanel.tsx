@@ -14,7 +14,7 @@ import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
-import { TeamArtifacts } from './Artifacts.js';
+import { TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 
 type Tab = 'presets' | 'plugins';
@@ -26,7 +26,7 @@ type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => st
 const REFRESH_MS = 5000;
 const SUMMARY_MS = 30000;
 // Restore browsing context when DSH unmounts the panel to show a conversation.
-const views = new Map<string, { team: string; tab: Tab; query: string; page: Page; section: Section; knowledgeView: KnowledgeView }>();
+const views = new Map<string, { team: string; tab: Tab; query: string; page: Page; section: Section; knowledgeView: KnowledgeView; artifactView: ArtifactView }>();
 
 const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   ready: ['plugin.ready', 'success'],
@@ -216,7 +216,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [page, setPage] = useState<Page>('home');
   const [section, setSection] = useState<Section>('account');
   const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
-  const [artifactStage, setArtifactStage] = useState(false);
+  const [artifactView, setArtifactView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
   const [selectedTeam, setTeam] = useState('');
   const browsed = state?.authenticated
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
@@ -241,7 +241,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     identity.current = undefined;
     restoringKnowledge.current = undefined;
     touched.current = false;
-    setProfile(undefined); setPage('home'); setTeam(''); setQuery(''); setArtifactStage(false);
+    setProfile(undefined); setPage('home'); setTeam(''); setQuery(''); setArtifactView({ kind: 'list', list: 'mine' });
   }, [authenticated, server]);
   useEffect(() => {
     setProfileError(undefined);
@@ -268,6 +268,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
       restoringKnowledge.current = restore ? { team: chosen, view: restore.knowledgeView } : undefined;
       setPage(restore?.page ?? 'home'); setSection(restore?.section ?? 'account');
       setKnowledgeView(restore?.knowledgeView ?? { kind: 'home' });
+      setArtifactView(restore?.artifactView ?? { kind: 'list', list: 'mine' });
       setTeam(chosen);
       if (saved === null && teams.length > 1) setPage('choose');
     }).catch(error => { if (!cancelled) setProfileError(error); });
@@ -275,12 +276,11 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   }, [authenticated, server, profileAttempt]);
 
   useEffect(() => {
-    if (profile && identity.current) views.set(identity.current, { team, tab, query, page, section, knowledgeView });
-  }, [profile, team, tab, query, page, section, knowledgeView]);
+    if (profile && identity.current) views.set(identity.current, { team, tab, query, page, section, knowledgeView, artifactView });
+  }, [profile, team, tab, query, page, section, knowledgeView, artifactView]);
 
   const navigate = (next: Page) => {
     touched.current = true;
-    if (next !== 'artifacts') setArtifactStage(false);
     setPage(next);
   };
   // The knowledge page's own page, which the side navigation opens; another team starts at its home.
@@ -295,7 +295,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   /** Opens a section of the settings; the account's profile is read again there. */
   const openSettings = (next: Section) => {
     touched.current = true;
-    setArtifactStage(false);
     if (next === 'account' && profile) setProfileAttempt(n => n + 1);
     setSection(next); setPage('settings');
   };
@@ -303,7 +302,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   /** Shows team `id` on the page that is open. */
   const selectTeam = (id: string) => {
     touched.current = true;
-    setArtifactStage(false);
+    setArtifactView({ kind: 'list', list: 'mine' });
     setTeam(id); setPage(current => current === 'choose' ? 'home' : current); setQuery('');
     if (profile) try { localStorage.setItem(teamKey(server!, profile.id), id); } catch { /* Selection remains usable without persistence. */ }
   };
@@ -362,7 +361,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && artifactStage && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
+      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
         meta={shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
@@ -411,7 +410,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => openSettings('teams')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} onStageChange={setArtifactStage} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} /></Agent.Provider>
           : shown === 'usage' && browsed ? <div className="twui-detail-sections"><TeamUsage key={`usage:${team}`} team={browsed} locale={locale} /></div>
           : <div className="twui-columns">
               <div>

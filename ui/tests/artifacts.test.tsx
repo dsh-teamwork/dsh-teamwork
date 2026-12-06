@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { PanelArtifactList, PanelState } from '../../src/panel.js';
+import { TeamArtifacts, type ArtifactView } from '../../src/web/Artifacts.js';
+import { api } from '../../src/web/api.js';
+import { Agent, type AgentEntry } from '../../src/web/common.js';
+import { Words, words } from '../../src/web/messages.js';
+
+vi.mock('../../src/web/api.js', async original => ({
+  HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable,
+  setRequestLocale: vi.fn(),
+  api: { artifacts: vi.fn(), artifactView: vi.fn(), team: vi.fn() },
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const author = { id: 'me', name: 'Ada', handle: 'ada', image: null };
+const owner = { ...author };
+const updatedBy = { id: 'u2', name: 'Kim', handle: 'kim', image: null };
+const mine: PanelArtifactList = {
+  artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner, currentVersion: 4, updatedAt: new Date(Date.now() - 10 * 60000).toISOString(), updatedBy, via: null }],
+  next: null,
+  counts: { mine: 1, shared: 1, all: 2 },
+};
+const shared: PanelArtifactList = {
+  artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u3', name: null, handle: 'lee', image: null }, currentVersion: 2, updatedAt: new Date(Date.now() - 30 * 60000).toISOString(), updatedBy, via: 'team' }],
+  next: null,
+  counts: { mine: 1, shared: 1, all: 2 },
+};
+const detail = {
+  id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team' as const, owner, currentVersion: 2,
+  updatedAt: new Date().toISOString(), access: 'owner' as const, members: [],
+  versions: [2, 1].map(number => ({ number, author, createdAt: new Date(Date.now() - number * 3600000).toISOString(), note: `Version ${number} note`, actor: 'agent' as const, client: 'dsh', computer: 'this-box', sessionId: `session-${number}`, size: 100 })),
+};
+const state: PanelState = {
+  locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
+  sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
+  teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }],
+  presets: [], models: [], plugins: [],
+};
+
+let root: ReturnType<typeof createRoot>;
+let openSource: ReturnType<typeof vi.fn>;
+let agent: AgentEntry;
+const notify = vi.fn();
+const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clipboard.writeText.mockResolvedValue(undefined);
+  vi.stubGlobal('open', vi.fn());
+  vi.mocked(api.artifacts).mockResolvedValue(mine);
+  vi.mocked(api.artifactView).mockImplementation(async (_team, id, version) => ({ path: `/teamwork-a/${id}/${version}/`, origin: null, expiresAt: new Date(Date.now() + 3600000).toISOString() }));
+  vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/activity') ? { entries: [] } : detail);
+  openSource = vi.fn();
+  agent = { start: vi.fn(), session: id => id.startsWith('session-') ? { title: 'Source session', open: openSource } : undefined };
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  document.body.innerHTML = '';
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+async function flush() { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); }
+function ControlledArtifacts() {
+  const [view, setView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
+  return <TeamArtifacts state={state} team="a" notify={notify} view={view} onView={setView} />;
+}
+async function renderArtifacts() {
+  const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+  await act(async () => root.render(<Words.Provider value={words('zh-CN')}><Agent.Provider value={agent}>
+    <ControlledArtifacts />
+  </Agent.Provider></Words.Provider>));
+  await flush();
+}
+async function press(label: string) {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.getAttribute('aria-label') === label || item.textContent?.trim() === label);
+  expect(button, label).toBeTruthy();
+  await act(async () => { button!.click(); await Promise.resolve(); });
+  await flush();
+}
+
+test('list rows name the last editor and grid cards lazily draw the current version', async () => {
+  await renderArtifacts();
+  expect(document.body.textContent).not.toContain('在控制台打开');
+  const row = document.querySelector('.twui-artifact-row')!;
+  expect(row.textContent).toContain('Q4 report');
+  expect(row.textContent).toContain('版本 4 · Kim');
+  expect(row.querySelectorAll('.twui-artifact-row-meta .twui-badge')).toHaveLength(1);
+  expect(api.artifactView).not.toHaveBeenCalled();
+
+  await press('网格');
+  expect(localStorage.getItem('artifacts.layout')).toBe('grid');
+  expect(document.querySelector('.twui-artifact-grid')).not.toBeNull();
+  expect(document.querySelector('.twui-artifact-row')).toBeNull();
+  expect(api.artifactView).toHaveBeenCalledWith('a', 'art_1', 4);
+  expect(document.querySelector('.twui-artifact-preview iframe')).not.toBeNull();
+  expect(document.querySelector('.twui-artifact-preview iframe')?.getAttribute('tabindex')).toBe('-1');
+});
+
+test('switching lists keeps the old rows visible and busy until the new answer arrives', async () => {
+  let answer!: (page: PanelArtifactList) => void;
+  vi.mocked(api.artifacts).mockImplementation(async (_team, list) => list === 'mine' ? mine : new Promise<PanelArtifactList>(resolve => { answer = resolve; }));
+  await renderArtifacts();
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(item => item.textContent === '共享给我的1')!;
+  await act(async () => { tab.click(); await Promise.resolve(); });
+  const list = document.querySelector('.twui-artifact-list')!;
+  expect(list.getAttribute('aria-busy')).toBe('true');
+  expect(list.textContent).toContain('Q4 report');
+
+  await act(async () => { answer(shared); await Promise.resolve(); });
+  await flush();
+  expect(document.querySelector('.twui-artifact-list')?.getAttribute('aria-busy')).toBe('false');
+  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('Roadmap');
+  expect(document.querySelector('.twui-artifact-list')?.textContent).not.toContain('Q4 report');
+  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('@lee · 全队');
+  expect(document.querySelector('.twui-artifact-list')?.textContent).toContain('版本 2 · Kim');
+  expect(document.querySelectorAll('.twui-artifact-row-meta .twui-badge')).toHaveLength(0);
+});
+
+test('the detail stage reuses its view, opens the source session and folds the information rail', async () => {
+  await renderArtifacts();
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
+  await flush();
+  expect(document.querySelector('.twui-artifact-page')).not.toBeNull();
+  expect(document.querySelector('.twui-artifact-workspace[data-rail]')).not.toBeNull();
+  expect(document.querySelector('.twui-artifact-rail')).not.toBeNull();
+  expect(api.artifactView).toHaveBeenCalledTimes(1);
+  expect(api.artifactView).toHaveBeenCalledWith('a', 'art_1', 2);
+  expect(document.querySelector('.twui-artifact-rail')?.textContent).toContain('Version 2 note');
+
+  expect(document.body.textContent).not.toContain('在会话里修改');
+  expect(document.body.textContent).not.toContain('在控制台打开');
+  await press('打开做出它的会话');
+  expect(openSource).toHaveBeenCalledTimes(1);
+
+  const fab = document.querySelector<HTMLButtonElement>('.twui-artifact-page > .twui-kb-doc-ask')!;
+  expect(fab.textContent).toBe('让智能体处理');
+  expect(fab.closest('.twui-artifact-actions')).toBeNull();
+  await press('让智能体处理');
+  expect(agent.start).toHaveBeenCalledTimes(1);
+  const prompt = vi.mocked(agent.start!).mock.calls[0]?.[0] ?? '';
+  expect(prompt).toContain('Q4 report');
+  expect(prompt).toContain('art_1');
+  expect(prompt).toContain('第 2 版');
+  expect(prompt.endsWith('\n\n')).toBe(true);
+  expect(document.querySelector('.twui-agent-menu')).toBeNull();
+  expect(document.body.textContent).not.toContain('用团队助手开一个会话');
+
+  await press('复制链接');
+  expect(clipboard.writeText).toHaveBeenCalledWith('https://example.com/teams/a/artifacts/art_1');
+  expect(notify).toHaveBeenCalledWith('链接已复制');
+  await press('在新标签页打开');
+  expect(window.open).toHaveBeenCalledWith(expect.stringContaining('/teamwork-a/art_1/2/'), '_blank', 'noopener');
+
+  await press('收起来历');
+  expect(document.querySelector('.twui-artifact-rail')).toBeNull();
+  expect(document.querySelector('.twui-artifact-workspace[data-rail]')).toBeNull();
+  await press('显示来历');
+  expect(document.querySelector('.twui-artifact-rail')).not.toBeNull();
+
+  await press('并排对比');
+  expect(document.querySelectorAll('.twui-artifact-compare-pane')).toHaveLength(2);
+  expect(api.artifactView).toHaveBeenCalledWith('a', 'art_1', 1);
+  expect(api.artifactView).toHaveBeenCalledTimes(2);
+  await press('恢复版本 1');
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/artifacts/art_1/versions/1/restore');
+});
+
+test('the first-run guide copies prompts, starts a local session and opens its unsaved sample', async () => {
+  vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: 0 } });
+  await renderArtifacts();
+  expect(document.querySelectorAll('.twui-artifact-first-steps > li')).toHaveLength(3);
+  expect(document.querySelectorAll('.twui-artifact-prompts > li')).toHaveLength(3);
+  expect(document.querySelector('.twui-artifact-sample-preview iframe')).not.toBeNull();
+
+  await press('复制提示词');
+  expect(clipboard.writeText).toHaveBeenCalledWith('把这周的 git 提交整理成一页周报，发布成共享页面');
+  await press('新建会话');
+  expect(agent.start).toHaveBeenCalledWith();
+  await press('打开示例');
+  expect(document.querySelector('.twui-artifact-page')?.textContent).toContain('增长周报');
+  expect(document.querySelector('.twui-artifact-rail')?.textContent).toContain('不会被保存');
+  await press('共享页面');
+  expect(document.querySelector('.twui-artifact-first')).not.toBeNull();
+});

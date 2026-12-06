@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), inbox: vi.fn(), artifacts: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), inbox: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -868,6 +868,7 @@ test('space home holds the document tree and recently-deleted filter in one colu
   await mount(); await pick(); await navTo('知识库');
   expect(document.querySelector('.twui-kb-tree')).toBeNull();
   expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
+  expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('Handbook');
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
   const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
   expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
@@ -919,6 +920,30 @@ test('the workbench shows what waits for the member in the team’s knowledge, a
   expect(shared).not.toContain('Q4 report');
   // An administrator also has the team's every artifact.
   expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('团队全部');
+});
+
+test('returns from a session to the last shared artifact detail', async () => {
+  const person = { id: 'me', name: 'Ada', handle: 'ada', image: null };
+  vi.mocked(api.artifacts).mockResolvedValue({
+    artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), updatedBy: person, via: null }],
+    next: null, counts: { mine: 1, shared: 0, all: 1 },
+  });
+  const detail = {
+    id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), access: 'owner', members: [],
+    versions: [{ number: 2, author: person, createdAt: new Date().toISOString(), note: 'Latest', actor: 'agent', client: 'dsh', computer: 'this-box', sessionId: 'source-session', size: 100 }],
+  };
+  vi.mocked(api.team).mockImplementation(async (_method, path) => path === 'teams/a/knowledge' ? { canCreateSpace: false }
+    : path.endsWith('/activity') ? { entries: [] } : path === 'teams/a/artifacts/art_1' ? detail : { members: [] });
+  vi.mocked(api.artifactView).mockResolvedValue({ path: '/teamwork-a/art_1/2/', origin: null, expiresAt: new Date(Date.now() + 3600000).toISOString() });
+  await mount(); await pick(); await navTo('共享页面');
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
+  expect(document.querySelector('.twui-artifact-page')?.getAttribute('aria-label')).toBe('Q4 report');
+
+  act(() => root.unmount());
+  await mount();
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(document.querySelector('.twui-artifact-page')?.getAttribute('aria-label')).toBe('Q4 report');
+  expect(document.querySelector('.twui-artifacts')).toBeNull();
 });
 
 test('DSH’s settings window holds Teamwork’s page: the account, the teams and their spaces, and devices; a team opens in the panel', async () => {
