@@ -68,6 +68,9 @@ export declare const snapshotSchema: z.ZodObject<{
                 requiredTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 optionalTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 systemPrompt: z.ZodDefault<z.ZodString>;
+                sandbox: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+                    "read-only": "read-only";
+                }>>>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -161,6 +164,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         }[] | undefined;
         requiredTools?: string[] | undefined;
         optionalTools?: string[] | undefined;
+        sandbox?: "read-only" | undefined;
     };
     id: string;
     name: string;
@@ -271,6 +275,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             }[] | undefined;
             requiredTools?: string[] | undefined;
             optionalTools?: string[] | undefined;
+            sandbox?: "read-only" | undefined;
         };
         id: string;
         name: string;
@@ -675,6 +680,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;
@@ -783,6 +789,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;
@@ -903,6 +910,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;

@@ -24,6 +24,8 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), t
     pluginDependencies: z.array(z.object({pluginConfigId:z.string().min(1),version:z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/)})).max(30).optional(),
     requiredTools: z.array(z.string().min(1)).optional(), optionalTools: z.array(z.string().min(1)).optional(),
     systemPrompt: z.string().default(''),
+    // A preset may start its sessions in DSH's read-only sandbox; a mode this plugin does not know is dropped.
+    sandbox: z.enum(['read-only']).optional().catch(undefined),
   }) }),
   z.object({ ...common, kind: z.literal('plugin'), data: pluginDataSchema }),
   // A skill published from an uploaded archive (platform docs/tech/team-catalogue.md); src/team-skills.ts installs it.

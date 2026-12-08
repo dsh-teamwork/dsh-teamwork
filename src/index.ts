@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { PresetContext } from './preset-context.js';
-import { PresetStamps, presetStampPath, sameRevision, toolReport, assertBlank } from './preset-session.js';
+import { PresetStamps, presetStampPath, sameRevision, startingSandbox, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
@@ -173,6 +173,7 @@ export async function apply(ctx: Context, config: Config) {
       builtin: item.builtin, description: item.data.description ?? '', instructions: item.data.instructions ?? '', outputDescription: item.data.outputDescription ?? '',
       pluginDependencies: item.data.pluginDependencies ?? [],
       requiredTools: item.data.requiredTools ?? [], optionalTools: item.data.optionalTools ?? [], systemPrompt: item.data.systemPrompt,
+      ...(item.data.sandbox ? { sandbox: item.data.sandbox } : {}),
       teamId: team.teamId, id: item.id, name: item.name, version: item.version,
     } }] }],
   }), () => {
@@ -264,7 +265,16 @@ export async function apply(ctx: Context, config: Config) {
   };
   // A stamp that fails to save is retaken on the session's next request; the session itself is unaffected.
   const keep = (write: Promise<void>) => { write.catch(error => ctx.logger.warn('Could not save the team preset version record: %s', (error as Error).message)); };
-  const stamp = (agent: Agent, preset: PresetContext) => keep(stamps.set(String(agent.id), preset));
+  const stamp = (agent: Agent, preset: PresetContext) => {
+    // A session that takes a read-only preset starts in DSH's read-only sandbox, recorded as the session's own
+    // `sandbox/mode` event as DSH's /permission records one (dsh-sandbox-policy's setSandboxMode); the member may relax it.
+    const mode = startingSandbox(stamps.get(String(agent.id)), preset);
+    if (mode) {
+      try { (agent.session as unknown as { append(type: string, data: unknown): unknown }).append('sandbox/mode', { mode }); }
+      catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
+    }
+    keep(stamps.set(String(agent.id), preset));
+  };
   const detail = (agent: Agent, preset: PresetContext, preview = false) => {
     const snapshot = client.current();
     const team = teamOf(snapshot, preset.id);

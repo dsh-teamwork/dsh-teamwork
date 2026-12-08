@@ -16,6 +16,8 @@ export interface PresetContext {
     }[];
     requiredTools: string[];
     optionalTools: string[];
+    /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */
+    sandbox?: 'read-only';
 }
 /** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
 export interface TeamworkService {

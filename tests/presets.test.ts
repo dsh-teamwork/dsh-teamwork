@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { snapshotSchema } from '../src/client.js';
-import { assertBlank, sameRevision, toolReport, PresetStamps, presetStampPath } from '../src/preset-session.js';
+import { assertBlank, sameRevision, startingSandbox, toolReport, PresetStamps, presetStampPath } from '../src/preset-session.js';
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -52,4 +52,19 @@ test('a preset pin resolves its approved historical plugin rather than the live 
  expect(pinnedPlugin(snapshot,'p','1.0.0')?.data.version).toBe('1.0.0');
  expect(pinnedPlugin(snapshot,'p','2.0.0')?.data.version).toBe('2.0.0');
  expect(pinnedPlugin(snapshot,'p','3.0.0')).toBeUndefined();
+});
+
+test('a read-only preset starts its session read-only once, and a later version leaves the member\'s choice', () => {
+  const preset = { teamId: 't', id: 'qa', sandbox: 'read-only' as const };
+  expect(startingSandbox(null, preset)).toBe('read-only');
+  expect(startingSandbox({ teamId: 't', id: 'other', version: 1 }, preset)).toBe('read-only');
+  expect(startingSandbox({ teamId: 't', id: 'qa', version: 1 }, preset)).toBeUndefined();
+  expect(startingSandbox(null, { teamId: 't', id: 'qa' })).toBeUndefined();
+});
+
+test('the snapshot keeps a read-only preset and drops a sandbox mode it does not know', () => {
+  const preset = (sandbox: string) => ({ teams: [{ teamId: 't', teamName: 'T', role: 'member', configs: [{ id: 'p', kind: 'preset', name: 'P', version: 1, data: { systemPrompt: '', sandbox } }] }] });
+  const data = (sandbox: string) => (snapshotSchema.parse(preset(sandbox)).teams[0]!.configs[0] as { data: { sandbox?: string } }).data.sandbox;
+  expect(data('read-only')).toBe('read-only');
+  expect(data('danger-full-access')).toBeUndefined();
 });
