@@ -28,7 +28,7 @@ import { api, TeamApiError } from './api.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
-  CommentsRail, DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, NewSpace, RenameFolder, SpaceSettings, useAct, useComments, type Notify,
+  CommentsRail, DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, RenameFolder, SpaceSettings, useAct, useComments, type Notify,
 } from './KnowledgeEdit.js';
 import { useT, type PanelMessage, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -65,7 +65,7 @@ type View = (
   | { kind: 'proposals'; id?: string }
   | { kind: 'mentions' }
   | { kind: 'deleted'; spaceId?: string }
-) & { newSpace?: boolean };
+);
 
 /** The address a link in a document is given, which the panel opens itself: `#teamwork-knowledge/{id}[/{anchor}]`. */
 const LINK = '#teamwork-knowledge/';
@@ -102,10 +102,12 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
  * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
  * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
  */
-export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace, sync }: {
+export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace, sync, onNewSpace, revision = 0 }: {
   state: PanelState; team: string; local: ReactNode; notify: Notify;
   view?: View; onView?(view: View): void; onPlace?(place: { spaceId: string; canCreateSpace: boolean }): void;
   sync(): Promise<unknown>;
+  onNewSpace(): void;
+  revision?: number;
 }) {
   const t = useT();
   const [ownView, setOwnView] = useState<View>({ kind: 'home' });
@@ -113,7 +115,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const setView = onView ?? setOwnView;
   setKnowledgeServer(state.server);
   const base = knowledgePath(team);
-  const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
+  const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base, revision]);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ proposals: Proposal[] }>('GET', `${base}/proposals`, { query: { state: 'pending' } }), [base]);
   const [mentions, reloadMentions] = useRead(() => api.team<{ documents: Found[] }>('GET', `${base}/mentions`), [base]);
   const [members] = useRead(() => api.team<{ members: Member[] }>('GET', `teams/${encodeURIComponent(team)}`).then(x => x.members), [team]);
@@ -139,7 +141,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
     </div>;
   }
 
-  const ctx: Ctx = { team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting, sync, mentions: mentions?.documents ?? [], reloadMentions };
+  const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting, sync, mentions: mentions?.documents ?? [], reloadMentions };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
     : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} />
@@ -152,13 +154,12 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
     <div className="twui-kb"><div className="twui-kb-grid" data-home={currentView.kind === 'home' ? '' : undefined}>
       <div className="twui-kb-page">{page}</div>
     </div></div>
-    {view.newSpace && tree.canCreateSpace && <NewSpace base={base} notify={notify}
-      onClose={() => setView({ ...view, newSpace: undefined })}
-      onMade={made => { reloadTree(); go({ kind: 'space', id: made }); void sync(); }} />}
+
   </>;
 }
 
 interface Ctx {
+  newSpace(): void;
   team: string;
   tree: KnowledgeTree;
   base: string;
@@ -332,7 +333,7 @@ function Home({ ctx }: { ctx: Ctx }) {
     <h2>{t('kb.emptyTitle')}</h2>
     <p>{t('kb.emptyHow')}</p>
     <p>{t(ctx.tree.canCreateSpace ? 'kb.noSpacesAdmin' : 'kb.noSpaces')}</p>
-    {ctx.tree.canCreateSpace && <Button variant="primary" icon="plus" onClick={() => ctx.go({ kind: 'home', newSpace: true })}>{t('kb.manage.newSpace')}</Button>}
+    {ctx.tree.canCreateSpace && <Button variant="primary" icon="plus" onClick={ctx.newSpace}>{t('kb.manage.newSpace')}</Button>}
   </section>;
 }
 

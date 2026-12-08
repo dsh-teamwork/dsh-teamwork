@@ -45,12 +45,14 @@ export function Panel({ header, nav, footer, children, label, centered = false }
  * `actions` above a scrolling, left-aligned body. On a narrow screen the
  * navigation folds to a rail of icons. It is the `UIRoot`.
  */
-export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, children }: {
+export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, actions, footer, bare = false, navCollapsed, children }: {
   /** Accessible name of the region. */
   label: string;
   /** Accessible name of the navigation column. */
   navLabel: string;
   navHead?: ReactNode;
+  /** Explicit rail state; absent preserves the responsive default. */
+  navCollapsed?: boolean;
   nav: ReactNode;
   navFoot?: ReactNode;
   title: ReactNode;
@@ -63,7 +65,7 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
   children: ReactNode;
 }) {
   return (
-    <UIRoot className="twui-shell" role="region" aria-label={label} data-bare={bare || undefined}>
+    <UIRoot className="twui-shell" role="region" aria-label={label} data-bare={bare || undefined} data-nav-collapsed={navCollapsed === undefined ? undefined : String(navCollapsed)}>
       <nav className="twui-shell-nav" aria-label={navLabel}>
         {navHead && <div className="twui-shell-nav-head">{navHead}</div>}
         <div className="twui-shell-nav-list">{nav}</div>
