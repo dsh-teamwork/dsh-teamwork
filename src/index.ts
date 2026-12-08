@@ -32,6 +32,7 @@ import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition 
 import { registerArtifactTool } from './artifact-tool.js';
 import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
+import { registerLoopTool } from './loop-tool.js';
 import { knowledgeGuide } from './preset-context.js';
 import { registerBundledSkills } from './bundled-skills.js';
 import { teamworkSearch } from './web-search.js';
@@ -518,6 +519,7 @@ export async function apply(ctx: Context, config: Config) {
   ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: activePreset }));
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: activePreset }));
+  ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: activePreset }));
   ctx.inject(['systemPrompt'], child => child.effect(() => child.systemPrompt.section({
     name: 'teamwork:knowledge', order: 95, text: () => {
       const teams = knowledge.teams(), names = new Map((client.current()?.teams ?? []).map(team => [team.teamId, team.teamName]));
