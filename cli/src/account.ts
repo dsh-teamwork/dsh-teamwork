@@ -3,8 +3,8 @@
  *
  * The CLI signs in through the plugin's flow, asking for a code for the CLI (`client=cli`), and keeps the token and
  * the server it belongs to in `account.json` in its directory, readable by this user alone. The token opens an
- * allow-list of routes and never the gateway: a harness's model calls take a gateway key, which the member makes in
- * the browser and puts in the environment, and which the CLI never reads.
+ * allow-list of routes and never the gateway: a harness's model calls take one of the team's gateway keys, which a team
+ * admin issues in the browser and the user puts in the environment, and which the CLI never reads.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';

@@ -81,7 +81,7 @@ result names people who cannot read a link, tell the user.
 
 ## What this does not do
 
-It does not call models (the harness does that with the user's gateway key), change team settings, manage
+It does not call models (the harness does that with a team gateway key an admin issued), change team settings, manage
 members or keys, send anything on the user's behalf, or share anything beyond the user. If a command answers \`cli_forbidden\`, that action is not
 open to the CLI: tell the user to do it in the console.
 `;

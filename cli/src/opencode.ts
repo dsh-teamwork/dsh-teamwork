@@ -1,7 +1,7 @@
 /**
  * The OpenCode target (platform docs/tech/harness-access.md, "What OpenCode receives"): the Teamwork skill in
  * OpenCode's skills directory, and each connected team's models as an OpenAI-compatible provider in `opencode.json`,
- * its key read from an environment variable the member sets to a gateway key.
+ * its key read from an environment variable set to one of the team's gateway keys, which a team admin issues.
  *
  * A team MCP server goes in `opencode.json`'s `mcp`, each credential its template names read from an environment
  * variable the member sets (`TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, as DSH's store names it), so no secret is written anywhere.
@@ -365,7 +365,7 @@ export async function connected(p: Paths) {
 export function nextSteps(server: string, team: Team) {
   const first = team.models[0];
   return [
-    `Make a gateway key for ${team.name} at ${server}/teams/${team.id}/gateway-keys, then set it in your environment:`,
+    `Ask an admin of ${team.name} for a gateway key (${server}/teams/${team.id}/gateway-keys), then set it in your environment:`,
     `  export ${keyVariable(team.id)}=<the key>`,
     first ? `Choose a team model in OpenCode, for example: opencode -m ${providerKey(team.id)}/${first.id}` : `${team.name} has no models yet; an admin adds them in the console.`,
   ];
