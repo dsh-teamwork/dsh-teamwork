@@ -26,7 +26,8 @@ export function openCodeDir(env: NodeJS.ProcessEnv = process.env) {
 /** OpenCode's version on PATH, refused outside the range the end-to-end run covers. */
 export async function checkOpenCode(run = promisify(execFile)) {
   let out: string;
-  try { out = (await run('opencode', ['--version'], { timeout: 15_000 })).stdout; }
+  // On Windows npm installs `opencode.cmd`, which only a shell finds.
+  try { out = (await run('opencode', ['--version'], { timeout: 15_000, shell: process.platform === 'win32' })).stdout; }
   catch { throw new CliError('OpenCode is not on PATH. Install it first: https://opencode.ai'); }
   const match = /(\d+)\.(\d+)\.(\d+)/.exec(out);
   if (!match || Number(match[1]) !== SUPPORTED.major || Number(match[2]) < SUPPORTED.minor)
@@ -153,7 +154,8 @@ export async function connect(p: Paths, server: string, teams: Team[], apply: bo
   // The manifest is written first, so a failure part-way leaves a record that lets disconnect undo it.
   const next: Manifest = {
     providers: [...new Set([...manifest.providers, ...teams.map((t) => providerKey(t.id))])],
-    created: manifest.providers.length === 0 && !manifest.skill ? !before : manifest.created,
+    // A file it makes is its own to delete again, whatever an earlier connect found.
+    created: before ? manifest.providers.length > 0 && manifest.created : true,
     skill: true,
   };
   await writePrivate(manifestPath(p), JSON.stringify(next), p.home);

@@ -118,6 +118,7 @@ export async function call(account: Account, method: string, path: string, body?
   const text = await response.text();
   let answer: unknown = null;
   try { answer = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
+  if (response.status === 401 && account.token) throw new ServerError(401, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
   if (!response.ok) {
     const refusal = (answer ?? {}) as { error?: unknown; issues?: { message?: unknown }[] };
     const detail = Array.isArray(refusal.issues) ? refusal.issues.map((i) => String(i.message ?? '')).filter(Boolean).join('; ') : '';

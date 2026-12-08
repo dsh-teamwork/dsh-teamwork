@@ -2,13 +2,13 @@
  * `teamwork`, the Teamwork CLI: how a coding agent other than DSH reaches its team (platform
  * docs/tech/harness-access.md, "The CLI and its skill"). Every command takes `--json`.
  *
- *   teamwork login [--server <url>]          sign in through the browser; the code comes back on loopback,
- *                                            or is pasted here
+ *   teamwork login [--server <url>] [--paste]  sign in through the browser; the code comes back on loopback,
+ *                                            or, with --paste (a browser on another machine), is pasted here
  *   teamwork logout                          sign out, and revoke the sign-in
  *   teamwork status                          the server, the teams and their models, what is connected
  *   teamwork knowledge spaces --team <id>    the spaces the member reads, and how each takes an agent's change
  *   teamwork knowledge search <query> [--team <id>]
- *   teamwork knowledge read <document> --team <id> [--version <n>]
+ *   teamwork knowledge read <document> --team <id> [--at <version>]
  *   teamwork knowledge propose <document> --team <id> --base-version <n> --file <path> --note <why>
  *   teamwork knowledge add --team <id> --space <id> --title <title> --file <path> --note <why> [--folder <id>]
  *   teamwork artifact create --team <id> --title <title> --directory <dir> [--kind html|svg] [--note <text>]
@@ -33,12 +33,12 @@ const VERSION = typeof CLI_VERSION === 'string' ? CLI_VERSION : 'dev';
 
 const USAGE = `Usage: teamwork <command> [options]
 
-  login [--server <url>]          Sign in through the browser
+  login [--server <url>] [--paste]  Sign in through the browser; --paste when it runs on another machine
   logout                          Sign out and revoke this sign-in
   status                          The server, your teams and their models, what is connected
   knowledge spaces --team <id>    The knowledge spaces you read
   knowledge search <query> [--team <id>]
-  knowledge read <document> --team <id> [--version <n>]
+  knowledge read <document> --team <id> [--at <version>]
   knowledge propose <document> --team <id> --base-version <n> --file <path> --note <why>
   knowledge add --team <id> --space <id> --title <title> --file <path> --note <why> [--folder <id>]
   artifact create --team <id> --title <title> --directory <dir> [--kind html|svg] [--note <text>]
@@ -56,7 +56,7 @@ export function parse(argv: string[]) {
     if (!a.startsWith('--')) { words.push(a); continue; }
     const [name, inline] = a.slice(2).split(/=(.*)/s, 2);
     if (inline !== undefined) flags[name] = inline;
-    else if (['json', 'yes', 'help', 'version'].includes(name)) flags[name] = 'true';
+    else if (['json', 'yes', 'help', 'version', 'paste'].includes(name)) flags[name] = 'true';
     else if (i + 1 < argv.length) flags[name] = argv[++i];
     else throw new CliError(`--${name} needs a value.`);
   }
@@ -121,19 +121,26 @@ function artifactForm(meta: Record<string, unknown>, files: { path: string; byte
   return form;
 }
 
-/** Signs in: the code comes back to a loopback listener, or the member pastes it. */
-async function login(home: string, flags: Record<string, string>, say: (line: string) => void) {
+/**
+ * Signs in: the code comes back to a loopback listener, which needs the browser on this machine; with `--paste`, the
+ * page shows the code and the member pastes it here. `notice` shows the link, on stderr under --json.
+ */
+async function login(home: string, flags: Record<string, string>, notice: (line: string) => void) {
   const previous = await readAccount(home);
   const server = serverAddress(flags.server ?? process.env.TEAMWORK_SERVER ?? previous?.server ?? DEFAULT_SERVER);
   const { verifier, challenge } = pkce();
   let finish!: (token: string) => void, fail!: (error: Error) => void;
   const done = new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; });
-  const listener = await listenForCode(async (code) => finish(await redeem(server, code, verifier)), undefined, 'the terminal');
-  say(`Open this link to sign in to ${server}:\n\n  ${signInLink(server, challenge, listener.uri)}\n`);
+  const paste = flags.paste === 'true';
+  const listener = paste ? undefined : await listenForCode(async (code) => finish(await redeem(server, code, verifier)), undefined, 'the terminal');
+  notice(`Open this link to sign in to ${server}:\n\n  ${signInLink(server, challenge, listener?.uri)}\n`);
   let prompt: ReturnType<typeof createInterface> | undefined;
-  if (process.stdin.isTTY) {
-    prompt = createInterface({ input: process.stdin, output: process.stdout });
-    prompt.question('Or paste the code the page shows: ', (pasted) => { if (pasted.trim()) redeem(server, pasted, verifier).then(finish, fail); });
+  if (paste || process.stdin.isTTY) {
+    prompt = createInterface({ input: process.stdin, output: process.stderr, terminal: process.stdin.isTTY });
+    prompt.question(paste ? 'Paste the code the page shows: ' : 'Or paste the code the page shows: ', (pasted) => {
+      if (pasted.trim()) redeem(server, pasted, verifier).then(finish, fail);
+      else if (paste) fail(new CliError('No code pasted. Run teamwork login again.'));
+    });
   }
   const timer = setTimeout(() => fail(new CliError('Sign-in timed out. Run teamwork login again.')), 10 * 60_000);
   try {
@@ -141,7 +148,7 @@ async function login(home: string, flags: Record<string, string>, say: (line: st
     if (previous) await revoke(previous);
     await saveAccount(home, { server, token });
   } finally {
-    clearTimeout(timer); listener.close(); prompt?.close();
+    clearTimeout(timer); listener?.close(); prompt?.close();
   }
   return { server };
 }
@@ -163,7 +170,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
 
   switch (command) {
     case 'login': {
-      const r = await login(home, flags, json ? () => {} : say);
+      const r = await login(home, flags, json ? (l) => process.stderr.write(`${l}\n`) : say);
       return out({ signedIn: true, server: r.server }, () => [`Signed in to ${r.server}.`]);
     }
     case 'logout': {
@@ -193,17 +200,24 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       if (sub === 'search') {
         if (!arg) throw new CliError('Say what to search for.');
         const ids = flags.team ? [flags.team] : (await teams(account)).map((t) => t.id);
-        const results = (await Promise.all(ids.map(async (teamId) => {
+        // One team that cannot be searched does not hide the others' results.
+        const settled = await Promise.allSettled(ids.map(async (teamId) => {
           const found = await call(account, 'GET', `teams/${path(teamId)}/knowledge/search?${new URLSearchParams({ q: arg })}`) as { results: Record<string, unknown>[] };
           return found.results.map((r) => ({ teamId, ...r }));
-        }))).flat() as { teamId: string; id: string; title: string; version: number; heading: string; snippet: string }[];
-        return out({ results }, () => results.length === 0 ? ['Nothing found.'] : results.flatMap((r) => [
-          `${r.title}  (document ${r.id}, team ${r.teamId}, version ${r.version})`, ...(r.snippet ? [`  ${r.heading ? `${r.heading}: ` : ''}${r.snippet}`] : []),
-        ]));
+        }));
+        const failed = settled.flatMap((r, i) => r.status === 'rejected' ? [{ teamId: ids[i], error: (r.reason as Error).message }] : []);
+        if (failed.length === ids.length) throw (settled[0] as PromiseRejectedResult).reason;
+        const results = settled.flatMap((r) => r.status === 'fulfilled' ? r.value : []) as { teamId: string; id: string; title: string; version: number; heading: string; snippet: string }[];
+        return out({ results, ...(failed.length ? { failed } : {}) }, () => [
+          ...(results.length === 0 ? ['Nothing found.'] : results.flatMap((r) => [
+            `${r.title}  (document ${r.id}, team ${r.teamId}, version ${r.version})`, ...(r.snippet ? [`  ${r.heading ? `${r.heading}: ` : ''}${r.snippet}`] : []),
+          ])),
+          ...failed.map((f) => `Could not search team ${f.teamId}: ${f.error}`),
+        ]);
       }
       if (sub === 'read') {
         if (!arg) throw new CliError('Say which document to read.');
-        const version = flags.version ? `?version=${count(flags, 'version')}` : '';
+        const version = flags.at ? `?version=${count(flags, 'at')}` : '';
         const doc = await call(account, 'GET', `teams/${path(need(flags, 'team'))}/knowledge/documents/${path(arg)}${version}`) as { id: string; title: string; version: number; text: string; spaceId: string; canEdit: boolean };
         const { id, title, spaceId, canEdit, text } = doc;
         return out({ id, title, version: doc.version, spaceId, canEdit, text }, () => [`# ${title}`, `(document ${id}, version ${doc.version})`, '', text]);

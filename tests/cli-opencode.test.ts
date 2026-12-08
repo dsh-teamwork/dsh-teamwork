@@ -64,6 +64,16 @@ describe('the OpenCode target', () => {
     expect(await connected(p)).toEqual([]);
   });
 
+  it('owns a settings file it recreated after the member deleted it', async () => {
+    await mkdir(p.dir, { recursive: true });
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ theme: 'dark' }));
+    await connect(p, SERVER, [alpha], true);
+    await rm(join(p.dir, 'opencode.json'));
+    await connect(p, SERVER, [beta], true);
+    await disconnect(p, undefined, true);
+    expect(await readdir(p.dir)).toEqual(['skills']);
+  });
+
   it('deletes the settings file it created once nothing else is in it', async () => {
     await connect(p, SERVER, [alpha], true);
     expect(Object.keys(await config())).toEqual(['$schema', 'provider']);
@@ -106,5 +116,13 @@ describe('the CLI package', () => {
   it('is released from the plugin\'s tag, at its version', async () => {
     const version = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8')).version;
     expect(await version('../cli/package.json')).toBe(await version('../package.json'));
+  });
+});
+
+describe('the CLI\'s arguments', () => {
+  it('reads a document version with --at, and --version alone as the CLI\'s', async () => {
+    const { parse } = await import('../cli/src/main.js');
+    expect(parse(['knowledge', 'read', 'd1', '--team', 't', '--at', '2', '--json'])).toEqual({ words: ['knowledge', 'read', 'd1'], flags: { team: 't', at: '2', json: 'true' } });
+    expect(parse(['--version']).flags).toEqual({ version: 'true' });
   });
 });

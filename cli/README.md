@@ -7,7 +7,7 @@ this repository instead. The design is the platform repository's
 `docs/adr/0095-what-the-cli-opens.md`.
 
 ```
-teamwork login [--server <url>]
+teamwork login [--server <url>] [--paste]
 teamwork status
 teamwork knowledge spaces | search | read | propose | add
 teamwork artifact create | update
