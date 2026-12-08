@@ -544,7 +544,7 @@ export declare class TeamworkClient {
     /** A person with their picture as an address the panel can load from anywhere (`accountImage`). */
     private person;
     /**
-     * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0087). In a
+     * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0092). In a
      * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
      */
     proposeNewKnowledge(teamId: string, input: {
