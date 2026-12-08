@@ -4,7 +4,7 @@
 DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
 this repository instead. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
-`docs/adr/0095-what-the-cli-opens.md`.
+`docs/adr/0095-what-the-cli-opens.md` and `0097-the-cli-publishes-and-installs-skills.md`.
 
 ```
 teamwork login [--server <url>] [--paste]
@@ -13,6 +13,7 @@ teamwork knowledge spaces | search | read | propose | add
 teamwork artifact create | update
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
+teamwork skill list | install | uninstall | publish
 ```
 
 - `src/main.ts` is every command; `src/bin.ts` runs one.
@@ -21,7 +22,11 @@ teamwork disconnect --target opencode [--team <id>] [--yes]
   `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
 - `src/opencode.ts` is the OpenCode target: the Teamwork skill
   (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
-  undone key by key. Unit tests: `tests/cli-opencode.test.ts` at the root.
+  undone key by key, and the team skills installed into its `skills/<name>/`.
+  Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
+  the root.
+- `src/skill-archive.ts` at the root packs a skill folder and unpacks an
+  archive, for the CLI and the plugin alike.
 - `node cli/build.mjs` (part of the root `pnpm build`) bundles it into one
   dependency-free file, `cli/dist/teamwork.js`, which is not committed. The
   platform's `server/e2e/opencode_test.go` runs it with OpenCode.

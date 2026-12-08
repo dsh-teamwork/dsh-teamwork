@@ -44,6 +44,13 @@ Put a report, a progress page or a diagram in a folder with an \`index.html\` (o
 \`artifact_stale\`, read the current version first. A new artifact is visible only to the user until they share
 it in the console.
 
+## Team skills
+
+\`teamwork skill list --team <id> --json\` lists the team's skills. Install one into OpenCode only when the user
+asks: \`teamwork skill install <skill> --team <id> --target opencode --json\`; it is listed from OpenCode's next
+session. \`teamwork skill publish <folder> --team <id> --json\` shares a folder holding a SKILL.md with the team,
+also only when the user asks; \`--update <skill>\` publishes a new version of one the user published.
+
 ## What this does not do
 
 It does not call models (the harness does that with the user's gateway key), change team settings, manage

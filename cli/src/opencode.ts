@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { CliError, writePrivate } from './account.js';
+import { unpackSkill } from '../../src/skill-archive.js';
 import { SKILL } from './skill.js';
 
 /** The OpenCode releases the end-to-end run covers: 1.19 and later in major version 1. */
@@ -71,7 +72,12 @@ interface Manifest {
   created: boolean;
   /** Whether it wrote the Teamwork skill. */
   skill: boolean;
+  /** The team skills it installed, each in `skills/<name>/` (`teamwork skill install`). */
+  skills?: InstalledSkill[];
 }
+
+/** A team skill installed into OpenCode: its configuration, its team, its name there and the version it holds. */
+export interface InstalledSkill { configId: string; teamId: string; name: string; version: number }
 
 export interface Paths { home: string; dir: string }
 const configPath = (p: Paths) => join(p.dir, 'opencode.json');
@@ -157,6 +163,7 @@ export async function connect(p: Paths, server: string, teams: Team[], apply: bo
     // A file it makes is its own to delete again, whatever an earlier connect found.
     created: before ? manifest.providers.length > 0 && manifest.created : true,
     skill: true,
+    skills: manifest.skills ?? [],
   };
   await writePrivate(manifestPath(p), JSON.stringify(next), p.home);
   if (configChanged) await writeConfig(p, config);
@@ -193,14 +200,53 @@ export async function disconnect(p: Paths, teamId: string | undefined, apply: bo
   }
   const dropSkill = left.length === 0 && manifest.skill;
   if (dropSkill && await exists(skillDir(p))) changes.push({ path: skillDir(p), action: 'delete', what: 'the Teamwork skill' });
+  // The team skills installed from what is disconnected go with it.
+  const skills = manifest.skills ?? [];
+  const dropping = skills.filter((s) => !teamId || s.teamId === teamId), keeping = skills.filter((s) => !dropping.includes(s));
+  for (const s of dropping) changes.push({ path: teamSkillDir(p, s.name), action: 'delete', what: `the team skill ${s.name}` });
   if (!apply) return changes;
 
   if (config && next === undefined) await rm(configPath(p), { force: true });
   else if (config && next !== config) await writeConfig(p, next!);
   if (dropSkill) await rm(skillDir(p), { recursive: true, force: true });
-  if (left.length === 0) await rm(manifestPath(p), { force: true });
-  else await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, providers: left }), p.home);
+  for (const s of dropping) await rm(teamSkillDir(p, s.name), { recursive: true, force: true });
+  if (left.length === 0 && keeping.length === 0) await rm(manifestPath(p), { force: true });
+  else await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, providers: left, skill: manifest.skill && !dropSkill, skills: keeping }), p.home);
   return changes;
+}
+
+const teamSkillDir = (p: Paths, name: string) => join(p.dir, 'skills', name);
+
+/** The team skills installed into OpenCode. */
+export async function installedSkills(p: Paths) {
+  return (await readManifest(p)).skills ?? [];
+}
+
+/**
+ * Installs a team skill into OpenCode's skills folder, `skills/<name>/`, from its archive, or replaces the version
+ * installed before. Refuses a folder it did not write, the Teamwork skill's among them.
+ */
+export async function installSkill(p: Paths, skill: InstalledSkill, archive: Uint8Array, sha256: string): Promise<Change> {
+  const manifest = await readManifest(p);
+  const skills = manifest.skills ?? [];
+  const dir = teamSkillDir(p, skill.name), before = skills.find((s) => s.name === skill.name);
+  if (skill.name === 'teamwork' || (await exists(dir) && !before)) throw new CliError(`${dir} exists and Teamwork did not install it there. Remove or rename it first.`);
+  if (before && before.configId !== skill.configId) throw new CliError(`Another team skill named ${skill.name} is installed; uninstall it first.`);
+  await unpackSkill(archive, sha256, dir);
+  await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, skills: [...skills.filter((s) => s.name !== skill.name), skill] }), p.home);
+  return { path: dir, action: before ? 'change' : 'create', what: `the team skill ${skill.name}, version ${skill.version}` };
+}
+
+/** Removes a team skill installed into OpenCode, by its name there or its configuration's id. */
+export async function uninstallSkill(p: Paths, which: string): Promise<Change> {
+  const manifest = await readManifest(p);
+  const skill = (manifest.skills ?? []).find((s) => s.name === which || s.configId === which);
+  if (!skill) throw new CliError(`No team skill ${which} is installed into OpenCode.`);
+  await rm(teamSkillDir(p, skill.name), { recursive: true, force: true });
+  const skills = (manifest.skills ?? []).filter((s) => s !== skill);
+  if (!manifest.providers.length && !manifest.skill && !skills.length) await rm(manifestPath(p), { force: true });
+  else await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, skills }), p.home);
+  return { path: teamSkillDir(p, skill.name), action: 'delete', what: `the team skill ${skill.name}` };
 }
 
 /** The teams connected now, by their provider keys. */

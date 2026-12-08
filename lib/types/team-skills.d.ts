@@ -1,0 +1,37 @@
+import type { Snapshot } from './client.js';
+/** What the plugin uses of DSH's skill registry (`@deepseek-ai/dsh-skill`), as src/bundled-skills.ts does. */
+export interface SkillRegistry {
+    register(skill: {
+        name: string;
+        description: string;
+        content: string;
+        source: string;
+        path: string;
+        resourceBase: {
+            kind: 'directory';
+            path: string;
+        };
+    }): () => void;
+}
+export declare const skillsDirectory: (cachePath: string) => string;
+export declare class TeamSkills {
+    private root;
+    private download;
+    private warn;
+    private registry?;
+    /** The folders unpacked here and their registrations, by folder. */
+    private installed;
+    private operations;
+    constructor(root: string, download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>, warn: (message: string) => void);
+    /** DSH's skill registry arrived (or left, with `undefined`): what is installed registers with it. */
+    attach(registry: SkillRegistry | undefined): void;
+    /** Brings this computer to the skills `snapshot` holds; one that fails to install is reported and retried next sync. */
+    apply(snapshot: Snapshot | undefined): Promise<void>;
+    private register;
+    private texts;
+    private read;
+    private reconcile;
+    /** Deletes every folder under the root that no installed skill is in: older versions, removed skills, other accounts'. */
+    private prune;
+}
+//# sourceMappingURL=team-skills.d.ts.map

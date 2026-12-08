@@ -9,7 +9,7 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
@@ -19,7 +19,7 @@ import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavItemsSkeleton 
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 
-type Tab = 'presets' | 'plugins';
+type Tab = 'presets' | 'plugins' | 'skills';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices';
@@ -582,11 +582,12 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
   const browsed = state.teams.find(x => x.id === team);
   const inTeam = (item: { teamId?: string }) => item.teamId === team;
   const matches = (item: { name: string; description?: string }) => `${item.name} ${item.description ?? ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  const presets = state.presets.filter(inTeam), plugins = state.plugins.filter(inTeam);
+  const presets = state.presets.filter(inTeam), plugins = state.plugins.filter(inTeam), skills = state.skills.filter(inTeam);
   // The assistant leads the presets as its own card while nothing is searched; a search lists it with the rest.
   const assistants = query ? [] : presets.filter(p => p.assistant);
-  const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : plugins).filter(matches);
-  const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length }];
+  const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'plugins' ? plugins : skills).filter(matches);
+  const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length },
+    { id: 'skills' as const, label: t('tabs.skills'), count: skills.length }];
   return <>
     <div className="twui-resource-toolbar">
       <SegmentedTabs<Tab> label={t('tabs.label')} items={tabs} value={tab} onChange={setTab} />
@@ -598,16 +599,17 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
     <div className="twui-resource-list" key={`${team}:${tab}`}>
       {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} onInstall={() => setTab('plugins')} />)}
       {tab === 'plugins' && (listed as PanelPlugin[]).map(p => <PluginItem key={p.id} plugin={p} run={run} />)}
+      {tab === 'skills' && (listed as PanelSkill[]).map(s => <SkillItem key={s.id} skill={s} run={run} />)}
       {!listed.length && !(tab === 'presets' && assistants.length) && <EmptyState icon="layers" title={query ? t('empty.noMatch') : t('empty.none')}>{query ? t('empty.noMatchBody') : t('empty.noneBody')}</EmptyState>}
     </div>
-    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : 'plugin'} query={query} run={run}
-      synced={[...presets, ...plugins].map(p => p.id).sort().join(',')} />
+    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : tab === 'plugins' ? 'plugin' : 'skill'} query={query} run={run}
+      synced={[...presets, ...plugins, ...skills].map(p => p.id).sort().join(',')} />
     {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
     {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
   </>;
 }
 
-type HomeConfig = { id: string; kind: 'preset' | 'plugin' | 'model'; name: string; version: number; updatedAt: string };
+type HomeConfig = { id: string; kind: 'preset' | 'plugin' | 'model' | 'skill'; name: string; version: number; updatedAt: string };
 
 /** The team's latest preset, plugin and model publications, as the web console's right-hand Recent list. */
 function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
@@ -622,7 +624,7 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
     {recent && !recent.length && <p className="twui-muted">{t('home.updatesEmpty')}</p>}
     {!!recent?.length && <ul className="twui-home-table">
       {recent.map(config => <li key={config.id}><EntityRow
-        icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : 'server'}
+        icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : config.kind === 'skill' ? 'fileText' : 'server'}
         title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name} <span className="twui-subtle">v{config.version}</span></span>}
         time={ago(t, config.updatedAt)} /></li>)}
     </ul>}
@@ -1423,6 +1425,24 @@ async function startModelSession(t: Translate, dsh: Host, model: PanelState['mod
   dsh.uiWorkspace.openSession(sessionId);
 }
 
+/** A team skill on this computer: DSH offers it to every session here; removing it takes it off this computer alone. */
+function SkillItem({ skill, run }: { skill: PanelSkill; run: Run }) {
+  const t = useT();
+  return (
+    <Item
+      icon="fileText"
+      title={skill.name}
+      description={skill.description}
+      tags={<>
+        <span className="twui-subtle twui-mono">{skill.skill}</span>
+        <span className="twui-subtle">v{skill.version}</span>
+        <Badge tone="success" dot>{t('skill.ready')}</Badge>
+      </>}
+      actions={<Button variant="ghost" size="sm" onClick={() => run(() => api.here(skill.teamId, skill.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
+    />
+  );
+}
+
 function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
@@ -1489,11 +1509,11 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
   if (!shown.length) return null;
   return (
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-more">
-      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : 'more.plugins')}>{t('more.hint')}</SectionTitle>
+      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : kind === 'plugin' ? 'more.plugins' : 'more.skills')}>{t('more.hint')}</SectionTitle>
       {shown.map(item => (
         <Item
           key={item.id}
-          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: 'puzzle' as const })}
+          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: item.kind === 'skill' ? 'fileText' as const : 'puzzle' as const })}
           title={item.name}
           description={item.description || undefined}
           tags={<>

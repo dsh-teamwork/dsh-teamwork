@@ -13,6 +13,10 @@
  *   teamwork knowledge add --team <id> --space <id> --title <title> --file <path> --note <why> [--folder <id>]
  *   teamwork artifact create --team <id> --title <title> --directory <dir> [--kind html|svg] [--note <text>]
  *   teamwork artifact update <artifact> --team <id> --base-version <n> --directory <dir> [--note <text>]
+ *   teamwork skill list [--team <id>]       a team's skills, or with no team those installed into OpenCode
+ *   teamwork skill install <skill> --team <id> --target opencode
+ *   teamwork skill uninstall <skill> --target opencode
+ *   teamwork skill publish <folder> --team <id> [--name <name>] [--update <skill>]
  *   teamwork connect --target opencode [--team <id>] [--yes]
  *   teamwork disconnect --target opencode [--team <id>] [--yes]
  *
@@ -23,10 +27,11 @@ import { createInterface } from 'node:readline';
 import { join, relative, resolve, sep } from 'node:path';
 import { listenForCode } from '../../src/login-callback.js';
 import {
-  call, CliError, cliHome, DEFAULT_SERVER, forgetAccount, pkce, readAccount, redeem, revoke, saveAccount, serverAddress, signInLink,
+  call, CliError, cliHome, DEFAULT_SERVER, download, forgetAccount, pkce, readAccount, redeem, revoke, saveAccount, serverAddress, signInLink,
   type Account,
 } from './account.js';
 import * as opencode from './opencode.js';
+import { packSkill } from '../../src/skill-archive.js';
 
 declare const CLI_VERSION: string | undefined;
 const VERSION = typeof CLI_VERSION === 'string' ? CLI_VERSION : 'dev';
@@ -43,6 +48,10 @@ const USAGE = `Usage: teamwork <command> [options]
   knowledge add --team <id> --space <id> --title <title> --file <path> --note <why> [--folder <id>]
   artifact create --team <id> --title <title> --directory <dir> [--kind html|svg] [--note <text>]
   artifact update <artifact> --team <id> --base-version <n> --directory <dir> [--note <text>]
+  skill list [--team <id>]        A team's skills, or with no team those installed into OpenCode
+  skill install <skill> --team <id> --target opencode
+  skill uninstall <skill> --target opencode
+  skill publish <folder> --team <id> [--name <name>] [--update <skill>]
   connect --target opencode [--team <id>] [--yes]
   disconnect --target opencode [--team <id>] [--yes]
 
@@ -82,6 +91,9 @@ async function signedIn(home: string): Promise<Account> {
 }
 
 interface SnapshotTeam { teamId: string; teamName: string; role: string; configs: { kind: string; name: string; modelId?: string; data?: Record<string, unknown> }[] }
+
+/** A team skill as `GET /api/teams/{teamId}/configs` lists it. */
+interface SkillConfig { id: string; kind: string; name: string; version: number; data: { archiveId: string; sha256: string; name: string; description: string } }
 
 async function teams(account: Account): Promise<opencode.Team[]> {
   const snapshot = await call(account, 'GET', 'configs') as { teams: SnapshotTeam[] };
@@ -256,6 +268,49 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         return out(made, () => [`Published version ${made.version} of artifact ${made.id}.`]);
       }
       throw new CliError('teamwork artifact create | update');
+    }
+    case 'skill': {
+      // What is installed into OpenCode is read and removed here, signed in or not.
+      if (sub === 'uninstall') {
+        if (!arg) throw new CliError('Say which skill to uninstall.');
+        const change = await opencode.uninstallSkill(target(flags), arg);
+        return out({ change }, () => [`Removed ${change.path}.`]);
+      }
+      if (sub === 'list' && !flags.team) {
+        const installed = await opencode.installedSkills({ home, dir: opencode.openCodeDir() });
+        return out({ installed }, () => installed.length ? installed.map((s) => `${s.name}  v${s.version}  (team ${s.teamId}, ${s.configId})`) : ['No team skill is installed into OpenCode. Add --team <id> to list a team\'s.']);
+      }
+      const account = await signedIn(home);
+      const team = need(flags, 'team');
+      const skills = (await call(account, 'GET', `teams/${path(team)}/configs`) as SkillConfig[]).filter((c) => c.kind === 'skill');
+      if (sub === 'list') {
+        const installed = await opencode.installedSkills({ home, dir: opencode.openCodeDir() });
+        const rows = skills.map((c) => ({ id: c.id, name: c.name, skill: c.data.name, version: c.version, description: c.data.description, installed: installed.find((s) => s.configId === c.id)?.version ?? null }));
+        return out({ skills: rows }, () => rows.length ? rows.map((r) => `${r.id}  ${r.skill}  v${r.version}${r.installed ? ` (installed v${r.installed})` : ''}  ${r.description}`) : ['The team has no skills yet.']);
+      }
+      if (sub === 'install') {
+        if (!arg) throw new CliError('Say which skill to install: its id or its name.');
+        const p = target(flags);
+        const skill = skills.find((c) => c.id === arg || c.data.name === arg);
+        if (!skill) throw new CliError(`Team ${team} has no skill ${arg}.`);
+        const archive = await download(account, `teams/${path(team)}/skill-archives/${path(skill.data.archiveId)}/download`);
+        const change = await opencode.installSkill(p, { configId: skill.id, teamId: team, name: skill.data.name, version: skill.version }, archive, skill.data.sha256);
+        return out({ change }, () => [`Installed ${skill.data.name}, version ${skill.version}, at ${change.path}. OpenCode lists it in its next session.`]);
+      }
+      if (sub === 'publish') {
+        if (!arg) throw new CliError('Say which folder to publish: it holds the skill\'s SKILL.md.');
+        let archive: Buffer;
+        try { archive = await packSkill(resolve(arg)); } catch (error) { throw new CliError((error as Error).message); }
+        const uploaded = await call(account, 'POST', `teams/${path(team)}/skill-archives`, archive) as { id: string; name: string; description: string; sha256: string };
+        const data = { archiveId: uploaded.id, sha256: uploaded.sha256, name: uploaded.name, description: uploaded.description };
+        const update = flags.update ? skills.find((c) => c.id === flags.update) : undefined;
+        if (flags.update && !update) throw new CliError(`Team ${team} has no skill ${flags.update} to update.`);
+        const saved = update
+          ? await call(account, 'PATCH', `teams/${path(team)}/configs/${path(update.id)}`, { kind: 'skill', name: flags.name ?? update.name, data, version: update.version }) as SkillConfig
+          : await call(account, 'POST', `teams/${path(team)}/configs`, { kind: 'skill', name: flags.name ?? uploaded.name, data }) as SkillConfig;
+        return out(saved, () => [`Published ${saved.name} (skill ${saved.id}, version ${saved.version}); your team installs it from the catalogue.`]);
+      }
+      throw new CliError('teamwork skill list | install | uninstall | publish');
     }
     case 'connect': {
       const p = target(flags);

@@ -108,6 +108,7 @@ export async function call(account: Account, method: string, path: string, body?
   if (method !== 'GET' && computer && /^[\x20-\x7e]+$/.test(computer)) headers['Teamwork-Computer'] = computer;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
+  else if (body instanceof Uint8Array) { payload = new Uint8Array(body); headers['Content-Type'] = 'application/octet-stream'; }
   else if (body !== undefined) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
   let response: Response;
   try {
@@ -125,4 +126,20 @@ export async function call(account: Account, method: string, path: string, body?
     throw new ServerError(response.status, typeof refusal.error === 'string' ? refusal.error : '', detail);
   }
   return answer;
+}
+
+/** The bytes a route answers, such as a skill's archive; a refusal is a ServerError as `call`'s is. */
+export async function download(account: Account, path: string): Promise<Buffer> {
+  let response: Response;
+  try {
+    response = await fetch(`${account.server}/api/${path}`, { headers: { Authorization: `Bearer ${account.token}` }, signal: AbortSignal.timeout(60_000), redirect: 'error' });
+  } catch (error) {
+    throw new CliError(`Could not reach ${account.server}: ${(error as Error).message}`);
+  }
+  if (response.status === 401) throw new ServerError(401, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
+  if (!response.ok) {
+    const refusal = await response.json().catch(() => ({})) as { error?: unknown };
+    throw new ServerError(response.status, typeof refusal.error === 'string' ? refusal.error : '', '');
+  }
+  return Buffer.from(await response.arrayBuffer());
 }

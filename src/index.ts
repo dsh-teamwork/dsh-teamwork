@@ -34,6 +34,7 @@ import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { knowledgeGuide } from './preset-context.js';
 import { registerBundledSkills } from './bundled-skills.js';
+import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
 import { Bridge, bridgeRoute } from './bridge.js';
@@ -160,6 +161,9 @@ export async function apply(ctx: Context, config: Config) {
   ctx.effect(() => () => stepState.dispose());
   const stamps = new PresetStamps(presetStampPath(config.cachePath));
   await stamps.load();
+  // Team skills installed here (src/team-skills.ts) follow every apply of the configuration, signing out included.
+  const teamSkills = new TeamSkills(skillsDirectory(config.cachePath), (teamId, archiveId, sha256) => client.downloadSkill(teamId, archiveId, sha256),
+    message => ctx.logger.warn('%s', message));
   const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
@@ -171,6 +175,7 @@ export async function apply(ctx: Context, config: Config) {
   }), () => {
     // A refused route set keeps the previous one; the presets still reconcile.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
+    void teamSkills.apply(client.current());
   });
   const restartRequired = new Set<string>();
   const activePreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
@@ -523,6 +528,10 @@ export async function apply(ctx: Context, config: Config) {
   let keyScope: { revision: number; value: Promise<string> } | undefined;
   const phoneKeys = new PhoneKeys(config.cachePath.replace(/\.json$/, '') + '.phone-keys.json');
   ctx.inject(['skills'], registerBundledSkills);
+  ctx.inject(['skills'], child => {
+    teamSkills.attach(child.get('skills' as never) as SkillRegistry | undefined);
+    child.effect(() => () => teamSkills.attach(undefined));
+  });
   ctx.inject(['web'], child => search.attach(child));
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
   ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: activePreset }));
@@ -685,7 +694,7 @@ export async function apply(ctx: Context, config: Config) {
   const useConfig = async (agent: Agent, id: string) => {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
-    if (!item || !team || item.kind === 'plugin') throw new Error(say('use.pick'));
+    if (!item || !team || item.kind === 'plugin' || item.kind === 'skill') throw new Error(say('use.pick'));
     const limit = modelLimitProblem(item);
     if (limit) throw new Error(limit);
     if (item.kind === 'preset') {
@@ -747,7 +756,7 @@ export async function apply(ctx: Context, config: Config) {
       const { configs, catalogue, members } = await client.catalog(teamId);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
       return [...configs, ...catalogue.archived]
-        .filter(c => (c.kind === 'preset' || c.kind === 'plugin') && !c.builtin)
+        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill') && !c.builtin)
         .map((c): PanelCatalogItem => {
           const member = c.assetOwnerId ? members.find(m => m.userId === c.assetOwnerId) : undefined;
           const install = catalogue.host ? catalogue.installs.find(i => i.configId === c.id && i.hostId === catalogue.host) : undefined;
@@ -920,6 +929,8 @@ export async function apply(ctx: Context, config: Config) {
           const team = teamOf(snapshot, plugin.id);
           return { ...plugin, teamId: team?.teamId, teamName: team?.teamName };
         }),
+        skills: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'skill'
+          ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version }] : [])),
       };
     },
     async setWorkspace(teamId, path) {

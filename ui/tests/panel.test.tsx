@@ -16,7 +16,7 @@ const state: PanelState = {
   sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
   teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }, { id: 'b', name: 'Beta', role: 'member', consoleUrl: 'https://example.com/teams/b', workspace: '/home/ada' }],
   presets: ['a', 'b'].map(id => ({ id: `preset-${id}`, teamId: id, teamName: id, name: `Preset ${id}`, version: 1, description: 'Review', assistant: false, tools: [], plugins: [] })),
-  models: [], plugins: [],
+  models: [], plugins: [], skills: [],
 };
 /** DSH's workspaces: '/home/ada/work' is one, '/home/ada' (where DSH started) is not. */
 let workspaces = { items: [{ workspaceId: 'ws-work', path: '/home/ada/work', title: 'Work' }] };
@@ -637,7 +637,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   // The resources keep their tab while the panel is away.
   await settings('预设与插件');
   const resourceTabs = () => [...document.querySelectorAll('.twui-resource-toolbar [role="tab"]')];
-  expect(resourceTabs().map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['预设', '插件']);
+  expect(resourceTabs().map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['预设', '插件', '技能']);
   await act(async () => (resourceTabs()[1] as HTMLButtonElement).click());
   act(() => root.unmount());
   await mount(); await settings('预设与插件');

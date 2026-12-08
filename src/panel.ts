@@ -28,6 +28,18 @@ export interface PanelPlugin {
   state: PluginState;
 }
 
+/** A team skill installed on this computer (src/team-skills.ts): every session here can use it. */
+export interface PanelSkill {
+  id: string;
+  teamId: string;
+  teamName: string;
+  name: string;
+  /** Its name in DSH, as its SKILL.md gives it. */
+  skill: string;
+  description: string;
+  version: number;
+}
+
 /** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
 export interface PanelLocalPlugin {
   name: string;
@@ -125,7 +137,7 @@ export type PanelKeep = { mode: 'latest' } | { mode: 'pinned'; version: number }
 /** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
   id: string;
-  kind: 'preset' | 'plugin';
+  kind: 'preset' | 'plugin' | 'skill';
   name: string;
   description: string;
   version: number;
@@ -255,6 +267,7 @@ export interface PanelState {
     contextWindowMissing: boolean; modelOffline: boolean;
   }>;
   plugins: PanelPlugin[];
+  skills: PanelSkill[];
 }
 
 /** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */

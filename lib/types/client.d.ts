@@ -89,6 +89,20 @@ export declare const snapshotSchema: z.ZodObject<{
             name: z.ZodString;
             version: z.ZodNumber;
             updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>, z.ZodObject<{
+            kind: z.ZodLiteral<"skill">;
+            data: z.ZodObject<{
+                archiveId: z.ZodString;
+                sha256: z.ZodString;
+                name: z.ZodString;
+                description: z.ZodString;
+                files: z.ZodDefault<z.ZodArray<z.ZodString>>;
+            }, z.core.$strip>;
+            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
+            id: z.ZodString;
+            name: z.ZodString;
+            version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -143,6 +157,20 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         packageId?: string | undefined;
         sha256?: string | undefined;
         providesTools?: string[] | undefined;
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
+} | {
+    kind: "skill";
+    data: {
+        archiveId: string;
+        sha256: string;
+        name: string;
+        description: string;
+        files: string[];
     };
     id: string;
     name: string;
@@ -220,6 +248,20 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             packageId?: string | undefined;
             sha256?: string | undefined;
             providesTools?: string[] | undefined;
+        };
+        id: string;
+        name: string;
+        version: number;
+        builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
+    } | {
+        kind: "skill";
+        data: {
+            archiveId: string;
+            sha256: string;
+            name: string;
+            description: string;
+            files: string[];
         };
         id: string;
         name: string;
@@ -333,6 +375,8 @@ export declare class TeamworkClient {
     completeLogin(pasted: string): Promise<void>;
     private api;
     downloadPackage(teamId: string, id: string, digest: string): Promise<string>;
+    /** A team skill's archive, held to its published digest (src/team-skills.ts unpacks it). */
+    downloadSkill(teamId: string, archiveId: string, digest: string): Promise<Buffer>;
     /**
      * Publishes an artifact (docs/tech/artifacts.md in the platform repository): a new one, or a version on top of
      * `baseVersion`. `files` are paths within the artifact and their bytes; the server holds every rule and limit, and says which broke.
@@ -595,6 +639,20 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
             pluginVersions?: {
@@ -664,6 +722,20 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
                 };
                 id: string;
                 name: string;
@@ -751,6 +823,20 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
                 };
                 id: string;
                 name: string;
