@@ -223,21 +223,22 @@ made in a session of this DSH links to that session.
 
 A loop is a request a teammate needs answered: a question, a task, a review
 or a handoff, opened in the panel, the console or drafted by an agent, to named members or to the
-whole team, maybe with a due time. **Waiting for you** at the top of the
-panel's home lists first the drafts your agent kept (**Check and send** opens
-one to edit and send; its menu discards it or opens it in the console), then
-what is asked of you and not yet answered and your own loops that have
-replies, due first, each with a one-line summary where the server writes one,
-then the knowledge changes you may decide; **Review changes** opens one in the
-panel's Knowledge.
-**I'll handle it** marks a loop as yours and starts a session with the team's
-assistant with the loop and its replies typed in, not sent; your agent reads
-what it links, tells you what it found and, when you ask, drafts the reply.
-On your own loop, **Bring into a session** does the same with its replies,
-and **Close** ends it. The row's menu puts a loop off for an hour or until
-tomorrow morning (it comes back then, or when someone else moves it, and
-**Later** lists what you put off), declines a loop (its owner reads your
-reason) or opens it in the console. The sidebar’s **Loops** page keeps the
+whole team, maybe with a due time. **Start work** on the panel's home uses
+exactly the web home's personal scope: your open requests, requests waiting
+for your next step and private drafts. It never requests the admin-only team
+list. One table merges overlapping requests and their reply drafts, puts
+waiting work and drafts first, and previews ten rows. Each row opens its
+request or draft directly in the panel. **Find team assistant** opens the
+actual team assistant, never an unrelated preset. With no open work, three
+shortcuts replace the empty table: catch up on the team, review your next
+steps, or plan today. They append an unsent question without replacing an
+existing draft; a missing or unavailable assistant is explained. No separate
+category counters appear above the table.
+
+On a request, **I'll handle it** starts an unsent session with the team's
+assistant. Review and send a draft, hand over, decline, follow up or close
+from its thread. Putting a request off keeps it under **Later** until its
+time arrives or another person takes a step. The sidebar’s **Loops** page keeps the
 whole thread in the panel, including replies, handovers and follow-ups. Its
 Waiting for me, Opened by me and Closed tabs show full counts; admins also
 see All in the team. Due-soon work comes first and snoozed work stays folded.

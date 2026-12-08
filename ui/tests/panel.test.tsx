@@ -299,14 +299,15 @@ test('switches teams and survives a removed membership without changing the phon
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
   expect([...document.querySelectorAll('[role="option"]')].map(option => option.getAttribute('data-index'))).toEqual(['0', '1']);
   await act(async () => document.querySelector('[role="option"][data-index="1"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  expect(document.body.textContent).toContain('Preset b'); expect(document.body.textContent).not.toContain('Preset a');
+  expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
+  expect(document.querySelector('.twui-home-presets')).toBeNull();
   await settings('设备与远程访问');
   vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, 1), presets: state.presets.slice(0, 1) });
   await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
   expect(document.body.textContent).toContain('用手机 App 或网页「我的 DSH」操作');
   await navTo('首页');
   expect(document.querySelector('nav .twui-team-name')?.textContent).toBe('Alpha');
-  expect(document.body.textContent).toContain('Preset a');
+  expect(document.body.textContent).toContain('开始工作');
   expect(api.use).not.toHaveBeenCalled(); expect(api.decidePhone).not.toHaveBeenCalled();
 });
 
@@ -323,11 +324,11 @@ test('the home header opens the team overview after remote access, without a dup
     const actions = [...document.querySelectorAll('.twui-shell-actions button')].map(button => button.textContent);
     expect(actions).toEqual(['远程访问', '管理团队']);
     expect(document.querySelector('.twui-home-team-settings')?.textContent).not.toContain('管理团队');
-    const title = document.getElementById('teamwork-home-start')!;
+    const title = document.getElementById('teamwork-home-collaboration')!;
     const note = title.nextElementSibling!;
-    expect(note.textContent).toBe('在团队的默认工作区用团队预设新建会话；模型沿用会话自己的选择。');
+    expect(note.textContent).toBe('继续推进事项，或和团队助理开始新工作');
     expect(note.classList.contains('twui-group-note')).toBe(true);
-    expect(note.nextElementSibling?.textContent).toBe('管理预设和插件');
+    expect(note.nextElementSibling?.textContent).toContain('找团队助理');
     await click('管理团队');
     expect(opened).toHaveBeenCalledWith('https://example.com/teams/a/overview', '_blank', 'noopener');
   } finally {
@@ -618,7 +619,8 @@ test('chooses a team, filters its resources without changing sessions, and shows
   vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile);
   await mount(); expect(document.body.textContent).toContain('先从哪个团队开始');
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  expect(document.body.textContent).toContain('Preset a'); expect(document.body.textContent).not.toContain('Preset b');
+  expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Alpha');
+  expect(document.querySelector('.twui-home-presets')).toBeNull();
   expect(api.use).not.toHaveBeenCalled(); expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
   // The team menu leads the navigation; sync and refresh sit in the home page's thin footer.
   expect(document.querySelector('nav .twui-select')).not.toBeNull();
@@ -638,8 +640,8 @@ test('chooses a team, filters its resources without changing sessions, and shows
   const beta = rows.find(row => row.querySelector('.twui-item-title')?.textContent === 'Beta')!;
   await act(async () => { beta.querySelector<HTMLButtonElement>('button')!.click(); });
   await navTo('首页');
-  expect(document.body.textContent).toContain('Preset b');
-  expect(document.body.textContent).not.toContain('Preset a');
+  expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
+  expect(document.querySelector('.twui-shell-header')?.textContent).not.toContain('Alpha');
   await settings('设备与远程访问'); expect(document.body.textContent).toContain('用手机 App 或网页「我的 DSH」操作');
   // The resources keep their tab while the panel is away.
   await settings('预设与插件');
@@ -673,10 +675,10 @@ test('switching resource teams discards a late summary and does not block resour
     await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
     await act(async () => document.querySelector(`[role="option"][data-index="${index}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   };
-  expect(document.body.textContent).toContain('Preset a');
+  expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Alpha');
   await select(1); expect(document.body.textContent).toContain('预算剩余 2 积分');
   await act(async () => finish({ points: '1', budget: { remaining: '999', state: 'known', resetAt: null, tokenLimited: false, exhausted: false } }));
-  expect(document.body.textContent).not.toContain('999');
+  expect(document.querySelector('.twui-shell-footer')?.textContent).not.toContain('999');
   expect(api.use).not.toHaveBeenCalled();
 });
 
@@ -700,17 +702,14 @@ test('words a request that never reached the host in the panel’s language', as
   expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
-test('leads with the team assistant, starts a session from its whole card, and displays only the selected team', async () => {
+test('finds the selected team assistant from home and keeps its examples in resources', async () => {
   const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [assistant, ...state.presets] });
   await mount(); await click('Choose');
-  const featured = document.querySelector<HTMLButtonElement>('.twui-home-preset')!;
-  expect(featured.textContent).toContain('Alpha assistant'); expect(featured.textContent).not.toContain('Team assistant');
-  expect(featured.querySelector('.twui-home-preset-title')?.textContent).toContain('v1');
-  expect(featured.textContent).not.toContain('a · v1');
-  expect(featured.querySelector('.twui-person-avatar')).toBeNull();
+  const featured = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Find team assistant'))!;
+  expect(featured.disabled).toBe(false);
+  expect(document.querySelector('.twui-home-presets')).toBeNull();
   expect(document.body.textContent).not.toContain('Preset b');
-  expect(document.querySelectorAll('.twui-home-presets .twui-btn')).toHaveLength(0);
   await act(async () => featured.click());
   // Team a's default folder is a DSH workspace, so the session opens there.
   expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
@@ -726,7 +725,7 @@ test('still offers a new session with the assistant while the open session alrea
   const session = { id: 's1', model: null, preset: { id: 'assistant-a', teamId: 'a', name: 'Alpha assistant', version: 1 }, started: false, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session, presets: [assistant, ...state.presets] });
   await mount(); await click('Choose');
-  const featured = document.querySelector<HTMLButtonElement>('.twui-home-preset')!;
+  const featured = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Find team assistant'))!;
   expect(featured.textContent).not.toContain('In use'); expect(featured.textContent).not.toContain('Use here');
   await act(async () => featured.click());
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
@@ -736,12 +735,12 @@ test('a preset always starts a session, even the one a started open session uses
   const session = { id: 's1', model: null, preset: { id: 'preset-a', teamId: 'a', name: 'Preset a', version: 1 }, started: true, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session });
   await mount(); await click('Choose');
-  const rows = document.querySelector('.twui-home-presets')!;
-  expect(rows.textContent).not.toContain('In use'); expect(rows.textContent).not.toContain('blank session');
-  expect(rows.textContent).not.toContain('has started');
-  const starts = [...rows.querySelectorAll<HTMLButtonElement>('.twui-home-preset')];
-  expect(starts.map(b => b.disabled)).toEqual([false]);
-  await act(async () => starts[0].click());
+  await navTo('Presets and plugins');
+  const rows = document.querySelector('.twui-resource-list')!;
+  expect(rows.textContent).not.toContain('Use here');
+  const start = [...rows.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start a session')!;
+  expect(start.disabled).toBe(false);
+  await act(async () => start.click());
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:preset-a' });
   expect(api.use).not.toHaveBeenCalled();
 });
@@ -749,7 +748,8 @@ test('a preset always starts a session, even the one a started open session uses
 test('draws each preset with the avatar its admin chose, or the one its name picks', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [{ ...state.presets[0], avatar: 'legal' }, state.presets[1]] });
   await mount(); await click('Choose');
-  const plate = () => document.querySelector('.twui-home-presets .twui-home-preset-avatar rect')?.getAttribute('fill');
+  await navTo('Presets and plugins');
+  const plate = () => document.querySelector('.twui-resource-list .twui-tile-media rect')?.getAttribute('fill');
   expect(plate()).toBe(presetAvatar('legal', 'Preset a').plate);
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="option"][data-index="1"]')!.click());
@@ -829,7 +829,8 @@ test('a team sidebar entry opens its team instead of the remembered team', async
 
 test('home replaces preset cards and publication recommendations with collaboration items', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path, options) => {
-    if (path.endsWith('/loops')) return { loops: options?.query?.box === 'all' ? [{ id: 'loop-home', title: '核对发布方案', updatedAt: new Date().toISOString() }] : [], counts: {} } as never;
+    if (path.endsWith('/loops')) return { loops: options?.query?.box === 'mine' ? [{ id: 'loop-home', title: '核对发布方案', state: 'pending', updatedAt: new Date().toISOString() }] : [], counts: {} } as never;
+    if (path.endsWith('/loop-drafts')) return { drafts: [] } as never;
     throw new Error('not mocked');
   });
   await mount(); await act(async () => document.querySelector<HTMLButtonElement>('article button')!.click());
@@ -837,11 +838,28 @@ test('home replaces preset cards and publication recommendations with collaborat
   expect(section.textContent).toContain('核对发布方案');
   expect(section.querySelector('h2, h3')?.textContent).toBe('开始工作');
   expect(document.body.textContent).not.toContain('等你处理');
-  expect([...document.querySelectorAll('button')].filter(b => b.textContent === '全部协作事项')).toHaveLength(1);
+  expect([...document.querySelectorAll('button')].filter(b => b.textContent === '全部协作事项')).toHaveLength(0);
+  expect([...section.querySelectorAll('button')].some(b => b.textContent?.includes('找团队助理'))).toBe(true);
   expect(document.querySelector('.twui-home-presets')).toBeNull();
   expect(document.getElementById('teamwork-home-updates')).toBeNull();
-  await act(async () => [...section.querySelectorAll('button')].find(b => b.textContent === '全部协作事项')!.click());
+  await act(async () => [...section.querySelectorAll('button')].find(b => b.textContent === '核对发布方案')!.click());
   expect(document.querySelector('nav button[aria-current="page"]')?.textContent).toContain('协作事项');
+});
+
+test('home quick starts use the real team assistant and append an unsent prompt without replacing a draft', async () => {
+  const assistant = { ...state.presets[0], id: 'assistant-a', assistant: true };
+  vi.mocked(api.state).mockResolvedValue({ ...state, presets: [assistant, ...state.presets] });
+  vi.mocked(api.team).mockImplementation(async (_method, path) => {
+    if (path.endsWith('/loops')) return { loops: [] } as never;
+    if (path.endsWith('/loop-drafts')) return { drafts: [] } as never;
+    throw new Error('not mocked');
+  });
+  await mount(); await pick();
+  expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
+  const shortcut = document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')!;
+  expect(shortcut.textContent).toContain('了解团队近况');
+  await act(async () => shortcut.click());
+  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: expect.stringContaining('团队近期的协作事项'), whenDraftExists: 'append' });
 });
 
 test('the navigation leads back home from any settings section', async () => {
@@ -852,7 +870,7 @@ test('the navigation leads back home from any settings section', async () => {
   expect(document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')).toBe('Teamwork 设置');
   await navTo('首页');
   expect(document.body.textContent).toContain('开始工作');
-  expect(document.body.textContent).toContain('团队最近更新');
+  expect(document.body.textContent).not.toContain('团队最近更新');
   expect(document.body.textContent).not.toContain('当前会话');
 });
 
@@ -1093,7 +1111,7 @@ test('a home model row shows its id, context and capabilities, and the whole row
   expect(host.uiWorkspace.openSession).toHaveBeenCalledWith('session-new');
 });
 
-test('the home shows recent knowledge, artifacts and team updates, and the artifact browser keeps its lists', async () => {
+test('the home keeps knowledge and artifacts without recommendations, and artifact browsing keeps its lists', async () => {
   const now = Date.now(), iso = (minutesAgo: number) => new Date(now - minutesAgo * 60000).toISOString();
   const author = { id: 'u3', name: 'Kim', handle: 'kim', image: 'https://example.com/api/avatars/kim' };
   vi.mocked(api.team).mockImplementation(async (_method, path) => {
@@ -1126,11 +1144,7 @@ test('the home shows recent knowledge, artifacts and team updates, and the artif
   expect(homeArtifacts.textContent).toContain('Roadmap');
   expect(homeArtifacts.querySelector('.twui-home-table')).not.toBeNull();
   expect(homeArtifacts.querySelector('.twui-artifact-row')?.lastElementChild?.classList.contains('twui-artifact-time')).toBe(true);
-  const recent = section('团队最近更新');
-  expect(recent.querySelector('.twui-home-table')).not.toBeNull();
-  expect(recent.querySelector('.twui-artifact-row-title')?.textContent).toContain('v3');
-  expect(recent.querySelector('.twui-artifact-row-meta')).toBeNull();
-  for (const shown of ['Researcher', '预置', 'v3', 'Usage Stats', '插件', 'DeepSeek', '模型']) expect(recent.textContent).toContain(shown);
+  expect(section('团队最近更新')).toBeUndefined();
   expect(document.body.textContent).not.toContain('与你相关');
   expect(document.body.textContent).not.toContain('当前会话');
   const byline = (text: string) => [...document.querySelectorAll('.twui-byline')].find(b => b.textContent!.includes(text))!;

@@ -1,6 +1,6 @@
 /** The panel's Loops workspace: the console's list, people rail and reviewed, bounded composers, using host-held credentials. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Confirm, Icon, Input, Portal, Tabs } from '@dsh-teamwork/ui';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Badge, Button, Confirm, Icon, Input, Portal, SectionTitle, Tabs, UIRoot } from '@dsh-teamwork/ui';
 import type { PanelState } from '../panel.js';
 import { accountImage } from '../team-icon.js';
 import { api } from './api.js';
@@ -14,7 +14,7 @@ type Box = 'waiting' | 'mine' | 'done' | 'all';
 type Member = Person & { userId: string };
 type Event = { id: string; type: string; by: Person; body: string; to: Person | null; actor: string; computer: string; sessionId: string; createdAt: string };
 type Detail = Summary & { assist: boolean; digest: string | null; events: Event[]; participants: { person: Person; role: string; state: string }[]; unreadable: Draft['unreadable'] | null };
-type View = { kind: 'list' } | { kind: 'loop'; id: string } | { kind: 'draft'; id: string } | { kind: 'new'; to?: string; everyone?: boolean; example?: Summary['kind'] };
+export type LoopView = { kind: 'list' } | { kind: 'loop'; id: string } | { kind: 'draft'; id: string } | { kind: 'new'; to?: string; everyone?: boolean; example?: Summary['kind'] };
 type Intent = 'reply' | 'follow-up' | 'complete' | 'forward' | 'decline';
 type Fields = { kind: Summary['kind']; title: string; body: string; everyone: boolean; to: string[]; due: string };
 type Suggestion = { text: string; evidence: { eventId: string; quote: string }[] };
@@ -39,12 +39,67 @@ function useWords() {
   return (key: string, values?: Record<string, string | number>) => t(`loopPage.${key}` as PanelMessage, values);
 }
 
-export function LoopWorkspace({ state, team, me, notify, actionsTarget }: { actionsTarget: Element | null; state: PanelState; team: string; me?: string; notify(message: string, tone?: 'neutral' | 'danger'): void }) {
+/** The web home's personal work: mine + waiting + private drafts, merged into one row per request. */
+export function HomeCollaboration({ team, onOpen, assistant, assistantAvatar, assistantUnavailable }: { team: string; onOpen(view?: LoopView): void; assistant?(prompt?: string): void; assistantAvatar?: ReactNode; assistantUnavailable?: string }) {
+  const t = useT();
+  const quick = (key: string) => t(`home.work.quick.${key}` as PanelMessage);
+  const [launchFailed, setLaunchFailed] = useState(false);
+  const launch = (prompt?: string) => { if (!assistant) return; setLaunchFailed(false); try { assistant(prompt); } catch { setLaunchFailed(true); } };
+  const base = pathFor(team);
+  const [mine, reloadMine] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'mine' } }), [team]);
+  const [waiting, reloadWaiting] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'waiting' } }), [team]);
+  const [drafts, reloadDrafts] = useRead(() => api.team<{ drafts: Draft[] }>('GET', `${base}/loop-drafts`), [team]);
+  const loaded = !!mine && !!waiting && !!drafts;
+  const failed = mine === null || waiting === null || drafts === null;
+  const reload = () => { reloadMine(); reloadWaiting(); reloadDrafts(); };
+  const latest = useRef(reload); latest.current = reload;
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') latest.current(); };
+    const timer = setInterval(again, 20000);
+    window.addEventListener('focus', again); document.addEventListener('visibilitychange', again);
+    return () => { clearInterval(timer); window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
+  }, []);
+  type Row = { id: string; title: string; view: LoopView; status: string; updatedAt: string; mine: boolean; waiting: boolean; draft: boolean };
+  const rows = new Map<string, Row>();
+  for (const box of ['mine', 'waiting'] as const) {
+    for (const l of (box === 'mine' ? mine : waiting)?.loops ?? []) {
+      const id = `loop-${l.id}`, old = rows.get(id);
+      rows.set(id, { id, title: l.title, view: { kind: 'loop', id: l.id }, status: t(`loopPage.state.${l.state}` as PanelMessage), updatedAt: l.updatedAt, mine: box === 'mine' || !!old?.mine, waiting: box === 'waiting' || !!old?.waiting, draft: false });
+    }
+  }
+  for (const d of drafts?.drafts ?? []) {
+    const id = d.loop ? `loop-${d.loop.id}` : `draft-${d.id}`, old = rows.get(id);
+    rows.set(id, { id, title: d.loop?.title || d.title, view: { kind: 'draft', id: d.id }, status: t(d.actor === 'agent' ? 'loopPage.draft.byAgent' : 'loopPage.draft.byYou'), updatedAt: d.updatedAt, mine: !!old?.mine, waiting: true, draft: true });
+  }
+  const shown = [...rows.values()].sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.draft) - Number(a.draft) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10);
+  return <section className="twui-stack" aria-labelledby="teamwork-home-collaboration">
+    <style>{styles}</style>
+    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} note={t('home.work.note')} action={<Button size="sm" variant="ghost" className="twlp-home-assistant" disabled={!assistant} title={assistant ? undefined : assistantUnavailable ?? quick('noAssistant')} onClick={() => launch()}>{assistantAvatar && <span className="twlp-home-assistant-avatar">{assistantAvatar}</span>}<span className="twlp-home-assistant-label">{t('home.work.askAssistant')}</span></Button>} />
+    {failed && <p className="twui-muted" role="alert">{t('home.collaborationFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {launchFailed && <p className="twui-muted" role="alert">{quick('failed')}</p>}
+    {loaded && !failed && !shown.length ? <div className="twlp-home-quick">
+      <div className="twlp-home-shortcuts">{(['progress', 'pending', 'today'] as const).map(id => <button key={id} type="button" className="twlp-home-shortcut" disabled={!assistant} onClick={() => launch(quick(`${id}.prompt`))}><Icon name="bot" size={16} /><strong>{quick(`${id}.title`)}</strong><span>{quick(`${id}.description`)}</span><Icon name="arrowRight" size={14} /></button>)}</div>
+      {!assistant && <p>{assistantUnavailable ?? quick('noAssistant')}</p>}
+    </div> : <div className="twlp-home-table-wrap"><table className="twlp-home-table" aria-label={t('home.start')}>
+      <thead><tr><th scope="col">{t('home.work.title')}</th><th scope="col">{t('home.work.category')}</th><th scope="col">{t('home.work.status')}</th><th scope="col">{t('home.work.updated')}</th></tr></thead>
+      <tbody>{shown.map(row => <tr key={row.id}>
+        <td><button type="button" className="twlp-home-title" onClick={() => onOpen(row.view)}><Icon name={row.draft ? 'bot' : 'refresh'} size={16} /><span>{row.title}</span></button></td>
+        <td><span className="twlp-home-categories">{row.mine && <span>{t('home.work.mine')}</span>}{row.waiting && <span>{t('home.work.waiting')}</span>}</span></td>
+        <td>{row.status}</td><td><time dateTime={row.updatedAt}>{ago(t, row.updatedAt)}</time></td>
+      </tr>)}
+      {!loaded && !failed && <tr><td colSpan={4}><span role="status">{t('loopPage.workspace.loading')}</span></td></tr>}
+      </tbody>
+    </table></div>}
+  </section>;
+}
+
+export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialView }: { initialView?: LoopView; actionsTarget: Element | null; state: PanelState; team: string; me?: string; notify(message: string, tone?: 'neutral' | 'danger'): void }) {
   const t = useWords();
   const common = useT();
   const agent = useAgent();
   const base = pathFor(team);
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<LoopView>(() => initialView ?? { kind: 'list' });
+  useEffect(() => { if (initialView) setView(initialView); }, [initialView]);
   const [box, setBox] = useState<Box>('waiting');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -136,27 +191,73 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget }: { acti
     </> : <>
       <Button variant="ghost" icon="arrowLeft" className="twlp-back" onClick={back}>{t('back')}</Button>
       {failure && <p role="alert" className="twui-muted">{common('loops.failed')}</p>}
-      {view.kind === 'new' ? <Composer key={`new:${view.to}:${view.example}:${view.everyone}`} members={others} assist={!!list?.assist} busy={busy} initial={view} run={run} base={base} opened={openLoop} />
-        : view.kind === 'draft' ? drafts === undefined ? <RowsSkeleton count={3} /> : drafts === null ? error : draft ? <Composer key={draft.id} members={others} assist={false} busy={busy} draft={draft} run={run} base={base} opened={openLoop} discarded={back} /> : <p>{t('draft.gone')}</p>
+      {view.kind === 'new' ? <Composer server={state.server} key={`new:${view.to}:${view.example}:${view.everyone}`} members={others} assist={!!list?.assist} busy={busy} initial={view} run={run} base={base} opened={openLoop} />
+        : view.kind === 'draft' ? drafts === undefined ? <RowsSkeleton count={3} /> : drafts === null ? error : draft ? <Composer server={state.server} key={draft.id} members={others} assist={false} busy={busy} draft={draft} run={run} base={base} opened={openLoop} discarded={back} /> : <p>{t('draft.gone')}</p>
         : detail === undefined ? <RowsSkeleton count={4} /> : !detail ? error : <LoopThread key={`${detail.id}:${me}`} l={detail} me={me ?? ''} members={others} base={base} busy={busy} run={run} handle={() => void handle(detail)} draft={drafts?.find(d => d.loop?.id === detail.id)} draftsLoaded={drafts !== undefined} avatar={avatar} />}
     </>}
   </div>;
 }
 
 type Run = <T>(work: () => Promise<T>, success?: string) => Promise<T | undefined>;
-function Recipients({ f, change, members }: { f: Fields; change(f: Fields): void; members: Member[] }) {
-  const t = useWords(); const [query, setQuery] = useState('');
-  return <details className="twlp-recipients"><summary>{f.everyone ? t('members.everyone') : members.filter(m => f.to.includes(m.userId)).map(m => personName(m)).join(', ') || t('compose.choose')}</summary><div>
-    <Input type="search" value={query} placeholder={t('members.search')} aria-label={t('members.search')} onChange={e => setQuery(e.target.value)} />
-    <label><input type="checkbox" checked={f.everyone} onChange={e => change({ ...f, everyone: e.target.checked })} />{t('members.everyone')}</label>
-    {members.filter(m => `${m.name ?? ''} ${m.handle}`.toLocaleLowerCase().includes(query.replace(/^@/, '').toLocaleLowerCase())).map(m => <label key={m.userId}><input type="checkbox" checked={!f.everyone && f.to.includes(m.userId)} onChange={e => change({ ...f, everyone: false, to: e.target.checked ? [...new Set([...f.to, m.userId])] : f.to.filter(id => id !== m.userId) })} />{personName(m)}</label>)}
-  </div></details>;
+/** The web's recipient chip and non-modal picker, portalled above the composer without moving its text. */
+function Recipients({ f, change, members, server, disabled }: { f: Fields; change(f: Fields): void; members: Member[]; server: string; disabled: boolean }) {
+  const t = useWords();
+  const [query, setQuery] = useState(''), [shown, setShown] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null), popup = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const [position, setPosition] = useState({ left: 16, top: 16, maxHeight: 400 });
+  const selected = members.filter(m => f.to.includes(m.userId));
+  const label = f.everyone ? t('members.everyone') : selected.map(m => personName(m)).join(', ') || t('compose.choose');
+  const filtered = members.filter(m => `${m.name ?? ''} ${m.handle}`.toLocaleLowerCase().includes(query.trim().replace(/^@/, '').toLocaleLowerCase()));
+  const close = (restore = false) => { setShown(false); if (restore) trigger.current?.focus(); };
+  const picture = (m: Member) => <PersonAvatar id={m.userId} name={m.name} image={accountImage(m.image, server)} size={16} />;
+  const open = shown && !disabled;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const anchor = trigger.current?.getBoundingClientRect(), content = popup.current?.getBoundingClientRect();
+      if (!anchor || !content) return;
+      const below = window.innerHeight - anchor.bottom - 24, above = anchor.top - 24;
+      const up = content.height > below && above > below;
+      const maxHeight = Math.max(0, up ? above : below);
+      setPosition({ left: Math.max(16, Math.min(anchor.left, window.innerWidth - content.width - 16)), top: up ? Math.max(16, anchor.top - Math.min(content.height, maxHeight) - 8) : anchor.bottom + 8, maxHeight });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open, query, members.length]);
+  useEffect(() => {
+    if (!open) return;
+    search.current?.focus();
+    const outside = (event: globalThis.Event) => { if (!popup.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close(); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); };
+  }, [open]);
+  useEffect(() => { if (disabled) setShown(false); }, [disabled]);
+  return <>
+    <button type="button" ref={trigger} className="twlp-recipient-chip" disabled={disabled || members.length === 0} aria-label={`${t('toLabel')}: ${label}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
+      onClick={() => setShown(v => !v)}>
+      {selected.length === 1 && !f.everyone ? picture(selected[0]) : <Icon name="users" size={14} />}<span>{label}</span><Icon name="plus" size={12} />
+    </button>
+    {open && <Portal into={document.body}><UIRoot className="twlp-recipient-layer" style={{ left: position.left, top: position.top, maxHeight: position.maxHeight }}>
+      <div ref={popup} id={id} role="dialog" aria-label={t('toLabel')} className="twlp-recipient-popup" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); } }}>
+        <Input ref={search} type="search" value={query} placeholder={t('members.search')} aria-label={t('members.search')} onChange={e => setQuery(e.target.value)} />
+        <label><input type="checkbox" checked={f.everyone} onChange={e => change({ ...f, everyone: e.target.checked })} /><Icon name="users" size={16} /><span>{t('members.everyone')}</span></label>
+        <ul>{filtered.map(m => <li key={m.userId}><label><input type="checkbox" checked={!f.everyone && f.to.includes(m.userId)} onChange={e => change({ ...f, everyone: false, to: e.target.checked ? [...new Set([...f.to, m.userId])] : f.to.filter(id => id !== m.userId) })} />{picture(m)}<span>{personName(m)}</span></label></li>)}</ul>
+        {filtered.length === 0 && <p className="twui-muted">{t('members.noMatch')}</p>}
+        <Button size="sm" onClick={() => close(true)}>{t('compose.done')}</Button>
+      </div>
+    </UIRoot></Portal>}
+  </>;
 }
+
 function Warnings({ list }: { list: Draft['unreadable'] }) {
   const t = useT();
   return <>{list.map(u => <p key={u.ref} role="alert" className="twlp-note">{t('loops.draft.cannotRead', { people: u.people.map(p => personName(p) ?? p.handle).join(', ') })}</p>)}</>;
 }
-function Composer({ members, assist, busy, initial, draft, run, base, opened, discarded }: { members: Member[]; assist: boolean; busy: boolean; initial?: Extract<View, { kind: 'new' }>; draft?: Draft; run: Run; base: string; opened(id: string): void; discarded?(): void }) {
+function Composer({ members, assist, busy, initial, draft, run, base, opened, discarded, server }: { server: string; members: Member[]; assist: boolean; busy: boolean; initial?: Extract<LoopView, { kind: 'new' }>; draft?: Draft; run: Run; base: string; opened(id: string): void; discarded?(): void }) {
   const t = useWords();
   const [f, setF] = useState<Fields>(() => ({ kind: draft?.kind ?? initial?.example ?? 'ask', title: draft?.title ?? (initial?.example ? t(`guide.examples.${initial.example}.title`) : ''), body: draft?.body ?? (initial?.example ? t(`guide.examples.${initial.example}.body`) : ''), everyone: draft?.everyone ?? initial?.everyone ?? false, to: draft?.to.map(p => p.id) ?? (initial?.to ? [initial.to] : []), due: localDate(draft?.dueAt) }));
   const [review, setReview] = useState(!!draft);
@@ -181,7 +282,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
   };
   return <section className="twlp-bounded twlp-compose"><header><h2>{t(draft ? draft.loop ? 'lifecycle.draftReply' : 'lifecycle.draftOpening' : 'compose.title')}</h2><p className="twui-muted">{t(draft ? draft.actor === 'agent' ? 'draft.agentHint' : 'draft.hint' : assist ? 'compose.lead' : 'compose.manualLead')}</p></header>
     <fieldset disabled={busy || discarding} className="twlp-editor">
-      <div className="twlp-editor-head">{draft?.loop ? <span>{t('lifecycle.replyingTo', { name: personName(draft.loop.owner) ?? '' })}</span> : <Recipients f={f} change={setF} members={members} />}{review && <span className="twui-muted">{t('compose.reviewing')}</span>}</div>
+      <div className="twlp-editor-head">{draft?.loop ? <span>{t('lifecycle.replyingTo', { name: personName(draft.loop.owner) ?? '' })}</span> : <Recipients f={f} change={setF} members={members} server={server} disabled={busy || discarding} />}{review && <span className="twui-muted">{t('compose.reviewing')}</span>}</div>
       {review && !draft?.loop && <Input aria-label={t('titleLabel')} maxLength={120} value={f.title} placeholder={t('workspace.titlePlaceholder')} onChange={e => setF({ ...f, title: e.target.value })} />}
       <textarea className="twui-input" rows={7} maxLength={20000} value={f.body} aria-label={t(draft?.loop ? 'reply' : review ? 'bodyLabel' : 'compose.input')} placeholder={t('compose.placeholder')} onChange={e => setF({ ...f, body: e.target.value })} onKeyDown={e => { if (!review && !busy && !e.repeat && !e.nativeEvent.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (f.body.trim()) assist && Array.from(f.body.trim()).length <= 2000 && members.length ? void shape() : preview(); } }} />
       {review && !draft?.loop && <details><summary>{t('compose.settings')}</summary><div className="twui-row"><label>{t('kindLabel')}<select className="twui-input" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as Fields['kind'] })}>{kinds.map(k => <option key={k} value={k}>{t(`kind.${k}`)}</option>)}</select></label><label>{t('dueLabel')}<Input type="datetime-local" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} /></label></div></details>}
@@ -294,6 +395,58 @@ function InvitationDialog({ state, team, me, close }: { state: PanelState; team:
 }
 
 const styles = `
+.twui .twui-group-more:has(.twlp-home-assistant){display:block}
+.twui .twui-group-more .twlp-home-assistant{display:inline-block;height:auto;min-height:0;line-height:20px;vertical-align:baseline}
+.twlp-home-assistant-avatar{display:inline-block;width:20px;height:20px;margin-inline-end:8px;vertical-align:middle}
+.twlp-home-assistant-label{position:relative;top:2px}
+.twlp-home-assistant-avatar>svg{display:block;width:100%;height:100%}
+.twlp-home-quick{display:flex;flex-direction:column;gap:12px;container-type:inline-size}
+.twlp-home-quick p{margin:0;font-size:12px;line-height:1.65;color:var(--twui-fg-muted)}
+.twlp-home-shortcuts{display:grid;gap:12px}
+.twlp-home-shortcut{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding:16px;border:1px solid var(--twui-border);border-radius:8px;background:var(--twui-surface);color:var(--twui-fg);font:inherit;text-align:left;cursor:pointer}
+.twlp-home-shortcut>strong{font-size:14px;font-weight:500}
+.twlp-home-shortcut>span{font-size:12px;line-height:1.65;color:var(--twui-fg-muted)}
+.twlp-home-shortcut>svg{color:var(--twui-fg-muted)}
+.twlp-home-shortcut>svg:last-child{align-self:flex-end;margin-top:auto}
+.twlp-home-shortcut:enabled:hover{border-color:var(--twui-border-strong);background:var(--twui-hover)}
+.twlp-home-shortcut:disabled{opacity:.5;cursor:default}
+.twlp-home-shortcut:focus-visible{outline:2px solid var(--twui-focus);outline-offset:2px}
+@container(min-width:520px){.twlp-home-shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.twlp-home-table-wrap{min-width:0;overflow-x:auto;border:1px solid var(--twui-border);border-radius:8px}
+.twlp-home-table{width:100%;min-width:512px;border-collapse:collapse;text-align:left;font-size:12px;line-height:1.5}
+.twlp-home-table th,.twlp-home-table td{padding:12px 16px;vertical-align:middle}
+.twlp-home-table th{font-weight:500;color:var(--twui-fg-muted);background:var(--twui-surface-muted);border-bottom:1px solid var(--twui-border)}
+.twlp-home-table tbody tr+tr{border-top:1px solid var(--twui-border)}
+.twlp-home-table tbody tr:hover{background:var(--twui-hover)}
+.twlp-home-table td{color:var(--twui-fg-muted)}
+.twlp-home-table td:first-child:not([colspan]){width:100%;max-width:0}
+.twlp-home-table td:nth-child(n+3),.twlp-home-table th:last-child{white-space:nowrap}
+.twlp-home-table td:last-child:not([colspan]),.twlp-home-table th:last-child{text-align:right}
+.twlp-home-title{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--twui-fg);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.twlp-home-title>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.twlp-home-title>svg{color:var(--twui-fg-muted)}
+.twlp-home-title:hover>span{text-decoration:underline}
+.twlp-home-title:focus-visible{outline:2px solid var(--twui-focus);outline-offset:2px}
+.twlp-home-categories{display:flex;flex-wrap:wrap;gap:4px 8px}
+.twlp-home-categories>span{white-space:nowrap}
+
+.twlp-recipient-chip{display:flex;align-items:center;gap:8px;min-height:36px;max-width:100%;padding:0 12px;border:0;border-radius:999px;background:var(--twui-surface-muted);color:var(--twui-fg);cursor:pointer}
+.twlp-recipient-chip>span{max-width:256px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.twlp-recipient-chip:hover{background:var(--twui-hover)}
+.twlp-recipient-chip:disabled{opacity:.5;cursor:default}
+.twlp-recipient-layer{position:fixed;z-index:1000;width:288px;max-width:calc(100vw - 32px);overflow:auto;border:1px solid var(--twui-border);border-radius:12px;background:var(--twui-surface);color:var(--twui-fg);box-shadow:0 10px 24px #00000020}
+.twlp-recipient-popup{display:flex;flex-direction:column;gap:8px;padding:12px;min-width:0}
+.twlp-recipient-popup>input.twui-input{width:100%;flex:none;height:36px;min-height:36px}
+.twlp-recipient-popup ul{list-style:none;margin:0;padding:0;max-height:208px;overflow:auto}
+.twlp-recipient-popup label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 8px;border-radius:6px;font-size:14px;cursor:pointer}
+.twlp-recipient-popup>label{min-height:40px}
+.twlp-recipient-popup label:hover{background:var(--twui-hover)}
+.twlp-recipient-popup label>input{flex:none;margin:0;accent-color:var(--twui-primary);cursor:pointer}
+.twlp-recipient-popup label>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.twlp-recipient-popup>p{margin:0;font-size:12px}
+.twlp-recipient-popup>.twui-btn{width:100%}
+
 .twlp-invite-history>summary{cursor:pointer;user-select:none}
 .twlp-invite-link{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--twui-border);border-radius:12px;background:var(--twui-surface-muted)}
 .twlp-invite-link>label{font-size:12px;font-weight:500;color:var(--twui-fg-muted)}
@@ -362,10 +515,6 @@ const styles = `
 .twlp-editor-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .twlp-editor>textarea,.twlp-editor>input{border:0;background:transparent;border-radius:0;padding:4px 0;box-shadow:none}
 .twlp-editor>textarea{resize:vertical;min-height:160px;line-height:1.65;font-size:14px}
-.twlp-recipients{max-width:100%}
-.twlp-recipients>summary{border-radius:999px;background:var(--twui-surface-muted);padding:8px 12px;cursor:pointer}
-.twlp-recipients>div{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;padding-top:12px}
-.twlp-recipients label{display:flex;align-items:center;gap:8px;min-height:32px}
 .twlp-editor details>div{padding-top:12px}
 .twlp-send-hint{text-align:right}
 .twlp-text{white-space:pre-wrap;overflow-wrap:anywhere}

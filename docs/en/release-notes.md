@@ -15,15 +15,17 @@
 - The sidebar now includes **Loops**, with the console’s counted tabs,
   due-first lists, searchable people rail, invitations and bounded composers.
   Open and review requests, read the thread, reply, hand over, follow up and
-  close without leaving the panel; AI suggestions remain unsent.
+  close without leaving the panel; AI suggestions remain unsent. Recipients
+  use the web's avatar chip and searchable popup: select people or the whole
+  team, then choose Done. Escape and outside clicks dismiss it without sending.
 
-- Loops: **Waiting for you** on the panel's home lists the requests teammates
-  need you to answer, your own loops with replies and the knowledge changes
-  you may decide, due first, with the drafts your agent kept on top to check
-  and send. **I'll handle it** claims one and starts a session with it typed
-  in; you put one off until later, decline one or close your own there. The new `teamwork_loop` tool lists and reads loops, and drafts a new
-  loop or a reply for you to edit and send; it sends nothing itself, and the
-  team assistant knows to use it.
+- Home's **Start work** now matches the web's personal work table: mine,
+  waiting and private drafts, one row per request, waiting and drafts first,
+  at most ten rows. It never calls the admin-only all-team list. A row opens
+  its request or draft directly, and focus refreshes the data. Empty work
+  shows three unsent assistant shortcuts instead of a table; **Find team
+  assistant** opens the actual team assistant and preserves existing input. The
+  `teamwork_loop` tool still only drafts; the member confirms what is sent.
 
 ## 0.29.0
 
