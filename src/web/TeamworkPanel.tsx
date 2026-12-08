@@ -434,7 +434,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} notify={notify} onProposal={id => openKnowledge({ kind: 'proposals', id })} /></Agent.Provider>
+                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} me={profile?.id} notify={notify} onProposal={id => openKnowledge({ kind: 'proposals', id })} /></Agent.Provider>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
                   <SectionTitle id="teamwork-home-start" title={t('home.start')} note={t('home.startBody')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>} />
                   <div className="twui-home-presets" key={`home:${team}`}>
