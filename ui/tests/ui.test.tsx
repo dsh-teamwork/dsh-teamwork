@@ -304,3 +304,10 @@ describe('@dsh-teamwork/ui', () => {
     expect(css).toMatch(/\.twui-select-menu, \.twui-confirm, \.twui-tooltip, \.twui-card \{[^}]*--dsh-scrollbar-thumb: var\(--dsw-alias-scrollbar-bg-l2/);
   });
 });
+
+it('keeps the navigation header height fixed while the rail and hover icon change', () => {
+  expect(css).toMatch(/\.twui-nav-team-header\s*\{[^}]*height: 68px;/);
+  expect(css).toMatch(/\.twui-nav-expand\s*\{[^}]*height: 100%;/);
+  expect(css).toMatch(/\.twui-nav-team-single\s*\{[^}]*min-height: 68px;/);
+  expect(css).toMatch(/\.twui-nav-team \.twui-select-trigger\s*\{[^}]*min-height: 68px;/);
+});

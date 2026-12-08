@@ -35,6 +35,7 @@ Nothing is published yet: the plugin's browser bundle compiles it in.
 
 | Component | Use it for |
 | --- | --- |
+| `Shell` | Navigation beside a page. Optional `navCollapsed` controls a 60px icon rail; omit it for responsive folding. Full-width team/account rows keep secondary controls independent. |
 | `Panel` | A full-height screen: header, navigation and a scrolling body in one centred column, plus an optional edge-to-edge footer outside the scroll area. It is the theme root; `centered` places a first screen in the middle. |
 | `BrandMark` | The DSH Teamwork mark on its plate, copied from the platform's `docs/brand/icon.svg`. Never drawn without the plate or recoloured. |
 | `Icon` | The stroke icons the screens use (Lucide's paths), in `currentColor`. |

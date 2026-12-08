@@ -49,7 +49,7 @@ async function click(text: string) {
   const button = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === text);
   expect(button, text).toBeTruthy(); await act(async () => button!.click());
 }
-/** Opens a page from the panel's navigation by its label: 首页, 共享页面, 知识库, 预设与插件, 我的用量 or Teamwork 设置. */
+/** Opens a page from the panel's navigation by its label: 首页, 共享页面, 知识文档, 预设与插件, 我的用量 or Teamwork 设置. */
 async function navTo(label: string) {
   const item = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.getAttribute('aria-label') === label);
   expect(item, label).toBeTruthy(); await act(async () => { item!.click(); await Promise.resolve(); });
@@ -452,7 +452,7 @@ test('My usage says so when the usage cannot be read, and why', async () => {
 test('the navigation follows the console’s workspace: home, artifacts, knowledge, presets and plugins, my usage', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '共享页面', '知识库', '预设与插件', '我的用量'];
+  const order = ['首页', '共享页面', '知识文档', '预设与插件', '我的用量'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
@@ -473,7 +473,7 @@ test('returns from a session to the last Teamwork page and knowledge location', 
     path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
     : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/mentions') ? { documents: [] } : { members: [] });
-  await mount(); await pick(); await navTo('知识库');
+  await mount(); await pick(); await navTo('知识文档');
   expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
 
   act(() => root.unmount());
@@ -495,7 +495,7 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   const action = document.querySelector<HTMLButtonElement>('nav button[aria-label="新建空间"]')!;
   expect(action).not.toBeNull();
   expect(action.textContent).toBe('空间');
-  expect(action.closest('.twui-nav-item-with-action')?.querySelector('[aria-label="知识库"]')).not.toBeNull();
+  expect(action.closest('.twui-nav-item-with-action')?.querySelector('[aria-label="知识文档"]')).not.toBeNull();
   expect(action.closest('.twui-nav-item-with-action')?.querySelector('.twui-nav-count')).toBeNull();
   expect(document.querySelector('.twui-nav-children')).not.toBeNull();
   expect([...document.querySelectorAll('.twui-nav-sub')].some(item => item.textContent === '新建空间')).toBe(false);
@@ -504,8 +504,8 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   expect(document.querySelector('.twui-confirm input[aria-label="空间名称"]')?.classList.contains('twui-kb-create-space-input')).toBe(true);
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('新空间对全队可读');
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('最多 80 个字符');
-  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
-  expect(document.querySelector('.twui-kb-empty-guide')).toBeNull();
+  expect(document.querySelector('.twui-kb-page')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toContain('Alpha');
   const create = [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '创建')!;
   expect(create.disabled).toBe(true);
   await input('.twui-confirm input[aria-label="空间名称"]', 'New space');
@@ -530,7 +530,7 @@ test('deleting a space automatically syncs and refreshes the panel', async () =>
     if (path.endsWith('/access')) return { reading: 'team', readers: [], editors: [] };
     return { members: [] };
   });
-  await mount(); await pick(); await navTo('知识库'); await click('设置');
+  await mount(); await pick(); await navTo('知识文档'); await click('设置');
   await click('删除空间');
   await input('.twui-confirm input[aria-label="空间名称"]', 'Handbook');
   await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '删除空间')!.click(); });
@@ -543,7 +543,7 @@ test('knowledge home is only a guide when no space exists', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? { canCreateSpace: true, spaces: [] }
     : path.endsWith('/proposals') ? { proposals: [] } : { members: [] });
-  await mount(); await pick(); await navTo('知识库');
+  await mount(); await pick(); await navTo('知识文档');
   expect(document.querySelector('.twui-kb-empty-guide')?.textContent).toContain('创建第一个空间');
   expect(document.querySelector('.twui-kb-feed')).toBeNull();
   expect(document.querySelector('.twui-kb-spaces')).toBeNull();
@@ -855,7 +855,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
   vi.mocked(api.sync).mockResolvedValue(undefined);
   await mount(); await pick();
   // The knowledge page keeps the local copy and its sync failure; the home lists platform changes instead.
-  await navTo('知识库');
+  await navTo('知识文档');
   const text = document.body.textContent!;
   expect(text).toContain('本机 1 个空间 · 3 篇');
   expect(text).toContain('Handbook');
@@ -873,7 +873,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
 test('Settings › Teams lists the shown team’s spaces, and a switch chooses whether one syncs', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.chooseKnowledgeSpace).mockResolvedValue(undefined);
-  await mount(); await pick(); await navTo('知识库');
+  await mount(); await pick(); await navTo('知识文档');
   await click('选择同步的空间');
   const switches = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
   expect(switches.map(box => [
@@ -912,7 +912,7 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   vi.mocked(api.searchKnowledge).mockResolvedValue([{ documentId: 'doc_8f2a', version: 15, title: 'Release runbook', place: ['Handbook', 'Ops'], snippet: '…roll back within ten minutes…' }]);
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  await mount(); await pick(); await navTo('知识库');
+  await mount(); await pick(); await navTo('知识文档');
   await input('input[type="search"]', 'roll back');
   expect(api.searchKnowledge).not.toHaveBeenCalled();
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
@@ -961,7 +961,7 @@ test('knowledge opens its first space and hands the current document to the team
     : _method === 'PUT' || _method === 'PATCH' ? {}
     : path === 'teams/a' ? { members: [] } : Promise.reject(new Error('Unavailable')));
   try {
-    await mount(); await pick(); await navTo('知识库');
+    await mount(); await pick(); await navTo('知识文档');
     // A space is the landing page, with its own search and waiting card instead of the global feed.
     expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
     expect(document.querySelector('.twui-kb-feed')).toBeNull();
@@ -990,7 +990,7 @@ test('knowledge opens its first space and hands the current document to the team
     await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-head .twui-btn')!.click(); });
     expect(document.querySelector('input[aria-label="搜索Handbook中的文档"]')).not.toBeNull();
     expect(document.querySelector('.twui-kb-card')?.textContent).toContain('待我处理');
-    expect(document.querySelector('input[aria-label="问知识库"]')).toBeNull();
+    expect(document.querySelector('input[aria-label="问知识文档"]')).toBeNull();
     expect(document.body.textContent).not.toContain('让智能体处理');
     await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click(); });
     expect(document.body.textContent).toContain('这篇文档提到了你');
@@ -1021,7 +1021,7 @@ test('space home holds the document tree and recently-deleted filter in one colu
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
     : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });
-  await mount(); await pick(); await navTo('知识库');
+  await mount(); await pick(); await navTo('知识文档');
   expect(document.querySelector('.twui-kb-tree')).toBeNull();
   expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
   expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('版本');
@@ -1075,7 +1075,7 @@ test('the home shows recent knowledge, artifacts and team updates, and the artif
     : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: null, handle: 'lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1, all: null } });
   await mount(); await pick();
   const section = (title: string) => [...document.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title || s.querySelector('h3')?.textContent === title)!;
-  const homeKnowledge = section('知识库');
+  const homeKnowledge = section('知识文档');
   expect(homeKnowledge.textContent).toContain('Pricing');
   expect(homeKnowledge.textContent).toContain('Kim · 智能体 · 版本 7 · Handbook · New tiers');
   expect(homeKnowledge.querySelector('.twui-artifact-time')?.textContent).toBe('1 天前');
@@ -1286,4 +1286,67 @@ test('a panel that cannot read its first state says so as DSH’s lists do, and 
   await click('Try again');
   expect(document.querySelector('.twui-empty [role="alert"]')).toBeNull();
   expect(document.body.textContent).toContain('先从哪个团队开始');
+});
+
+
+test('the full-width team header collapses independently and remembers its rail state', async () => {
+  await mount(); await pick();
+  const header = document.querySelector('.twui-nav-team-header')!;
+  expect(header.textContent).not.toContain('管理员');
+  expect(header.querySelector('.twui-select-trigger')).not.toBeNull();
+  await press('收起侧栏');
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('true');
+  expect(localStorage.getItem('teamwork:sidebar-collapsed')).toBe('true');
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toContain('Alpha');
+  act(() => root.unmount()); await mount();
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('true');
+  await press('展开侧栏');
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('false');
+  expect(localStorage.getItem('teamwork:sidebar-collapsed')).toBe('false');
+});
+
+test('one team has no team-switch affordance but keeps the collapse control', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, 1) });
+  await mount();
+  expect(document.querySelector('.twui-nav-team-header .twui-select')).toBeNull();
+  expect(document.querySelector('.twui-nav-team-single')?.tagName).toBe('DIV');
+  expect(document.querySelector('.twui-nav-team-header')?.hasAttribute('data-switchable')).toBe(false);
+  expect(document.querySelector('.twui-nav-team-header .twui-nav-collapse')).not.toBeNull();
+  expect(document.querySelector('.twui-nav-profile')?.contains(document.querySelector('.twui-nav-settings'))).toBe(false);
+});
+
+test('canceling global space creation preserves the page underneath', async () => {
+  vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/knowledge') ? { canCreateSpace: true, spaces: [] } : { members: [] });
+  await mount(); await pick(); await navTo('预设与插件');
+  const title = document.querySelector('.twui-shell-title')?.textContent;
+  await press('新建空间');
+  expect(document.querySelector('.twui-confirm')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe(title);
+  expect(document.querySelector('.twui-kb')).toBeNull();
+  await click('取消');
+  expect(document.querySelector('.twui-confirm')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe(title);
+  expect(api.team).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+});
+
+
+test.each([true, false])('loading chrome matches the loaded navigation with collapsed=%s', async (collapsed) => {
+  localStorage.setItem('teamwork:sidebar-collapsed', String(collapsed));
+  let loaded!: (state: PanelState) => void;
+  vi.mocked(api.state).mockReturnValue(new Promise(resolve => { loaded = resolve; }));
+  await mount();
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe(String(collapsed));
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-team-single .twui-nav-team-mark')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-collapse')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-expand')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-loading-nav-items .twui-nav-item')).toHaveLength(5);
+  expect(document.querySelectorAll('.twui-loading-nav-items .twui-loading-nav-icon')).toHaveLength(5);
+  expect(document.querySelector('.twui-shell-nav-foot')?.innerHTML).toContain('twui-nav-profile-text');
+  expect(document.querySelector('.twui-shell-nav-foot .twui-nav-account .twui-nav-profile-text')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-foot .twui-nav-settings')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-shell-nav button')).toHaveLength(0);
+  await act(async () => { loaded(state); });
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe(String(collapsed));
+  expect(document.querySelectorAll('.twui-shell-nav .twui-loading-identity')).toHaveLength(0);
 });

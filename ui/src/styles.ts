@@ -588,19 +588,21 @@ export const css = String.raw`
 
 /* Shell: a navigation column on the left, the page on the right, as DSH's own windows. */
 .twui-shell { height: 100%; min-height: 0; display: flex; background: var(--twui-bg); container-type: inline-size; }
-.twui-shell-nav { width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--twui-surface-muted); border-right: 0.5px solid var(--twui-border); }
-.twui-shell-nav-head { padding: 12px 12px 8px; }
+.twui-shell-nav { width: 240px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--twui-surface-muted); border-right: 0.5px solid var(--twui-border); transition: width .2s ease; }
+.twui-shell-nav-head { padding: 0 0 12px; }
 .twui-shell-nav-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; }
 .twui-shell-nav-foot { display: flex; flex-direction: column; flex: none; }
-.twui-nav-account { display: flex; align-items: center; gap: 4px; padding: 10px 12px 12px; border-top: 0.5px solid var(--twui-border); }
-.twui-nav-profile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; flex: 1; padding: 4px 6px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg); font: inherit; text-align: left; cursor: pointer; }
+.twui-nav-account { position: relative; display: flex; align-items: center; border-top: 0.5px solid var(--twui-border); }
+.twui-nav-account:hover, .twui-nav-account:focus-within { background: var(--twui-hover); }
+.twui-nav-profile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; flex: 1; padding: 16px 56px 16px 22px; border: 0; border-radius: 0; background: transparent; color: var(--twui-fg); font: inherit; text-align: left; cursor: pointer; }
 .twui-nav-profile:hover { background: var(--twui-hover); }
 .twui-nav-profile-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
 .twui-nav-profile-text > strong, .twui-nav-profile-text > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-nav-profile-text > strong { font-size: 14px; font-weight: 500; }
 .twui-nav-profile-text > small { color: var(--twui-fg-muted); font-size: 12px; }
-.twui-nav-settings { position: relative; display: inline-flex; flex: none; }
-.twui-nav-settings .twui-btn[aria-current="page"] { background: var(--twui-fill); color: var(--twui-fg); }
+.twui-nav-settings { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: inline-flex; flex: none; }
+.twui-nav-settings .twui-btn:hover { background: transparent; box-shadow: none; }
+.twui-nav-settings .twui-btn[aria-current="page"] { background: transparent; color: var(--twui-fg); }
 .twui-nav-settings-count { position: absolute; top: -2px; right: -2px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--twui-warning); color: var(--twui-bg); font-size: 10px; pointer-events: none; }
 .twui-budget-body { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .twui-budget-track { display: block; flex: none; width: 64px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--twui-skeleton); }
@@ -630,18 +632,19 @@ export const css = String.raw`
 .twui-nav-sub[aria-current="page"]::before { content: ''; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 1px; background: var(--twui-brand); }
 .twui-nav-note { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px; font-size: 12px; color: var(--twui-fg-muted); }
 .twui-nav-note > .twui-nav-label { flex: 1; }
-.twui-nav-team { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; }
+.twui-nav-team { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; }
 .twui-nav-team-text { display: grid; min-width: 0; flex: 1; line-height: 1.3; }
 .twui-nav-team-text > small { font-size: 12px; color: var(--twui-fg-muted); padding-inline: 2px; }
 .twui-nav-team-text > strong { padding-inline: 2px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-nav-team-switch { padding: 0; }
-.twui-nav-team-switch > .twui-select { width: 100%; min-width: 0; }
-.twui-nav-team .twui-select-trigger { min-height: 48px; padding: 6px 4px; gap: 10px; border-color: transparent; background: transparent; font-size: 14px; font-weight: 600; }
+.twui-nav-team-switch { height: 100%; padding: 0; }
+.twui-nav-team-switch > .twui-select { width: 100%; height: 100%; min-width: 0; }
+.twui-nav-team .twui-select-trigger { height: 100%; min-height: 68px; padding: 16px 56px 16px 22px; gap: 10px; border: 0; border-radius: 0; background: transparent; font-size: 14px; font-weight: 600; }
 .twui-nav-team .twui-select-trigger > .twui-nav-team-text { white-space: normal; }
-.twui-nav-team .twui-select-trigger > svg { flex: none; }
+.twui-nav-team .twui-select-trigger > svg { flex: none; opacity: 0; transition: opacity .15s; }
+.twui-nav-team-header:hover .twui-select-trigger > svg, .twui-nav-team-header:focus-within .twui-select-trigger > svg, .twui-nav-team .twui-select-trigger[aria-expanded="true"] > svg { opacity: 1; }
 .twui-nav-team-text > small { font-weight: 400; }
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
-.twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; cursor: pointer; }
+.twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; }
 .twui-tile-media > img { display: block; width: 100%; height: 100%; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
@@ -663,26 +666,56 @@ export const css = String.raw`
 @container (max-width: 1080px) {
   .twui-columns { grid-template-columns: minmax(0, 1fr); }
 }
+/* Team identity and its independent controls share one full-width surface. */
+.twui-nav-team-header { position: relative; flex: none; width: 100%; height: 68px; }
+.twui-nav-team-header[data-switchable]:hover, .twui-nav-team-header[data-switchable]:focus-within { background: var(--twui-hover); }
+.twui-nav-team-single { width: 100%; height: 100%; min-height: 68px; padding: 16px 56px 16px 22px; border: 0; border-radius: 0; background: transparent; color: var(--twui-fg); font: inherit; text-align: left; }
+.twui-nav-collapse { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); cursor: pointer; }
+.twui-nav-collapse:hover { background: var(--twui-bg); color: var(--twui-fg); box-shadow: 0 0 0 1px var(--twui-border), 0 1px 3px #0001; }
+.twui-nav-expand { display: none; place-items: center; width: 100%; height: 100%; border: 0; border-radius: 0; background: transparent; color: var(--twui-fg); cursor: pointer; }
+.twui-nav-expand-icon { display: none; }
+.twui-nav-expand:hover .twui-nav-expand-mark, .twui-nav-expand:focus-visible .twui-nav-expand-mark { display: none; }
+.twui-nav-expand:hover .twui-nav-expand-icon, .twui-nav-expand:focus-visible .twui-nav-expand-icon { display: inline-flex; }
+.twui :is(.twui-nav-profile, .twui-nav-expand, .twui-nav-team-single, .twui-nav-collapse) { outline-offset: -2px; }
+@media (hover: none) { .twui-nav-team .twui-select-trigger > svg { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .twui-shell-nav, .twui-nav-team .twui-select-trigger > svg { transition: none; } }
+.twui-shell[data-nav-collapsed="true"] .twui-shell-nav { width: 60px; align-items: stretch; }
+.twui-shell[data-nav-collapsed="true"] .twui-shell-nav-head { padding: 0 0 12px; }
+.twui-shell[data-nav-collapsed="true"] .twui-shell-nav-list { padding-inline: 8px; overflow-x: hidden; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-account { width: 100%; flex-direction: column; padding: 8px 0; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-profile { width: 100%; min-height: 40px; flex: none; justify-content: center; padding: 5px; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-settings { position: relative; right: auto; top: auto; transform: none; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-settings .twui-tooltip-anchor { display: inline-flex; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-item { width: 44px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-item-action { display: none; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-item-with-action { width: 44px; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-item-with-action > .twui-tooltip-anchor:first-child { flex: none; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-label, .twui-shell[data-nav-collapsed="true"] .twui-nav-team-text, .twui-shell[data-nav-collapsed="true"] .twui-nav-profile-text { display: none; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-children, .twui-shell[data-nav-collapsed="true"] .twui-nav-sub, .twui-shell[data-nav-collapsed="true"] .twui-nav-team, .twui-shell[data-nav-collapsed="true"] .twui-nav-collapse { display: none; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-expand { display: grid; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell[data-nav-collapsed="true"] [data-wide-only] { display: none; }
 @container (max-width: 720px) {
-  .twui-shell-nav { width: 56px; align-items: center; }
-  .twui-shell-nav-head, .twui-shell-nav-list { padding-inline: 8px; align-items: center; }
-  .twui-nav-account { width: 100%; flex-direction: column; padding: 8px 0; }
-  .twui-nav-profile { width: 40px; height: 40px; flex: none; justify-content: center; padding: 5px; }
-  .twui-nav-settings .twui-tooltip-anchor { display: inline-flex; }
-  .twui-shell-nav-list { overflow-x: hidden; }
-  .twui-nav-item { width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
-  .twui-nav-item-action { display: none; }
-  .twui-nav-item-with-action { width: 40px; }
-  .twui-nav-item-with-action > .twui-tooltip-anchor:first-child { flex: none; }
-  .twui-nav-label, .twui-nav-team-text, .twui-nav-profile-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .twui-shell [data-wide-only] { display: none; }
-  .twui-nav-note { flex-direction: column; gap: 4px; }
-  .twui-nav-count { position: absolute; top: 8px; right: 8px; }
-  .twui-nav-note { justify-content: center; padding: 0; }
-  .twui-nav-team { padding: 0; }
-  .twui-shell-header { padding-inline: 16px; }
-  .twui-shell-content { padding: 16px; }
-  .twui-nav-sub { display: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-shell-nav { width: 60px; align-items: stretch; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-shell-nav-head { padding: 0 0 12px; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-shell-nav-list { padding-inline: 8px; overflow-x: hidden; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-account { width: 100%; flex-direction: column; padding: 8px 0; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-profile { width: 100%; min-height: 40px; flex: none; justify-content: center; padding: 5px; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-settings { position: relative; right: auto; top: auto; transform: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-settings .twui-tooltip-anchor { display: inline-flex; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-item { width: 44px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-item-action { display: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-item-with-action { width: 44px; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-item-with-action > .twui-tooltip-anchor:first-child { flex: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-label, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-team-text, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-profile-text { display: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-children, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-sub, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-team, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-collapse { display: none; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-expand { display: grid; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell:not([data-nav-collapsed="false"]) [data-wide-only] { display: none; }
+.twui-shell-header { padding-inline: 16px; }
+.twui-shell-content { padding: 16px; }
 }
 
 /* A settings page inside DSH's own settings window: its tabs over grouped rows. */
@@ -1159,10 +1192,13 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-tile.twui-tile-media { background: none; overflow: hidden; }
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
 .twui-featured .twui-item-desc { max-width: 68ch; }
-.twui-loading-team { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px; }
-.twui-loading-team > :first-child { flex: none; }
-.twui-loading-team > div { flex: 1; display: grid; gap: 6px; }
-.twui-loading-nav-items { display: grid; gap: 18px; padding: 14px 16px; }
+.twui-loading-identity, .twui-loading-nav-items { pointer-events: none; }
+.twui-loading-identity :is(.twui-nav-collapse, .twui-nav-profile), .twui-loading-nav-items .twui-nav-item { cursor: default; }
+.twui-loading-identity :is(strong, small) { display: flex; align-items: center; min-height: 1.3em; }
+.twui-loading-avatar, .twui-loading-nav-icon { display: inline-flex; flex: none; }
+.twui-loading-avatar > .twui-skeleton { border-radius: 50%; }
+.twui-loading-settings { display: grid; place-items: center; width: 36px; height: 36px; }
+.twui-loading-nav-items { display: contents; }
 .twui-loading-rows { display: grid; gap: 0; min-width: 0; }
 .twui-loading-row { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 12px 4px; }
 .twui-loading-row + .twui-loading-row { border-top: 0.5px solid var(--twui-border); }

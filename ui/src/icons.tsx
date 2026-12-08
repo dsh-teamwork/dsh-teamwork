@@ -52,6 +52,8 @@ const ART = {
   columns: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path>' },
   layoutGrid: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect>' },
   list: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path>' },
+  panelLeftClose: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18M16 9l-3 3 3 3"></path>' },
+  panelLeftOpen: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M9 3v18M14 9l3 3-3 3"></path>' },
   panelRightClose: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18M9 9l3 3-3 3"></path>' },
   panelRightOpen: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18M12 9l-3 3 3 3"></path>' },
   lock: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>' },
