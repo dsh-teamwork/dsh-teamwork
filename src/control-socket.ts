@@ -1,8 +1,8 @@
 /**
- * The Teamwork panel's routes (`src/panel.ts`) on a Unix socket beside the plugin's files, so `dsh-teamwork`
- * (`src/teamwork-cli.ts`) can run the panel's actions on this machine — a DSH on a server has no browser. Its
- * directory is the user's alone (0700) and the socket 0600: whoever can open it is already this user, so it carries no
- * token. It is the panel's handlers, not a second copy of them.
+ * The Teamwork panel's routes (`src/panel.ts`) on a Unix socket beside the plugin's files, so `teamwork dsh`
+ * (`src/dsh-commands.ts`, run by the Teamwork CLI) can run the panel's actions on this machine — a DSH on a server has
+ * no browser. Its directory is the user's alone (0700) and the socket 0600: whoever can open it is already this user,
+ * so it carries no token. It is the panel's handlers, not a second copy of them.
  *
  * It never stops DSH: a socket that cannot be opened is a warning, and a socket another running DSH on this home
  * still answers is left to it. Windows has no Unix socket here; the command is not offered there.
@@ -35,7 +35,7 @@ export async function serveControlSocket(path: string, routes: FetchRoute[], log
   try {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     if (await answers(path)) {
-      log(`Another DSH using this home already serves ${path}; dsh-teamwork reaches that one.`);
+      log(`Another DSH using this home already serves ${path}; teamwork dsh reaches that one.`);
       return nothing;
     }
     await rm(path, { force: true });
@@ -57,7 +57,7 @@ export async function serveControlSocket(path: string, routes: FetchRoute[], log
     // Closing unlinks the socket itself; removing it here could remove the next one a reload has opened.
     return () => new Promise<void>((closed) => { server.close(() => closed()); server.closeAllConnections(); });
   } catch (error) {
-    log(`dsh-teamwork cannot reach this DSH: the socket ${path} did not open (${(error as Error).message}).`);
+    log(`teamwork dsh cannot reach this DSH: the socket ${path} did not open (${(error as Error).message}).`);
     return nothing;
   }
 }

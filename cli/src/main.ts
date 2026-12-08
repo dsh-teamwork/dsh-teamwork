@@ -24,8 +24,12 @@
  *                                            publish a remote server from OpenCode's configuration as a template
  *   teamwork connect --target opencode [--team <id>] [--yes]
  *   teamwork disconnect --target opencode [--team <id>] [--yes]
+ *   teamwork dsh …                           the DSH running on this machine, as its Teamwork panel would
+ *                                            (src/dsh-commands.ts at the root)
  *
  * Its sign-in opens only what these commands use (platform ADR 0097); a harness's model calls take a gateway key.
+ * `teamwork dsh` is the one exception: it uses no account of the CLI's, and signs in the DSH here, which keeps its
+ * own plugin sign-in.
  */
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -37,6 +41,7 @@ import {
 } from './account.js';
 import * as opencode from './opencode.js';
 import { packSkill } from '../../src/skill-archive.js';
+import { dshHome, run as runDsh, socketIn } from '../../src/dsh-commands.js';
 import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from '../../src/loop-text.js';
 
 declare const CLI_VERSION: string | undefined;
@@ -71,7 +76,10 @@ const USAGE = `Usage: teamwork <command> [options]
   connect --target opencode [--team <id>] [--yes]
   disconnect --target opencode [--team <id>] [--yes]
 
-Every command takes --json.`;
+Every command above takes --json, and uses this CLI's own sign-in, for an agent other than DSH.
+
+  dsh <command>                   The DSH running on this machine, as its Teamwork panel would: its own
+                                  sign-in, sync, device PIN, native Web and paired devices. teamwork dsh help`;
 
 /** Arguments: the words, and every --flag with its value (a flag with no value is "true"). */
 export function parse(argv: string[]) {
@@ -219,8 +227,18 @@ function draftLines(d: Draft, url: string) {
     `The member reads it, changes what they like and sends it in the console (${url}) or DSH's Teamwork panel; to change it, run the same command with --draft ${d.id}.${unreadableText(d.unreadable)}`];
 }
 
+/** `teamwork dsh …`: the panel's actions on the DSH here, through its socket; its exit code becomes the process's. */
+async function dsh(args: string[], say: (line: string) => void) {
+  if (process.platform === 'win32') throw new CliError('teamwork dsh runs on Linux and macOS; on Windows use the Teamwork panel in DSH.');
+  const code = await runDsh(args, socketIn(dshHome()), say, (line) => process.stderr.write(`${line}\n`))
+    .catch((error: Error) => { throw new CliError(error.message); });
+  if (code) process.exitCode = code;
+  return undefined;
+}
+
 /** Runs one command; what it prints goes through `say`, and `--json` prints its result instead. */
 export async function run(argv: string[], say: (line: string) => void = (l) => process.stdout.write(`${l}\n`)): Promise<unknown> {
+  if (argv[0] === 'dsh') return dsh(argv.slice(1), say);
   const { words, flags } = parse(argv);
   const json = flags.json === 'true';
   const out = (result: unknown, text: () => string[]) => { if (json) say(JSON.stringify(result, null, 2)); else for (const l of text()) say(l); return result; };

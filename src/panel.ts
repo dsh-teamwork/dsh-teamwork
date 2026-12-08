@@ -337,7 +337,7 @@ export interface PanelKnowledgeCopy { version: number; text: string }
 /** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
 export interface KnowledgeStatus { documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
 
-/** The knowledge copy's lines in /teamwork status and `dsh-teamwork status`. */
+/** The knowledge copy's lines in /teamwork status and `teamwork dsh status`. */
 export function knowledgeLines(k: KnowledgeStatus) {
   const skipped = k.spaces.filter(space => !space.synced);
   return [

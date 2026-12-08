@@ -13,7 +13,7 @@ export declare class NativeWebSwitch {
     set(on: boolean): Promise<void>;
 }
 /**
- * The native Web tunnels this computer serves, for the panel and `dsh-teamwork status` to show use, and for
+ * The native Web tunnels this computer serves, for the panel and `teamwork dsh status` to show use, and for
  * "Disconnect all" to end every one at once (the server's ADR 0065).
  */
 export declare class WebTunnels {

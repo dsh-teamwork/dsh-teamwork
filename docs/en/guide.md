@@ -93,35 +93,36 @@ already typed in, ready to edit and send. Give it a working model and ask it to 
 
 ### Without a browser
 
-On a server with no browser, `dsh-teamwork` does what the Teamwork panel does from a shell on that
-machine, while DSH runs there as the same user. The copy inside DSH's profile is
-not on your `PATH`, so install the commands once (and again after an update):
-`npm install -g @dsh-teamwork/dsh-teamwork`.
+On a server with no browser, `teamwork dsh` does what the Teamwork panel does from a shell on that
+machine, while DSH runs there as the same user. It is part of the Teamwork CLI, versioned with the
+plugin: install it once, and again after updating the plugin,
+`npm install -g @dsh-teamwork/cli`. Only `teamwork dsh` acts for this DSH and signs it in; the CLI's
+other commands are another coding agent's own sign-in (platform `docs/tech/harness-access.md`).
 
 ```sh
-dsh-teamwork server https://teamwork.example.com   # a self-hosted team only, before signing in
-dsh-teamwork login                # then: authorize <code>
-dsh-teamwork status
-dsh-teamwork device pair --guided # also: list, accept <id>, reject <id>, revoke <id>
-dsh-teamwork web on               # native DSH Web (below); also: off, disconnect
+teamwork dsh server https://teamwork.example.com   # a self-hosted team only, before signing in
+teamwork dsh login                # then: authorize <code>
+teamwork dsh status
+teamwork dsh device pair --guided # also: list, accept <id>, reject <id>, revoke <id>
+teamwork dsh web on               # native DSH Web (below); also: off, disconnect
 ```
 
 It reaches the running DSH through a socket in the plugin's directory in the DSH
 home (below), which only that user can open. It runs on Linux and macOS.
 
-With `dsh-teamwork device pair --guided`, keep the pairing screen open on the device. Compare both safety codes, confirm on the device, then type the safety code shown on the device into the terminal.
+With `teamwork dsh device pair --guided`, keep the pairing screen open on the device. Compare both safety codes, confirm on the device, then type the safety code shown on the device into the terminal.
 
-A personal DSH on a server works the same way: `dsh-teamwork login` prints a
+A personal DSH on a server works the same way: `teamwork dsh login` prints a
 sign-in link to open in any browser. Confirm authorization to reveal the code,
-then run `dsh-teamwork authorize <code>` on the server. Use
-`dsh-teamwork login --browser` for automatic sign-in with a browser on the
-same machine as DSH. `dsh-teamwork status` and `dsh-teamwork sync` follow
-the team's configuration. `dsh-teamwork device pair` prints a pairing code and
+then run `teamwork dsh authorize <code>` on the server. Use
+`teamwork dsh login --browser` for automatic sign-in with a browser on the
+same machine as DSH. `teamwork dsh status` and `teamwork dsh sync` follow
+the team's configuration. `teamwork dsh device pair` prints a pairing code and
 draws the phone app's QR code in the terminal; a browser types the code under
-**My DSH** in the Teamwork web console. `dsh-teamwork device list` then shows
+**My DSH** in the Teamwork web console. `teamwork dsh device list` then shows
 the waiting device's safety code, and what it is (an iOS or Android phone, or
 a web browser). When the device shows the same code,
-`dsh-teamwork device accept <id>` accepts it; `reject` and `revoke` refuse or
+`teamwork dsh device accept <id>` accepts it; `reject` and `revoke` refuse or
 remove one.
 
 ## Choose a model or preset
@@ -354,7 +355,7 @@ Below the home, the page shows the shown team's spaces on this computer, when th
 last synced, and whether the last sync failed, which leaves agents reading the
 copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.
-Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `/teamwork status` and `dsh-teamwork status` show the copy too.
+Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `/teamwork status` and `teamwork dsh status` show the copy too.
 
 **For you**, on the panel's **Home**, is read from the server each time
 Home shows a team: documents that mention you, your own proposals that
@@ -370,7 +371,7 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | --- | --- |
 | `/teamwork login` | Open browser authorization. |
 | `/teamwork authorize <code>` | Redeem a fallback authorization code. |
-| `/teamwork pin reset` | Clear your own PIN and lock on this computer; set a new one from the Teamwork panel or with `dsh-teamwork pin set`. |
+| `/teamwork pin reset` | Clear your own PIN and lock on this computer; set a new one from the Teamwork panel or with `teamwork dsh pin set`. |
 | `/teamwork status` | Show authentication, sync status and recent errors. |
 | `/teamwork sync` | Refresh the team's resources. |
 | `/teamwork list` | List configuration IDs. |
@@ -386,7 +387,7 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | `/teamwork retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
 | `/teamwork logout` | Revoke the sign-in on the server, and drop the kept token, team cache, team registrations, knowledge copy, and every team plugin archive that no installed plugin still uses. |
 
-Personal DSH hosts default to PIN protection off. On a headless server, run `dsh-teamwork pin set` and enter four digits at the hidden prompt. Run `dsh-teamwork pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel.
+Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel.
 
 Continue and retry do not jump ahead of queued input. A confirmation expires
 when its session, model, configuration or login binding changes. Logout leaves
@@ -425,7 +426,7 @@ changing servers are refused, `apiEndpoint` names the server, and the phone
 relay is never opened.
 Do not duplicate the package's `insert` entry in a profile.
 
-To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings in the Teamwork panel, or, on a server, run `dsh-teamwork web on` (`dsh-teamwork web off` stops it, and `dsh-teamwork status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. While it is on, the panel shows whether it is in use; **Disconnect all**, or `dsh-teamwork web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
+To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings in the Teamwork panel, or, on a server, run `teamwork dsh web on` (`teamwork dsh web off` stops it, and `teamwork dsh status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. While it is on, the panel shows whether it is in use; **Disconnect all**, or `teamwork dsh web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
 
 ## Data and device access
 

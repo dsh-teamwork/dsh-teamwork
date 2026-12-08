@@ -14,9 +14,6 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
-  "bin": {
-    "dsh-teamwork": "lib/teamwork-cli.js"
-  },
   "files": [
     "lib",
     "skills",

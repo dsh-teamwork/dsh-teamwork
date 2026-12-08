@@ -1189,7 +1189,7 @@ export async function apply(ctx: Context, config: Config) {
             security.reset();
             bridge.dropAll();
             relay.refresh();
-            return { kind: 'success', text: 'Your phone PIN and its lock are cleared; set a new PIN in the Teamwork panel or with dsh-teamwork pin set.' };
+            return { kind: 'success', text: 'Your phone PIN and its lock are cleared; set a new PIN in the Teamwork panel or with teamwork dsh pin set.' };
           }
           if (action === 'logout') { await logout(); return { kind: 'success', text: 'Signed out, and the team configuration removed.' }; }
           if (action === 'status') { const status = configSync.status(); return { kind: 'success', text: [`Signed in: ${status.authenticated ? 'yes' : 'no (a cache is not a valid sign-in)'}`, `Auto sync: ${status.autoSync ? 'on' : 'off'}`, `Teams: ${status.teams.length ? status.teams.join(', ') : 'none'} · configurations: ${status.configCount}`, `Last successful sync: ${status.lastSuccess ?? 'not since this start'}`, status.syncing ? 'Syncing' : '', status.lastError ?? '', ...knowledgeLines(knowledge.status())].filter(Boolean).join('\n') }; }
@@ -1246,7 +1246,7 @@ export async function apply(ctx: Context, config: Config) {
   try { await restore(); } catch { ctx.logger.warn('The team cache could not be restored; sign in and sync again.'); }
   // A sign-in kept from the last run syncs now rather than at the first interval; offline, the cache stands meanwhile.
   if (!config.tokenFile && client.authenticated() && config.autoSync !== false) void configSync.sync().catch(() => { /* status retains the failure */ });
-  // The same routes for `dsh-teamwork` on this machine, once restored state answers them (src/control-socket.ts).
+  // The same routes for `teamwork dsh` on this machine, once restored state answers them (src/control-socket.ts).
   const closeSocket = await serveControlSocket(controlSocketPath(config.cachePath), routes, message => ctx.logger.warn('%s', message));
   ctx.effect(() => () => { void closeSocket(); });
   if (config.tokenFile) {

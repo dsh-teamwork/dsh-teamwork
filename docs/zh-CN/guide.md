@@ -31,24 +31,24 @@
 
 ### 没有浏览器时
 
-在没有浏览器的服务器上，可以用 `dsh-teamwork` 在那台机器的终端里完成 Teamwork 面板的操作，前提是 DSH 正以同一个用户在那里运行。DSH profile 里的那一份不在 `PATH` 上，所以先安装一次命令（更新插件后再装一次）：`npm install -g @dsh-teamwork/dsh-teamwork`。
+在没有浏览器的服务器上，可以用 `teamwork dsh` 在那台机器的终端里完成 Teamwork 面板的操作，前提是 DSH 正以同一个用户在那里运行。它属于 Teamwork CLI，与插件同版本发布：先安装一次（更新插件后再装一次）：`npm install -g @dsh-teamwork/cli`。只有 `teamwork dsh` 操作这台 DSH 并为它登录；CLI 的其他命令是给其他编码 agent 用的独立登录。
 
 ```sh
-dsh-teamwork server https://teamwork.example.com   # 仅自托管团队，在登录前设置
-dsh-teamwork login                # 之后：authorize <code>
-dsh-teamwork status
-dsh-teamwork device pair --guided # 另有 list、accept <id>、reject <id>、revoke <id>
-dsh-teamwork web on               # 原生 DSH Web（见下文）；另有 off、disconnect
+teamwork dsh server https://teamwork.example.com   # 仅自托管团队，在登录前设置
+teamwork dsh login                # 之后：authorize <code>
+teamwork dsh status
+teamwork dsh device pair --guided # 另有 list、accept <id>、reject <id>、revoke <id>
+teamwork dsh web on               # 原生 DSH Web（见下文）；另有 off、disconnect
 ```
 
 它通过 DSH home 里插件目录下的一个 socket 连接正在运行的 DSH（见下文），只有该用户能打开。支持 Linux 和 macOS。
 
 服务器上的个人 DSH 也一样：
-- **登录**：`dsh-teamwork login` 打印登录链接，在任意浏览器中打开并确认授权，页面会显示授权码。回到服务器运行 `dsh-teamwork authorize <code>` 完成登录。如果浏览器与 DSH 在同一台电脑上，可以用 `dsh-teamwork login --browser` 自动完成授权回调。
-- **同步**：`dsh-teamwork status` 和 `dsh-teamwork sync` 查看并同步团队配置。
-- **配对设备**：`dsh-teamwork device pair` 打印配对码，并在终端里画出手机 App 的配对二维码；浏览器在 Teamwork 网页的**我的 DSH**里输入配对码。`dsh-teamwork device list` 显示等待中设备的安全码和设备类型（iOS 手机、Android 手机或 Web 浏览器），与设备上的一致时用 `dsh-teamwork device accept <id>` 确认；`reject` 和 `revoke` 用于拒绝或移除。
+- **登录**：`teamwork dsh login` 打印登录链接，在任意浏览器中打开并确认授权，页面会显示授权码。回到服务器运行 `teamwork dsh authorize <code>` 完成登录。如果浏览器与 DSH 在同一台电脑上，可以用 `teamwork dsh login --browser` 自动完成授权回调。
+- **同步**：`teamwork dsh status` 和 `teamwork dsh sync` 查看并同步团队配置。
+- **配对设备**：`teamwork dsh device pair` 打印配对码，并在终端里画出手机 App 的配对二维码；浏览器在 Teamwork 网页的**我的 DSH**里输入配对码。`teamwork dsh device list` 显示等待中设备的安全码和设备类型（iOS 手机、Android 手机或 Web 浏览器），与设备上的一致时用 `teamwork dsh device accept <id>` 确认；`reject` 和 `revoke` 用于拒绝或移除。
 
-也可用 `dsh-teamwork device pair --guided`。终端会等待新设备。保持手机配对页面打开，核对安全码并在手机上确认，然后把手机显示的安全码输入终端即可完成配对。
+也可用 `teamwork dsh device pair --guided`。终端会等待新设备。保持手机配对页面打开，核对安全码并在手机上确认，然后把手机显示的安全码输入终端即可完成配对。
 
 ## 选择模型或预设
 
@@ -94,7 +94,7 @@ agent 的 `teamwork_loop` 工具可以列出你的事项、读取一个事项；
 
 agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或文件会一并上传为附件，每个最多 20 MiB）。在“直接修改”的空间里，如果你能编辑该空间，你的 agent 改完即保存为新版本，空间负责人会收到告知并可以撤回；其他情况下它提交的是修改建议，由该空间的编辑者在控制台接受或拒绝，此前文档保持不变。同一工具的 `create` 可在已有空间和文件夹中新建文档，规则相同：要么立即建成（负责人可撤回），要么作为修改建议等编辑者接受。在你要求时，同一工具还能评论文档（针对正文中的文字，或回复某个讨论）、重命名或移动文档、把早先的版本恢复为新版本（撤销改动且保留所有版本），或把文档删除到最近删除，也能从最近删除恢复文档；删除需要你在 DSH 中批准。它还能解决或重新打开评论讨论，以及像空间编辑者那样接受修改建议、或附上理由拒绝。在空间里，它能新建、重命名和删除空文件夹，也能修改谁能读、谁能编辑：全队可读还是只有指定成员可读，并按 handle 加人或移除。让更多人进入空间需要你在 DSH 中批准，移除成员则不需要。在审核智能体修改的空间里，它只能提议。每项操作都记录为你的智能体所做，并带上电脑和会话。退出登录会删除副本。知识文档需要支持它的 Teamwork 服务端。
 
-面板的**知识**页显示正在查看的团队在这台电脑上的空间、上次同步时间，以及上次同步是否失败（失败时 agent 继续读已有的副本）。在 Teamwork 的**团队**设置里关掉某个空间的开关即停止同步它，本机副本会在下次同步时删除；新空间默认同步，直到你关掉它。页上的搜索框按标题和正文搜索本机副本中该团队的文档：**在新会话中使用**会用团队助理新建会话，并把文档引用填进输入框；**复制引用**复制 `knowledge:{documentId}@{version}`。关掉同步的空间还会到服务器上搜索，结果标为**未同步**，在控制台打开；agent 也能用该工具的 `search` 和 `read` 动作读到这些空间。`/teamwork status` 和 `dsh-teamwork status` 也会显示副本状态。
+面板的**知识**页显示正在查看的团队在这台电脑上的空间、上次同步时间，以及上次同步是否失败（失败时 agent 继续读已有的副本）。在 Teamwork 的**团队**设置里关掉某个空间的开关即停止同步它，本机副本会在下次同步时删除；新空间默认同步，直到你关掉它。页上的搜索框按标题和正文搜索本机副本中该团队的文档：**在新会话中使用**会用团队助理新建会话，并把文档引用填进输入框；**复制引用**复制 `knowledge:{documentId}@{version}`。关掉同步的空间还会到服务器上搜索，结果标为**未同步**，在控制台打开；agent 也能用该工具的 `search` 和 `read` 动作读到这些空间。`/teamwork status` 和 `teamwork dsh status` 也会显示副本状态。
 
 面板**首页**的**与你相关**每次显示团队时从服务器读取：提及你的文档、你提交的待审或 14 天内已处理的修改建议，以及其他成员和他们的 agent 最近的修改，均可在控制台打开。团队助理通过 `teamwork_query`（`knowledge`、`artifacts`）读取同样的内容。
 
@@ -106,7 +106,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 | --- | --- |
 | `/teamwork login` | 打开浏览器授权。 |
 | `/teamwork authorize <code>` | 兑换备用授权码。 |
-| `/teamwork pin reset` | 清除你自己在这台计算机上的 PIN 和锁定，再从插件面板或用 `dsh-teamwork pin set` 设置新的。 |
+| `/teamwork pin reset` | 清除你自己在这台计算机上的 PIN 和锁定，再从插件面板或用 `teamwork dsh pin set` 设置新的。 |
 | `/teamwork status` | 查看登录、同步和最近错误。 |
 | `/teamwork sync` | 刷新团队资源。 |
 | `/teamwork list` | 列出配置 ID。 |
@@ -122,7 +122,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 | `/teamwork retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
 | `/teamwork logout` | 在服务端撤销登录，并删除保存的令牌、团队缓存、注册、知识文档副本，以及已安装插件不再用到的团队插件安装包。 |
 
-个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `dsh-teamwork pin set` 设置或更改四位 PIN（输入不回显），用 `dsh-teamwork pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。
+个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。
 
 继续和重试不会插队；会话、模型、配置或登录身份变化会使确认失效。退出不卸载明确安装过的插件，这些插件的安装包也会保留，因为 DSH 之后重装或修复插件时还要读取它；本机会话记录也不会删除。被移除成员的下一次服务端请求将被拒绝。
 
@@ -147,7 +147,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 由宿主自行为 DSH 登录的环境（例如 DSH Teamwork 云电脑）可以把 `tokenFile` 设为一个文件的绝对路径，文件内容是插件令牌。插件启动时读取它，并跟随之后的每次变化（包括原子替换）；文件为空或不存在即视为退出登录。此模式下不能在插件里登录、退出或切换服务器，服务器由 `apiEndpoint` 指定，也不会连接手机中转。
 
-要从网页版「我的 DSH」和手机 App 的「会话 → 右上角设置 → Web Relay」打开这台 DSH 的完整 Web 界面，请在 Teamwork 面板的设备安全设置中开启「原生 DSH Web」；在服务器上可运行 `dsh-teamwork web on`（`dsh-teamwork web off` 关闭，`dsh-teamwork status` 查看状态）。它默认关闭，开启后立即生效，无需重启。它需要这台电脑运行 DSH 自己的 Web 服务（`dsh web`）且未设置设备 PIN，仅适用于个人电脑。该入口的 HTTPS 由 Teamwork 服务器终止，服务器须已配置桌面 Web 域名。退出登录或切换服务器会自动关闭。开启期间，面板会显示是否正在被使用；点「断开所有访问」或运行 `dsh-teamwork web disconnect` 会结束当前所有会话，开关保持开启。会话在 30 分钟没有数据传输或打开满 8 小时后也会自动结束。
+要从网页版「我的 DSH」和手机 App 的「会话 → 右上角设置 → Web Relay」打开这台 DSH 的完整 Web 界面，请在 Teamwork 面板的设备安全设置中开启「原生 DSH Web」；在服务器上可运行 `teamwork dsh web on`（`teamwork dsh web off` 关闭，`teamwork dsh status` 查看状态）。它默认关闭，开启后立即生效，无需重启。它需要这台电脑运行 DSH 自己的 Web 服务（`dsh web`）且未设置设备 PIN，仅适用于个人电脑。该入口的 HTTPS 由 Teamwork 服务器终止，服务器须已配置桌面 Web 域名。退出登录或切换服务器会自动关闭。开启期间，面板会显示是否正在被使用；点「断开所有访问」或运行 `teamwork dsh web disconnect` 会结束当前所有会话，开关保持开启。会话在 30 分钟没有数据传输或打开满 8 小时后也会自动结束。
 
 ## 数据与设备连接
 

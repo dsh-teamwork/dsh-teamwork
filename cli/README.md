@@ -2,7 +2,10 @@
 
 `@dsh-teamwork/cli`, the `teamwork` command: how a coding agent other than
 DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
-this repository instead. The design is the platform repository's
+this repository instead, and `teamwork dsh` drives that plugin from a shell:
+what its Teamwork panel does, for a DSH on a server with no browser. The two
+sign-ins stay apart — `teamwork login` is the CLI's own grant, which never
+opens the gateway, and `teamwork dsh login` signs the DSH here in. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
 `docs/adr/0097-what-the-cli-opens.md`, `0099-the-cli-publishes-and-installs-skills.md` and
 `0100-team-mcp-servers-are-templates.md`.
@@ -17,9 +20,12 @@ teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish
 teamwork mcp list | install | uninstall | publish
 teamwork loop list | read | drafts | open | reply
+teamwork dsh server | login | authorize | status | sync | logout | pin | web | device
 ```
 
-- `src/main.ts` is every command; `src/bin.ts` runs one.
+- `src/main.ts` is every command; `src/bin.ts` runs one. `teamwork dsh` is
+  `src/dsh-commands.ts` at the root, which reaches the running DSH through the
+  plugin's socket (`src/control-socket.ts`) and holds no account of the CLI's.
 - `src/account.ts` signs in through the plugin's flow, asking for a code for
   the CLI, and keeps the token in `account.json` under `$TEAMWORK_HOME`, else
   `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
@@ -36,6 +42,6 @@ teamwork loop list | read | drafts | open | reply
   dependency-free file, `cli/dist/teamwork.js`, which is not committed. The
   platform's `server/e2e/opencode_test.go` runs it with OpenCode.
 
-It is versioned with the plugin and not yet published to npm: staging it from
-the release workflow waits on `@dsh-teamwork/cli` being registered there as a
+It is versioned with the plugin and staged by the same release workflow
+(`.github/workflows/publish.yaml`), once `@dsh-teamwork/cli` has its npm
 trusted publisher.
