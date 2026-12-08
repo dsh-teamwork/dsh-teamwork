@@ -1,10 +1,10 @@
 /**
  * `teamwork_loop`: the agent's part in a team's loops, requests that need someone's answer (docs/tech/loops.md and ADR
- * 0093 in the platform repository). It lists the member's loops, reads one, opens one and replies in one; every other
- * step (claiming, forwarding, declining, following up, closing) is the member's own, in the panel or the console, and
- * the server refuses it from an agent (`loop_needs_person`). Opening and replying reach other people, so each waits
- * for the member to approve the full text in DSH whatever any other policy allows (`loopNeedsApproval`); a refusal
- * stands. Each is recorded as the member's agent's, from which computer and session (platform ADR 0090).
+ * 0094 in the platform repository). It lists the member's loops, reads one, and keeps a draft of a loop to open or of
+ * a reply. A draft reaches nobody: the member reads it in the Teamwork panel or the console, changes what they like,
+ * and sends it or throws it away, and the server refuses every step from an agent (`loop_needs_person`). So drafting
+ * needs no approval, and the panel shows a new draft at once. A draft records the agent, its computer and its
+ * session, which the loop keeps once it is sent (platform ADR 0090).
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
@@ -38,12 +38,15 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     everyone: z.ZodOptional<z.ZodBoolean>;
     subject: z.ZodOptional<z.ZodString>;
     refs: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    dueAt: z.ZodOptional<z.ZodString>;
+    draftId: z.ZodOptional<z.ZodString>;
     teamId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>, z.ZodObject<{
     action: z.ZodLiteral<"reply">;
     loopId: z.ZodString;
     body: z.ZodString;
     refs: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    draftId: z.ZodOptional<z.ZodString>;
     teamId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>], "action">;
 export type LoopInput = z.infer<typeof input>;
@@ -61,6 +64,8 @@ type Summary = {
     owner: Person;
     role: string | null;
     myState: string | null;
+    dueAt: string | null;
+    brief: string | null;
     progress: {
         replied: number;
         total: number;
@@ -87,17 +92,23 @@ type Detail = Summary & {
         people: Person[];
     }[] | null;
 };
-/** Whether a call waits for the member's approval: opening a loop and replying in one, each of which others read. */
-export declare function loopNeedsApproval(raw: unknown): Extract<LoopInput, {
-    action: 'open' | 'reply';
-}> | null;
-/** The words of the approval DSH shows the member, in English and Chinese, with the full text that would be sent. */
-export declare function loopApprovalText(ask: NonNullable<ReturnType<typeof loopNeedsApproval>>, title: string): {
-    en: string;
-    'zh-CN': string;
+type Draft = {
+    id: string;
+    loop: Summary | null;
+    title: string;
+    to: Person[];
+    everyone: boolean;
+    unreadable: {
+        ref: string;
+        people: Person[];
+    }[];
 };
 /** Where a member opens a loop in the console. */
 export declare function loopUrl(server: string, teamId: string, loopId: string): string;
+/** Where a member reads and sends a draft in the console. */
+export declare function loopDraftUrl(server: string, teamId: string, draftId: string): string;
+/** What the agent is told once a draft is kept: that nothing was sent, and where the member sends it. */
+export declare function loopDraftText(d: Draft, url: string): string;
 /** A list as the agent reads it: one line a loop, with what the member is in it and what it waits for. */
 export declare function loopListText(loops: Summary[], box: string): string;
 /** A loop as the agent reads it: who is in it, and every step in order with its full text. */

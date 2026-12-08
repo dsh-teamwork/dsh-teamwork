@@ -942,7 +942,7 @@ const en = {
   'loops.kind.do': "Task",
   'loops.kind.review': "Review",
   'loops.kind.handoff': "Handoff",
-  'loops.prompt.handle': "Teamwork loop {id}, {kind} from {owner}: {title}\n\n{body}\n\nWork on this with me. When I ask for it, draft a reply with teamwork_loop (reply, loopId {id}); I will check it before it is sent.",
+  'loops.prompt.handle': "Teamwork loop {id}, {kind} from {owner}: {title}\n\n{body}\n\nWork on this with me: first read the documents and artifacts it links and tell me what you find. When I ask for it, draft a reply with teamwork_loop (reply, loopId {id}); it waits in the Teamwork panel for me to edit and send.",
   'loops.prompt.reply': "Reply from {who}:\n{body}",
   'loops.prompt.bring': "Replies to my loop “{title}”.\n\nWhat I asked:\n{body}",
 };
@@ -1870,7 +1870,7 @@ const zhCN: Record<PanelMessage, string> = {
   'loops.kind.do': "任务",
   'loops.kind.review': "审阅",
   'loops.kind.handoff': "交接",
-  'loops.prompt.handle': "Teamwork 协作事项 {id}——{owner} 发来的{kind}：{title}\n\n{body}\n\n和我一起处理。等我说可以时，用 teamwork_loop（reply，loopId {id}）起草回复；发送前我会确认。",
+  'loops.prompt.handle': "Teamwork 协作事项 {id}——{owner} 发来的{kind}：{title}\n\n{body}\n\n和我一起处理：先读它链接的文档和页面，告诉我你发现了什么。等我说可以时，用 teamwork_loop（reply，loopId {id}）起草回复；草稿会留在 Teamwork 面板里，由我修改后发送。",
   'loops.prompt.reply': "{who} 的回复：\n{body}",
   'loops.prompt.bring': "我发起的协作事项“{title}”收到的回复。\n\n我的请求：\n{body}",
 };

@@ -233,11 +233,12 @@ into a session** does the same with its replies, and **Close** ends it. The
 row's menu declines a loop (its owner reads your reason) or opens it in the
 console, where you forward it, follow up and read the whole thread.
 
-Your agent's `teamwork_loop` tool lists your loops, reads one, opens one and
-replies in one. Opening and replying reach other people, so each waits for
-you to approve the full text in DSH, whatever else you allow. Every other step
-(claiming, forwarding, declining, following up, closing) is yours alone, and
-the server refuses it from an agent. A loop lets no one read a document or
+Your agent's `teamwork_loop` tool lists your loops and reads one. When you
+ask, it drafts a new loop or a reply, and sends nothing: the draft waits for
+you, where you edit it and send it, or throw it away. Sending and every other
+step (claiming, forwarding, declining, following up, closing) are yours alone,
+and the server refuses them from an agent; a loop you send from its draft
+still shows that your agent wrote it. A loop lets no one read a document or
 artifact they could not already; the agent tells you when someone in it
 cannot.
 

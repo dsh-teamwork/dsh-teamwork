@@ -23,6 +23,11 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/claim')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/decline')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/complete')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/snooze')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/loop-drafts')).toBe(true);
+    expect(teamApiAllowed('PUT', 'teams/t1/loop-drafts/d1')).toBe(true);
+    expect(teamApiAllowed('DELETE', 'teams/t1/loop-drafts/d1')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loop-drafts/d1/send')).toBe(true);
   });
 
   it('refuses everything else', () => {
@@ -41,6 +46,7 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/loops')).toBe(false);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/reply')).toBe(false);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/forward')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loop-drafts')).toBe(false);
   });
 });
 

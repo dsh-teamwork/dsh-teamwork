@@ -6,9 +6,9 @@
   need you to answer, your own loops with replies and the knowledge changes
   you may decide. **Handle in DSH** claims
   one and starts a session with it typed in; you decline one or close your own
-  there. The new `teamwork_loop` tool lists, reads, opens and replies in loops;
-  opening and replying wait for your approval of the full text, and the team
-  assistant knows to use it.
+  there. The new `teamwork_loop` tool lists and reads loops, and drafts a new
+  loop or a reply for you to edit and send; it sends nothing itself, and the
+  team assistant knows to use it.
 
 ## 0.29.0
 
