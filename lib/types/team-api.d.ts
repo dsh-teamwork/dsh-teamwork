@@ -2,7 +2,7 @@
  * What the panel may ask of the platform as the member themself, and how it shows an artifact here.
  *
  * The panel's `team-api` route forwards a request to the platform with the token this host holds, which never reaches
- * the browser. Only the knowledge, artifact and read-only team-configuration routes the console's own screens call
+ * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call
  * pass (`teamApiAllowed`), each by its method; anything else, and the artifact view address, is refused before it
  * leaves this computer.
  *

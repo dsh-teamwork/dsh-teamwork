@@ -218,6 +218,36 @@ console; each change is yours, from this computer. **Ask the agent** starts a
 session with the team's assistant about the artifact, and a version your agent
 made in a session of this DSH links to that session.
 
+## Loops
+
+A loop is a request a teammate needs answered: a question, a task, a review
+or a handoff, opened in the console or by an agent, to named members or to the
+whole team, maybe with a due time. **Waiting for you** at the top of the
+panel's home lists first the drafts your agent kept (**Check and send** opens
+one to edit and send; its menu discards it or opens it in the console), then
+what is asked of you and not yet answered and your own loops that have
+replies, due first, each with a one-line summary where the server writes one,
+then the knowledge changes you may decide; **Review changes** opens one in the
+panel's Knowledge.
+**I'll handle it** marks a loop as yours and starts a session with the team's
+assistant with the loop and its replies typed in, not sent; your agent reads
+what it links, tells you what it found and, when you ask, drafts the reply.
+On your own loop, **Bring into a session** does the same with its replies,
+and **Close** ends it. The row's menu puts a loop off for an hour or until
+tomorrow morning (it comes back then, or when someone else moves it, and
+**Later** lists what you put off), declines a loop (its owner reads your
+reason) or opens it in the console, where you forward it, follow up and read
+the whole thread.
+
+Your agent's `teamwork_loop` tool lists your loops and reads one. When you
+ask, it drafts a new loop or a reply, and sends nothing: the draft waits for
+you, where you edit it and send it, or throw it away. Sending and every other
+step (claiming, forwarding, declining, following up, closing) are yours alone,
+and the server refuses them from an agent; a loop you send from its draft
+still shows that your agent wrote it. A loop lets no one read a document or
+artifact they could not already; the agent tells you when someone in it
+cannot.
+
 ## Knowledge
 
 Your team's knowledge, the documents (pages) kept under **Knowledge** in the

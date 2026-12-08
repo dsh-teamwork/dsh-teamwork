@@ -1,5 +1,15 @@
 # Release notes
 
+## Unreleased
+
+- Loops: **Waiting for you** on the panel's home lists the requests teammates
+  need you to answer, your own loops with replies and the knowledge changes
+  you may decide, due first, with the drafts your agent kept on top to check
+  and send. **I'll handle it** claims one and starts a session with it typed
+  in; you put one off until later, decline one or close your own there. The new `teamwork_loop` tool lists and reads loops, and drafts a new
+  loop or a reply for you to edit and send; it sends nothing itself, and the
+  team assistant knows to use it.
+
 ## 0.29.0
 
 - The panel's home follows the web console: the team's name appears as a

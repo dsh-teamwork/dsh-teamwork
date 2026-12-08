@@ -2,7 +2,7 @@
  * What the panel may ask of the platform as the member themself, and how it shows an artifact here.
  *
  * The panel's `team-api` route forwards a request to the platform with the token this host holds, which never reaches
- * the browser. Only the knowledge, artifact and read-only team-configuration routes the console's own screens call
+ * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call
  * pass (`teamApiAllowed`), each by its method; anything else, and the artifact view address, is refused before it
  * leaves this computer.
  *
@@ -31,6 +31,14 @@ const allowed: Array<[TeamApiMethod[], RegExp]> = [
   [['GET'], new RegExp(`^${team}/artifacts/${segment}/activity$`)],
   [['PUT'], new RegExp(`^${team}/artifacts/${segment}/sharing$`)],
   [['POST'], new RegExp(`^${team}/artifacts/${segment}/versions/[1-9][0-9]{0,8}/restore$`)],
+  // Loops as the panel's waiting list uses them: the lists, one loop, the steps it offers, and the member's drafts,
+  // which it edits, sends and throws away; the rest is the console's.
+  [['GET'], new RegExp(`^${team}/loops$`)],
+  [['GET'], new RegExp(`^${team}/loops/${segment}$`)],
+  [['POST'], new RegExp(`^${team}/loops/${segment}/(?:claim|decline|complete|snooze)$`)],
+  [['GET'], new RegExp(`^${team}/loop-drafts$`)],
+  [['PUT', 'DELETE'], new RegExp(`^${team}/loop-drafts/${segment}$`)],
+  [['POST'], new RegExp(`^${team}/loop-drafts/${segment}/send$`)],
   // Knowledge as the console's screens use it, but its attachments, which are files, not JSON.
   [['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], new RegExp(`^${team}/knowledge(?:/${segment})*$`)],
 ];
