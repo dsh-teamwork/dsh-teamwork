@@ -223,7 +223,9 @@ made in a session of this DSH links to that session.
 A loop is a request a teammate needs answered: a question, a task, a review
 or a handoff, opened in the console or by an agent, to named members or to the
 whole team. **Waiting for you** at the top of the panel's home lists what is
-asked of you and not yet answered, and your own loops that have replies.
+asked of you and not yet answered, your own loops that have replies, and the
+knowledge changes you may decide; **Review changes** opens one in the panel's
+Knowledge.
 **Handle in DSH** marks a loop as yours and starts a session with the team's
 assistant with the loop and its replies typed in, not sent; your agent works
 on it with you and, when you ask, drafts the reply. On your own loop, **Bring

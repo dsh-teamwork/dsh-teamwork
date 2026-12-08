@@ -4,6 +4,9 @@
  * handles one in DSH (the loop is claimed, then a session with the team's assistant opens with the loop typed in and
  * not sent) or declines it with a reason; an owner brings the replies into a session or closes the loop. Every step is
  * the member's own (platform ADR 0093); forwarding, following up and the full thread are the console's.
+ *
+ * Knowledge waits here too: each pending proposal the member may decide and did not write, read from knowledge and
+ * never copied, opens in the panel's Knowledge to review.
  */
 
 import { useState } from 'react';
@@ -22,6 +25,7 @@ type Summary = {
   role: 'owner' | 'responder' | 'watcher' | null; myState: string | null; progress: { replied: number; total: number }; updatedAt: string;
 };
 type Detail = Summary & { events: { type: string; by: Person; body: string }[] };
+type Proposal = { id: string; documentTitle: string; author: Person; actor: 'person' | 'agent'; canDecide: boolean; createdAt: string };
 
 const loopPath = (team: string, id = '') => `teams/${encodeURIComponent(team)}/loops${id ? `/${encodeURIComponent(id)}` : ''}`;
 
@@ -35,10 +39,16 @@ export function loopPrompt(t: Translate, l: Detail, owner: boolean) {
   return [head, ...replies].join('\n\n');
 }
 
-export function HomeLoops({ state, team, notify }: { state: PanelState; team: string; notify: Notify }) {
+export function HomeLoops({ state, team, notify, onProposal }: { state: PanelState; team: string; notify: Notify; onProposal(id: string): void }) {
   const t = useT();
   const agent = useAgent();
   const [list, reload] = useRead(() => api.team<{ loops: Summary[] }>('GET', loopPath(team), { query: { box: 'waiting' } }), [team]);
+  // A proposal the member may decide and did not make; their own wait on someone else. A server without knowledge has none.
+  const [proposals] = useRead(() => Promise.all([
+    api.team<{ proposals: Proposal[] }>('GET', `teams/${encodeURIComponent(team)}/knowledge/proposals`, { query: { state: 'pending' } }).catch(() => ({ proposals: [] })),
+    api.profile(),
+  ]).then(([got, me]) => got.proposals.filter(p => p.canDecide && p.author.id !== me.id)), [team]);
+  const toDecide = proposals ?? [];
   const [busy, setBusy] = useState('');
   const [declining, setDeclining] = useState<Summary>();
   const [reason, setReason] = useState('');
@@ -86,13 +96,13 @@ export function HomeLoops({ state, team, notify }: { state: PanelState; team: st
   ];
 
   return <section className="twui-stack" aria-labelledby="teamwork-home-loops">
-    <SectionTitle id="teamwork-home-loops" title={t('loops.title')} note={list?.loops.length ? t('loops.count', { count: list.loops.length }) : undefined}
+    <SectionTitle id="teamwork-home-loops" title={t('loops.title')} note={list?.loops.length || toDecide.length ? t('loops.count', { count: (list?.loops.length ?? 0) + toDecide.length }) : undefined}
       action={<Button size="sm" variant="ghost" onClick={() => open(`${state.server}/teams/${encodeURIComponent(team)}/loops`)}>{t('loops.all')}</Button>} />
     {list === undefined && <RowsSkeleton count={2} />}
     {list === null && <p className="twui-muted" role="alert">{t('loops.listFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    {list && !list.loops.length && <p className="twui-muted">{t('loops.none')}</p>}
-    {!!list?.loops.length && <div className="twui-stack">
-      {list.loops.slice(0, 8).map(l => <Item key={l.id} icon="refresh" title={l.title}
+    {list && proposals !== undefined && !list.loops.length && !toDecide.length && <p className="twui-muted">{t('loops.none')}</p>}
+    {!!(list?.loops.length || toDecide.length) && <div className="twui-stack">
+      {(list?.loops ?? []).slice(0, 8).map(l => <Item key={l.id} icon="refresh" title={l.title}
         subtitle={<>
           <Byline person={{ ...l.owner, image: accountImage(l.owner.image, state.server) }}>{l.role === 'owner'
             ? t('loops.answered', { replied: l.progress.replied, total: l.progress.total })
@@ -100,6 +110,10 @@ export function HomeLoops({ state, team, notify }: { state: PanelState; team: st
           {l.myState === 'in_progress' && <> <Badge tone="accent" dot>{t('loops.handling')}</Badge></>}
         </>}
         actions={<>{first(l)}<ActionMenu label={t('loops.actions', { title: l.title })} items={more(l)} /></>} />)}
+      {toDecide.slice(0, 5).map(p => <Item key={`proposal-${p.id}`} icon="pencil"
+        title={t(p.actor === 'agent' ? 'kb.suggestedByAgent' : 'kb.suggestedBy', { name: personName(p.author) ?? t('inbox.someone'), title: p.documentTitle })}
+        subtitle={ago(t, p.createdAt)}
+        actions={<Button size="sm" onClick={() => onProposal(p.id)}>{t('kb.reviewChanges')}</Button>} />)}
     </div>}
     {declining && <Confirm title={t('loops.declineTitle', { title: declining.title })} description={t('loops.declineNote')}
       confirmLabel={t('loops.decline')} cancelLabel={t('common.cancel')} busy={busy === declining.id} confirmDisabled={!reason.trim()}

@@ -918,9 +918,9 @@ const en = {
 
   // Loops
   'loops.title': "Waiting for you",
-  'loops.count': "{count} to answer or close",
+  'loops.count': "{count} to answer, close or decide",
   'loops.all': "All loops",
-  'loops.none': "Nothing waits for you from your teammates.",
+  'loops.none': "Nothing waits for you: no loops to answer and no changes to decide.",
   'loops.listFailed': "Could not list what waits for you.",
   'loops.asked': "{who} · {kind}",
   'loops.answered': "Your loop · {replied} of {total} replied",
@@ -1846,9 +1846,9 @@ const zhCN: Record<PanelMessage, string> = {
 
   // Loops
   'loops.title': "等你处理",
-  'loops.count': "{count} 项待回复或关闭",
+  'loops.count': "{count} 项待回复、确认或决定",
   'loops.all': "全部协作事项",
-  'loops.none': "没有队友在等你。",
+  'loops.none': "没有等你处理的事：没有要回复的事项，也没有要决定的修改。",
   'loops.listFailed': "无法列出等你处理的事项。",
   'loops.asked': "{who} · {kind}",
   'loops.answered': "你发起的 · 已回复 {replied}/{total}",

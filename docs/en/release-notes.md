@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Loops: **Waiting for you** on the panel's home lists the requests teammates
-  need you to answer and your own loops with replies. **Handle in DSH** claims
+  need you to answer, your own loops with replies and the knowledge changes
+  you may decide. **Handle in DSH** claims
   one and starts a session with it typed in; you decline one or close your own
   there. The new `teamwork_loop` tool lists, reads, opens and replies in loops;
   opening and replying wait for your approval of the full text, and the team
