@@ -373,7 +373,7 @@ export class TeamworkClient {
   /** A person with their picture as an address the panel can load from anywhere (`accountImage`). */
   private person(p:z.infer<typeof personSchema>):PanelPerson { return {...p,image:accountImage(p.image,this.endpoint)}; }
   /**
-   * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0087). In a
+   * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0092). In a
    * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
    */
   async proposeNewKnowledge(teamId:string,input:{spaceId:string;folders:string[];title:string;text:string;note:string;computer:string;sessionId:string},signal:AbortSignal) {
