@@ -21,7 +21,8 @@ export interface LoginCallback {
   close(): void;
 }
 
-export async function listenForCode(redeem: (code: string) => Promise<void>, ttlMs = CALLBACK_TTL_MS): Promise<LoginCallback> {
+/** `where` names what the browser goes back to: DSH for the plugin, the terminal for the Teamwork CLI (cli/). */
+export async function listenForCode(redeem: (code: string) => Promise<void>, ttlMs = CALLBACK_TTL_MS, where = 'DSH'): Promise<LoginCallback> {
   let closed = false, redeemed = false;
   // One redemption at a time: a second request for the same sign-in waits for the first.
   let queue: Promise<void> = Promise.resolve();
@@ -32,8 +33,8 @@ export async function listenForCode(redeem: (code: string) => Promise<void>, ttl
     const attempt = queue.then(async () => { if (!redeemed) { await redeem(code); redeemed = true; } });
     queue = attempt.catch(() => {});
     attempt.then(
-      () => { page(response, 200, 'Signed in to DSH Teamwork', 'You can close this page and go back to DSH.'); close(); },
-      (error: Error) => page(response, 400, 'Sign-in did not finish', `${error.message || 'Authorization failed'}. Go back to DSH and sign in again, or paste the line shown on the website into DSH.`),
+      () => { page(response, 200, 'Signed in to DSH Teamwork', `You can close this page and go back to ${where}.`); close(); },
+      (error: Error) => page(response, 400, 'Sign-in did not finish', `${error.message || 'Authorization failed'}. Go back to ${where} and sign in again, or paste the line shown on the website into ${where}.`),
     );
   });
   const close = () => {

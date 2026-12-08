@@ -31,10 +31,10 @@
     "screenshots.json"
   ],
   "scripts": {
-    "build": "tsc && node scripts/build-web.mjs",
+    "build": "tsc && node scripts/build-web.mjs && node cli/build.mjs",
     "watch": "tsc -w & node scripts/build-web.mjs --watch",
     "prepublishOnly": "pnpm build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json && pnpm --filter @dsh-teamwork/ui typecheck",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p cli/tsconfig.json && pnpm --filter @dsh-teamwork/ui typecheck",
     "test": "vitest run && pnpm --filter @dsh-teamwork/ui test",
     "cli": "tsx src/cli.ts",
     "dev": "node scripts/dev.mjs start",

@@ -28,3 +28,6 @@ coverage/
 cordis.local.patch.yml
 teamwork-cache*.json
 *.tsbuildinfo
+
+# The Teamwork CLI is bundled by the build and published from its own package
+cli/dist/

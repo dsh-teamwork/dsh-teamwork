@@ -1,0 +1,31 @@
+# Teamwork CLI
+
+`@dsh-teamwork/cli`, the `teamwork` command: how a coding agent other than
+DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
+this repository instead. The design is the platform repository's
+`docs/tech/harness-access.md`; what its sign-in opens is the platform's
+`docs/adr/0095-what-the-cli-opens.md`.
+
+```
+teamwork login [--server <url>]
+teamwork status
+teamwork knowledge spaces | search | read | propose | add
+teamwork artifact create | update
+teamwork connect --target opencode [--team <id>] [--yes]
+teamwork disconnect --target opencode [--team <id>] [--yes]
+```
+
+- `src/main.ts` is every command; `src/bin.ts` runs one.
+- `src/account.ts` signs in through the plugin's flow, asking for a code for
+  the CLI, and keeps the token in `account.json` under `$TEAMWORK_HOME`, else
+  `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
+- `src/opencode.ts` is the OpenCode target: the Teamwork skill
+  (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
+  undone key by key. Unit tests: `tests/cli-opencode.test.ts` at the root.
+- `node cli/build.mjs` (part of the root `pnpm build`) bundles it into one
+  dependency-free file, `cli/dist/teamwork.js`, which is not committed. The
+  platform's `server/e2e/opencode_test.go` runs it with OpenCode.
+
+It is versioned with the plugin and not yet published to npm: staging it from
+the release workflow waits on `@dsh-teamwork/cli` being registered there as a
+trusted publisher.

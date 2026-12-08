@@ -14,5 +14,6 @@ export interface LoginCallback {
     uri: string;
     close(): void;
 }
-export declare function listenForCode(redeem: (code: string) => Promise<void>, ttlMs?: number): Promise<LoginCallback>;
+/** `where` names what the browser goes back to: DSH for the plugin, the terminal for the Teamwork CLI (cli/). */
+export declare function listenForCode(redeem: (code: string) => Promise<void>, ttlMs?: number, where?: string): Promise<LoginCallback>;
 //# sourceMappingURL=login-callback.d.ts.map

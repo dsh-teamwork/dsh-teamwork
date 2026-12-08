@@ -3,6 +3,9 @@
 # browser bundle compiles it in, so nothing is published from it yet.
 # `vendor/knowledge-ui` is the platform's knowledge editor, built, copied in by
 # scripts/sync-knowledge-ui.mjs until the platform publishes it to npm.
+# `cli/` is @dsh-teamwork/cli, the Teamwork CLI for coding agents other than
+# DSH, bundled by the root build into one file and released from the same tag.
 packages:
   - ui
+  - cli
   - vendor/*

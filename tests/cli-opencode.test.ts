@@ -1,0 +1,110 @@
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { backupPath, connect, connected, disconnect, keyVariable, type Paths, type Team } from '../cli/src/opencode.js';
+import { SKILL } from '../cli/src/skill.js';
+
+const SERVER = 'https://teamwork.example';
+const alpha: Team = { id: 'Alpha-1', name: 'Alpha', models: [{ id: 'deepseek-chat', name: 'DeepSeek', contextWindow: 128000, maxTokens: 8192 }, { id: 'bare', name: 'Bare' }] };
+const beta: Team = { id: 'beta2', name: 'Beta', models: [{ id: 'm', name: 'M', contextWindow: 16000 }] };
+
+let root: string, p: Paths;
+const config = async () => JSON.parse(await readFile(join(p.dir, 'opencode.json'), 'utf8'));
+const skillFile = () => join(p.dir, 'skills', 'teamwork', 'SKILL.md');
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'teamwork-cli-'));
+  p = { home: join(root, 'dsh-teamwork'), dir: join(root, 'opencode') };
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+describe('the OpenCode target', () => {
+  it('merges a provider per team into the member\'s settings and undoes only its own keys', async () => {
+    const mine = { $schema: 'https://opencode.ai/config.json', theme: 'dark', model: 'anthropic/x', provider: { ollama: { npm: '@ai-sdk/openai-compatible', options: { baseURL: 'http://localhost:11434/v1' } } } };
+    await mkdir(p.dir, { recursive: true });
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify(mine));
+
+    // A dry run says what it would change and writes nothing.
+    const planned = await connect(p, SERVER, [alpha], false);
+    expect(planned.map((c) => c.action)).toEqual(['change', 'create']);
+    expect(await config()).toEqual(mine);
+    expect(await readdir(p.dir)).toEqual(['opencode.json']);
+
+    await connect(p, SERVER, [alpha], true);
+    const merged = await config();
+    expect(merged.theme).toBe('dark');
+    expect(merged.model).toBe('anthropic/x');
+    expect(merged.provider.ollama).toEqual(mine.provider.ollama);
+    expect(merged.provider['teamwork-Alpha-1']).toEqual({
+      npm: '@ai-sdk/openai-compatible',
+      name: 'Teamwork · Alpha',
+      options: { baseURL: `${SERVER}/api/llm/teams/Alpha-1`, apiKey: '{env:TEAMWORK_ALPHA_1_KEY}' },
+      models: { 'deepseek-chat': { name: 'DeepSeek', limit: { context: 128000, output: 8192 } }, bare: { name: 'Bare' } },
+    });
+    expect(await readFile(skillFile(), 'utf8')).toBe(SKILL);
+    expect(JSON.parse(await readFile(backupPath(p), 'utf8'))).toEqual(mine);
+    expect(await connected(p)).toEqual(['Alpha-1']);
+
+    // Connecting again changes nothing; a second team adds its provider, its output from the context window.
+    expect(await connect(p, SERVER, [alpha], true)).toEqual([]);
+    await connect(p, SERVER, [beta], true);
+    expect((await config()).provider['teamwork-beta2'].models.m.limit).toEqual({ context: 16000, output: 16000 });
+    expect(await connected(p)).toEqual(['Alpha-1', 'beta2']);
+
+    // A change the member made meanwhile survives disconnecting.
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ ...(await config()), theme: 'light' }));
+    await disconnect(p, 'Alpha-1', true);
+    expect(Object.keys((await config()).provider)).toEqual(['ollama', 'teamwork-beta2']);
+    expect(await readFile(skillFile(), 'utf8')).toBe(SKILL);
+
+    await disconnect(p, undefined, true);
+    expect(await config()).toEqual({ ...mine, theme: 'light' });
+    await expect(readFile(skillFile(), 'utf8')).rejects.toThrow();
+    expect(await connected(p)).toEqual([]);
+  });
+
+  it('deletes the settings file it created once nothing else is in it', async () => {
+    await connect(p, SERVER, [alpha], true);
+    expect(Object.keys(await config())).toEqual(['$schema', 'provider']);
+    await disconnect(p, undefined, true);
+    expect(await readdir(p.dir)).toEqual(['skills']);
+    expect(await readdir(join(p.dir, 'skills'))).toEqual([]);
+  });
+
+  it('keeps a settings file it created when the member added to it', async () => {
+    await connect(p, SERVER, [alpha], true);
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ ...(await config()), theme: 'dark' }));
+    await disconnect(p, undefined, true);
+    expect(await config()).toEqual({ $schema: 'https://opencode.ai/config.json', theme: 'dark' });
+  });
+
+  it('refuses what it did not write', async () => {
+    await mkdir(join(p.dir, 'skills', 'teamwork'), { recursive: true });
+    await writeFile(skillFile(), 'mine');
+    await expect(connect(p, SERVER, [alpha], true)).rejects.toThrow(/did not write/);
+    await rm(join(p.dir, 'skills'), { recursive: true });
+
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ provider: { 'teamwork-Alpha-1': { name: 'by hand' } } }));
+    await expect(connect(p, SERVER, [alpha], true)).rejects.toThrow(/did not write/);
+
+    await writeFile(join(p.dir, 'opencode.json'), '{ // comment\n}');
+    await expect(connect(p, SERVER, [alpha], true)).rejects.toThrow(/not plain JSON/);
+
+    await rm(join(p.dir, 'opencode.json'));
+    await writeFile(join(p.dir, 'opencode.jsonc'), '{}');
+    await expect(connect(p, SERVER, [alpha], true)).rejects.toThrow(/opencode\.jsonc/);
+    await expect(disconnect(p, 'Alpha-1', true)).rejects.toThrow(/not connected/);
+  });
+
+  it('names a team\'s key as the console does', () => {
+    expect(keyVariable('aB3_x-Y')).toBe('TEAMWORK_AB3_X_Y_KEY');
+  });
+});
+
+describe('the CLI package', () => {
+  it('is released from the plugin\'s tag, at its version', async () => {
+    const version = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8')).version;
+    expect(await version('../cli/package.json')).toBe(await version('../package.json'));
+  });
+});
