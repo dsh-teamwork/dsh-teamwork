@@ -25,7 +25,7 @@
  *   teamwork connect --target opencode [--team <id>] [--yes]
  *   teamwork disconnect --target opencode [--team <id>] [--yes]
  *
- * Its sign-in opens only what these commands use (platform ADR 0095); a harness's model calls take a gateway key.
+ * Its sign-in opens only what these commands use (platform ADR 0097); a harness's model calls take a gateway key.
  */
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';

@@ -20,7 +20,7 @@ export interface PhoneSessionOps {
   check(sessionId: string): Promise<void>;
   checkImages?(sessionId: string): Promise<void>;
   accepted(sessionId: string, requestId: string): boolean;
-  /** A team's presets and plugins, each with how this computer has it (the server's ADR 0096). */
+  /** A team's presets and plugins, each with how this computer has it (the server's ADR 0098). */
   catalogue?(teamId: string): Promise<PanelCatalogItem[]>;
   /** Installs one on this computer, or takes it off with null, as the panel does, then syncs. */
   place?(teamId: string, configId: string, keep: PanelKeep | null): Promise<void>;

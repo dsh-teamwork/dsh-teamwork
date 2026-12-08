@@ -1,7 +1,7 @@
 /**
  * The Teamwork skill `teamwork connect` writes into a harness (platform docs/tech/harness-access.md, "The CLI and its
  * skill"): when the agent reaches for the team, and how. It is guidance; what the CLI's sign-in opens is the boundary
- * (platform ADR 0095).
+ * (platform ADR 0097).
  */
 export const SKILL = `---
 name: teamwork

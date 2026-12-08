@@ -37,7 +37,7 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * A team's catalogue on this computer, for a computer's settings page on the web console (the server's ADR 0096): the
+ * A team's catalogue on this computer, for a computer's settings page on the web console (the server's ADR 0098): the
  * list with this computer's state, and installing or removing one item here, as the panel does.
  */
 const CATALOGUE_CALLS: ReadonlySet<string> = new Set(['teamwork/catalogue', 'teamwork/install', 'teamwork/uninstall', 'teamwork/credential', 'teamwork/confirmMcp']);

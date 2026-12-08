@@ -1,5 +1,5 @@
 /**
- * The CLI's sign-in and its requests (platform docs/adr/0095-what-the-cli-opens.md).
+ * The CLI's sign-in and its requests (platform docs/adr/0097-what-the-cli-opens.md).
  *
  * The CLI signs in through the plugin's flow, asking for a code for the CLI (`client=cli`), and keeps the token and
  * the server it belongs to in `account.json` in its directory, readable by this user alone. The token opens an

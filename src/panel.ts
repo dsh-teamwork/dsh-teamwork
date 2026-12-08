@@ -140,7 +140,7 @@ export interface McpState {
   registered: boolean;
 }
 
-/** How this computer keeps a team preset or plugin (the server's ADR 0096): following its latest version, or pinned to one. */
+/** How this computer keeps a team preset or plugin (the server's ADR 0098): following its latest version, or pinned to one. */
 export type PanelKeep = { mode: 'latest' } | { mode: 'pinned'; version: number };
 
 /** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */

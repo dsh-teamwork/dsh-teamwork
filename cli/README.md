@@ -4,8 +4,8 @@
 DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
 this repository instead. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
-`docs/adr/0095-what-the-cli-opens.md`, `0097-the-cli-publishes-and-installs-skills.md` and
-`0098-team-mcp-servers-are-templates.md`.
+`docs/adr/0097-what-the-cli-opens.md`, `0099-the-cli-publishes-and-installs-skills.md` and
+`0100-team-mcp-servers-are-templates.md`.
 
 ```
 teamwork login [--server <url>] [--paste]

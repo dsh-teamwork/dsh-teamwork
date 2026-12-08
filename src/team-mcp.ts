@@ -1,5 +1,5 @@
 /**
- * The team MCP servers installed on this computer (platform docs/tech/team-catalogue.md, "DSH plugin", and ADR 0098):
+ * The team MCP servers installed on this computer (platform docs/tech/team-catalogue.md, "DSH plugin", and ADR 0100):
  * each server the synced configuration holds, registered with DSH's MCP manager while every credential it names is
  * set. A template's `${credential:REF}` becomes `${credential:TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>}`, so no two servers'
  * references meet, and DSH resolves it from its own credential store at each connection; no value passes through the

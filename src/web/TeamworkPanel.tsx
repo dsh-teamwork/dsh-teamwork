@@ -1554,7 +1554,7 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
 /**
  * The team's presets or plugins this DSH lacks, or keeps pinned below their latest version, read from the server
  * whenever what syncs here changes. Installing one puts it on this DSH alone, following its latest version
- * (`PUT …/installs/{id}`, the server's ADR 0096), and syncs; a plugin then waits above for its member to confirm running
+ * (`PUT …/installs/{id}`, the server's ADR 0098), and syncs; a plugin then waits above for its member to confirm running
  * its code, as every plugin does.
  */
 function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string; server: string; kind: PanelCatalogItem['kind']; query: string; synced: string; run: Run }) {
