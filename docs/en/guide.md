@@ -218,6 +218,27 @@ console; each change is yours, from this computer. **Ask the agent** starts a
 session with the team's assistant about the artifact, and a version your agent
 made in a session of this DSH links to that session.
 
+## Loops
+
+A loop is a request a teammate needs answered: a question, a task, a review
+or a handoff, opened in the console or by an agent, to named members or to the
+whole team. **Waiting for you** at the top of the panel's home lists what is
+asked of you and not yet answered, and your own loops that have replies.
+**Handle in DSH** marks a loop as yours and starts a session with the team's
+assistant with the loop and its replies typed in, not sent; your agent works
+on it with you and, when you ask, drafts the reply. On your own loop, **Bring
+into a session** does the same with its replies, and **Close** ends it. The
+row's menu declines a loop (its owner reads your reason) or opens it in the
+console, where you forward it, follow up and read the whole thread.
+
+Your agent's `teamwork_loop` tool lists your loops, reads one, opens one and
+replies in one. Opening and replying reach other people, so each waits for
+you to approve the full text in DSH, whatever else you allow. Every other step
+(claiming, forwarding, declining, following up, closing) is yours alone, and
+the server refuses it from an agent. A loop lets no one read a document or
+artifact they could not already; the agent tells you when someone in it
+cannot.
+
 ## Knowledge
 
 Your team's knowledge, the documents (pages) kept under **Knowledge** in the

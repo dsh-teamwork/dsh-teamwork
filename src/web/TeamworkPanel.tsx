@@ -18,6 +18,7 @@ import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from '
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
+import { HomeLoops } from './Loops.js';
 
 type Tab = 'presets' | 'plugins';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
@@ -433,6 +434,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
+                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} notify={notify} /></Agent.Provider>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
                   <SectionTitle id="teamwork-home-start" title={t('home.start')} note={t('home.startBody')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>} />
                   <div className="twui-home-presets" key={`home:${team}`}>

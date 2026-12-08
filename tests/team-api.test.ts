@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from '../src/team-api.js';
 
 describe('teamApiAllowed', () => {
-  it('admits the console routes for artifacts and knowledge, by method', () => {
+  it('admits the console routes for artifacts, knowledge and loops, by method', () => {
     expect(teamApiAllowed('GET', 'teams/t1/artifacts')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1')).toBe(true);
     expect(teamApiAllowed('PATCH', 'teams/t1/artifacts/a1')).toBe(true);
@@ -18,6 +18,11 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/configs')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/knowledge/tree')).toBe(true);
     expect(teamApiAllowed('PATCH', 'teams/t1/knowledge/documents/d1')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/loops')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/loops/l1')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/claim')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/decline')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/complete')).toBe(true);
   });
 
   it('refuses everything else', () => {
@@ -33,6 +38,9 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('GET', 'teams/../profile')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts?x=1')).toBe(false);
     expect(teamApiAllowed('HEAD', 'teams/t1/artifacts')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loops')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/reply')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/forward')).toBe(false);
   });
 });
 
