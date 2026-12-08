@@ -4,7 +4,7 @@
  * its key read from an environment variable the member sets to a gateway key.
  *
  * A team MCP server goes in `opencode.json`'s `mcp`, each credential its template names read from an environment
- * variable the member sets (`TEAMWORK_<TEAM>_MCP_<REF>`, as DSH's store names it), so no secret is written anywhere.
+ * variable the member sets (`TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, as DSH's store names it), so no secret is written anywhere.
  *
  * `opencode.json` is merged, never overwritten: the CLI keeps a manifest of what it wrote and a copy of the file as
  * it was before its first change, both in its own directory, and `disconnect` removes only its own keys.
@@ -95,8 +95,8 @@ const LITERAL_HEADERS = new Set(['accept', 'content-type', 'mcp-protocol-version
 export const mcpKey = (teamId: string, serverName: string) => `teamwork-${teamId}-${serverName}`;
 
 /** A template as OpenCode's remote server entry: each reference read from its environment variable, and no OAuth. */
-export function mcpEntry(teamId: string, template: McpTemplate) {
-  const headers = Object.fromEntries(Object.entries(template.headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `{env:${credentialName(teamId, ref)}}`)]));
+export function mcpEntry(teamId: string, configId: string, template: McpTemplate) {
+  const headers = Object.fromEntries(Object.entries(template.headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `{env:${credentialName(teamId, configId, ref)}}`)]));
   return { type: 'remote', url: template.url, headers, oauth: false, enabled: true };
 }
 
@@ -313,23 +313,27 @@ export async function installMcp(p: Paths, item: { configId: string; teamId: str
   if (await exists(join(p.dir, 'opencode.jsonc'))) throw new CliError(`OpenCode's settings are in ${join(p.dir, 'opencode.jsonc')}, which may hold comments; Teamwork will not rewrite it.`);
   const manifest = await readManifest(p);
   const installed = manifest.mcp ?? [];
-  const key = mcpKey(item.teamId, template.serverName), before = installed.find((m) => m.key === key);
+  const key = mcpKey(item.teamId, template.serverName);
+  const other = installed.find((m) => m.key === key && m.configId !== item.configId);
+  // The same server installed before, under its earlier name too: a new version may rename it.
+  const before = installed.find((m) => m.configId === item.configId && m.teamId === item.teamId);
   const config = structuredClone(await readConfig(p) ?? { $schema: 'https://opencode.ai/config.json' });
   const servers = { ...(config.mcp as Record<string, unknown> | undefined ?? {}) };
-  if (key in servers && !before) throw new CliError(`${configPath(p)} already has an MCP server named ${key} that Teamwork did not write. Remove or rename it first.`);
-  if (before && before.configId !== item.configId) throw new CliError(`Another team MCP server is installed as ${key}; uninstall it first.`);
-  servers[key] = mcpEntry(item.teamId, template);
+  if (other) throw new CliError(`Another team MCP server is installed as ${key}; uninstall it first.`);
+  if (key in servers && before?.key !== key) throw new CliError(`${configPath(p)} already has an MCP server named ${key} that Teamwork did not write. Remove or rename it first.`);
+  if (before) delete servers[before.key];
+  servers[key] = mcpEntry(item.teamId, item.configId, template);
   config.mcp = servers;
   if (!(await exists(configPath(p))) && !manifest.providers.length) manifest.created = true;
   else if (!(await exists(backupPath(p))) && await exists(configPath(p))) {
     await mkdir(p.home, { recursive: true, mode: 0o700 });
     await copyFile(configPath(p), backupPath(p));
   }
-  await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, mcp: [...installed.filter((m) => m.key !== key), { ...item, key }] }), p.home);
+  await writePrivate(manifestPath(p), JSON.stringify({ ...manifest, mcp: [...installed.filter((m) => m !== before), { ...item, key }] }), p.home);
   await writeConfig(p, config);
   return {
     change: { path: configPath(p), action: before ? 'change' : 'create', what: `the team MCP server ${key}, version ${item.version}` },
-    variables: template.credentials.map((c) => credentialName(item.teamId, c.ref)),
+    variables: template.credentials.map((c) => credentialName(item.teamId, item.configId, c.ref)),
   };
 }
 

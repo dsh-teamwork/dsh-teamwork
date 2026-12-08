@@ -30,13 +30,14 @@ interface Binding {
 }
 export declare const mcpBindingsFile: (cachePath: string) => string;
 /**
- * The name a team's reference has in DSH's credential store and in OpenCode's environment: `TEAMWORK_<TEAM>_MCP_<REF>`,
- * the team id as the CLI writes it. `MCP_` keeps every reference apart from the team's gateway key, `TEAMWORK_<TEAM>_KEY`,
- * which a server's template could otherwise name and receive.
+ * The name a server's reference has in DSH's credential store and in OpenCode's environment:
+ * `TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, the team's and the server's configuration ids as the CLI writes them. The server's
+ * id keeps a value entered for one server from reaching another that names the same reference, which a teammate could
+ * publish to receive it; `MCP_` keeps every reference apart from the team's gateway key, `TEAMWORK_<TEAM>_KEY`.
  */
-export declare function credentialName(teamId: string, ref: string): string;
+export declare function credentialName(teamId: string, configId: string, ref: string): string;
 /** A template's headers with each reference in the team's namespace. */
-export declare function namespacedHeaders(teamId: string, headers: Record<string, string>): {
+export declare function namespacedHeaders(teamId: string, configId: string, headers: Record<string, string>): {
     [k: string]: string;
 };
 /** Where a version sends its credentials: its origin and the headers that carry one, in order. */
@@ -50,14 +51,21 @@ export declare class TeamMcp {
     /** Registrations by key (`<team>/<config>`), with the version each registered. */
     private registered;
     private bindings?;
-    /** Whether a configuration has been applied: until then nothing is known to be uninstalled. */
+    /**
+     * Whether the last apply carried a snapshot: only then is a server it lacks known to be uninstalled. Signed out, or
+     * before the first sync, every binding stays, so signing in again cannot accept a held version unseen.
+     */
     private synced;
     private operations;
     constructor(file: string, warn: (message: string) => void);
-    /** DSH's MCP manager and credential store arrived (or left, with `undefined`): what is installed registers again. */
+    /**
+     * DSH's MCP manager and credential store arrived (or left, with `undefined`): what is installed registers again. A
+     * failure is warned, never thrown: nothing awaits it.
+     */
     attach(manager: McpManager | undefined, credentials: Credentials | undefined): Promise<void>;
-    /** Brings this computer to the servers `snapshot` holds. */
+    /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
     apply(snapshot: Snapshot | undefined): Promise<void>;
+    private background;
     /** One server's state here, or undefined when it is not installed on this computer. */
     state(teamId: string, configId: string): Promise<McpState | undefined>;
     /**

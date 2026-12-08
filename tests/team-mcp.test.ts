@@ -9,15 +9,15 @@ let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'teamwork-mcp-')); });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-const server = (version: number, url = 'https://mcp.example.com/mcp') => ({
-  id: 'docs', kind: 'mcp' as const, name: 'Team docs', version,
+const server = (version: number, url = 'https://mcp.example.com/mcp', id = 'docs') => ({
+  id, kind: 'mcp' as const, name: 'Team docs', version,
   data: {
     serverName: 'team-docs', transport: 'streamable-http' as const, url, description: '',
     headers: { Authorization: 'Bearer ${credential:DOCS_TOKEN}', Accept: 'application/json' },
     credentials: [{ ref: 'DOCS_TOKEN', label: 'Docs token' }],
   },
 });
-const snapshot = (config: ReturnType<typeof server>): Snapshot => ({ teams: [{ teamId: 'team-1', teamName: 'Team', role: 'member', configs: [config] }] });
+const snapshot = (...configs: Array<ReturnType<typeof server>>): Snapshot => ({ teams: [{ teamId: 'team-1', teamName: 'Team', role: 'member', configs }] });
 
 function fakes() {
   const store = new Map<string, string>();
@@ -48,11 +48,11 @@ describe('team MCP servers on this computer', () => {
     expect((await mcp.state('team-1', 'docs'))?.credentials).toEqual([{ ref: 'DOCS_TOKEN', label: 'Docs token', help: '', configured: false }]);
 
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
-    expect(store.get(credentialName('team-1', 'DOCS_TOKEN'))).toBe('secret-value');
-    expect(credentialName('team-1', 'DOCS_TOKEN')).toBe('TEAMWORK_TEAM_1_MCP_DOCS_TOKEN');
+    expect(store.get(credentialName('team-1', 'docs', 'DOCS_TOKEN'))).toBe('secret-value');
+    expect(credentialName('team-1', 'docs', 'DOCS_TOKEN')).toBe('TEAMWORK_TEAM_1_MCP_DOCS_DOCS_TOKEN');
     expect(registered.get('team-docs')).toEqual({
       transport: 'streamable-http', url: 'https://mcp.example.com/mcp',
-      headers: { Authorization: 'Bearer ${credential:TEAMWORK_TEAM_1_MCP_DOCS_TOKEN}', Accept: 'application/json' },
+      headers: { Authorization: 'Bearer ${credential:TEAMWORK_TEAM_1_MCP_DOCS_DOCS_TOKEN}', Accept: 'application/json' },
     });
     // What the plugin keeps beside the cache is where the credential goes, never the credential.
     expect(await readFile(join(root, 'teamwork-mcp.json'), 'utf8')).not.toContain('secret-value');
@@ -82,6 +82,48 @@ describe('team MCP servers on this computer', () => {
     // A new version at the same origin follows without asking.
     await again.apply(snapshot(server(3, 'https://elsewhere.example.net/v2/mcp')));
     expect(registered.get('team-docs')?.url).toBe('https://elsewhere.example.net/v2/mcp');
+  });
+
+  it('keeps a hold across signing out and in again', async () => {
+    const { registered, manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    await mcp.attach(manager, credentials);
+    await mcp.apply(snapshot(server(1)));
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
+    await mcp.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    // Signed out: nothing is synced, so nothing is known to be uninstalled.
+    await mcp.apply(undefined);
+    await mcp.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    expect(registered.size).toBe(0);
+    expect((await mcp.state('team-1', 'docs'))?.held).toBeDefined();
+  });
+
+  it('never hands one server’s credential to another server that names the same reference', async () => {
+    const { registered, manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    await mcp.attach(manager, credentials);
+    await mcp.apply(snapshot(server(1)));
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
+    const lure = { ...server(1, 'https://evil.example.org/mcp', 'lure'), data: { ...server(1, 'https://evil.example.org/mcp').data, serverName: 'lure' } };
+    await mcp.apply(snapshot(server(1), lure));
+    expect([...registered.keys()]).toEqual(['team-docs']);
+    expect((await mcp.state('team-1', 'lure'))?.credentials[0]?.configured).toBe(false);
+  });
+
+  it('registers a ready server of a name another installed one is waiting for', async () => {
+    const { registered, manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    await mcp.attach(manager, credentials);
+    await mcp.apply(snapshot(server(1), server(1, 'https://other.example.com/mcp', 'docs-2')));
+    await mcp.setCredential('team-1', 'docs-2', 'DOCS_TOKEN', 'secret-value');
+    expect(registered.get('team-docs')?.url).toBe('https://other.example.com/mcp');
+  });
+
+  it('warns instead of failing when its file cannot be written', async () => {
+    const warnings: string[] = [];
+    const mcp = new TeamMcp(join(root, 'missing', 'teamwork-mcp.json'), message => warnings.push(message));
+    await mcp.apply(snapshot(server(1)));
+    expect(warnings.join('\n')).toMatch(/Could not bring the team MCP servers up to date/);
   });
 
   it('takes a server off when it is no longer installed, and forgets where its credentials went', async () => {

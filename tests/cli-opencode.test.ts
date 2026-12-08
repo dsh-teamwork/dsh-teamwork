@@ -122,17 +122,25 @@ describe('team MCP servers in OpenCode', () => {
     await mkdir(p.dir, { recursive: true });
     await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: { mine: { type: 'local', command: ['x'] } } }));
     const { variables } = await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 2 }, docs);
-    expect(variables).toEqual(['TEAMWORK_ALPHA_1_MCP_KEY']);
+    expect(variables).toEqual(['TEAMWORK_ALPHA_1_MCP_C1_KEY']);
     expect(variables).not.toContain(keyVariable('Alpha-1'));
     expect((await config()).mcp).toEqual({
       mine: { type: 'local', command: ['x'] },
-      'teamwork-Alpha-1-team-docs': { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:TEAMWORK_ALPHA_1_MCP_KEY}', Accept: 'application/json' }, oauth: false, enabled: true },
+      'teamwork-Alpha-1-team-docs': { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:TEAMWORK_ALPHA_1_MCP_C1_KEY}', Accept: 'application/json' }, oauth: false, enabled: true },
     });
     expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 2, key: 'teamwork-Alpha-1-team-docs' }]);
 
     await uninstallMcp(p, 'c1');
     expect((await config()).mcp).toEqual({ mine: { type: 'local', command: ['x'] } });
     expect(await installedMcp(p)).toEqual([]);
+  });
+
+  it('replaces its earlier entry when a new version renames the server', async () => {
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 1 }, docs);
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 2 }, { ...docs, serverName: 'docs' });
+    expect(Object.keys((await config()).mcp as object)).toEqual(['teamwork-Alpha-1-docs']);
+    expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 2, key: 'teamwork-Alpha-1-docs' }]);
+    await expect(installMcp(p, { configId: 'c2', teamId: 'Alpha-1', version: 1 }, { ...docs, serverName: 'docs' })).rejects.toThrow(/Another team MCP server/);
   });
 
   it('goes with its team on disconnect', async () => {

@@ -1,8 +1,9 @@
 /**
  * The team MCP servers installed on this computer (platform docs/tech/team-catalogue.md, "DSH plugin", and ADR 0098):
  * each server the synced configuration holds, registered with DSH's MCP manager while every credential it names is
- * set. A template's `${credential:REF}` becomes `${credential:TEAMWORK_<TEAM>_MCP_<REF>}`, so two teams' references never
- * meet, and DSH resolves it from its own credential store at each connection; no value passes through the plugin.
+ * set. A template's `${credential:REF}` becomes `${credential:TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>}`, so no two servers'
+ * references meet, and DSH resolves it from its own credential store at each connection; no value passes through the
+ * plugin.
  *
  * A server's credentials are bound to where they go: the origin and the header names of the version they were
  * entered for, kept in `teamwork-mcp.json` beside the cache. A later version that changes either is held, and not
@@ -32,17 +33,19 @@ export const mcpBindingsFile = (cachePath: string) => join(dirname(cachePath), '
 const REFERENCE = /\$\{credential:([^}]*)\}/g;
 
 /**
- * The name a team's reference has in DSH's credential store and in OpenCode's environment: `TEAMWORK_<TEAM>_MCP_<REF>`,
- * the team id as the CLI writes it. `MCP_` keeps every reference apart from the team's gateway key, `TEAMWORK_<TEAM>_KEY`,
- * which a server's template could otherwise name and receive.
+ * The name a server's reference has in DSH's credential store and in OpenCode's environment:
+ * `TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, the team's and the server's configuration ids as the CLI writes them. The server's
+ * id keeps a value entered for one server from reaching another that names the same reference, which a teammate could
+ * publish to receive it; `MCP_` keeps every reference apart from the team's gateway key, `TEAMWORK_<TEAM>_KEY`.
  */
-export function credentialName(teamId: string, ref: string) {
-  return `TEAMWORK_${teamId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_MCP_${ref}`;
+export function credentialName(teamId: string, configId: string, ref: string) {
+  const part = (id: string) => id.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+  return `TEAMWORK_${part(teamId)}_MCP_${part(configId)}_${ref}`;
 }
 
 /** A template's headers with each reference in the team's namespace. */
-export function namespacedHeaders(teamId: string, headers: Record<string, string>) {
-  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `\${credential:${credentialName(teamId, ref)}}`)]));
+export function namespacedHeaders(teamId: string, configId: string, headers: Record<string, string>) {
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `\${credential:${credentialName(teamId, configId, ref)}}`)]));
 }
 
 /** Where a version sends its credentials: its origin and the headers that carry one, in order. */
@@ -60,27 +63,37 @@ export class TeamMcp {
   /** Registrations by key (`<team>/<config>`), with the version each registered. */
   private registered = new Map<string, { version: number; dispose: () => void }>();
   private bindings?: Record<string, Binding>;
-  /** Whether a configuration has been applied: until then nothing is known to be uninstalled. */
+  /**
+   * Whether the last apply carried a snapshot: only then is a server it lacks known to be uninstalled. Signed out, or
+   * before the first sync, every binding stays, so signing in again cannot accept a held version unseen.
+   */
   private synced = false;
   private operations: Promise<void> = Promise.resolve();
   constructor(private file: string, private warn: (message: string) => void) {}
 
-  /** DSH's MCP manager and credential store arrived (or left, with `undefined`): what is installed registers again. */
+  /**
+   * DSH's MCP manager and credential store arrived (or left, with `undefined`): what is installed registers again. A
+   * failure is warned, never thrown: nothing awaits it.
+   */
   attach(manager: McpManager | undefined, credentials: Credentials | undefined) {
     for (const entry of this.registered.values()) entry.dispose();
     this.registered.clear();
     this.manager = manager;
     this.credentials = credentials;
-    return this.queue(() => this.reconcile());
+    return this.background();
   }
 
-  /** Brings this computer to the servers `snapshot` holds. */
+  /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
   apply(snapshot: Snapshot | undefined) {
     this.servers.clear();
-    if (snapshot) this.synced = true;
+    this.synced = snapshot !== undefined;
     for (const team of snapshot?.teams ?? []) for (const config of team.configs)
       if (config.kind === 'mcp') this.servers.set(`${team.teamId}/${config.id}`, { teamId: team.teamId, server: config });
-    return this.queue(() => this.reconcile());
+    return this.background();
+  }
+
+  private background() {
+    return this.queue(() => this.reconcile()).catch((error: unknown) => this.warn(`Could not bring the team MCP servers up to date: ${(error as Error).message}`));
   }
 
   /** One server's state here, or undefined when it is not installed on this computer. */
@@ -92,7 +105,7 @@ export class TeamMcp {
     const now = bindingOf(entry.server);
     const credentials = await Promise.all(entry.server.data.credentials.map(async (c) => ({
       ref: c.ref, label: c.label, help: c.help ?? '',
-      configured: (await this.credentials?.describe(credentialName(teamId, c.ref)).catch(() => undefined))?.configured ?? false,
+      configured: (await this.credentials?.describe(credentialName(teamId, configId, c.ref)).catch(() => undefined))?.configured ?? false,
     })));
     return {
       credentials,
@@ -113,8 +126,8 @@ export class TeamMcp {
     const bound = bindings[`${teamId}/${configId}`];
     // A value entered while a version is held is entered for that version: entering it confirms where it goes.
     if (!bound || !same(bound, bindingOf(entry.server))) await this.bind(`${teamId}/${configId}`, bindingOf(entry.server));
-    if (value) await this.credentials.set(credentialName(teamId, ref), value);
-    else await this.credentials.unset(credentialName(teamId, ref));
+    if (value) await this.credentials.set(credentialName(teamId, configId, ref), value);
+    else await this.credentials.unset(credentialName(teamId, configId, ref));
     await this.queue(() => this.reconcile());
   }
 
@@ -138,15 +151,16 @@ export class TeamMcp {
     // DSH knows a server by its name, so a second installed server of the same name, another team's, is not registered.
     const names = new Map<string, string>();
     for (const [key, { teamId, server }] of this.servers) {
-      const other = names.get(server.data.serverName);
-      if (other && other !== key) { this.warn(`The team MCP server ${server.name} is not registered: another installed server is also named ${server.data.serverName}.`); continue; }
-      names.set(server.data.serverName, key);
       const bound = bindings[key];
       // The first version installed here binds where its credentials go; a later one that moves them waits.
       if (!bound) await this.bind(key, bindingOf(server));
       else if (!same(bound, bindingOf(server))) continue;
-      const missing = await Promise.all(server.data.credentials.map(async (c) => !(await this.credentials?.describe(credentialName(teamId, c.ref)).catch(() => undefined))?.configured));
+      const missing = await Promise.all(server.data.credentials.map(async (c) => !(await this.credentials?.describe(credentialName(teamId, server.id, c.ref)).catch(() => undefined))?.configured));
       if (missing.some(Boolean)) continue;
+      // Of the servers ready here, the first of a name claims it.
+      const other = names.get(server.data.serverName);
+      if (other) { this.warn(`The team MCP server ${server.name} is not registered: another installed server is also named ${server.data.serverName}.`); continue; }
+      names.set(server.data.serverName, key);
       wanted.set(key, server);
     }
     for (const [key, entry] of this.registered) if (wanted.get(key)?.version !== entry.version) { entry.dispose(); this.registered.delete(key); }
@@ -155,7 +169,7 @@ export class TeamMcp {
       if (this.registered.has(key)) continue;
       const teamId = this.servers.get(key)!.teamId;
       try {
-        const dispose = this.manager.register(server.data.serverName, { transport: 'streamable-http', url: server.data.url, headers: namespacedHeaders(teamId, server.data.headers) });
+        const dispose = this.manager.register(server.data.serverName, { transport: 'streamable-http', url: server.data.url, headers: namespacedHeaders(teamId, server.id, server.data.headers) });
         this.registered.set(key, { version: server.version, dispose });
       } catch (error) {
         this.warn(`Could not register the team MCP server ${server.name}: ${(error as Error).message}`);

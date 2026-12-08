@@ -26,7 +26,7 @@ teamwork mcp list | install | uninstall | publish
   (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
   undone key by key, the team skills installed into its `skills/<name>/`,
   and the team MCP servers in its `mcp`, each credential read from an
-  environment variable the member sets (`TEAMWORK_<TEAM>_MCP_<REF>`).
+  environment variable the member sets (`TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`).
   Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
   the root.
 - `src/skill-archive.ts` at the root packs a skill folder and unpacks an
