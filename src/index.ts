@@ -268,11 +268,11 @@ export async function apply(ctx: Context, config: Config) {
   const stamp = (agent: Agent, preset: PresetContext) => {
     // A session that takes a read-only preset starts in DSH's read-only sandbox, recorded as the session's own
     // `sandbox/mode` event as DSH's /permission records one (dsh-sandbox-policy's setSandboxMode); the member may relax it.
-    const mode = startingSandbox(stamps.get(String(agent.id)), preset);
-    if (mode) {
-      try { (agent.session as unknown as { append(type: string, data: unknown): unknown }).append('sandbox/mode', { mode }); }
-      catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
-    }
+    try {
+      const session = agent.session as unknown as { snapshotEvents(): readonly { type: string }[]; append(type: string, data: unknown): unknown };
+      const mode = startingSandbox(stamps.get(String(agent.id)), preset, session.snapshotEvents().some(event => event.type === 'sandbox/mode'));
+      if (mode) session.append('sandbox/mode', { mode });
+    } catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
     keep(stamps.set(String(agent.id), preset));
   };
   const detail = (agent: Agent, preset: PresetContext, preview = false) => {

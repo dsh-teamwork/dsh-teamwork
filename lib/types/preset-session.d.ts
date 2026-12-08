@@ -34,10 +34,10 @@ export declare function presetStampPath(cachePath: string): string;
 export declare function sameRevision(stamp: PresetStamp, current: PresetContext): boolean;
 /**
  * The sandbox mode to set as a session takes `preset`: its own, when the session had no team preset or another one,
- * and nothing when it keeps the same preset (a resume, or a later version), so a mode the member relaxed with
- * `/permission` stays relaxed.
+ * and nothing when it keeps the same preset (a resume, or a later version) or its log already sets a mode (a fork of
+ * one, or a stamp lost), so a mode the member relaxed with `/permission` stays relaxed.
  */
-export declare function startingSandbox(before: PresetStamp, preset: Pick<PresetContext, 'teamId' | 'id' | 'sandbox'>): "read-only" | undefined;
+export declare function startingSandbox(before: PresetStamp, preset: Pick<PresetContext, 'teamId' | 'id' | 'sandbox'>, modeSet: boolean): "read-only" | undefined;
 export declare function toolReport(preset: Pick<PresetContext, 'requiredTools' | 'optionalTools'>, lookup: (name: string) => 'available' | 'conditional' | 'missing' | 'unknown'): {
     state: "missing" | "unknown" | "available" | "conditional";
     name: string;

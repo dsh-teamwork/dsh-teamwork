@@ -51,11 +51,11 @@ export function sameRevision(stamp: PresetStamp, current: PresetContext) {
 }
 /**
  * The sandbox mode to set as a session takes `preset`: its own, when the session had no team preset or another one,
- * and nothing when it keeps the same preset (a resume, or a later version), so a mode the member relaxed with
- * `/permission` stays relaxed.
+ * and nothing when it keeps the same preset (a resume, or a later version) or its log already sets a mode (a fork of
+ * one, or a stamp lost), so a mode the member relaxed with `/permission` stays relaxed.
  */
-export function startingSandbox(before: PresetStamp, preset: Pick<PresetContext,'teamId'|'id'|'sandbox'>) {
-  return preset.sandbox && (before?.teamId !== preset.teamId || before.id !== preset.id) ? preset.sandbox : undefined;
+export function startingSandbox(before: PresetStamp, preset: Pick<PresetContext,'teamId'|'id'|'sandbox'>, modeSet: boolean) {
+  return preset.sandbox && !modeSet && (before?.teamId !== preset.teamId || before.id !== preset.id) ? preset.sandbox : undefined;
 }
 export function toolReport(preset: Pick<PresetContext,'requiredTools'|'optionalTools'>, lookup: (name:string)=>'available'|'conditional'|'missing'|'unknown') {
   return [...preset.requiredTools.map(name=>({name,required:true})),...preset.optionalTools.map(name=>({name,required:false}))].map(t=>({...t,state:lookup(t.name)}));

@@ -56,10 +56,12 @@ test('a preset pin resolves its approved historical plugin rather than the live 
 
 test('a read-only preset starts its session read-only once, and a later version leaves the member\'s choice', () => {
   const preset = { teamId: 't', id: 'qa', sandbox: 'read-only' as const };
-  expect(startingSandbox(null, preset)).toBe('read-only');
-  expect(startingSandbox({ teamId: 't', id: 'other', version: 1 }, preset)).toBe('read-only');
-  expect(startingSandbox({ teamId: 't', id: 'qa', version: 1 }, preset)).toBeUndefined();
-  expect(startingSandbox(null, { teamId: 't', id: 'qa' })).toBeUndefined();
+  expect(startingSandbox(null, preset, false)).toBe('read-only');
+  expect(startingSandbox({ teamId: 't', id: 'other', version: 1 }, preset, false)).toBe('read-only');
+  expect(startingSandbox({ teamId: 't', id: 'qa', version: 1 }, preset, false)).toBeUndefined();
+  expect(startingSandbox(null, { teamId: 't', id: 'qa' }, false)).toBeUndefined();
+  // A fork of a session, or one whose stamp was lost, keeps the mode its log already sets.
+  expect(startingSandbox(null, preset, true)).toBeUndefined();
 });
 
 test('the snapshot keeps a read-only preset and drops a sandbox mode it does not know', () => {
