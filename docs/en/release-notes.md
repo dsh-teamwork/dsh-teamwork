@@ -12,6 +12,11 @@
   while `teamwork login` and the CLI's other commands are another coding
   agent's.
 
+- The sidebar now includes **Loops**, with the console’s counted tabs,
+  due-first lists, searchable people rail, invitations and bounded composers.
+  Open and review requests, read the thread, reply, hand over, follow up and
+  close without leaving the panel; AI suggestions remain unsent.
+
 - Loops: **Waiting for you** on the panel's home lists the requests teammates
   need you to answer, your own loops with replies and the knowledge changes
   you may decide, due first, with the drafts your agent kept on top to check

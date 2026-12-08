@@ -19,6 +19,15 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('GET', 'teams/t1/knowledge/tree')).toBe(true);
     expect(teamApiAllowed('PATCH', 'teams/t1/knowledge/documents/d1')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/loops')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/reply')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/forward')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/invites')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/invites')).toBe(true);
+    expect(teamApiAllowed('DELETE', 'teams/t1/invites/i1')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/read')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/follow-up')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/guidance')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/loops/l1')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/claim')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/decline')).toBe(true);
@@ -36,6 +45,8 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions')).toBe(false);
     expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1')).toBe(false);
     expect(teamApiAllowed('DELETE', 'teams/t1')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/invites/i1/approve')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/members')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/members')).toBe(false);
     expect(teamApiAllowed('GET', 'profile')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/knowledge/documents/d1/attachments/x.png')).toBe(false);
@@ -43,10 +54,10 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('GET', 'teams/../profile')).toBe(false);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts?x=1')).toBe(false);
     expect(teamApiAllowed('HEAD', 'teams/t1/artifacts')).toBe(false);
-    expect(teamApiAllowed('POST', 'teams/t1/loops')).toBe(false);
-    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/reply')).toBe(false);
-    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/forward')).toBe(false);
     expect(teamApiAllowed('POST', 'teams/t1/loop-drafts')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/delete')).toBe(false);
+    expect(teamApiAllowed('DELETE', 'teams/t1/loops/l1')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/loops/l1/guidance/extra')).toBe(false);
   });
 });
 

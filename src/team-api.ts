@@ -31,11 +31,14 @@ const allowed: Array<[TeamApiMethod[], RegExp]> = [
   [['GET'], new RegExp(`^${team}/artifacts/${segment}/activity$`)],
   [['PUT'], new RegExp(`^${team}/artifacts/${segment}/sharing$`)],
   [['POST'], new RegExp(`^${team}/artifacts/${segment}/versions/[1-9][0-9]{0,8}/restore$`)],
-  // Loops as the panel's waiting list uses them: the lists, one loop, the steps it offers, and the member's drafts,
-  // which it edits, sends and throws away; the rest is the console's.
-  [['GET'], new RegExp(`^${team}/loops$`)],
+  // Invitations submit applications only; membership decisions are not panel routes.
+  [['GET', 'POST'], new RegExp(`^${team}/invites$`)],
+  [['DELETE'], new RegExp(`^${team}/invites/${segment}$`)],
+  // The Loops workspace: explicit, reviewed person actions; never arbitrary action names.
+  [['GET', 'POST'], new RegExp(`^${team}/loops$`)],
+  [['POST'], new RegExp(`^${team}/loops/read$`)],
   [['GET'], new RegExp(`^${team}/loops/${segment}$`)],
-  [['POST'], new RegExp(`^${team}/loops/${segment}/(?:claim|decline|complete|snooze)$`)],
+  [['POST'], new RegExp(`^${team}/loops/${segment}/(?:claim|decline|complete|snooze|reply|forward|follow-up|guidance)$`)],
   [['GET'], new RegExp(`^${team}/loop-drafts$`)],
   [['PUT', 'DELETE'], new RegExp(`^${team}/loop-drafts/${segment}$`)],
   [['POST'], new RegExp(`^${team}/loop-drafts/${segment}/send$`)],

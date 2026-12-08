@@ -57,6 +57,7 @@ const ART = {
   panelRightClose: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18M9 9l3 3-3 3"></path>' },
   panelRightOpen: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18M12 9l-3 3 3 3"></path>' },
   lock: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path>' },
+  mailPlus: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8"></path><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path><path d="M19 16v6"></path><path d="M16 19h6"></path>' },
   users: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>' },
   usersRound: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M18 21a8 8 0 0 0-16 0"></path><circle cx="10" cy="8" r="5"></circle><path d="M22 20c0-3.5-2-6.5-5-8"></path>' },
   external: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>' },

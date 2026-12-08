@@ -21,13 +21,13 @@ import { ActionMenu, ago, Byline, open, personName, useAgent, useRead, type Menu
 import { useT, type PanelMessage, type Translate } from './messages.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
-type Person = { id: string; name: string | null; handle: string; image: string | null };
-type Summary = {
-  id: string; kind: 'ask' | 'do' | 'review' | 'handoff'; title: string; state: string; owner: Person;
+export type Person = { id: string; name: string | null; handle: string; image: string | null };
+export type Summary = {
+  id: string; audience: 'members' | 'everyone'; kind: 'ask' | 'do' | 'review' | 'handoff'; title: string; state: string; owner: Person;
   role: 'owner' | 'responder' | 'watcher' | null; myState: string | null; progress: { replied: number; total: number }; updatedAt: string;
   snoozedUntil: string | null; dueAt: string | null; brief: string | null;
 };
-type Draft = {
+export type Draft = {
   id: string; loop: Summary | null; kind: Summary['kind']; title: string; body: string; to: Person[]; everyone: boolean; refs: string[];
   subject: { type: string; id: string } | null; dueAt: string | null;
   actor: 'person' | 'agent'; unreadable: { ref: string; people: Person[] }[]; updatedAt: string;
@@ -64,7 +64,7 @@ export function loopPrompt(t: Translate, l: Detail, owner: boolean) {
   return [head, ...replies].join('\n\n');
 }
 
-export function HomeLoops({ state, team, me, notify, onProposal }: { state: PanelState; team: string; me: string | undefined; notify: Notify; onProposal(id: string): void }) {
+export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { state: PanelState; team: string; me: string | undefined; notify: Notify; onProposal(id: string): void; onOpen(): void }) {
   const t = useT();
   const agent = useAgent();
   const [list, reloadList] = useRead(() => api.team<{ loops: Summary[] }>('GET', loopPath(team), { query: { box: 'waiting' } }), [team]);
@@ -182,7 +182,7 @@ export function HomeLoops({ state, team, me, notify, onProposal }: { state: Pane
 
   return <section className="twui-stack" aria-labelledby="teamwork-home-loops">
     <SectionTitle id="teamwork-home-loops" title={t('loops.title')} note={total ? t('loops.count', { count: total }) : undefined}
-      action={<Button size="sm" variant="ghost" onClick={() => open(`${state.server}/teams/${encodeURIComponent(team)}/loops`)}>{t('loops.all')}</Button>} />
+      action={<Button size="sm" variant="ghost" onClick={onOpen}>{t('loops.all')}</Button>} />
     {(list === undefined || drafts === undefined) && <RowsSkeleton count={2} />}
     {(list === null || drafts === null) && <p className="twui-muted" role="alert">{t('loops.listFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {list && proposals !== undefined && drafts !== undefined && !total && !put.length && <p className="twui-muted">{t('loops.none')}</p>}

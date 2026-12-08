@@ -47,7 +47,7 @@ Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
 The panel is laid out as DSH's own windows are: a navigation column on the left
-with the team selector at its top, **Home**, **Artifacts**, **Knowledge**,
+with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**,
 **Presets and plugins** and **My usage**, in the web console's order, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The settings (account and server, teams, devices and remote access) are a
@@ -222,7 +222,7 @@ made in a session of this DSH links to that session.
 ## Loops
 
 A loop is a request a teammate needs answered: a question, a task, a review
-or a handoff, opened in the console or by an agent, to named members or to the
+or a handoff, opened in the panel, the console or drafted by an agent, to named members or to the
 whole team, maybe with a due time. **Waiting for you** at the top of the
 panel's home lists first the drafts your agent kept (**Check and send** opens
 one to edit and send; its menu discards it or opens it in the console), then
@@ -237,8 +237,14 @@ On your own loop, **Bring into a session** does the same with its replies,
 and **Close** ends it. The row's menu puts a loop off for an hour or until
 tomorrow morning (it comes back then, or when someone else moves it, and
 **Later** lists what you put off), declines a loop (its owner reads your
-reason) or opens it in the console, where you forward it, follow up and read
-the whole thread.
+reason) or opens it in the console. The sidebar’s **Loops** page keeps the
+whole thread in the panel, including replies, handovers and follow-ups. Its
+Waiting for me, Opened by me and Closed tabs show full counts; admins also
+see All in the team. Due-soon work comes first and snoozed work stays folded.
+A searchable teammate rail starts a new loop. New requests and actions use
+one bounded editor: review, then explicitly confirm. AI suggestions never
+send anything. With no teammates yet, the introduction offers an invitation
+link; joining still requires the admin’s approval.
 
 Your agent's `teamwork_loop` tool lists your loops and reads one. When you
 ask, it drafts a new loop or a reply, and sends nothing: the draft waits for

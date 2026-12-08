@@ -449,11 +449,18 @@ test('My usage says so when the usage cannot be read, and why', async () => {
   expect(document.body.textContent).toContain('teams/b/usage/stats: HTTP 403');
 });
 
-test('the navigation follows the console’s workspace: home, artifacts, knowledge, presets and plugins, my usage', async () => {
+test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, presets and plugins, my usage', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '共享页面', '知识文档', '预设与插件', '我的用量'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '预设与插件', '我的用量'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
+});
+
+test('the loops header shows its introduction instead of the team name', async () => {
+  await mount(); await pick(); await navTo('协作事项');
+  const header = document.querySelector('.twui-shell-header')!;
+  expect(header.querySelector('.twui-shell-meta')?.textContent).toBe('向同事发起一件事，一起推进，直到留下清晰的结果。');
+  expect(header.textContent).not.toContain('Alpha');
 });
 
 test('the artifacts header shows the page lead instead of the team name', async () => {

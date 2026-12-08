@@ -20,10 +20,11 @@ import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js'
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeLoops } from './Loops.js';
+import { LoopWorkspace } from './LoopWorkspace.js';
 
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
-type Page = 'home' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
+type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
@@ -234,6 +235,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [knowledgeRevision, setKnowledgeRevision] = useState(0);
   const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
+  const [loopActions, setLoopActions] = useState<HTMLDivElement | null>(null);
   const [section, setSection] = useState<Section>('account');
   const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
   const [artifactView, setArtifactView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
@@ -384,21 +386,22 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
   const knowledgeHere = shown === 'knowledge';
   const title: Record<Page, string> = {
-    home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
-        actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
+        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        actions={shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
         </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
-        // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
+        // The web console's Workspace group, in its order: Home, Loops, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
+          <NavItem icon="refresh" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => navigate('loops')} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
             signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
@@ -441,10 +444,11 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} /></Agent.Provider>
+          : shown === 'loops' ? <Agent.Provider value={agent}><LoopWorkspace actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} /></Agent.Provider>
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} me={profile?.id} notify={notify} onProposal={id => openKnowledge({ kind: 'proposals', id })} /></Agent.Provider>
+                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} me={profile?.id} notify={notify} onOpen={() => navigate('loops')} onProposal={id => openKnowledge({ kind: 'proposals', id })} /></Agent.Provider>
                 <section className="twui-stack" aria-labelledby="teamwork-home-start">
                   <SectionTitle id="teamwork-home-start" title={t('home.start')} note={t('home.startBody')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>} />
                   <div className="twui-home-presets" key={`home:${team}`}>
