@@ -24,6 +24,10 @@ export interface PhoneSessionOps {
   catalogue?(teamId: string): Promise<PanelCatalogItem[]>;
   /** Installs one on this computer, or takes it off with null, as the panel does, then syncs. */
   place?(teamId: string, configId: string, keep: PanelKeep | null): Promise<void>;
+  /** Stores one credential of a team MCP server installed here, or deletes it with an empty value (src/team-mcp.ts). */
+  credential?(teamId: string, configId: string, ref: string, value: string): Promise<void>;
+  /** Accepts where a held version of a team MCP server sends its credentials. */
+  confirmMcp?(teamId: string, configId: string): Promise<void>;
 }
 
 /** Native preset ids remain the create API's ids; team metadata only enriches their presentation. */

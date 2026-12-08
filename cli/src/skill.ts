@@ -51,6 +51,14 @@ asks: \`teamwork skill install <skill> --team <id> --target opencode --json\`; i
 session. \`teamwork skill publish <folder> --team <id> --json\` shares a folder holding a SKILL.md with the team,
 also only when the user asks; \`--update <skill>\` publishes a new version of one the user published.
 
+## Team MCP servers
+
+\`teamwork mcp list --team <id> --json\` lists the team's remote MCP servers. Install one into OpenCode only when
+the user asks: \`teamwork mcp install <server> --team <id> --target opencode --json\`; it answers with the names of
+the environment variables its credentials are read from, which the user sets themself. Never ask for, read or
+write a credential's value. \`teamwork mcp publish <name> --team <id> --json\` shares a remote server from
+\`opencode.json\` as a template, only when the user asks; it refuses a header that holds a secret literally.
+
 ## What this does not do
 
 It does not call models (the harness does that with the user's gateway key), change team settings, manage

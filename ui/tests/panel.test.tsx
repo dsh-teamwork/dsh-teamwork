@@ -637,7 +637,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   // The resources keep their tab while the panel is away.
   await settings('预设与插件');
   const resourceTabs = () => [...document.querySelectorAll('.twui-resource-toolbar [role="tab"]')];
-  expect(resourceTabs().map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['预设', '插件', '技能']);
+  expect(resourceTabs().map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['预设', '插件', '技能', 'MCP 服务器']);
   await act(async () => (resourceTabs()[1] as HTMLButtonElement).click());
   act(() => root.unmount());
   await mount(); await settings('预设与插件');

@@ -56,7 +56,7 @@ describe('the phone bridge', () => {
       '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/confirmMcp', 'teamwork/credential', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
@@ -216,6 +216,20 @@ describe('the phone bridge', () => {
     old.b.handle({ t: 'call', pairingId: 'p', id: 'list', method: 'teamwork/catalogue', body: { args: { request: { teamId: 't' } } } });
     for (let i = 0; i < 8; i++) await tick();
     expect(old.sent.find(f => f.id === 'list').status).toBe(503);
+  });
+
+  it('stores a team MCP server’s credential on this computer and never answers with its value', async () => {
+    const stored: unknown[] = [];
+    const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
+    const { b, sent } = bridge({ session: { ...base, credential: async (...args) => { stored.push(args); }, confirmMcp: async (...args) => { stored.push(['confirm', ...args]); } } });
+    const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });
+    call('set', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'DOCS_TOKEN', value: 'secret-value' });
+    call('confirm', 'teamwork/confirmMcp', { teamId: 't', configId: 'c' });
+    call('bad', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'not a ref', value: 'secret-value' });
+    for (let i = 0; i < 8; i++) await tick();
+    expect(stored).toEqual([['t', 'c', 'DOCS_TOKEN', 'secret-value'], ['confirm', 't', 'c']]);
+    expect(sent.find(f => f.id === 'set').body).toEqual({ result: { ok: true, value: null } });
+    expect(JSON.stringify(sent)).not.toContain('secret-value');
   });
 
   it('checks desktop admission before invoking session configuration operations', async () => {

@@ -103,6 +103,25 @@ export declare const snapshotSchema: z.ZodObject<{
             name: z.ZodString;
             version: z.ZodNumber;
             updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>, z.ZodObject<{
+            kind: z.ZodLiteral<"mcp">;
+            data: z.ZodObject<{
+                serverName: z.ZodString;
+                transport: z.ZodLiteral<"streamable-http">;
+                url: z.ZodString;
+                headers: z.ZodDefault<z.ZodRecord<z.ZodString, z.ZodString>>;
+                credentials: z.ZodDefault<z.ZodArray<z.ZodObject<{
+                    ref: z.ZodString;
+                    label: z.ZodString;
+                    help: z.ZodOptional<z.ZodString>;
+                }, z.core.$strip>>>;
+                description: z.ZodDefault<z.ZodString>;
+            }, z.core.$strip>;
+            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
+            id: z.ZodString;
+            name: z.ZodString;
+            version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -171,6 +190,25 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         name: string;
         description: string;
         files: string[];
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
+} | {
+    kind: "mcp";
+    data: {
+        serverName: string;
+        transport: "streamable-http";
+        url: string;
+        headers: Record<string, string>;
+        credentials: {
+            ref: string;
+            label: string;
+            help?: string | undefined;
+        }[];
+        description: string;
     };
     id: string;
     name: string;
@@ -262,6 +300,25 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             name: string;
             description: string;
             files: string[];
+        };
+        id: string;
+        name: string;
+        version: number;
+        builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
+    } | {
+        kind: "mcp";
+        data: {
+            serverName: string;
+            transport: "streamable-http";
+            url: string;
+            headers: Record<string, string>;
+            credentials: {
+                ref: string;
+                label: string;
+                help?: string | undefined;
+            }[];
+            description: string;
         };
         id: string;
         name: string;
@@ -653,6 +710,25 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
             pluginVersions?: {
@@ -736,6 +812,25 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
                 };
                 id: string;
                 name: string;
@@ -837,6 +932,25 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
                 };
                 id: string;
                 name: string;

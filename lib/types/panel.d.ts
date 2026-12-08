@@ -124,6 +124,22 @@ export interface PanelPresetShareInput {
     configId?: string;
     baseVersion: number;
 }
+/** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
+export interface McpState {
+    credentials: Array<{
+        ref: string;
+        label: string;
+        help: string;
+        configured: boolean;
+    }>;
+    /** A version that sends the credentials somewhere new waits for the member: where they went, and where it would. */
+    held?: {
+        from: string;
+        to: string;
+    };
+    /** Registered with DSH, so its tools are in every session here. */
+    registered: boolean;
+}
 /** How this computer keeps a team preset or plugin (the server's ADR 0096): following its latest version, or pinned to one. */
 export type PanelKeep = {
     mode: 'latest';
@@ -134,7 +150,7 @@ export type PanelKeep = {
 /** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
     id: string;
-    kind: 'preset' | 'plugin' | 'skill';
+    kind: 'preset' | 'plugin' | 'skill' | 'mcp';
     name: string;
     description: string;
     version: number;
@@ -152,6 +168,8 @@ export interface PanelCatalogItem {
     installed?: PanelKeep;
     /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
     withdrawn: boolean;
+    /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
+    mcp?: McpState;
 }
 export interface PanelPreset {
     id: string;
@@ -572,6 +590,10 @@ export interface PanelOps {
     catalog(teamId: string): Promise<PanelCatalogItem[]>;
     /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
     here(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
+    /** Stores one credential of a team MCP server installed here in DSH's store, or deletes it with an empty value; the value is never returned. */
+    setCredential(teamId: string, id: string, ref: string, value: string): Promise<void>;
+    /** Accepts where a held version of a team MCP server sends its credentials. */
+    confirmMcp(teamId: string, id: string): Promise<void>;
     /** A fresh pairing code from the relay; earlier unused codes stop working. */
     setOwnerPin(pin: string | null): Promise<void>;
     /** Turns native Web on or off for the account signed in here; on is refused while it is blocked. */

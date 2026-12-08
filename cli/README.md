@@ -4,7 +4,8 @@
 DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
 this repository instead. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
-`docs/adr/0095-what-the-cli-opens.md` and `0097-the-cli-publishes-and-installs-skills.md`.
+`docs/adr/0095-what-the-cli-opens.md`, `0097-the-cli-publishes-and-installs-skills.md` and
+`0098-team-mcp-servers-are-templates.md`.
 
 ```
 teamwork login [--server <url>] [--paste]
@@ -14,6 +15,7 @@ teamwork artifact create | update
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish
+teamwork mcp list | install | uninstall | publish
 ```
 
 - `src/main.ts` is every command; `src/bin.ts` runs one.
@@ -22,7 +24,9 @@ teamwork skill list | install | uninstall | publish
   `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
 - `src/opencode.ts` is the OpenCode target: the Teamwork skill
   (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
-  undone key by key, and the team skills installed into its `skills/<name>/`.
+  undone key by key, the team skills installed into its `skills/<name>/`,
+  and the team MCP servers in its `mcp`, each credential read from an
+  environment variable the member sets (`TEAMWORK_<TEAM>_MCP_<REF>`).
   Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
   the root.
 - `src/skill-archive.ts` at the root packs a skill folder and unpacks an

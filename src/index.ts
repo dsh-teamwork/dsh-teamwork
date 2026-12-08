@@ -35,6 +35,7 @@ import { registerKnowledgeTool } from './knowledge-tool.js';
 import { knowledgeGuide } from './preset-context.js';
 import { registerBundledSkills } from './bundled-skills.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
+import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
 import { Bridge, bridgeRoute } from './bridge.js';
@@ -164,6 +165,8 @@ export async function apply(ctx: Context, config: Config) {
   // Team skills installed here (src/team-skills.ts) follow every apply of the configuration, signing out included.
   const teamSkills = new TeamSkills(skillsDirectory(config.cachePath), (teamId, archiveId, sha256) => client.downloadSkill(teamId, archiveId, sha256),
     message => ctx.logger.warn('%s', message));
+  // Team MCP servers installed here (src/team-mcp.ts) follow the same applies.
+  const teamMcp = new TeamMcp(mcpBindingsFile(config.cachePath), message => ctx.logger.warn('%s', message));
   const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
@@ -176,6 +179,7 @@ export async function apply(ctx: Context, config: Config) {
     // A refused route set keeps the previous one; the presets still reconcile.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
     void teamSkills.apply(client.current());
+    void teamMcp.apply(client.current());
   });
   const restartRequired = new Set<string>();
   const activePreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
@@ -466,6 +470,11 @@ export async function apply(ctx: Context, config: Config) {
         const message = (error as Error).message;
         throw new PhoneSessionError(/\((403|404)\)/.test(message) ? 'not_found' : 'unavailable', message);
       }),
+      // The value is never in an error: a refusal names only which item or reference.
+      credential: (teamId, configId, ref, value) => teamMcp.setCredential(teamId, configId, ref, value).catch((error: unknown) => {
+        throw new PhoneSessionError((error as Error).message === 'not_found' ? 'not_found' : 'unavailable');
+      }),
+      confirmMcp: (teamId, configId) => teamMcp.confirm(teamId, configId).catch(() => { throw new PhoneSessionError('not_found'); }),
       place: (teamId, configId, keep) => panel.here(teamId, configId, keep).catch((error: unknown) => {
         throw client.authenticated() ? new PhoneSessionError('install_refused', (error as Error).message) : new PhoneSessionError('not_authenticated');
       }),
@@ -531,6 +540,10 @@ export async function apply(ctx: Context, config: Config) {
   ctx.inject(['skills'], child => {
     teamSkills.attach(child.get('skills' as never) as SkillRegistry | undefined);
     child.effect(() => () => teamSkills.attach(undefined));
+  });
+  ctx.inject(['mcpManager', 'credentials'], child => {
+    void teamMcp.attach(child.get('mcpManager' as never) as McpManager | undefined, child.get('credentials' as never) as Credentials | undefined);
+    child.effect(() => () => { void teamMcp.attach(undefined, undefined); });
   });
   ctx.inject(['web'], child => search.attach(child));
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
@@ -694,7 +707,7 @@ export async function apply(ctx: Context, config: Config) {
   const useConfig = async (agent: Agent, id: string) => {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
-    if (!item || !team || item.kind === 'plugin' || item.kind === 'skill') throw new Error(say('use.pick'));
+    if (!item || !team || item.kind === 'plugin' || item.kind === 'skill' || item.kind === 'mcp') throw new Error(say('use.pick'));
     const limit = modelLimitProblem(item);
     if (limit) throw new Error(limit);
     if (item.kind === 'preset') {
@@ -755,8 +768,8 @@ export async function apply(ctx: Context, config: Config) {
     async catalog(teamId) {
       const { configs, catalogue, members } = await client.catalog(teamId);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
-      return [...configs, ...catalogue.archived]
-        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill') && !c.builtin)
+      const items = [...configs, ...catalogue.archived]
+        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && !c.builtin)
         .map((c): PanelCatalogItem => {
           const member = c.assetOwnerId ? members.find(m => m.userId === c.assetOwnerId) : undefined;
           const install = catalogue.host ? catalogue.installs.find(i => i.configId === c.id && i.hostId === catalogue.host) : undefined;
@@ -776,7 +789,14 @@ export async function apply(ctx: Context, config: Config) {
         // A withdrawn item is listed only where this computer still has it.
         .filter(item => !item.withdrawn || item.installed)
         .sort((a, b) => Number(b.recommended > 0) - Number(a.recommended > 0) || b.users - a.users || a.name.localeCompare(b.name));
+      // A team MCP server installed here says what it needs on this computer; nothing of it reaches the server.
+      return Promise.all(items.map(async item => {
+        const state = item.kind === 'mcp' && item.installed ? await teamMcp.state(teamId, item.id) : undefined;
+        return state ? { ...item, mcp: state } : item;
+      }));
     },
+    setCredential: (teamId, id, ref, value) => teamMcp.setCredential(teamId, id, ref, value),
+    confirmMcp: (teamId, id) => teamMcp.confirm(teamId, id),
     async localPlugins() {
       return (await readLocalPlugins()).map(({ directory: _directory, ...plugin }) => plugin);
     },

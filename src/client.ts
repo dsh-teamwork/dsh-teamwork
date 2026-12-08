@@ -31,6 +31,13 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), t
     archiveId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
     name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64), description: z.string().min(1), files: z.array(z.string()).default([]),
   }) }),
+  // A remote MCP server as a template (platform ADR 0098): its headers name credentials; src/team-mcp.ts registers it.
+  z.object({ ...common, kind: z.literal('mcp'), data: z.object({
+    serverName: z.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), transport: z.literal('streamable-http'), url: z.string().url(),
+    headers: z.record(z.string(), z.string()).default({}),
+    credentials: z.array(z.object({ ref: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), label: z.string(), help: z.string().optional() })).default([]),
+    description: z.string().default(''),
+  }) }),
 ])) });
 /**
  * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the

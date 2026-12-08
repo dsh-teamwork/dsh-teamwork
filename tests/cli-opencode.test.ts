@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { backupPath, connect, connected, disconnect, keyVariable, type Paths, type Team } from '../cli/src/opencode.js';
+import { backupPath, connect, connected, disconnect, installedMcp, installMcp, keyVariable, readMcp, uninstallMcp, type McpTemplate, type Paths, type Team } from '../cli/src/opencode.js';
 import { SKILL } from '../cli/src/skill.js';
 
 const SERVER = 'https://teamwork.example';
@@ -109,6 +109,52 @@ describe('the OpenCode target', () => {
 
   it('names a team\'s key as the console does', () => {
     expect(keyVariable('aB3_x-Y')).toBe('TEAMWORK_AB3_X_Y_KEY');
+  });
+});
+
+describe('team MCP servers in OpenCode', () => {
+  const docs: McpTemplate = {
+    serverName: 'team-docs', transport: 'streamable-http', url: 'https://mcp.example.com/mcp', description: '',
+    headers: { Authorization: 'Bearer ${credential:KEY}', Accept: 'application/json' }, credentials: [{ ref: 'KEY', label: 'Docs key' }],
+  };
+
+  it('reads each credential from its own variable, never the team’s gateway key, and undoes only its own entry', async () => {
+    await mkdir(p.dir, { recursive: true });
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: { mine: { type: 'local', command: ['x'] } } }));
+    const { variables } = await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 2 }, docs);
+    expect(variables).toEqual(['TEAMWORK_ALPHA_1_MCP_KEY']);
+    expect(variables).not.toContain(keyVariable('Alpha-1'));
+    expect((await config()).mcp).toEqual({
+      mine: { type: 'local', command: ['x'] },
+      'teamwork-Alpha-1-team-docs': { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:TEAMWORK_ALPHA_1_MCP_KEY}', Accept: 'application/json' }, oauth: false, enabled: true },
+    });
+    expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 2, key: 'teamwork-Alpha-1-team-docs' }]);
+
+    await uninstallMcp(p, 'c1');
+    expect((await config()).mcp).toEqual({ mine: { type: 'local', command: ['x'] } });
+    expect(await installedMcp(p)).toEqual([]);
+  });
+
+  it('goes with its team on disconnect', async () => {
+    await connect(p, SERVER, [alpha], true);
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 1 }, docs);
+    await disconnect(p, 'Alpha-1', true);
+    expect(await readdir(p.dir)).not.toContain('opencode.json');
+  });
+
+  it('publishes a remote server from OpenCode as a template, and refuses a literal secret', async () => {
+    await mkdir(p.dir, { recursive: true });
+    await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: {
+      Docs: { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:DOCS_TOKEN}', Accept: 'application/json' } },
+      leaky: { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { 'X-Api-Key': 'sk-live-123' } },
+      local: { type: 'local', command: ['x'] },
+    } }));
+    expect(await readMcp(p, 'Docs')).toEqual({
+      serverName: 'docs', transport: 'streamable-http', url: 'https://mcp.example.com/mcp',
+      headers: { Authorization: 'Bearer ${credential:DOCS_TOKEN}', Accept: 'application/json' }, credentials: [{ ref: 'DOCS_TOKEN', label: 'DOCS_TOKEN' }],
+    });
+    await expect(readMcp(p, 'leaky')).rejects.toThrow('literally');
+    await expect(readMcp(p, 'local')).rejects.toThrow('not a remote');
   });
 });
 

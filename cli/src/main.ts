@@ -17,6 +17,11 @@
  *   teamwork skill install <skill> --team <id> --target opencode
  *   teamwork skill uninstall <skill> --target opencode
  *   teamwork skill publish <folder> --team <id> [--name <name>] [--update <skill>]
+ *   teamwork mcp list [--team <id>]         a team's MCP servers, or with no team those installed into OpenCode
+ *   teamwork mcp install <server> --team <id> --target opencode
+ *   teamwork mcp uninstall <server> --target opencode
+ *   teamwork mcp publish <name> --team <id> [--description <text>] [--update <server>]
+ *                                            publish a remote server from OpenCode's configuration as a template
  *   teamwork connect --target opencode [--team <id>] [--yes]
  *   teamwork disconnect --target opencode [--team <id>] [--yes]
  *
@@ -52,6 +57,10 @@ const USAGE = `Usage: teamwork <command> [options]
   skill install <skill> --team <id> --target opencode
   skill uninstall <skill> --target opencode
   skill publish <folder> --team <id> [--name <name>] [--update <skill>]
+  mcp list [--team <id>]          A team's MCP servers, or with no team those installed into OpenCode
+  mcp install <server> --team <id> --target opencode
+  mcp uninstall <server> --target opencode
+  mcp publish <name> --team <id> [--description <text>] [--update <server>]
   connect --target opencode [--team <id>] [--yes]
   disconnect --target opencode [--team <id>] [--yes]
 
@@ -94,6 +103,9 @@ interface SnapshotTeam { teamId: string; teamName: string; role: string; configs
 
 /** A team skill as `GET /api/teams/{teamId}/configs` lists it. */
 interface SkillConfig { id: string; kind: string; name: string; version: number; data: { archiveId: string; sha256: string; name: string; description: string } }
+
+/** A team MCP server as `GET /api/teams/{teamId}/configs` lists it. */
+interface McpConfig { id: string; kind: string; name: string; version: number; data: opencode.McpTemplate }
 
 async function teams(account: Account): Promise<opencode.Team[]> {
   const snapshot = await call(account, 'GET', 'configs') as { teams: SnapshotTeam[] };
@@ -313,6 +325,50 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         return out(saved, () => [`Published ${saved.name} (skill ${saved.id}, version ${saved.version}); your team installs it from the catalogue.`]);
       }
       throw new CliError('teamwork skill list | install | uninstall | publish');
+    }
+    case 'mcp': {
+      if (sub === 'uninstall') {
+        if (!arg) throw new CliError('Say which MCP server to uninstall.');
+        const change = await opencode.uninstallMcp(target(flags), arg);
+        return out({ change }, () => [`Removed ${change.what.replace(/^remove /, '')} from ${change.path}.`]);
+      }
+      if (sub === 'list' && !flags.team) {
+        const installed = await opencode.installedMcp({ home, dir: opencode.openCodeDir() });
+        return out({ installed }, () => installed.length ? installed.map((m) => `${m.key}  v${m.version}  (team ${m.teamId}, ${m.configId})`) : ['No team MCP server is installed into OpenCode. Add --team <id> to list a team\'s.']);
+      }
+      const account = await signedIn(home);
+      const team = need(flags, 'team');
+      const servers = (await call(account, 'GET', `teams/${path(team)}/configs`) as McpConfig[]).filter((c) => c.kind === 'mcp');
+      if (sub === 'list') {
+        const installed = await opencode.installedMcp({ home, dir: opencode.openCodeDir() });
+        const rows = servers.map((c) => ({ id: c.id, name: c.name, server: c.data.serverName, url: c.data.url, version: c.version, installed: installed.find((m) => m.configId === c.id)?.version ?? null }));
+        return out({ servers: rows }, () => rows.length ? rows.map((r) => `${r.id}  ${r.server}  v${r.version}${r.installed ? ` (installed v${r.installed})` : ''}  ${r.url}`) : ['The team has no MCP servers yet.']);
+      }
+      if (sub === 'install') {
+        if (!arg) throw new CliError('Say which MCP server to install: its id or its name.');
+        const matching = servers.filter((c) => c.id === arg || c.data.serverName === arg);
+        if (matching.length > 1) throw new CliError(`Several of the team's MCP servers are named ${arg}; install one by its id: ${matching.map((c) => c.id).join(', ')}.`);
+        const server = matching[0];
+        if (!server) throw new CliError(`Team ${team} has no MCP server ${arg}.`);
+        const { change, variables } = await opencode.installMcp(target(flags), { configId: server.id, teamId: team, version: server.version }, server.data);
+        // Only the variables' names are printed: their values are the member's, set in their own environment.
+        return out({ change, variables }, () => [
+          `Installed ${change.what.replace(/^the team MCP server /, '')} in ${change.path}.`,
+          ...(variables.length ? ['Set each credential in your environment before starting OpenCode:', ...server.data.credentials.map((c, i) => `  export ${variables[i]}=<${c.label}>${c.help ? `  # ${c.help}` : ''}`)] : []),
+        ]);
+      }
+      if (sub === 'publish') {
+        if (!arg) throw new CliError('Say which of OpenCode\'s MCP servers to publish, by its name in opencode.json.');
+        const read = await opencode.readMcp(target({ ...flags, target: flags.target ?? 'opencode' }), arg);
+        const update = flags.update ? servers.find((c) => c.id === flags.update) : undefined;
+        if (flags.update && !update) throw new CliError(`Team ${team} has no MCP server ${flags.update} to update.`);
+        const data = { ...read, description: flags.description ?? update?.data.description ?? '', credentials: read.credentials.map((c) => update?.data.credentials.find((u) => u.ref === c.ref) ?? c) };
+        const saved = update
+          ? await call(account, 'PATCH', `teams/${path(team)}/configs/${path(update.id)}`, { kind: 'mcp', name: update.name, data, version: update.version }) as McpConfig
+          : await call(account, 'POST', `teams/${path(team)}/configs`, { kind: 'mcp', name: flags.name ?? read.serverName, data }) as McpConfig;
+        return out(saved, () => [`Published ${saved.name} (MCP server ${saved.id}, version ${saved.version}); your team installs it from the catalogue and enters its own credentials.`]);
+      }
+      throw new CliError('teamwork mcp list | install | uninstall | publish');
     }
     case 'connect': {
       const p = target(flags);

@@ -40,7 +40,7 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
  * A team's catalogue on this computer, for a computer's settings page on the web console (the server's ADR 0096): the
  * list with this computer's state, and installing or removing one item here, as the panel does.
  */
-const CATALOGUE_CALLS: ReadonlySet<string> = new Set(['teamwork/catalogue', 'teamwork/install', 'teamwork/uninstall']);
+const CATALOGUE_CALLS: ReadonlySet<string> = new Set(['teamwork/catalogue', 'teamwork/install', 'teamwork/uninstall', 'teamwork/credential', 'teamwork/confirmMcp']);
 
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
@@ -320,6 +320,9 @@ export class Bridge {
             keep: z.union([z.object({ mode: z.literal('latest') }).strict(), z.object({ mode: z.literal('pinned'), version: z.number().int().min(1) }).strict()]),
           }).strict(),
           'teamwork/uninstall': z.object({ teamId: id, configId: id }).strict(),
+          // A credential's value travels only inside the encrypted channel, and the answer never repeats it.
+          'teamwork/credential': z.object({ teamId: id, configId: id, ref: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), value: z.string().max(8192) }).strict(),
+          'teamwork/confirmMcp': z.object({ teamId: id, configId: id }).strict(),
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
@@ -355,10 +358,13 @@ export class Bridge {
           return answer(200, { result: { ok: true, value } });
         }
         if (CATALOGUE_CALLS.has(frame.method)) {
-          if (!operations.catalogue || !operations.place) return answer(503, { error: 'configuration_unsupported' });
-          const { teamId, configId, keep } = input.data as unknown as { teamId: string; configId?: string; keep?: PanelKeep };
-          const value = frame.method === 'teamwork/catalogue' ? await operations.catalogue(teamId)
-            : await operations.place(teamId, configId!, frame.method === 'teamwork/install' ? keep! : null).then(() => null);
+          const mcp = frame.method === 'teamwork/credential' || frame.method === 'teamwork/confirmMcp';
+          if (mcp ? !operations.credential || !operations.confirmMcp : !operations.catalogue || !operations.place) return answer(503, { error: 'configuration_unsupported' });
+          const { teamId, configId, keep, ref, value: secret } = input.data as unknown as { teamId: string; configId?: string; keep?: PanelKeep; ref?: string; value?: string };
+          const value = frame.method === 'teamwork/catalogue' ? await operations.catalogue!(teamId)
+            : frame.method === 'teamwork/credential' ? await operations.credential!(teamId, configId!, ref!, secret!).then(() => null)
+              : frame.method === 'teamwork/confirmMcp' ? await operations.confirmMcp!(teamId, configId!).then(() => null)
+                : await operations.place!(teamId, configId!, frame.method === 'teamwork/install' ? keep! : null).then(() => null);
           return answer(200, { result: { ok: true, value } });
         }
         const value = frame.method === 'teamwork/configuration'

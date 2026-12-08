@@ -19,7 +19,7 @@ import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavItemsSkeleton 
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 
-type Tab = 'presets' | 'plugins' | 'skills';
+type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices';
@@ -585,9 +585,9 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
   const presets = state.presets.filter(inTeam), plugins = state.plugins.filter(inTeam), skills = state.skills.filter(inTeam);
   // The assistant leads the presets as its own card while nothing is searched; a search lists it with the rest.
   const assistants = query ? [] : presets.filter(p => p.assistant);
-  const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'plugins' ? plugins : skills).filter(matches);
+  const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'plugins' ? plugins : tab === 'skills' ? skills : []).filter(matches);
   const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length },
-    { id: 'skills' as const, label: t('tabs.skills'), count: skills.length }];
+    { id: 'skills' as const, label: t('tabs.skills'), count: skills.length }, { id: 'mcp' as const, label: t('tabs.mcp') }];
   return <>
     <div className="twui-resource-toolbar">
       <SegmentedTabs<Tab> label={t('tabs.label')} items={tabs} value={tab} onChange={setTab} />
@@ -600,9 +600,10 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
       {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} onInstall={() => setTab('plugins')} />)}
       {tab === 'plugins' && (listed as PanelPlugin[]).map(p => <PluginItem key={p.id} plugin={p} run={run} />)}
       {tab === 'skills' && (listed as PanelSkill[]).map(s => <SkillItem key={s.id} skill={s} run={run} />)}
-      {!listed.length && !(tab === 'presets' && assistants.length) && <EmptyState icon="layers" title={query ? t('empty.noMatch') : t('empty.none')}>{query ? t('empty.noMatchBody') : t('empty.noneBody')}</EmptyState>}
+      {tab === 'mcp' && <McpServers key={`mcp:${team}`} team={team} query={query} run={run} />}
+      {tab !== 'mcp' && !listed.length && !(tab === 'presets' && assistants.length) && <EmptyState icon="layers" title={query ? t('empty.noMatch') : t('empty.none')}>{query ? t('empty.noMatchBody') : t('empty.noneBody')}</EmptyState>}
     </div>
-    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : tab === 'plugins' ? 'plugin' : 'skill'} query={query} run={run}
+    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : tab === 'plugins' ? 'plugin' : tab === 'skills' ? 'skill' : 'mcp'} query={query} run={run}
       synced={[...presets, ...plugins, ...skills].map(p => p.id).sort().join(',')} />
     {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
     {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
@@ -1443,6 +1444,70 @@ function SkillItem({ skill, run }: { skill: PanelSkill; run: Run }) {
   );
 }
 
+/**
+ * The team MCP servers on this computer, read with the catalogue: each with the credentials it needs, entered here
+ * into DSH's own store and never sent to the team (src/team-mcp.ts), and a version that moves them held until the
+ * member confirms it.
+ */
+function McpServers({ team, query, run }: { team: string; query: string; run: Run }) {
+  const t = useT();
+  const [items, setItems] = useState<PanelCatalogItem[] | null>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    api.catalog(team).then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, [team, revision]);
+  if (items === undefined) return <RowsSkeleton count={2} />;
+  if (items === null) return <Notice tone="warning">{t('more.failed')}</Notice>;
+  const shown = items.filter(i => i.kind === 'mcp' && i.installed && `${i.name} ${i.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const act: Run = async (action, done) => { const ok = await run(action, done); setRevision(r => r + 1); return ok; };
+  if (!shown.length) return <EmptyState icon="server" title={query ? t('empty.noMatch') : t('mcp.none')}>{query ? t('empty.noMatchBody') : t('mcp.noneBody')}</EmptyState>;
+  return <>{shown.map(item => <McpItem key={item.id} team={team} item={item} run={act} />)}</>;
+}
+
+function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; run: Run }) {
+  const t = useT();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const state = item.mcp;
+  const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
+  return (
+    <Item
+      icon="server"
+      title={item.name}
+      description={item.description || undefined}
+      tags={<>
+        <span className="twui-subtle">v{item.version}</span>
+        {state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
+          : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
+            : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>}
+      </>}
+      actions={<Button variant="ghost" size="sm" onClick={() => run(() => api.here(team, item.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
+    >
+      {state?.held && (
+        <Notice tone="warning">
+          {t('mcp.heldBody', { from: state.held.from, to: state.held.to })}{' '}
+          <Button size="sm" onClick={() => run(() => api.confirmMcp(team, item.id), t('mcp.confirmed'))}>{t('mcp.confirm')}</Button>
+        </Notice>
+      )}
+      {state?.credentials.map(c => (
+        <form key={c.ref} className="twui-resource-toolbar" onSubmit={e => {
+          e.preventDefault();
+          const value = values[c.ref] ?? '';
+          if (!value) return;
+          // The value leaves the field once it is stored; nothing here shows it again.
+          void run(() => api.credential(team, item.id, c.ref, value), t('mcp.saved')).then(() => setValues(v => ({ ...v, [c.ref]: '' })));
+        }}>
+          <span className="twui-subtle" title={c.help || undefined}>{c.label} <span className="twui-mono">{c.ref}</span> · {t(c.configured ? 'mcp.set' : 'mcp.unset')}</span>
+          <Input type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
+          <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
+          {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
+        </form>
+      ))}
+    </Item>
+  );
+}
+
 function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
@@ -1509,11 +1574,11 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
   if (!shown.length) return null;
   return (
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-more">
-      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : kind === 'plugin' ? 'more.plugins' : 'more.skills')}>{t('more.hint')}</SectionTitle>
+      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : kind === 'plugin' ? 'more.plugins' : kind === 'skill' ? 'more.skills' : 'more.mcp')}>{t('more.hint')}</SectionTitle>
       {shown.map(item => (
         <Item
           key={item.id}
-          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: item.kind === 'skill' ? 'fileText' as const : 'puzzle' as const })}
+          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: item.kind === 'skill' ? 'fileText' as const : item.kind === 'mcp' ? 'server' as const : 'puzzle' as const })}
           title={item.name}
           description={item.description || undefined}
           tags={<>
