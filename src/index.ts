@@ -455,8 +455,11 @@ export async function apply(ctx: Context, config: Config) {
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
       },
       // A computer's settings page installs here as the panel does; any refusal from the server reads as one.
+      // The team's server refusing this member (not in the team, removed) is not a computer out of reach.
       catalogue: teamId => panel.catalog(teamId).catch((error: unknown) => {
-        throw client.authenticated() ? new PhoneSessionError('unavailable', (error as Error).message) : new PhoneSessionError('not_authenticated');
+        if (!client.authenticated()) throw new PhoneSessionError('not_authenticated');
+        const message = (error as Error).message;
+        throw new PhoneSessionError(/\((403|404)\)/.test(message) ? 'not_found' : 'unavailable', message);
       }),
       place: (teamId, configId, keep) => panel.here(teamId, configId, keep).catch((error: unknown) => {
         throw client.authenticated() ? new PhoneSessionError('install_refused', (error as Error).message) : new PhoneSessionError('not_authenticated');
