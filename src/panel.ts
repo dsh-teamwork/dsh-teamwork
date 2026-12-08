@@ -28,6 +28,18 @@ export interface PanelPlugin {
   state: PluginState;
 }
 
+/** A team skill installed on this computer (src/team-skills.ts): every session here can use it. */
+export interface PanelSkill {
+  id: string;
+  teamId: string;
+  teamName: string;
+  name: string;
+  /** Its name in DSH, as its SKILL.md gives it. */
+  skill: string;
+  description: string;
+  version: number;
+}
+
 /** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
 export interface PanelLocalPlugin {
   name: string;
@@ -119,10 +131,22 @@ export interface PanelPresetShareInput {
   baseVersion: number;
 }
 
-/** A team preset or plugin that does not sync to this computer, for the panel to offer installing here. */
+/** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
+export interface McpState {
+  credentials: Array<{ ref: string; label: string; help: string; configured: boolean }>;
+  /** A version that sends the credentials somewhere new waits for the member: where they went, and where it would. */
+  held?: { from: string; to: string };
+  /** Registered with DSH, so its tools are in every session here. */
+  registered: boolean;
+}
+
+/** How this computer keeps a team preset or plugin (the server's ADR 0098): following its latest version, or pinned to one. */
+export type PanelKeep = { mode: 'latest' } | { mode: 'pinned'; version: number };
+
+/** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
   id: string;
-  kind: 'preset' | 'plugin';
+  kind: 'preset' | 'plugin' | 'skill' | 'mcp';
   name: string;
   description: string;
   version: number;
@@ -132,10 +156,16 @@ export interface PanelCatalogItem {
   author: string;
   /** Their identity and picture when they are still a member. */
   authorPerson?: PanelPerson;
-  /** Members it reaches. */
+  /** Members who have it on a computer. */
   users: number;
-  /** The team's own, or recommended by its admin. */
-  recommended: boolean;
+  /** The version the team's admin recommends; 0 for none. A label: it installs nothing. */
+  recommended: number;
+  /** How this computer has it; absent while it is not installed here. */
+  installed?: PanelKeep;
+  /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
+  withdrawn: boolean;
+  /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
+  mcp?: McpState;
 }
 
 export interface PanelPreset {
@@ -249,6 +279,7 @@ export interface PanelState {
     contextWindowMissing: boolean; modelOffline: boolean;
   }>;
   plugins: PanelPlugin[];
+  skills: PanelSkill[];
 }
 
 /** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */
@@ -414,10 +445,14 @@ export interface PanelOps {
   preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
   sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
   discardPresetShare(previewId: string): Promise<void>;
-  /** The team's presets and plugins that do not sync to this computer. */
+  /** The team's presets and plugins, each with how this computer has it. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
-  /** Puts a team preset or plugin on this computer alone, or takes it off this computer, then syncs. */
-  here(teamId: string, id: string, on: boolean): Promise<void>;
+  /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
+  here(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
+  /** Stores one credential of a team MCP server installed here in DSH's store, or deletes it with an empty value; the value is never returned. */
+  setCredential(teamId: string, id: string, ref: string, value: string): Promise<void>;
+  /** Accepts where a held version of a team MCP server sends its credentials. */
+  confirmMcp(teamId: string, id: string): Promise<void>;
   /** A fresh pairing code from the relay; earlier unused codes stop working. */
   setOwnerPin(pin: string | null): Promise<void>;
   /** Turns native Web on or off for the account signed in here; on is refused while it is blocked. */
@@ -432,6 +467,7 @@ export interface PanelOps {
 }
 
 export const ROUTE_PREFIX = '/api/teamwork';
+
 
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
 export interface FetchRoute {
@@ -481,6 +517,14 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
     return value.trim();
+  };
+  /** What a request asks this computer to keep of an item; null takes it off. */
+  const keepOf = (value: unknown): PanelKeep | null => {
+    if (value === null) return null;
+    const keep = value as { mode?: unknown; version?: unknown } | undefined;
+    if (keep?.mode === 'latest' && keep.version === undefined) return { mode: 'latest' };
+    if (keep?.mode === 'pinned' && Number.isSafeInteger(keep.version) && (keep.version as number) >= 1) return { mode: 'pinned', version: keep.version as number };
+    throw new Error(say('request.invalid'));
   };
   const post = (name: string, handle: (body: Record<string, unknown>) => unknown): FetchRoute => ({
     path: `${ROUTE_PREFIX}/${name}`,
@@ -628,10 +672,9 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     }),
     post('discard-preset-share', (body) => ops.discardPresetShare(text(body.previewId, 'field.config'))),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
-    post('here', (body) => {
-      if (typeof body.on !== 'boolean') throw new Error(say('request.invalid'));
-      return ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), body.on);
-    }),
+    post('here', (body) => ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), keepOf(body.keep))),
+    post('credential', (body) => ops.setCredential(text(body.teamId, 'field.team'), text(body.id, 'field.config'), text(body.ref, 'field.config'), typeof body.value === 'string' ? body.value : '')),
+    post('confirm-mcp', (body) => ops.confirmMcp(text(body.teamId, 'field.team'), text(body.id, 'field.config'))),
     post('owner-pin', body => {
       if (body.pin !== null && typeof body.pin !== 'string') throw new Error(say('request.invalid'));
       return ops.setOwnerPin(body.pin);

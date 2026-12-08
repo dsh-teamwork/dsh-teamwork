@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
+import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 /**
@@ -68,6 +68,9 @@ export declare const snapshotSchema: z.ZodObject<{
                 requiredTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 optionalTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 systemPrompt: z.ZodDefault<z.ZodString>;
+                sandbox: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+                    "read-only": "read-only";
+                }>>>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -82,6 +85,39 @@ export declare const snapshotSchema: z.ZodObject<{
                 package: z.ZodString;
                 version: z.ZodString;
                 providesTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
+                description: z.ZodDefault<z.ZodString>;
+            }, z.core.$strip>;
+            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
+            id: z.ZodString;
+            name: z.ZodString;
+            version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>, z.ZodObject<{
+            kind: z.ZodLiteral<"skill">;
+            data: z.ZodObject<{
+                archiveId: z.ZodString;
+                sha256: z.ZodString;
+                name: z.ZodString;
+                description: z.ZodString;
+                files: z.ZodDefault<z.ZodArray<z.ZodString>>;
+            }, z.core.$strip>;
+            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
+            id: z.ZodString;
+            name: z.ZodString;
+            version: z.ZodNumber;
+            updatedAt: z.ZodOptional<z.ZodString>;
+        }, z.core.$strip>, z.ZodObject<{
+            kind: z.ZodLiteral<"mcp">;
+            data: z.ZodObject<{
+                serverName: z.ZodString;
+                transport: z.ZodLiteral<"streamable-http">;
+                url: z.ZodString;
+                headers: z.ZodDefault<z.ZodRecord<z.ZodString, z.ZodString>>;
+                credentials: z.ZodDefault<z.ZodArray<z.ZodObject<{
+                    ref: z.ZodString;
+                    label: z.ZodString;
+                    help: z.ZodOptional<z.ZodString>;
+                }, z.core.$strip>>>;
                 description: z.ZodDefault<z.ZodString>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
@@ -128,6 +164,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         }[] | undefined;
         requiredTools?: string[] | undefined;
         optionalTools?: string[] | undefined;
+        sandbox?: "read-only" | undefined;
     };
     id: string;
     name: string;
@@ -143,6 +180,39 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         packageId?: string | undefined;
         sha256?: string | undefined;
         providesTools?: string[] | undefined;
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
+} | {
+    kind: "skill";
+    data: {
+        archiveId: string;
+        sha256: string;
+        name: string;
+        description: string;
+        files: string[];
+    };
+    id: string;
+    name: string;
+    version: number;
+    builtin?: "team-assistant" | undefined;
+    updatedAt?: string | undefined;
+} | {
+    kind: "mcp";
+    data: {
+        serverName: string;
+        transport: "streamable-http";
+        url: string;
+        headers: Record<string, string>;
+        credentials: {
+            ref: string;
+            label: string;
+            help?: string | undefined;
+        }[];
+        description: string;
     };
     id: string;
     name: string;
@@ -205,6 +275,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             }[] | undefined;
             requiredTools?: string[] | undefined;
             optionalTools?: string[] | undefined;
+            sandbox?: "read-only" | undefined;
         };
         id: string;
         name: string;
@@ -220,6 +291,39 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             packageId?: string | undefined;
             sha256?: string | undefined;
             providesTools?: string[] | undefined;
+        };
+        id: string;
+        name: string;
+        version: number;
+        builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
+    } | {
+        kind: "skill";
+        data: {
+            archiveId: string;
+            sha256: string;
+            name: string;
+            description: string;
+            files: string[];
+        };
+        id: string;
+        name: string;
+        version: number;
+        builtin?: "team-assistant" | undefined;
+        updatedAt?: string | undefined;
+    } | {
+        kind: "mcp";
+        data: {
+            serverName: string;
+            transport: "streamable-http";
+            url: string;
+            headers: Record<string, string>;
+            credentials: {
+                ref: string;
+                label: string;
+                help?: string | undefined;
+            }[];
+            description: string;
         };
         id: string;
         name: string;
@@ -333,6 +437,8 @@ export declare class TeamworkClient {
     completeLogin(pasted: string): Promise<void>;
     private api;
     downloadPackage(teamId: string, id: string, digest: string): Promise<string>;
+    /** A team skill's archive, held to its published digest (src/team-skills.ts unpacks it). */
+    downloadSkill(teamId: string, archiveId: string, digest: string): Promise<Buffer>;
     /**
      * Publishes an artifact (docs/tech/artifacts.md in the platform repository): a new one, or a version on top of
      * `baseVersion`. `files` are paths within the artifact and their bytes; the server holds every rule and limit, and says which broke.
@@ -485,8 +591,9 @@ export declare class TeamworkClient {
     assistantChange(teamId: string, action: string, input: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
     exportUsage(teamId: string, filters: Record<string, string>, signal: AbortSignal): Promise<string>;
     /**
-     * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins, the member's
-     * choices and the team's recommendations, and its members' names. Read with the plugin's own sign-in.
+     * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
+     * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
+     * its members' names. Read with the plugin's own sign-in.
      */
     catalog(teamId: string): Promise<{
         configs: {
@@ -498,12 +605,30 @@ export declare class TeamworkClient {
             updatedAt?: string | undefined;
             builtin?: string | undefined;
             assetOwnerId?: string | undefined;
+            assetArchived?: boolean | undefined;
+            recommendedVersion?: number | undefined;
         }[];
-        choices: {
-            defaults: Record<string, {
-                version: number;
-            }>;
+        catalogue: {
             users: Record<string, number>;
+            installs: {
+                configId: string;
+                hostId: string;
+                mode: "pinned" | "latest";
+                version?: number | undefined;
+            }[];
+            archived: {
+                id: string;
+                kind: string;
+                name: string;
+                version: number;
+                data: Record<string, unknown>;
+                updatedAt?: string | undefined;
+                builtin?: string | undefined;
+                assetOwnerId?: string | undefined;
+                assetArchived?: boolean | undefined;
+                recommendedVersion?: number | undefined;
+            }[];
+            host?: string | undefined;
         };
         members: {
             userId: string;
@@ -512,8 +637,11 @@ export declare class TeamworkClient {
             image?: string | null | undefined;
         }[];
     }>;
-    /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */
-    setHere(teamId: string, id: string, on: boolean): Promise<void>;
+    /**
+     * Installs a team preset or plugin on this computer alone, following its latest version or pinned to one, or takes it
+     * off this computer with null (`PUT` and `DELETE …/installs/{id}`).
+     */
+    setHere(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
     /** Narrow team operations; credentials never enter model-visible results. */
     assistantRead(teamId: string, action: 'configs' | 'usage' | 'budgets' | 'members' | 'submissions' | 'history' | 'providers', signal: AbortSignal, filters?: Record<string, string>): Promise<any>;
     sync(): Promise<{
@@ -552,6 +680,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;
@@ -567,6 +696,39 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
                 };
                 id: string;
                 name: string;
@@ -627,6 +789,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;
@@ -642,6 +805,39 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
                 };
                 id: string;
                 name: string;
@@ -714,6 +910,7 @@ export declare class TeamworkClient {
                     }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
                 };
                 id: string;
                 name: string;
@@ -729,6 +926,39 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
                 };
                 id: string;
                 name: string;

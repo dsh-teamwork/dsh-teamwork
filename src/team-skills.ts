@@ -1,0 +1,99 @@
+/**
+ * The team skills installed on this computer (platform docs/tech/team-catalogue.md, "DSH plugin"): each skill the
+ * synced configuration holds, which is what this computer installed, unpacked read-only beside the cache under
+ * `teamwork-skills/<team>/<config>@<version>/` and registered with DSH's skill registry as the bundled skills are.
+ * A version the configuration no longer holds is unregistered and deleted; signing out deletes them all, since each is
+ * a copy of a team's private archive.
+ */
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { parseSkill } from './bundled-skills.js';
+import type { Snapshot, TeamConfig } from './client.js';
+import { unpackSkill } from './skill-archive.js';
+
+type Skill = Extract<TeamConfig, { kind: 'skill' }>;
+/** What the plugin uses of DSH's skill registry (`@deepseek-ai/dsh-skill`), as src/bundled-skills.ts does. */
+export interface SkillRegistry {
+  register(skill: {
+    name: string; description: string; content: string; source: string; path: string;
+    resourceBase: { kind: 'directory'; path: string };
+  }): () => void;
+}
+
+export const skillsDirectory = (cachePath: string) => join(dirname(cachePath), 'teamwork-skills');
+
+export class TeamSkills {
+  private registry?: SkillRegistry;
+  /** The folders unpacked here and their registrations, by folder. */
+  private installed = new Map<string, { skill: Skill; dispose?: () => void }>();
+  private operations: Promise<void> = Promise.resolve();
+  constructor(private root: string, private download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>,
+    private warn: (message: string) => void) {}
+
+  /** DSH's skill registry arrived (or left, with `undefined`): what is installed registers with it. */
+  attach(registry: SkillRegistry | undefined) {
+    for (const entry of this.installed.values()) { entry.dispose?.(); entry.dispose = undefined; }
+    this.registry = registry;
+    for (const [dir, entry] of this.installed) entry.dispose = this.register(dir, entry.skill);
+  }
+
+  /** Brings this computer to the skills `snapshot` holds; one that fails to install is reported and retried next sync. */
+  apply(snapshot: Snapshot | undefined) {
+    const next = this.operations.then(() => this.reconcile(snapshot));
+    this.operations = next.catch(() => {});
+    return next;
+  }
+
+  private register(dir: string, skill: Skill) {
+    if (!this.registry) return undefined;
+    const path = join(dir, 'SKILL.md');
+    try {
+      return this.registry.register({ ...parseSkill(this.read(path)), name: skill.data.name, description: skill.data.description, source: 'teamwork', path, resourceBase: { kind: 'directory', path: dir } });
+    } catch (error) {
+      this.warn(`Could not register the team skill ${skill.name}: ${(error as Error).message}`);
+      return undefined;
+    }
+  }
+  private texts = new Map<string, string>();
+  private read(path: string) { return this.texts.get(path) ?? ''; }
+
+  private async reconcile(snapshot: Snapshot | undefined) {
+    const desired = new Map<string, { teamId: string; skill: Skill }>();
+    // DSH knows a skill by its name, so a second installed skill of the same name, another team's, is not registered.
+    const names = new Set<string>();
+    for (const team of snapshot?.teams ?? []) for (const config of team.configs) {
+      if (config.kind !== 'skill') continue;
+      if (names.has(config.data.name)) { this.warn(`The team skill ${config.name} is not installed: another installed skill is also named ${config.data.name}.`); continue; }
+      names.add(config.data.name);
+      desired.set(join(this.root, team.teamId, `${config.id}@${config.version}`), { teamId: team.teamId, skill: config });
+    }
+    for (const [dir, entry] of this.installed) if (!desired.has(dir)) {
+      entry.dispose?.(); this.installed.delete(dir); this.texts.delete(join(dir, 'SKILL.md'));
+    }
+    for (const [dir, { teamId, skill }] of desired) {
+      if (this.installed.has(dir)) continue;
+      try {
+        const manifest = join(dir, 'SKILL.md');
+        // A folder from an earlier run is whole: unpacking renames a finished folder into place.
+        if (!await stat(manifest).then(() => true, () => false)) await unpackSkill(await this.download(teamId, skill.data.archiveId, skill.data.sha256), skill.data.sha256, dir);
+        this.texts.set(manifest, await readFile(manifest, 'utf8'));
+        this.installed.set(dir, { skill, dispose: this.register(dir, skill) });
+      } catch (error) {
+        this.warn(`Could not install the team skill ${skill.name}: ${(error as Error).message}`);
+      }
+    }
+    await this.prune(new Set(desired.keys()));
+  }
+
+  /** Deletes every folder under the root that no installed skill is in: older versions, removed skills, other accounts'. */
+  private async prune(keep: Set<string>) {
+    const teams = await readdir(this.root, { withFileTypes: true }).catch(() => []);
+    for (const team of teams) {
+      if (!team.isDirectory()) continue;
+      const teamDir = join(this.root, team.name);
+      const versions = await readdir(teamDir).catch(() => [] as string[]);
+      for (const name of versions) if (!keep.has(join(teamDir, name))) await rm(join(teamDir, name), { recursive: true, force: true });
+      if (!versions.some((name) => keep.has(join(teamDir, name)))) await rm(teamDir, { recursive: true, force: true });
+    }
+  }
+}

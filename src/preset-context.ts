@@ -5,6 +5,8 @@ export interface PresetContext {
   description: string; instructions: string; outputDescription: string; systemPrompt: string;
   pluginDependencies?: {pluginConfigId:string;version:string}[];
   requiredTools: string[]; optionalTools: string[];
+  /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */
+  sandbox?: 'read-only';
 }
 /** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
 export interface TeamworkService { knowledgeGuide(teamId: string): string }
@@ -15,6 +17,7 @@ export const Config: z<PresetContext> = z.object({
   description: z.string().default(''), instructions: z.string().default(''), outputDescription: z.string().default(''), systemPrompt: z.string().default(''),
   pluginDependencies: z.array(z.object({pluginConfigId:z.string().required(),version:z.string().required()})).default([]),
   requiredTools: z.array(z.string()).default([]), optionalTools: z.array(z.string()).default([]),
+  sandbox: z.union(['read-only'] as const),
 });
 /**
  * How the team assistant works the Teamwork tools. It ships with the tools it describes, so every team's assistant,
