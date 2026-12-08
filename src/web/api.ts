@@ -76,6 +76,7 @@ async function attachKnowledge(teamId: string, documentId: string, file: File): 
 }
 
 export const api = {
+  saveSidebar: (preferences: import('../sidebar-types.js').SidebarPreferences) => call<void>('sidebar', { preferences }),
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
   teamUsage: (teamId: string, days = 30) => call<PanelTeamUsage>('team-usage', { teamId, days }),
   profile: () => call<PanelProfile>('profile'),

@@ -220,6 +220,7 @@ export interface PanelPairingOffer {
 }
 
 export interface PanelState {
+  sidebar?: import('./sidebar-types.js').SidebarPreferences;
   /** The language the panel speaks: the Teamwork account's once read, the system's before (`src/messages.ts`). */
   locale: Locale;
   authRevision: number;
@@ -394,6 +395,7 @@ export interface PanelProfile {
 
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export interface PanelOps {
+  saveSidebar?(value: unknown): Promise<void>;
   summary(teamId: string): Promise<PanelSummary>;
   teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
   profile(): Promise<PanelProfile>;
@@ -593,6 +595,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
   return [
     attach,
     post('state', (body) => ops.state(session(body))),
+    post('sidebar', body => { if (!ops.saveSidebar) throw new Error(say('request.failed')); return ops.saveSidebar(body.preferences); }),
     post('profile', () => ops.profile()),
     post('summary', (body) => ops.summary(text(body.teamId, 'field.team'))),
     post('team-usage', (body) => {

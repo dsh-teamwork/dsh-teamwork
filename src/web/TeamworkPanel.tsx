@@ -19,13 +19,14 @@ import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleto
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
-import { HomeLoops } from './Loops.js';
+import { type Summary as LoopSummary } from './Loops.js';
 import { LoopWorkspace } from './LoopWorkspace.js';
+import { SidebarSettings } from './SidebarSettings.js';
 
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
-type Section = 'account' | 'devices';
+type Section = 'account' | 'devices' | 'sidebar';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
 const REFRESH_MS = 5000;
@@ -221,7 +222,7 @@ function useProfile(authenticated: boolean | undefined, server: string | undefin
 }
 
 /** The Teamwork screen in DSH's main column: sign-in, or a navigation column and the browsed team's pages. */
-export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; renderFactorySlot: RenderFactorySlot }) {
+export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: { host: Host; renderFactorySlot: RenderFactorySlot; initialTeamId?: string }) {
   const { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const inWindow = useSyncExternalStore(settingsWindow.subscribe, settingsWindow.getSnapshot);
   const [navCollapsed, setNavCollapsed] = useState<boolean | undefined>(() => {
@@ -241,7 +242,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   const [artifactView, setArtifactView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
   const [artifactQuery, setArtifactQuery] = useState('');
   const [usageRevision, setUsageRevision] = useState(0);
-  const [selectedTeam, setTeam] = useState('');
+  const [selectedTeam, setTeam] = useState(initialTeamId ?? '');
   const browsed = state?.authenticated
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
     : undefined;
@@ -266,7 +267,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     identity.current = undefined;
     restoringKnowledge.current = undefined;
     touched.current = false;
-    setProfile(undefined); setPage('home'); setTeam(''); setQuery(''); setArtifactView({ kind: 'list', list: 'mine' });
+    setProfile(undefined); setPage('home'); setTeam(initialTeamId ?? ''); setQuery(''); setArtifactView({ kind: 'list', list: 'mine' });
   }, [authenticated, server]);
   useEffect(() => {
     setProfileError(undefined);
@@ -288,14 +289,14 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
       try { saved = localStorage.getItem(key); } catch { /* Storage may be unavailable in embedded clients. */ }
       saved ??= view?.team ?? null;
       const teams = latest.current?.teams ?? [];
-      const chosen = teams.find(t => t.id === saved)?.id ?? teams[0]?.id ?? '';
-      const restore = view?.team === chosen ? view : undefined;
+      const chosen = teams.find(t => t.id === initialTeamId)?.id ?? teams.find(t => t.id === saved)?.id ?? teams[0]?.id ?? '';
+      const restore = !initialTeamId && view?.team === chosen ? view : undefined;
       restoringKnowledge.current = restore ? { team: chosen, view: restore.knowledgeView } : undefined;
       setPage(restore?.page ?? 'home'); setSection(restore?.section ?? 'account');
       setKnowledgeView(restore?.knowledgeView ?? { kind: 'home' });
       setArtifactView(restore?.artifactView ?? { kind: 'list', list: 'mine' });
       setTeam(chosen);
-      if (saved === null && teams.length > 1) setPage('choose');
+      if (!initialTeamId && saved === null && teams.length > 1) setPage('choose');
     }).catch(error => { if (!cancelled) setProfileError(error); });
     return () => { cancelled = true; };
   }, [authenticated, server, profileAttempt]);
@@ -433,9 +434,11 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
             <Tabs<Section> label={t('settings.sections')} value={section} onChange={openSettings} items={[
               { id: 'account', label: t('settings.account') },
               { id: 'devices', label: t('settings.devices'), ...(pending ? { count: pending } : {}) },
+              { id: 'sidebar', label: t('sidebar.title') },
             ]} />
             {section === 'account' && <AccountSettings state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} browse={id => follow.current(id, true)} />}
             {section === 'devices' && <Phones state={state} run={run} />}
+        {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
@@ -448,14 +451,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeLoops key={`home-loops:${team}`} state={state} team={team} me={profile?.id} notify={notify} onOpen={() => navigate('loops')} onProposal={id => openKnowledge({ kind: 'proposals', id })} /></Agent.Provider>
-                <section className="twui-stack" aria-labelledby="teamwork-home-start">
-                  <SectionTitle id="teamwork-home-start" title={t('home.start')} note={t('home.startBody')} action={<Button size="sm" variant="ghost" onClick={() => manage()}>{t('home.manage')}</Button>} />
-                  <div className="twui-home-presets" key={`home:${team}`}>
-                    {presets.map(preset => <HomePresetCard key={preset.id} preset={preset} state={state} dsh={dsh} />)}
-                  </div>
-                  {!presets.length && <p className="twui-muted">{t('home.noPresets')}</p>}
-                </section>
+                <Agent.Provider value={agent}><HomeCollaboration key={`home-collaboration:${team}`} team={team} onOpen={() => navigate('loops')} /></Agent.Provider>
                 <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
                 <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} open={openKnowledge} />
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
@@ -472,7 +468,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
                     </div>
                   </div></Card>
                 </section>
-                <TeamRecent key={`recent:${team}`} team={team} onOpen={() => manage()} />
+
               </div>
             </div>}
         {creatingSpace?.team === team && creatingSpace.server === state.server && knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace && <NewSpace
@@ -504,9 +500,11 @@ export function TeamworkSettings({ host: dsh, close }: { host: Host; renderFacto
         <Tabs<Section> label={t('settings.sections')} value={section} onChange={setSection} items={[
           { id: 'account', label: t('settings.account') },
           { id: 'devices', label: t('settings.devices'), ...(state.phones.some(p => p.status === 'pending') ? { count: state.phones.filter(p => p.status === 'pending').length } : {}) },
+          { id: 'sidebar', label: t('sidebar.title') },
         ]} />
         {section === 'account' && <AccountSettings state={state} profile={profile} error={error} retry={retryProfile} run={run} browse={id => { if (profile) try { localStorage.setItem(teamKey(state.server, profile.id), id); } catch { /* The open panel still receives the selection. */ } browseRequests.request(id, true); close(); dsh.layout?.selectPanel(PANEL_ID); }} />}
         {section === 'devices' && <Phones state={state} run={run} />}
+        {section === 'sidebar' && <SidebarSettings state={state} />}
       </>;
   return (
     <Words.Provider value={t}>
@@ -636,6 +634,21 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
     {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
     {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
   </>;
+}
+
+
+function HomeCollaboration({ team, onOpen }: { team: string; onOpen(): void }) {
+  const t = useT();
+  const [data, reload] = useRead(() => api.team<{ loops: LoopSummary[] }>('GET', `teams/${encodeURIComponent(team)}/loops`, { query: { box: 'all' } }), [team]);
+  const loops = data?.loops ? [...data.loops].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5) : [];
+  return <section className="twui-stack" aria-labelledby="teamwork-home-collaboration">
+    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} action={<Button size="sm" variant="ghost" onClick={onOpen}>{t('loops.all')}</Button>} />
+    {data === undefined && <RowsSkeleton count={3} />}
+    {data === null && <p className="twui-muted" role="alert">{t('home.collaborationFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
+    {data && !loops.length && <p className="twui-muted">{t('home.collaborationEmpty')}</p>}
+    {!!loops.length && <ul className="twui-home-table">{loops.map(loop => <li key={loop.id}><EntityRow
+      icon="list" title={<button className="twui-link" onClick={onOpen}>{loop.title}</button>} time={ago(t, loop.updatedAt)} /></li>)}</ul>}
+  </section>;
 }
 
 type HomeConfig = { id: string; kind: 'preset' | 'plugin' | 'model' | 'skill'; name: string; version: number; updatedAt: string };
@@ -1861,6 +1874,7 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
     <Tabs<Section> label={t('settings.sections')} value={section} onChange={onSection} items={[
       { id: 'account', label: t('settings.account') },
       { id: 'devices', label: t('settings.devices') },
+      { id: 'sidebar', label: t('sidebar.title') },
     ]} />
     <div className="twui-account-page" aria-hidden="true">
       {section === 'account' ? <>
@@ -1868,7 +1882,7 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
         <DetailSection title={t('nav.teams')}>{rows(2)}</DetailSection>
         <DetailSection title={t('syncCard.title')}>{rows(1)}</DetailSection>
         <div className="twui-sign-out"><div className="twui-sign-out-actions"><Skeleton width={100} height={34} /></div></div>
-      </> : <>
+      </> : section === 'sidebar' ? <DetailSection title={t('sidebar.title')}>{rows(3)}</DetailSection> : <>
         <PageHeader title={t('phones.title')} description={t('phones.body')} />
         <DetailSection title={t('phones.paired')}>{rows(2)}</DetailSection>
         <DetailSection title={t('phones.security')}>{rows(1)}</DetailSection>
@@ -2094,16 +2108,28 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
 
       {paired.length > 0 && <DetailSection title={t('phones.paired')} count={paired.length}>
         {/* While the relay reconnects, the devices it last listed stay, dimmed: their pairings are intact. */}
-        <div className="twui-list" style={{ opacity: connected ? 1 : 0.55 }}>
-          {paired.map((phone) => (
-            <Item key={phone.id} icon={deviceIcon(phone)} title={phone.deviceName}
-              description={deviceLine(t, phone, phone.lastUsedAt ? t('phones.lastUsed', { time: shortTime(t, phone.lastUsedAt) }) : t('phones.pairedAt', { time: shortTime(t, phone.createdAt) }))}
-              tags={phone.verified ? undefined : <Badge tone="warning" dot>{t('phones.repair')}</Badge>}
-              actions={connected && <>
-                {!phone.verified && <Button size="sm" disabled={!!busy || pairing} onClick={() => void pair()}>{t('phones.repairAction')}</Button>}
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setRevoking(phone)}>{t('phones.unpair')}</Button>
-              </>} />
-          ))}
+        <div className="twui-device-table-wrap" style={{ opacity: connected ? 1 : 0.55 }}>
+          <table className="twui-device-table" aria-label={t('phones.paired')}>
+            <thead><tr>
+              <th scope="col">{t('phones.columnDevice')}</th>
+              <th scope="col">{t('phones.columnActivity')}</th>
+              <th scope="col">{t('phones.columnActions')}</th>
+            </tr></thead>
+            <tbody>{paired.map((phone) => (
+              <tr key={phone.id}>
+                <th scope="row"><div className="twui-device-name">
+                  <span className="twui-muted" aria-hidden="true"><Icon name={deviceIcon(phone)} size={16} /></span>
+                  <span>{phone.deviceName}</span>
+                  {!phone.verified && <Badge tone="warning" dot>{t('phones.repair')}</Badge>}
+                </div></th>
+                <td className="twui-device-activity">{deviceLine(t, phone, phone.lastUsedAt ? t('phones.lastUsed', { time: shortTime(t, phone.lastUsedAt) }) : t('phones.pairedAt', { time: shortTime(t, phone.createdAt) }))}</td>
+                <td><div className="twui-device-actions">{connected && <>
+                  {!phone.verified && <Button size="sm" disabled={!!busy || pairing} onClick={() => void pair()}>{t('phones.repairAction')}</Button>}
+                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setRevoking(phone)}>{t('phones.unpair')}</Button>
+                </>}</div></td>
+              </tr>
+            ))}</tbody>
+          </table>
         </div>
       </DetailSection>}
       {revoking && (

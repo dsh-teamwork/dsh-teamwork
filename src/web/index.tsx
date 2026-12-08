@@ -8,8 +8,12 @@
  * taken from the host.
  */
 import { PANEL_ID, currentSessionTracker, type Host, type RenderFactorySlot } from './host.js';
-import { BRAND_FLUKE, BRAND_SEA, BRAND_SURFACE, BRAND_SWELL } from '@dsh-teamwork/ui';
+import { SidebarBrandIcon as TeamIcon } from './SidebarBrandIcon.js';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from './TeamworkPanel.js';
+import { TeamIcon as TeamLogo } from './TeamIcon.js';
+import { api } from './api.js';
+import { words } from './messages.js';
+import { pickLocale } from '../locale.js';
 
 interface Slots {
   inject(name: string, factory: () => unknown): void;
@@ -35,11 +39,33 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
     get uiWorkspace() { return ctx.uiWorkspace; },
     get workspaces() { return ctx.workspaces; },
   };
-  ctx.slots.inject('sidebar.panellist', () =>
-    ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label: 'Teamwork' }, (owner: { size?: number }) => (
-      <TeamIcon size={owner?.size || 16} />
-    )),
-  );
+  // The preference is read once per client lifetime. Saving explicitly offers a page refresh;
+  // never mutate another plugin's slot records or leave duplicate registrations behind.
+  ctx.effect(() => {
+    let active = true;
+    const register = (state?: Awaited<ReturnType<typeof api.state>>) => {
+      if (!active) return;
+      const preferences = state?.sidebar;
+      const teams = state?.authenticated && preferences?.mode === 'teams' ? state.teams : [];
+      if (teams.length) {
+        teams.forEach((team, index) => {
+          const id = `${PANEL_ID}:team:${encodeURIComponent(team.id)}`;
+          ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
+            <TeamworkPanel host={host} initialTeamId={team.id} renderFactorySlot={owner.renderFactorySlot} />
+          )));
+          ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id, order: 60 + index / 1000, label: team.name }, (owner: { size?: number }) => <TeamLogo team={team} size={owner?.size || 16} />));
+        });
+      } else {
+        const t = words(pickLocale(ctx.locale?.getSnapshot().active));
+        const label = preferences?.mode === 'teams' ? 'Teamwork' : preferences?.name === 'custom' ? preferences.customName : preferences?.name === 'full' ? t('sidebar.full') : 'Teamwork';
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label }, (owner: { size?: number }) => (
+          preferences?.mode !== 'teams' && preferences?.logo ? <img src={preferences.logo} alt="" aria-hidden="true" width={owner?.size || 16} height={owner?.size || 16} style={{ objectFit: 'contain', display: 'block' }} /> : <TeamIcon size={owner?.size || 16} />
+        )));
+      }
+    };
+    void api.state(undefined).then(register, () => register());
+    return () => { active = false; };
+  });
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
     <TeamworkPanel host={host} renderFactorySlot={owner.renderFactorySlot} />
   )));
@@ -68,36 +94,3 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
 
 /** The Teamwork page's key in DSH's settings window. */
 const SETTINGS_ID = 'teamwork';
-
-/** The sidebar's neutral glyph, with a deeper sea and inverted contrast in DSH's dark theme. */
-function TeamIcon({ size }: { size: number }) {
-  return (
-    <svg data-teamwork-icon="" width={size} height={size} viewBox="0 0 400 400" role="img" aria-label="DSH Teamwork" style={{ flex: 'none', display: 'block' }}>
-      <style>{`
-        [data-teamwork-icon] {
-          --teamwork-plate: #E5E7EB;
-          --teamwork-sea: color-mix(in srgb, var(--teamwork-plate) 90%, #000000);
-        }
-        body[data-ds-dark-theme] [data-teamwork-icon] {
-          --teamwork-plate: #1F2937;
-          --teamwork-sea: color-mix(in srgb, var(--teamwork-plate) 90%, #FFFFFF);
-        }
-      `}</style>
-      <defs>
-        <clipPath id="teamwork-sidebar-plate">
-          <rect x="40" y="40" width="320" height="320" rx="64" />
-        </clipPath>
-      </defs>
-      <rect x="40" y="40" width="320" height="320" rx="64" fill="var(--teamwork-plate)" />
-      <g clipPath="url(#teamwork-sidebar-plate)">
-        <g transform="translate(40 40) scale(0.8)" fill="currentColor">
-          <path d={BRAND_FLUKE} />
-          <path d={BRAND_SEA} fill="var(--teamwork-sea)" />
-          <path d={BRAND_SURFACE} />
-          <path d={BRAND_SWELL} />
-        </g>
-      </g>
-      <rect x="40" y="40" width="320" height="320" rx="64" fill="none" stroke="currentColor" strokeWidth="24" />
-    </svg>
-  );
-}

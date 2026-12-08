@@ -807,11 +807,41 @@ test('a paired device shows a badge only when it must pair again, and its kind o
     { id: 'old', deviceName: '旧 Pixel', deviceKind: 'android' as const, status: 'confirmed' as const, verified: false, createdAt: at, lastUsedAt: null },
   ] });
   await mount(); await settings('设备与远程访问');
-  const row = (title: string) => [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === title)!;
+  const table = document.querySelector('table.twui-device-table')!;
+  expect([...table.querySelectorAll('thead th')].map(cell => cell.textContent)).toEqual(['设备', '使用情况', '操作']);
+  expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
+  const row = (title: string) => [...table.querySelectorAll('tbody tr')].find(r => r.querySelector('th[scope="row"] .twui-device-name > span:nth-child(2)')?.textContent === title)!;
+  expect(row('网页浏览器').querySelector('td:last-child button')?.textContent).toBe('解除配对');
   expect(row('网页浏览器').textContent).not.toContain('网页浏览器 ·');
   expect(row('网页浏览器').querySelector('.twui-badge, [data-tone]')).toBeNull();
   expect(row('旧 Pixel').textContent).toContain('需重新配对');
   expect(row('旧 Pixel').textContent).toContain('Android 手机 ·');
+});
+
+test('a team sidebar entry opens its team instead of the remembered team', async () => {
+  localStorage.setItem(`teamwork:team:${state.server}:${profile.id}`, 'a');
+  const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
+  await act(async () => root.render(<TeamworkPanel host={host} renderFactorySlot={renderFactorySlot} initialTeamId="b" />));
+  expect(document.querySelector('.twui-select-trigger')?.textContent).toContain('Beta');
+  expect(document.body.textContent).toContain('开始工作');
+  expect(document.body.textContent).not.toContain('先从哪个团队开始');
+});
+
+test('home replaces preset cards and publication recommendations with collaboration items', async () => {
+  vi.mocked(api.team).mockImplementation(async (_method, path, options) => {
+    if (path.endsWith('/loops')) return { loops: options?.query?.box === 'all' ? [{ id: 'loop-home', title: '核对发布方案', updatedAt: new Date().toISOString() }] : [], counts: {} } as never;
+    throw new Error('not mocked');
+  });
+  await mount(); await act(async () => document.querySelector<HTMLButtonElement>('article button')!.click());
+  const section = document.getElementById('teamwork-home-collaboration')!.closest('section')!;
+  expect(section.textContent).toContain('核对发布方案');
+  expect(section.querySelector('h2, h3')?.textContent).toBe('开始工作');
+  expect(document.body.textContent).not.toContain('等你处理');
+  expect([...document.querySelectorAll('button')].filter(b => b.textContent === '全部协作事项')).toHaveLength(1);
+  expect(document.querySelector('.twui-home-presets')).toBeNull();
+  expect(document.getElementById('teamwork-home-updates')).toBeNull();
+  await act(async () => [...section.querySelectorAll('button')].find(b => b.textContent === '全部协作事项')!.click());
+  expect(document.querySelector('nav button[aria-current="page"]')?.textContent).toContain('协作事项');
 });
 
 test('the navigation leads back home from any settings section', async () => {
@@ -1156,10 +1186,14 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} renderFactorySlot={renderFactorySlot} close={close} />); });
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
   expect(document.querySelector('button[role="switch"]')).toBeNull();
   expect(document.body.textContent).not.toContain('切换账号');
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2].click());
+  expect(document.body.textContent).toContain('统一显示一个 Teamwork 入口');
+  expect(document.body.textContent).toContain('每个团队显示一个入口');
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0].click());
   await click('打开工作台');
   expect(close).toHaveBeenCalledTimes(1);
   expect(host.layout?.selectPanel).toHaveBeenCalledWith('dsh-teamwork');
@@ -1169,7 +1203,7 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
 test('account settings group identity, teams, sync and server, with logout last', async () => {
   await mount(); await settings('账号与服务器');
   const page = document.querySelector('.twui-account-page')!;
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(page.lastElementChild?.classList.contains('twui-sign-out')).toBe(true);
   const identity = page.querySelector('.twui-account-profile')!;
   expect(identity.closest('.twui-card')).toBeNull();
@@ -1214,7 +1248,7 @@ test.each(['account', 'devices'] as const)('settings loading skeleton matches th
   await act(async () => { root.render(<TeamworkSettings host={host} renderFactorySlot={renderFactorySlot} close={() => {}} />); });
   const loading = document.querySelector('.twui-settings-loading')!;
   expect(loading.getAttribute('aria-busy')).toBe('true');
-  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(2);
+  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(3);
   expect(loading.querySelector('.twui-setting-skeleton-row')).not.toBeNull();
   expect(loading.querySelector('.twui-account-identity') !== null).toBe(section === 'account');
   const nextTab = loading.querySelectorAll<HTMLButtonElement>('[role="tab"]')[section === 'account' ? 1 : 0]!;

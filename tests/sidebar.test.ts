@@ -1,0 +1,22 @@
+import { afterEach, expect, test } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defaultSidebar, sidebarSchema, SidebarPreferencesStore } from '../src/sidebar.js';
+const directories: string[] = [];
+afterEach(async () => { await Promise.all(directories.splice(0).map(p => rm(p, { recursive: true, force: true }))); });
+test('sidebar preferences persist atomically and reject unsafe logos and empty names', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'teamwork-sidebar-')); directories.push(dir);
+  const file = join(dir, 'sidebar.json');
+  const store = new SidebarPreferencesStore(file);
+  expect(await store.get()).toEqual(defaultSidebar);
+  const value = { ...defaultSidebar, name: 'custom' as const, customName: '我们的空间', logo: 'data:image/png;base64,aGVsbG8=' };
+  await store.set(value);
+  expect(await new SidebarPreferencesStore(file).get()).toEqual(value);
+  expect(() => sidebarSchema.parse({ ...value, logo: 'javascript:alert(1)' })).toThrow();
+  expect(() => sidebarSchema.parse({ ...value, logo: 'data:image/svg+xml;base64,aGVsbG8=' })).toThrow();
+  expect(() => sidebarSchema.parse({ ...value, customName: ' ' })).toThrow();
+  expect(await store.get()).toEqual(value);
+  await Promise.all([store.set({ ...defaultSidebar, mode: 'teams' }), store.set(defaultSidebar)]);
+  expect(await store.get()).toEqual(defaultSidebar);
+});

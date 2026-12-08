@@ -1,4 +1,5 @@
 import { hostname } from 'node:os';
+import { SidebarPreferencesStore, sidebarPath } from './sidebar.js';
 import { readFile, rm } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
@@ -385,6 +386,7 @@ export async function apply(ctx: Context, config: Config) {
   // A paired phone's calls, replayed against this DSH's own web server through the allow-list; set where DSH serves web.
   let launchUrl: (() => string) | undefined;
   // The owner's PIN lock (src/pin-lock.ts).
+  const sidebarPreferences = new SidebarPreferencesStore(sidebarPath(config.cachePath));
   const pins = new PinStore(pinsPath(config.cachePath));
   // The owner's native Web switch (src/web-relay.ts), and what keeps it from working while on.
   const nativeWeb = NativeWebSwitch.beside(config.cachePath);
@@ -909,6 +911,7 @@ export async function apply(ctx: Context, config: Config) {
       await client.setHere(teamId, id, keep);
       await configSync.sync();
     },
+    saveSidebar: value => sidebarPreferences.set(value),
     profile: () => client.profile(),
     updateProfile: input => client.updateProfile(input),
     async state(sessionId) {
@@ -930,6 +933,7 @@ export async function apply(ctx: Context, config: Config) {
       const selection = agent?.model.current(), active = agent && activePreset(agent), boundary = agent && ctx.agents.turnBoundaryOf(agent.session);
       const defaults = await teamDirectories();
       return {
+        sidebar: await sidebarPreferences.get(),
         locale: panelLocale(),
         authRevision: client.sessionRevision(),
         authenticated: status.authenticated,

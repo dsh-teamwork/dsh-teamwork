@@ -1,0 +1,1 @@
+{"version":3,"file":"sidebar-types.d.ts","sourceRoot":"","sources":["../../src/sidebar-types.ts"],"names":[],"mappings":"AAAA,gEAAgE;AAChE,MAAM,WAAW,kBAAkB;IACjC,IAAI,EAAE,QAAQ,GAAG,OAAO,CAAC;IACzB,IAAI,EAAE,OAAO,GAAG,MAAM,GAAG,QAAQ,CAAC;IAClC,UAAU,EAAE,MAAM,CAAC;IACnB,IAAI,EAAE,MAAM,CAAC;CACd"}
