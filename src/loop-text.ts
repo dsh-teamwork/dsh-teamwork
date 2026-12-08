@@ -27,10 +27,14 @@ export function loopDraftUrl(server: string, teamId: string, draftId: string) {
   return `${server}/teams/${encodeURIComponent(teamId)}/loops/drafts/${encodeURIComponent(draftId)}`;
 }
 
+/** What a draft is: a reply to a loop, or a new loop and whom it asks. */
+export function draftWhat(d: Draft) {
+  return d.loop ? `a reply to loop ${d.loop.id} "${d.loop.title}"` : `a loop "${d.title}" to ${d.everyone ? 'everyone in the team' : d.to.map(who).join(', ')}`;
+}
+
 /** What the agent is told once a draft is kept: that nothing was sent, and where the member sends it. */
 export function loopDraftText(d: Draft, url: string) {
-  const what = d.loop ? `a reply to loop ${d.loop.id} "${d.loop.title}"` : `a loop "${d.title}" to ${d.everyone ? 'everyone in the team' : d.to.map(who).join(', ')}`;
-  return `Kept draft ${d.id}: ${what}. Nothing was sent: the member reads it in the Teamwork panel, changes what they like and sends it, ` +
+  return `Kept draft ${d.id}: ${draftWhat(d)}. Nothing was sent: the member reads it in the Teamwork panel, changes what they like and sends it, ` +
     `or throws it away. Tell them it is waiting there (${url}); to change it, draft again with draftId ${d.id}.${unreadableText(d.unreadable)}`;
 }
 

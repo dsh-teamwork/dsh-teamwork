@@ -60,6 +60,8 @@ export declare const who: (p: Person) => string;
 export declare function loopUrl(server: string, teamId: string, loopId: string): string;
 /** Where a member reads and sends a draft in the console. */
 export declare function loopDraftUrl(server: string, teamId: string, draftId: string): string;
+/** What a draft is: a reply to a loop, or a new loop and whom it asks. */
+export declare function draftWhat(d: Draft): string;
 /** What the agent is told once a draft is kept: that nothing was sent, and where the member sends it. */
 export declare function loopDraftText(d: Draft, url: string): string;
 /** A list as the agent reads it: one line a loop, with what the member is in it and what it waits for. */

@@ -228,4 +228,32 @@ describe('loops from the CLI', () => {
     expect(sent.map((r) => r.method)).toEqual(['POST']);
     expect((sent[0].body as { everyone: boolean; to: string[] }).everyone).toBe(true);
   });
+
+  it('refuses a due time without its offset, more than one subject, and a file it cannot read', async () => {
+    const { run } = await import('../cli/src/main.js');
+    const file = join(root, 'body.md');
+    await writeFile(file, 'x');
+    const open = (...more: string[]) => run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'T', '--everyone', ...more], () => {});
+    await expect(open('--file', file, '--due', '2026-12-20T18:00')).rejects.toThrow(/--due/);
+    await expect(open('--file', file, '--due', 'Dec 20 2026')).rejects.toThrow(/--due/);
+    await expect(open('--file', file, '--subject', 'document:a,artifact:b')).rejects.toThrow(/--subject is one/);
+    await expect(open('--file', join(root, 'missing.md'))).rejects.toThrow(/Cannot read --file .*missing\.md: no such file/);
+    sent = [];
+    await open('--file', file, '--subject', 'artifact:b', '--due', '2026-12-20T10:00:00Z');
+    expect(sent[0].body).toMatchObject({ subject: { type: 'artifact', id: 'b' }, dueAt: '2026-12-20T10:00:00.000Z' });
+  });
+
+  it('lists every team it can read, and names the ones it cannot', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/api/configs')) return new Response(JSON.stringify({ teams: [{ teamId: 't1', teamName: 'One', configs: [] }, { teamId: 't2', teamName: 'Two', configs: [] }] }));
+      if (url.includes('/teams/t2/')) return new Response(JSON.stringify({ error: 'not_found' }), { status: 404 });
+      return new Response(JSON.stringify({ loops: [] }));
+    });
+    const { run } = await import('../cli/src/main.js');
+    const lines: string[] = [];
+    const got = await run(['loop', 'list'], (l) => lines.push(l)) as { teams: { teamId: string }[]; failed: { teamId: string }[] };
+    expect(got.teams.map((t) => t.teamId)).toEqual(['t1']);
+    expect(got.failed.map((f) => f.teamId)).toEqual(['t2']);
+    expect(lines.join('\n')).toMatch(/Could not read team t2/);
+  });
 });

@@ -37,7 +37,7 @@ import {
 } from './account.js';
 import * as opencode from './opencode.js';
 import { packSkill } from '../../src/skill-archive.js';
-import { loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, who, type Detail, type Draft, type Summary } from '../../src/loop-text.js';
+import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from '../../src/loop-text.js';
 
 declare const CLI_VERSION: string | undefined;
 const VERSION = typeof CLI_VERSION === 'string' ? CLI_VERSION : 'dev';
@@ -66,7 +66,7 @@ const USAGE = `Usage: teamwork <command> [options]
   loop read <loop> --team <id>
   loop drafts --team <id>         Your drafts, which you send in the console or DSH's Teamwork panel
   loop open --team <id> --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
-            [--subject document:<id>|artifact:<id>] [--refs <ref,…>] [--due <ISO 8601>] [--draft <id>]
+            [--subject document:<id>|artifact:<id>] [--refs <ref,…>] [--due <ISO 8601 with offset>] [--draft <id>]
   loop reply <loop> --team <id> --file <path> [--refs <ref,…>] [--draft <id>]
   connect --target opencode [--team <id>] [--yes]
   disconnect --target opencode [--team <id>] [--yes]
@@ -189,6 +189,19 @@ function target(flags: Record<string, string>) {
   return { home: cliHome(), dir: opencode.openCodeDir() };
 }
 
+/** The text of `--file`; a path that cannot be read is the caller's mistake, said as one. */
+async function readText(flags: Record<string, string>) {
+  const file = need(flags, 'file');
+  try {
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'EISDIR' || code === 'EACCES') throw new CliError(`Cannot read --file ${file}: ${code === 'ENOENT' ? 'no such file' : code === 'EISDIR' ? 'it is a directory' : 'permission denied'}.`);
+    throw error;
+  }
+}
+
+const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const LOOP_KINDS = ['ask', 'do', 'review', 'handoff'];
 const LOOP_BOXES = ['waiting', 'mine', 'done', 'all'];
 const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
@@ -202,8 +215,7 @@ function loopRefs(value: string | undefined) {
 
 /** What the agent is told once a draft is kept: that nothing was sent, and where its member sends it. */
 function draftLines(d: Draft, url: string) {
-  const what = d.loop ? `a reply to loop ${d.loop.id} "${d.loop.title}"` : `a loop "${d.title}" to ${d.everyone ? 'everyone in the team' : d.to.map(who).join(', ')}`;
-  return [`Kept draft ${d.id}: ${what}. Nothing was sent.`,
+  return [`Kept draft ${d.id}: ${draftWhat(d)}. Nothing was sent.`,
     `The member reads it, changes what they like and sends it in the console (${url}) or DSH's Teamwork panel; to change it, run the same command with --draft ${d.id}.${unreadableText(d.unreadable)}`];
 }
 
@@ -273,13 +285,13 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       }
       if (sub === 'propose') {
         if (!arg) throw new CliError('Say which document to propose a change to.');
-        const text = await readFile(need(flags, 'file'), 'utf8');
+        const text = await readText(flags);
         const proposal = await call(account, 'POST', `teams/${path(need(flags, 'team'))}/knowledge/documents/${path(arg)}/proposals`,
           { baseVersion: count(flags, 'base-version'), text, note: need(flags, 'note') }) as { id: string; state: string };
         return out(proposal, () => [`Proposed (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
       }
       if (sub === 'add') {
-        const text = await readFile(need(flags, 'file'), 'utf8');
+        const text = await readText(flags);
         const doc = await call(account, 'POST', `teams/${path(need(flags, 'team'))}/knowledge/documents`,
           { spaceId: need(flags, 'space'), folderId: flags.folder ?? '', title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; title: string };
         return out(doc, () => [`Added ${doc.title} (document ${doc.id}).`]);
@@ -403,9 +415,16 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         const box = flags.box ?? 'waiting';
         if (!LOOP_BOXES.includes(box)) throw new CliError(`--box is one of ${LOOP_BOXES.join(', ')}.`);
         const ids = flags.team ? [flags.team] : (await teams(account)).map((t) => t.id);
-        const lists = await Promise.all(ids.map(async (teamId) =>
+        // One team that cannot be read does not hide what waits in the others.
+        const settled = await Promise.allSettled(ids.map(async (teamId) =>
           ({ teamId, loops: (await call(account, 'GET', `teams/${path(teamId)}/loops?${new URLSearchParams({ box })}`) as { loops: Summary[] }).loops })));
-        return out({ teams: lists }, () => lists.flatMap((l) => [...(ids.length > 1 ? [`Team ${l.teamId}:`] : []), loopListText(l.loops, box)]));
+        const failed = settled.flatMap((r, i) => r.status === 'rejected' ? [{ teamId: ids[i], error: (r.reason as Error).message }] : []);
+        if (ids.length > 0 && failed.length === ids.length) throw (settled[0] as PromiseRejectedResult).reason;
+        const lists = settled.flatMap((r) => r.status === 'fulfilled' ? [r.value] : []);
+        return out({ teams: lists, ...(failed.length ? { failed } : {}) }, () => [
+          ...lists.flatMap((l) => [...(ids.length > 1 ? [`Team ${l.teamId}:`] : []), loopListText(l.loops, box)]),
+          ...failed.map((f) => `Could not read team ${f.teamId}: ${f.error}`),
+        ]);
       }
       const team = need(flags, 'team');
       if (sub === 'read') {
@@ -417,10 +436,10 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       if (sub === 'drafts') {
         const { drafts } = await call(account, 'GET', `teams/${path(team)}/loop-drafts`) as { drafts: Draft[] };
         return out({ drafts: drafts.map((d) => ({ ...d, url: loopDraftUrl(account.server, team, d.id) })) }, () => drafts.length === 0 ? ['No drafts.']
-          : drafts.map((d) => `- draft ${d.id}: ${d.loop ? `reply to loop ${d.loop.id} "${d.loop.title}"` : `"${d.title}" to ${d.everyone ? 'everyone' : d.to.map(who).join(', ')}`}`));
+          : drafts.map((d) => `- draft ${d.id}: ${draftWhat(d)}`));
       }
       if (sub !== 'open' && sub !== 'reply') throw new CliError('teamwork loop list | read | drafts | open | reply');
-      const body = (await readFile(need(flags, 'file'), 'utf8')).trim();
+      const body = (await readText(flags)).trim();
       if (!body) throw new CliError('--file is empty.');
       let input: Record<string, unknown>;
       if (sub === 'reply') {
@@ -444,11 +463,13 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         }
         let subject: { type: string; id: string } | undefined;
         if (flags.subject) {
-          const [ref] = loopRefs(flags.subject);
-          const [type, id] = ref.split(':');
+          const refs = loopRefs(flags.subject);
+          if (refs.length !== 1) throw new CliError('--subject is one document:<id> or artifact:<id>; more links go in --refs.');
+          const [type, id] = refs[0].split(':');
           subject = { type, id };
         }
-        if (flags.due && Number.isNaN(Date.parse(flags.due))) throw new CliError('--due is a time in ISO 8601, e.g. 2026-12-20T18:00:00+08:00.');
+        // With its offset, so a due time never takes this machine's zone for the member's.
+        if (flags.due && (!ISO_WITH_OFFSET.test(flags.due) || Number.isNaN(Date.parse(flags.due)))) throw new CliError('--due is a time in ISO 8601, e.g. 2026-12-20T18:00:00+08:00.');
         input = { kind, title: need(flags, 'title'), body, to, everyone, refs: loopRefs(flags.refs), dueAt: flags.due ? new Date(flags.due).toISOString() : null, ...(subject ? { subject } : {}) };
       }
       const drafts = `teams/${path(team)}/loop-drafts`;

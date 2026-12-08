@@ -71,8 +71,8 @@ theirs, in the console or DSH's Teamwork panel, and the CLI cannot take one.
   \`teamwork loop reply <loop> --team <id> --file <path> --json\`.
 - When the user asks you to ask someone: write the full request to a file, then
   \`teamwork loop open --team <id> --kind ask --title "<one line>" --file <path> --to @handle,@handle --json\`
-  (\`--everyone\` for the whole team; \`--subject document:<id>\` for what it is about; \`--due <ISO 8601>\` only
-  when the user named a time).
+  (\`--everyone\` for the whole team; \`--subject document:<id>\` for what it is about; \`--due <ISO 8601 with offset>\`
+  only when the user named a time).
 - Both keep a draft and send nothing. Tell the user it waits for them at the link in the result. To change it,
   run the same command again with \`--draft <id>\`; \`teamwork loop drafts --team <id> --json\` lists them.
 
