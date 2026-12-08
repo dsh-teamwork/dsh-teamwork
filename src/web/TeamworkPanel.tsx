@@ -15,9 +15,10 @@ import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
-import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavItemsSkeleton } from './Loading.js';
+import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
+import { NewSpace } from './KnowledgeEdit.js';
 import { HomeLoops } from './Loops.js';
 
 type Tab = 'presets' | 'plugins';
@@ -222,6 +223,15 @@ function useProfile(authenticated: boolean | undefined, server: string | undefin
 export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; renderFactorySlot: RenderFactorySlot }) {
   const { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const inWindow = useSyncExternalStore(settingsWindow.subscribe, settingsWindow.getSnapshot);
+  const [navCollapsed, setNavCollapsed] = useState<boolean | undefined>(() => {
+    try { const saved = localStorage.getItem('teamwork:sidebar-collapsed'); return saved === null ? undefined : saved === 'true'; } catch { return undefined; }
+  });
+  const changeNav = (collapsed: boolean) => {
+    setNavCollapsed(collapsed);
+    try { localStorage.setItem('teamwork:sidebar-collapsed', String(collapsed)); } catch { /* The rail remains usable without storage. */ }
+  };
+  const [creatingSpace, setCreatingSpace] = useState<{ team: string; server: string }>();
+  const [knowledgeRevision, setKnowledgeRevision] = useState(0);
   const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
   const [section, setSection] = useState<Section>('account');
@@ -234,7 +244,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     ? state.teams.find(x => x.id === selectedTeam) ?? state.teams[0]
     : undefined;
   const team = browsed?.id ?? '';
-  useEffect(() => { setArtifactQuery(''); }, [team, state?.server, state?.authenticated]);
+  useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
   const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
     .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
   const [query, setQuery] = useState('');
@@ -337,8 +347,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
     return (
       <Words.Provider value={t}>
         {loadError ? <Panel label="Teamwork" centered><ErrorState title={t('load.failed')} action={retryPage}>{describe(t, loadError)}</ErrorState></Panel>
-          : <Shell label="Teamwork" navLabel={t('nav.label')} title={<Skeleton width={100} height={18} />}
-              navHead={<TeamIdentitySkeleton />} nav={<NavItemsSkeleton />} navFoot={<TeamIdentitySkeleton />}>
+          : <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={<Skeleton width={100} height={18} />}
+              navHead={<TeamIdentitySkeleton />} nav={<NavItemsSkeleton />} navFoot={<NavAccountSkeleton />}>
               <div className="twui-columns" aria-busy="true">
                 <div><Card><DocumentSkeleton /></Card><RowsSkeleton count={3} /></div>
                 <div><Card><RowsSkeleton count={2} /></Card><Card><RowsSkeleton count={2} /></Card></div>
@@ -379,20 +389,20 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
+      <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
         meta={shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         actions={shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
         </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
-        navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} choose={() => navigate('choose')} />}
+        navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
         // The web console's Workspace group, in its order: Home, Artifacts, Knowledge, Presets and plugins, My usage.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
             signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
-            action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => openKnowledge({ ...knowledgeView, newSpace: true }) } : undefined} />
+            action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
           <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
@@ -428,7 +438,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
           : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
-            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace}
+            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} /></Agent.Provider>
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
@@ -461,6 +471,13 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot }: { host: Host; re
                 <TeamRecent key={`recent:${team}`} team={team} onOpen={() => manage()} />
               </div>
             </div>}
+        {creatingSpace?.team === team && creatingSpace.server === state.server && knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace && <NewSpace
+          key={`${state.server}:${team}`} base={`teams/${encodeURIComponent(team)}/knowledge`} notify={notify}
+          onClose={() => setCreatingSpace(undefined)} onMade={id => {
+            setCreatingSpace(undefined); setKnowledgeRevision(n => n + 1);
+            openKnowledge({ kind: 'space', id });
+            void run(() => api.sync());
+          }} />}
         {toastNode}
       </Shell>
     </Words.Provider>
@@ -512,23 +529,28 @@ function SettingsElsewhere({ pending }: { pending: number }) {
 }
 
 /** The team the panel shows, at the top of its navigation: a menu when the member has more than one. */
-function TeamSwitcher({ state, team, selectTeam }: { state: PanelState; team: string; selectTeam(id: string): void; choose(): void }) {
+function TeamSwitcher({ state, team, selectTeam, collapse, expand }: { state: PanelState; team: string; selectTeam(id: string): void; collapse(): void; expand(): void }) {
   const t = useT();
   const shown = state.teams.find(x => x.id === team);
   const [detail] = useRead(() => shown ? api.team<{ members: unknown[] }>('GET', `teams/${encodeURIComponent(shown.id)}`) : Promise.resolve(undefined), [shown?.id]);
-  if (!shown) return <div className="twui-nav-team"><BrandMark size={30} title="DSH Teamwork" /><div className="twui-nav-team-text"><strong>Teamwork</strong></div></div>;
-  const mark = <TeamIcon team={shown} size={30} />;
+  const mark = shown ? <TeamIcon team={shown} size={30} /> : <BrandMark size={30} title="DSH Teamwork" />;
   const identity = <>
     <span className="twui-nav-team-mark">{mark}</span>
     <span className="twui-nav-team-text">
-      <strong className="twui-team-name">{shown.name}</strong>
+      <strong className="twui-team-name">{shown?.name ?? 'Teamwork'}</strong>
       <small>{detail ? t(detail.members.length === 1 ? 'nav.memberCountOne' : 'nav.memberCount', { count: detail.members.length }) : '…'}</small>
     </span>
   </>;
-  return state.teams.length > 1
-    ? <div className="twui-nav-team twui-nav-team-switch"><Select label={t('nav.chooseTeam')} value={team} onChange={selectTeam}
-        triggerContent={identity} options={state.teams.map(x => ({ value: x.id, label: x.name, description: role(t, x.role) }))} /></div>
-    : <div className="twui-nav-team">{identity}</div>;
+  return <div className="twui-nav-team-header" data-switchable={state.teams.length > 1 || undefined}>
+    {state.teams.length > 1
+      ? <div className="twui-nav-team twui-nav-team-switch"><Select label={t('nav.chooseTeam')} value={team} onChange={selectTeam}
+          triggerContent={identity} options={state.teams.map(x => ({ value: x.id, label: x.name, description: role(t, x.role) }))} /></div>
+      : <div className="twui-nav-team twui-nav-team-single">{identity}</div>}
+    <button type="button" className="twui-nav-collapse" aria-label={t('nav.collapse')} title={t('nav.collapse')} aria-expanded={true} onClick={collapse}><Icon name="panelLeftClose" /></button>
+    <button type="button" className="twui-nav-expand" aria-label={t('nav.expand')} title={t('nav.expand')} aria-expanded={false} onClick={expand}>
+      <span className="twui-nav-expand-mark">{mark}</span><span className="twui-nav-expand-icon"><Icon name="panelLeftOpen" /></span>
+    </button>
+  </div>;
 }
 
 /** The account row and settings at the bottom of the navigation, as in the web console. */

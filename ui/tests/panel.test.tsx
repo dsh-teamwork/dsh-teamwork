@@ -504,8 +504,8 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   expect(document.querySelector('.twui-confirm input[aria-label="空间名称"]')?.classList.contains('twui-kb-create-space-input')).toBe(true);
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('新空间对全队可读');
   expect(document.querySelector('.twui-confirm')?.textContent).toContain('最多 80 个字符');
-  expect(document.querySelector('.twui-kb-page h2')?.textContent).toContain('Handbook');
-  expect(document.querySelector('.twui-kb-empty-guide')).toBeNull();
+  expect(document.querySelector('.twui-kb-page')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toContain('Alpha');
   const create = [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '创建')!;
   expect(create.disabled).toBe(true);
   await input('.twui-confirm input[aria-label="空间名称"]', 'New space');
@@ -1274,4 +1274,67 @@ test('a panel that cannot read its first state says so as DSH’s lists do, and 
   await click('Try again');
   expect(document.querySelector('.twui-empty [role="alert"]')).toBeNull();
   expect(document.body.textContent).toContain('先从哪个团队开始');
+});
+
+
+test('the full-width team header collapses independently and remembers its rail state', async () => {
+  await mount(); await pick();
+  const header = document.querySelector('.twui-nav-team-header')!;
+  expect(header.textContent).not.toContain('管理员');
+  expect(header.querySelector('.twui-select-trigger')).not.toBeNull();
+  await press('收起侧栏');
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('true');
+  expect(localStorage.getItem('teamwork:sidebar-collapsed')).toBe('true');
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toContain('Alpha');
+  act(() => root.unmount()); await mount();
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('true');
+  await press('展开侧栏');
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe('false');
+  expect(localStorage.getItem('teamwork:sidebar-collapsed')).toBe('false');
+});
+
+test('one team has no team-switch affordance but keeps the collapse control', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, 1) });
+  await mount();
+  expect(document.querySelector('.twui-nav-team-header .twui-select')).toBeNull();
+  expect(document.querySelector('.twui-nav-team-single')?.tagName).toBe('DIV');
+  expect(document.querySelector('.twui-nav-team-header')?.hasAttribute('data-switchable')).toBe(false);
+  expect(document.querySelector('.twui-nav-team-header .twui-nav-collapse')).not.toBeNull();
+  expect(document.querySelector('.twui-nav-profile')?.contains(document.querySelector('.twui-nav-settings'))).toBe(false);
+});
+
+test('canceling global space creation preserves the page underneath', async () => {
+  vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/knowledge') ? { canCreateSpace: true, spaces: [] } : { members: [] });
+  await mount(); await pick(); await navTo('预设与插件');
+  const title = document.querySelector('.twui-shell-title')?.textContent;
+  await press('新建空间');
+  expect(document.querySelector('.twui-confirm')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe(title);
+  expect(document.querySelector('.twui-kb')).toBeNull();
+  await click('取消');
+  expect(document.querySelector('.twui-confirm')).toBeNull();
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe(title);
+  expect(api.team).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+});
+
+
+test.each([true, false])('loading chrome matches the loaded navigation with collapsed=%s', async (collapsed) => {
+  localStorage.setItem('teamwork:sidebar-collapsed', String(collapsed));
+  let loaded!: (state: PanelState) => void;
+  vi.mocked(api.state).mockReturnValue(new Promise(resolve => { loaded = resolve; }));
+  await mount();
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe(String(collapsed));
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-team-single .twui-nav-team-mark')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-collapse')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-head .twui-nav-expand')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-loading-nav-items .twui-nav-item')).toHaveLength(5);
+  expect(document.querySelectorAll('.twui-loading-nav-items .twui-loading-nav-icon')).toHaveLength(5);
+  expect(document.querySelector('.twui-shell-nav-foot')?.innerHTML).toContain('twui-nav-profile-text');
+  expect(document.querySelector('.twui-shell-nav-foot .twui-nav-account .twui-nav-profile-text')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-nav-foot .twui-nav-settings')).not.toBeNull();
+  expect(document.querySelectorAll('.twui-shell-nav button')).toHaveLength(0);
+  await act(async () => { loaded(state); });
+  expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe(String(collapsed));
+  expect(document.querySelectorAll('.twui-shell-nav .twui-loading-identity')).toHaveLength(0);
 });

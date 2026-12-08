@@ -19,6 +19,19 @@ and the browser bundle into `lib/web/client.js`. The browser bundle embeds the
 workspace `@dsh-teamwork/ui` components and takes React from DSH. Its ownership
 rules are in [ui/README.md](../ui/README.md).
 
+The panel's navigation follows the web console: the account row is a
+full-width hit target; its settings icon shares the row's hover rather than
+looking like a second action. The team row is clickable only for multiple
+teams; a single team's identity is static. The collapse control stays visible;
+only multiple teams get a switch arrow, revealed on hover or keyboard focus. An explicit 60px rail choice is kept in localStorage, while
+an unset choice follows the panel width. The foot keeps Teamwork's settings
+button; theme colors continue to follow DSH rather than a second theme setting.
+New space belongs to the panel, not the knowledge browser: cancel preserves
+the current page, and success opens the new space and syncs the navigation.
+Loading chrome reuses the loaded header, icon-row and account layout classes,
+including their control slots and responsive rail rules. The loading shell
+receives the same remembered rail state, so data arrival does not change its width.
+
 DSH core services are peer dependencies supplied by the host. Development
 versions are pinned to rc.3 and Zod to 4.6.6 to avoid recursive type expansion
 across mismatched versions. Never add `@deepseek-ai/dsh-*` to runtime dependencies:
