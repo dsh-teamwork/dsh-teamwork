@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -108,7 +108,7 @@ export const api = {
   sharePreset: (input: PanelPresetShareInput) => call<PanelShareResult>('share-preset', { ...input }),
   discardPresetShare: (previewId: string) => call<void>('discard-preset-share', { previewId }),
   catalog: (teamId: string) => call<PanelCatalogItem[]>('catalog', { teamId }),
-  here: (teamId: string, id: string, on: boolean) => call<void>('here', { teamId, id, on }),
+  here: (teamId: string, id: string, keep: PanelKeep | null) => call<void>('here', { teamId, id, keep }),
   setOwnerPin: (pin: string | null) => call<void>('owner-pin', { pin }),
   setNativeWeb: (enabled: boolean) => call<void>('native-web', { enabled }),
   disconnectNativeWeb: () => call<void>('native-web-disconnect'),

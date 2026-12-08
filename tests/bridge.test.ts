@@ -56,7 +56,7 @@ describe('the phone bridge', () => {
       '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
@@ -197,6 +197,25 @@ describe('the phone bridge', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('lists, installs and removes a team item on this computer as the panel does, and refuses any other keep', async () => {
+    const placed: unknown[] = [];
+    const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
+    const { b, sent } = bridge({ session: { ...base, catalogue: async teamId => [{ id: `${teamId}-item` } as never], place: async (...args) => { placed.push(args); } } });
+    const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });
+    call('list', 'teamwork/catalogue', { teamId: 't' });
+    call('install', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'pinned', version: 2 } });
+    call('remove', 'teamwork/uninstall', { teamId: 't', configId: 'c' });
+    call('bad', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'removed' } });
+    for (let i = 0; i < 8; i++) await tick();
+    expect(sent.find(f => f.id === 'list').body).toEqual({ result: { ok: true, value: [{ id: 't-item' }] } });
+    expect(placed).toEqual([['t', 'c', { mode: 'pinned', version: 2 }], ['t', 'c', null]]);
+    expect(sent.find(f => f.id === 'bad').body).toEqual({ result: { ok: false, error: { code: 'teamwork/invalid_request' } } });
+    const old = bridge({ session: base });
+    old.b.handle({ t: 'call', pairingId: 'p', id: 'list', method: 'teamwork/catalogue', body: { args: { request: { teamId: 't' } } } });
+    for (let i = 0; i < 8; i++) await tick();
+    expect(old.sent.find(f => f.id === 'list').status).toBe(503);
   });
 
   it('checks desktop admission before invoking session configuration operations', async () => {

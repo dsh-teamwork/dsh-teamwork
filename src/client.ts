@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { say } from './messages.js';
 import { archiveDirectory, recordDownload } from './package-archives.js';
-import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
+import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
@@ -483,8 +483,9 @@ export class TeamworkClient {
     const directory=join(dirname(this.cachePath),'teamwork-exports');await mkdir(directory,{recursive:true,mode:0o700});const path=join(directory,`usage-${randomBytes(8).toString('hex')}.csv`);await writeFile(path,bytes,{mode:0o600});return path;
   }
   /**
-   * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins, the member's
-   * choices and the team's recommendations, and its members' names. Read with the plugin's own sign-in.
+   * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
+   * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0096), and
+   * its members' names. Read with the plugin's own sign-in.
    */
   async catalog(teamId: string) {
     if (!this.token) throw new Error('Sign in first');
@@ -494,20 +495,36 @@ export class TeamworkClient {
       if (!response.ok) throw new Error(`Team catalog read failed (${response.status}): ${failure(await response.json().catch(() => ({})))}`);
       return response.json() as Promise<unknown>;
     };
-    const [configs, choices, team] = await Promise.all([get('/configs'), get('/asset-choices'), get('')]);
+    const [configs, catalogue, team] = await Promise.all([get('/configs'), get('/catalogue'), get('')]);
     if (epoch !== this.epoch) throw new Error('Account changed during the catalog read');
+    const config = z.object({
+      id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(), builtin: z.string().optional(),
+      assetOwnerId: z.string().optional(), assetArchived: z.boolean().optional(), recommendedVersion: z.number().optional(), data: z.record(z.string(), z.unknown()),
+    });
     return {
-      configs: z.array(z.object({ id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(), builtin: z.string().optional(), assetOwnerId: z.string().optional(), data: z.record(z.string(), z.unknown()) })).parse(configs),
-      choices: z.object({ defaults: z.record(z.string(), z.object({ version: z.number() })), users: z.record(z.string(), z.number()) }).parse(choices),
+      configs: z.array(config).parse(configs),
+      catalogue: z.object({
+        host: z.string().optional(),
+        users: z.record(z.string(), z.number()),
+        installs: z.array(z.object({ configId: z.string(), hostId: z.string(), mode: z.enum(['latest', 'pinned']), version: z.number().optional() })),
+        archived: z.array(config),
+      }).parse(catalogue),
       // A teammate is named by name and handle; the server gives their email to the team's admin alone (platform ADR 0088).
       members: z.object({ members: z.array(z.object({ userId: z.string(), handle: z.string().optional(), name: z.string().nullable().optional(), image: z.string().nullable().optional() })) }).parse(team).members,
     };
   }
-  /** Puts a team preset or plugin on this computer alone, or takes it off this computer (`PUT …/asset-choices/{id}/here`). */
-  async setHere(teamId: string, id: string, on: boolean) {
+  /**
+   * Installs a team preset or plugin on this computer alone, following its latest version or pinned to one, or takes it
+   * off this computer with null (`PUT` and `DELETE …/installs/{id}`).
+   */
+  async setHere(teamId: string, id: string, keep: PanelKeep | null) {
     if (!this.token) throw new Error('Sign in first');
     const epoch = this.epoch;
-    const response = await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/asset-choices/${encodeURIComponent(id)}/here`, { method: 'PUT', headers: { Authorization: `Bearer ${this.token}`, Origin: new URL(this.endpoint).origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ on }), signal: AbortSignal.timeout(10000), redirect: 'error' });
+    const response = await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/installs/${encodeURIComponent(id)}`, {
+      method: keep ? 'PUT' : 'DELETE',
+      headers: { Authorization: `Bearer ${this.token}`, Origin: new URL(this.endpoint).origin, 'Content-Type': 'application/json' },
+      ...(keep ? { body: JSON.stringify(keep) } : {}), signal: AbortSignal.timeout(10000), redirect: 'error',
+    });
     if (!response.ok) throw new Error(`Teamwork operation failed (${response.status}): ${failure(await response.json().catch(() => ({})))}`);
     if (epoch !== this.epoch) throw new Error('Account changed during the operation');
   }

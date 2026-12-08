@@ -119,7 +119,10 @@ export interface PanelPresetShareInput {
   baseVersion: number;
 }
 
-/** A team preset or plugin that does not sync to this computer, for the panel to offer installing here. */
+/** How this computer keeps a team preset or plugin (the server's ADR 0096): following its latest version, or pinned to one. */
+export type PanelKeep = { mode: 'latest' } | { mode: 'pinned'; version: number };
+
+/** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
   id: string;
   kind: 'preset' | 'plugin';
@@ -132,10 +135,14 @@ export interface PanelCatalogItem {
   author: string;
   /** Their identity and picture when they are still a member. */
   authorPerson?: PanelPerson;
-  /** Members it reaches. */
+  /** Members who have it on a computer. */
   users: number;
-  /** The team's own, or recommended by its admin. */
-  recommended: boolean;
+  /** The version the team's admin recommends; 0 for none. A label: it installs nothing. */
+  recommended: number;
+  /** How this computer has it; absent while it is not installed here. */
+  installed?: PanelKeep;
+  /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
+  withdrawn: boolean;
 }
 
 export interface PanelPreset {
@@ -413,10 +420,10 @@ export interface PanelOps {
   preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
   sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
   discardPresetShare(previewId: string): Promise<void>;
-  /** The team's presets and plugins that do not sync to this computer. */
+  /** The team's presets and plugins, each with how this computer has it. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
-  /** Puts a team preset or plugin on this computer alone, or takes it off this computer, then syncs. */
-  here(teamId: string, id: string, on: boolean): Promise<void>;
+  /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
+  here(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
   /** A fresh pairing code from the relay; earlier unused codes stop working. */
   setOwnerPin(pin: string | null): Promise<void>;
   /** Turns native Web on or off for the account signed in here; on is refused while it is blocked. */
@@ -431,6 +438,7 @@ export interface PanelOps {
 }
 
 export const ROUTE_PREFIX = '/api/teamwork';
+
 
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
 export interface FetchRoute {
@@ -480,6 +488,14 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
     return value.trim();
+  };
+  /** What a request asks this computer to keep of an item; null takes it off. */
+  const keepOf = (value: unknown): PanelKeep | null => {
+    if (value === null) return null;
+    const keep = value as { mode?: unknown; version?: unknown } | undefined;
+    if (keep?.mode === 'latest' && keep.version === undefined) return { mode: 'latest' };
+    if (keep?.mode === 'pinned' && Number.isSafeInteger(keep.version) && (keep.version as number) >= 1) return { mode: 'pinned', version: keep.version as number };
+    throw new Error(say('request.invalid'));
   };
   const post = (name: string, handle: (body: Record<string, unknown>) => unknown): FetchRoute => ({
     path: `${ROUTE_PREFIX}/${name}`,
@@ -627,10 +643,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     }),
     post('discard-preset-share', (body) => ops.discardPresetShare(text(body.previewId, 'field.config'))),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
-    post('here', (body) => {
-      if (typeof body.on !== 'boolean') throw new Error(say('request.invalid'));
-      return ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), body.on);
-    }),
+    post('here', (body) => ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), keepOf(body.keep))),
     post('owner-pin', body => {
       if (body.pin !== null && typeof body.pin !== 'string') throw new Error(say('request.invalid'));
       return ops.setOwnerPin(body.pin);

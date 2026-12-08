@@ -1399,7 +1399,7 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
           <p className="twui-subtle">{t('preset.toolsNote')}</p>
           {!preset.assistant && (
             <div>
-              <Button variant="ghost" size="sm" onClick={() => run(() => api.here(preset.teamId, preset.id, false), t('here.removed'))}>{t('here.remove')}</Button>
+              <Button variant="ghost" size="sm" onClick={() => run(() => api.here(preset.teamId, preset.id, null), t('here.removed'))}>{t('here.remove')}</Button>
             </div>
           )}
         </ItemBody>
@@ -1443,7 +1443,7 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
         {plugin.state === 'missing'
           ? !confirming && <Button size="sm" onClick={() => setConfirming(true)}>{t('plugin.install')}</Button>
           : <span className="twui-subtle">{t('plugin.managed')}</span>}
-        {plugin.teamId && !confirming && <Button variant="ghost" size="sm" onClick={() => run(() => api.here(plugin.teamId!, plugin.id, false), t('here.removed'))}>{t('here.remove')}</Button>}
+        {plugin.teamId && !confirming && <Button variant="ghost" size="sm" onClick={() => run(() => api.here(plugin.teamId!, plugin.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
       </>}
     >
       {confirming && (
@@ -1467,9 +1467,10 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
 }
 
 /**
- * The team's presets or plugins that do not sync to this DSH, read from the server whenever what syncs here changes.
- * Installing one puts it on this DSH alone (`PUT …/asset-choices/{id}/here`) and syncs; a plugin then waits above for
- * its member to confirm running its code, as every plugin does.
+ * The team's presets or plugins this DSH lacks, or keeps pinned below their latest version, read from the server
+ * whenever what syncs here changes. Installing one puts it on this DSH alone, following its latest version
+ * (`PUT …/installs/{id}`, the server's ADR 0096), and syncs; a plugin then waits above for its member to confirm running
+ * its code, as every plugin does.
  */
 function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string; server: string; kind: PanelCatalogItem['kind']; query: string; synced: string; run: Run }) {
   const t = useT();
@@ -1482,7 +1483,9 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
   }, [team, synced]);
   if (items === undefined) return <RowsSkeleton count={2} />;
   if (items === null) return <Notice tone="warning">{t('more.failed')}</Notice>;
-  const shown = items.filter(i => i.kind === kind && `${i.name} ${i.description} ${i.author}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const behind = (item: PanelCatalogItem) => item.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
+  const shown = items.filter(i => i.kind === kind && (!i.installed && !i.withdrawn || behind(i))
+    && `${i.name} ${i.description} ${i.author}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   if (!shown.length) return null;
   return (
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-more">
@@ -1498,9 +1501,12 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
               {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
               {' '}{item.author || t('more.team')} · v{item.version} · {t('more.users', { count: item.users })}
             </span>
-            {item.recommended && <Badge tone="brand">{t('more.recommended')}</Badge>}
+            {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+            {item.installed?.mode === 'pinned' && <Badge>{t('more.pinned', { version: item.installed.version })}</Badge>}
           </>}
-          actions={<><Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, true), t(item.kind === 'plugin' ? 'more.pluginAdded' : 'more.installed'))}>{t('more.install')}</Button>
+          actions={<>{item.installed
+            ? <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>
+            : <Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t(item.kind === 'plugin' ? 'more.pluginAdded' : 'more.installed'))}>{t('more.install')}</Button>}
             {item.updatedAt && <span className="twui-subtle">{ago(t, item.updatedAt)}</span>}</>}
         />
       ))}

@@ -39,7 +39,7 @@ const ops: PanelOps = {
   sharePreset: async input => { calls.push(['share-preset', [input]]); return { configId: 'preset-config', configVersion: 1, selected: true, synced: true }; },
   discardPresetShare: async previewId => { calls.push(['discard-preset-share', [previewId]]); },
   catalog: async teamId => { calls.push(['catalog', [teamId]]); return []; },
-  here: async (teamId, id, on) => { calls.push(['here', [teamId, id, on]]); },
+  here: async (teamId, id, keep) => { calls.push(['here', [teamId, id, keep]]); },
 };
 let locale: 'en' | 'zh-CN' = 'en';
 const routes = new Map(panelRoutes(ops, { say, speak: (answer, requested) => speaking(requested ?? locale, answer) }).map((r) => [r.path, r]));
@@ -82,13 +82,16 @@ describe('panel routes', () => {
     expect(calls).toEqual([['knowledge-sync', []]]);
   });
 
-  it('puts an item on this DSH or takes it off only with an explicit on', async () => {
+  it('installs an item on this DSH or takes it off only with an explicit keep', async () => {
     calls.length = 0;
-    await post('here', { teamId: 't', id: 'x', on: true });
-    await post('here', { teamId: 't', id: 'x', on: false });
-    expect(calls).toEqual([['here', ['t', 'x', true]], ['here', ['t', 'x', false]]]);
+    await post('here', { teamId: 't', id: 'x', keep: { mode: 'latest' } });
+    await post('here', { teamId: 't', id: 'x', keep: { mode: 'pinned', version: 2 } });
+    await post('here', { teamId: 't', id: 'x', keep: null });
+    expect(calls).toEqual([['here', ['t', 'x', { mode: 'latest' }]], ['here', ['t', 'x', { mode: 'pinned', version: 2 }]], ['here', ['t', 'x', null]]]);
     calls.length = 0;
-    expect((await post('here', { teamId: 't', id: 'x' })).status).toBe(400);
+    for (const keep of [undefined, true, { mode: 'latest', version: 2 }, { mode: 'pinned' }, { mode: 'pinned', version: 0 }, { mode: 'removed' }]) {
+      expect((await post('here', { teamId: 't', id: 'x', keep })).status).toBe(400);
+    }
     expect(calls).toEqual([]);
   });
 

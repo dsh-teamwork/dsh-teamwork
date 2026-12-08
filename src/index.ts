@@ -454,6 +454,13 @@ export async function apply(ctx: Context, config: Config) {
           return { selected: agent.model.current() };
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
       },
+      // A computer's settings page installs here as the panel does; any refusal from the server reads as one.
+      catalogue: teamId => panel.catalog(teamId).catch((error: unknown) => {
+        throw client.authenticated() ? new PhoneSessionError('unavailable', (error as Error).message) : new PhoneSessionError('not_authenticated');
+      }),
+      place: (teamId, configId, keep) => panel.here(teamId, configId, keep).catch((error: unknown) => {
+        throw client.authenticated() ? new PhoneSessionError('install_refused', (error as Error).message) : new PhoneSessionError('not_authenticated');
+      }),
       async selectPermission(request) {
         const agent = sessionAgent(request.sessionId);
         if (!agent) throw new PhoneSessionError('not_found');
@@ -734,13 +741,13 @@ export async function apply(ctx: Context, config: Config) {
     summary: teamId => client.summary(teamId),
     teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
-      const synced = new Set(client.current()?.teams.find(t => t.teamId === teamId)?.configs.map(c => c.id) ?? []);
-      const { configs, choices, members } = await client.catalog(teamId);
+      const { configs, catalogue, members } = await client.catalog(teamId);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
-      return configs
-        .filter(c => (c.kind === 'preset' || c.kind === 'plugin') && !c.builtin && !synced.has(c.id))
+      return [...configs, ...catalogue.archived]
+        .filter(c => (c.kind === 'preset' || c.kind === 'plugin') && !c.builtin)
         .map((c): PanelCatalogItem => {
           const member = c.assetOwnerId ? members.find(m => m.userId === c.assetOwnerId) : undefined;
+          const install = catalogue.host ? catalogue.installs.find(i => i.configId === c.id && i.hostId === catalogue.host) : undefined;
           return {
             id: c.id, kind: c.kind as PanelCatalogItem['kind'], name: c.name,
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
@@ -748,11 +755,15 @@ export async function apply(ctx: Context, config: Config) {
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
-            users: choices.users[c.id] ?? 0,
-            recommended: !c.assetOwnerId || (choices.defaults[c.id]?.version ?? 0) > 0,
+            users: catalogue.users[c.id] ?? 0,
+            recommended: c.recommendedVersion ?? 0,
+            withdrawn: !!c.assetArchived,
+            ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
           };
         })
-        .sort((a, b) => b.users - a.users || a.name.localeCompare(b.name));
+        // A withdrawn item is listed only where this computer still has it.
+        .filter(item => !item.withdrawn || item.installed)
+        .sort((a, b) => Number(b.recommended > 0) - Number(a.recommended > 0) || b.users - a.users || a.name.localeCompare(b.name));
     },
     async localPlugins() {
       return (await readLocalPlugins()).map(({ directory: _directory, ...plugin }) => plugin);
@@ -850,8 +861,8 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
-    async here(teamId, id, on) {
-      await client.setHere(teamId, id, on);
+    async here(teamId, id, keep) {
+      await client.setHere(teamId, id, keep);
       await configSync.sync();
     },
     profile: () => client.profile(),

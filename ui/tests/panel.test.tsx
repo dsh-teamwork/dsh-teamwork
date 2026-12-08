@@ -749,16 +749,28 @@ test('draws each preset with the avatar its admin chose, or the one its name pic
   expect(plate()).toBe(presetAvatar(undefined, 'Preset b').plate);
 });
 
-test('offers the team’s presets that do not sync here and installs one on this DSH alone', async () => {
+test('offers the team’s presets this DSH lacks or pins behind, and installs one on this DSH alone', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  vi.mocked(api.catalog).mockResolvedValue([{ id: 'x', kind: 'preset', name: 'Daily notes', description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: false }]);
+  const item = { kind: 'preset' as const, description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: 0, withdrawn: false };
+  vi.mocked(api.catalog).mockResolvedValue([
+    { ...item, id: 'x', name: 'Daily notes' },
+    { ...item, id: 'pinned', name: 'Pinned notes', recommended: 2, installed: { mode: 'pinned', version: 1 } },
+    { ...item, id: 'here', name: 'Installed notes', installed: { mode: 'latest' } },
+    { ...item, id: 'gone', name: 'Withdrawn notes', withdrawn: true },
+  ]);
   vi.mocked(api.here).mockResolvedValue(undefined);
   await mount(); await click('Choose'); await settings('Presets and plugins');
   expect(document.body.textContent).toContain('More presets from the team');
   expect(document.body.textContent).toContain('Alice · v2 · 3 using');
+  expect(document.body.textContent).toContain('Recommended · v2');
+  expect(document.body.textContent).toContain('Pinned to v1');
+  expect(document.body.textContent).not.toContain('Installed notes');
+  expect(document.body.textContent).not.toContain('Withdrawn notes');
   expect(document.querySelector('section[aria-labelledby="teamwork-more"] .twui-item-tags svg')).not.toBeNull();
   await click('Install here');
-  expect(api.here).toHaveBeenCalledWith('a', 'x', true);
+  expect(api.here).toHaveBeenCalledWith('a', 'x', { mode: 'latest' });
+  await click('Follow latest');
+  expect(api.here).toHaveBeenCalledWith('a', 'pinned', { mode: 'latest' });
 });
 
 test('a request waits for the device before it can be confirmed, and says so', async () => {

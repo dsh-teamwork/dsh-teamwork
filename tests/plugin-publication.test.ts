@@ -15,7 +15,7 @@ test('a lost publication acknowledgement reconciles only the exact immutable pac
     if (url.pathname === '/api/teams/team/configs') return Response.json([
       { id: 'config-id', kind: 'plugin', name: 'Plugin', version: 2, data: { package: '@example/plugin', version: '1.0.0', packageId: 'package-id', sha256 } },
     ]);
-    if (url.pathname === '/api/teams/team/asset-choices') return Response.json({ defaults: {}, users: {} });
+    if (url.pathname === '/api/teams/team/catalogue') return Response.json({ users: {}, installs: [], archived: [] });
     if (url.pathname === '/api/teams/team') return Response.json({ members: [] });
     throw new Error(`Unexpected ${url.pathname}`);
   });
@@ -34,7 +34,7 @@ test('a failed publication stays failed when no exact package is published', asy
     if (url.pathname === '/api/teams/team/packages') return Response.json({ id: 'package-id', package: '@example/plugin', version: '1.0.0', sha256 });
     if (url.pathname === '/api/teams/team/configs' && init?.method === 'POST') return Response.json({ error: 'config_conflict' }, { status: 409 });
     if (url.pathname === '/api/teams/team/configs') return Response.json([]);
-    if (url.pathname === '/api/teams/team/asset-choices') return Response.json({ defaults: {}, users: {} });
+    if (url.pathname === '/api/teams/team/catalogue') return Response.json({ users: {}, installs: [], archived: [] });
     if (url.pathname === '/api/teams/team') return Response.json({ members: [] });
     throw new Error(`Unexpected ${url.pathname}`);
   });
