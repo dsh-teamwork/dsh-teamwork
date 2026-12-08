@@ -140,7 +140,7 @@ export interface McpState {
     /** Registered with DSH, so its tools are in every session here. */
     registered: boolean;
 }
-/** How this computer keeps a team preset or plugin (the server's ADR 0096): following its latest version, or pinned to one. */
+/** How this computer keeps a team preset or plugin (the server's ADR 0098): following its latest version, or pinned to one. */
 export type PanelKeep = {
     mode: 'latest';
 } | {
@@ -197,8 +197,9 @@ export interface PanelPreset {
  * signed in, or the server runs no relay. `connecting`: discovering or dialling.
  * `connected`: the relay welcomed this computer. `refused`: the relay refused
  * the sign-in (expired, or the account is in no team), or another connection
- * from this computer replaced this one; it waits for the member to sign in
- * again, or, refused for want of a team, for a sync that finds one.
+ * from this computer replaced this one. Refused for want of a team, it waits for
+ * a sync that finds one or a new sign-in; replaced, it asks on standby every
+ * half minute and connects again once that other connection has left.
  */
 export type RelayStatus = 'off' | 'connecting' | 'connected' | 'refused';
 /** A phone paired with this computer through the relay; `pending` until the member confirms it here. */

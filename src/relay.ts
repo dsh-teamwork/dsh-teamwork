@@ -92,6 +92,8 @@ export interface RelayLinkOptions {
   maxBackoffMs?: number;
   /** How long to wait before asking a server without a relay again. */
   rediscoverMs?: number;
+  /** About how often a link another DSH on this computer replaced asks, on standby, whether that one has left. */
+  standbyMs?: number;
 }
 
 export class RelayLink {
@@ -105,6 +107,12 @@ export class RelayLink {
   private hostId?: string;
   /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
   private refusal?: number;
+  /**
+   * Another DSH on this computer replaced this link (4409). It dials again on standby: the relay lets it in only once
+   * no other socket holds the computer, so the two never take turns, and the computer stays reachable after that one
+   * quits while this one runs.
+   */
+  private standby = false;
   private requests = new Map<string, { resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly options: RelayLinkOptions) {}
@@ -124,8 +132,8 @@ export class RelayLink {
 
   /**
    * After a sync found this account in a team: a relay that refused it as no member (it was in none, say after its
-   * last team was deleted) tries again. A computer replaced by another connection stays refused, so the two do not
-   * take turns kicking each other off.
+   * last team was deleted) tries again. A computer replaced by another connection waits on standby instead, so the
+   * two do not take turns kicking each other off.
    */
   rejoin() {
     if (this.state === 'refused' && this.refusal === RELAY_CLOSE.unauthorized) this.refresh();
@@ -213,7 +221,7 @@ export class RelayLink {
       return this.retry(run, this.backoff());
     }
     const web = await this.options.webAvailable?.().catch(() => false);
-    const hello = { t: 'hello', token, web, clientId: await this.clientId(), name: this.options.name ?? hostname(), dshVersion: this.options.dshVersion ?? dshVersion(), pluginVersion: this.options.pluginVersion ?? pluginVersion(), os: hostOs() };
+    const hello = { t: 'hello', ...(this.standby && { standby: true }), token, web, clientId: await this.clientId(), name: this.options.name ?? hostname(), dshVersion: this.options.dshVersion ?? dshVersion(), pluginVersion: this.options.pluginVersion ?? pluginVersion(), os: hostOs() };
     if (run !== this.run) return;
     const Socket = this.options.WebSocket ?? globalThis.WebSocket;
     // Node has a global WebSocket from 22 on; on an older runtime the phone's way in stays closed.
@@ -254,6 +262,7 @@ export class RelayLink {
       if (welcome.success) {
         this.hostId = welcome.data.hostId;
         this.attempt = 0;
+        this.standby = false;
         heartbeat();
         return this.set('connected');
       }
@@ -274,7 +283,14 @@ export class RelayLink {
       if (run !== this.run || this.socket !== socket) return;
       this.socket = undefined;
       this.failRequests();
-      if (event.code === RELAY_CLOSE.unauthorized || event.code === RELAY_CLOSE.replaced) {
+      if (event.code === RELAY_CLOSE.replaced) {
+        this.refusal = event.code;
+        this.standby = true;
+        this.set('refused');
+        const wait = this.options.standbyMs ?? 30_000;
+        return this.retry(run, wait / 2 + Math.random() * wait / 2);
+      }
+      if (event.code === RELAY_CLOSE.unauthorized) {
         this.refusal = event.code;
         return this.set('refused');
       }

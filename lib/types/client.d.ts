@@ -592,7 +592,7 @@ export declare class TeamworkClient {
     exportUsage(teamId: string, filters: Record<string, string>, signal: AbortSignal): Promise<string>;
     /**
      * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
-     * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0096), and
+     * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
      * its members' names. Read with the plugin's own sign-in.
      */
     catalog(teamId: string): Promise<{
