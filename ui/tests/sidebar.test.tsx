@@ -15,6 +15,11 @@ test('sidebar settings save custom name, team mode and surface save failures', a
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root.render(<Words.Provider value={words('zh-CN')}><SidebarSettings state={{} as PanelState} /></Words.Provider>));
   const button = (text: string) => [...document.querySelectorAll('button')].find(b => b.textContent === text)!;
+  const editor = document.querySelector('.twui-navigation-editor')!;
+  expect(editor.firstElementChild?.classList.contains('twui-navigation-preview')).toBe(true);
+  expect(editor.lastElementChild?.classList.contains('twui-navigation-fields')).toBe(true);
+  expect(document.querySelector('.twui-navigation-details-header')).toBeNull();
+  expect(document.querySelector('.twui-navigation-mode[aria-pressed="true"]')?.textContent).toBe('统一显示一个导航入口');
   expect(document.querySelector('input[type="radio"], select')).toBeNull();
   expect(document.querySelector<HTMLInputElement>('input[type="file"]')?.hidden).toBe(true);
   await act(async () => document.querySelector<HTMLButtonElement>('#teamwork-navigation-name')!.click());
@@ -30,6 +35,9 @@ test('sidebar settings save custom name, team mode and surface save failures', a
   expect(button('保存').disabled).toBe(true);
   await act(async () => document.querySelectorAll<HTMLButtonElement>('.twui-navigation-mode')[1].click());
   expect(document.querySelector('[role="status"]')).toBeNull();
+  expect(document.querySelector('.twui-navigation-details-header')).toBeNull();
+  expect(document.querySelector('.twui-navigation-mode[aria-pressed="true"]')?.textContent).toBe('每个团队显示一个入口');
+  expect(document.querySelector('.twui-navigation-mode[aria-pressed="true"]')?.getAttribute('aria-controls')).toBe('teamwork-navigation-details');
   vi.mocked(api.saveSidebar).mockRejectedValue(new Error('disk full'));
   await act(async () => button('保存').click());
   expect(api.saveSidebar).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'teams' }));

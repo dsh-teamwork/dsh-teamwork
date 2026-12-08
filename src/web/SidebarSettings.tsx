@@ -36,13 +36,24 @@ export function SidebarSettings({ state }: { state: PanelState }) {
     <p className="twui-muted">{t('sidebar.description')}</p>
     <div className="twui-navigation-settings">
       <div className="twui-navigation-modes" role="group" aria-label={t('sidebar.mode')}>
-        {(['single', 'teams'] as const).map(mode => <button type="button" key={mode} className="twui-navigation-mode" aria-pressed={value.mode === mode} disabled={locked} onClick={() => change({ mode })}>
+        {(['single', 'teams'] as const).map(mode => <button type="button" key={mode} className="twui-navigation-mode" aria-pressed={value.mode === mode} aria-controls="teamwork-navigation-details" disabled={locked} onClick={() => change({ mode })}>
           <span className="twui-navigation-mode-icon"><Icon name={mode === 'single' ? 'panelLeftOpen' : 'layers'} size={20} /></span>
-          <span className="twui-navigation-mode-copy"><strong>{t(`sidebar.${mode}`)}</strong><small>{t(`sidebar.${mode}Description`)}</small></span>
-          <span className="twui-navigation-mode-check" aria-hidden="true">{value.mode === mode && <Icon name="check" size={12} />}</span>
+          <span className="twui-navigation-mode-copy"><strong>{t(`sidebar.${mode}`)}</strong></span>
         </button>)}
       </div>
+      <div id="teamwork-navigation-details" className="twui-navigation-details">
       <div className="twui-navigation-editor">
+        <aside className="twui-navigation-preview" aria-label={t('sidebar.preview')}>
+          <span className="twui-navigation-preview-label">{t('sidebar.preview')}</span>
+          <div className="twui-navigation-preview-shell">
+            <div className="twui-navigation-preview-ghost" aria-hidden="true"><span /><span /></div>
+            <div className="twui-navigation-preview-rows">
+              {value.mode === 'teams' && state.teams?.length ? state.teams.map((team, index) => <div key={team.id} className="twui-navigation-preview-row" data-selected={index === 0 || undefined}><TeamIcon team={team} size={20} /><span>{team.name}</span></div>) : <div className="twui-navigation-preview-row" data-selected><span className="twui-navigation-preview-icon">{value.mode === 'single' ? logo(20) : <SidebarBrandIcon size={20} />}</span><span>{value.mode === 'single' ? label : 'Teamwork'}</span></div>}
+            </div>
+            <div className="twui-navigation-preview-lines" aria-hidden="true"><span /><span /><span /></div>
+          </div>
+          <p className="twui-subtle">{t('sidebar.previewHint')}</p>
+        </aside>
         <div className="twui-navigation-fields">
           {value.mode === 'single' ? <>
             <div className="twui-stack" style={{ gap: 8 }}>
@@ -69,17 +80,6 @@ export function SidebarSettings({ state }: { state: PanelState }) {
             </div>
           </> : <div className="twui-navigation-team-note"><Icon name="layers" size={22} /><h3>{t('sidebar.automatic')}</h3><p className="twui-muted">{t('sidebar.teamsHint')}</p></div>}
         </div>
-        <aside className="twui-navigation-preview" aria-label={t('sidebar.preview')}>
-          <span className="twui-navigation-preview-label">{t('sidebar.preview')}</span>
-          <div className="twui-navigation-preview-shell">
-            <div className="twui-navigation-preview-ghost" aria-hidden="true"><span /><span /></div>
-            <div className="twui-navigation-preview-rows">
-              {value.mode === 'teams' && state.teams?.length ? state.teams.map((team, index) => <div key={team.id} className="twui-navigation-preview-row" data-selected={index === 0 || undefined}><TeamIcon team={team} size={20} /><span>{team.name}</span></div>) : <div className="twui-navigation-preview-row" data-selected><span className="twui-navigation-preview-icon">{value.mode === 'single' ? logo(20) : <SidebarBrandIcon size={20} />}</span><span>{value.mode === 'single' ? label : 'Teamwork'}</span></div>}
-            </div>
-            <div className="twui-navigation-preview-lines" aria-hidden="true"><span /><span /><span /></div>
-          </div>
-          <p className="twui-subtle">{t('sidebar.previewHint')}</p>
-        </aside>
       </div>
       {error && <p role="alert" className="twui-navigation-error"><Icon name="warning" size={16} />{error}</p>}
       <div className="twui-navigation-footer">
@@ -88,6 +88,7 @@ export function SidebarSettings({ state }: { state: PanelState }) {
           try { await api.saveSidebar(value); setBaseline(value); setSaved(true); } catch { setError(t('sidebar.saveError')); } finally { setBusy(false); }
         }}>{t('sidebar.save')}</Button>
         {saved ? <><span role="status" className="twui-navigation-saved"><Icon name="check" size={14} />{t('sidebar.saved')}</span><Button size="sm" onClick={() => window.location.reload()}>{t('sidebar.reload')}</Button></> : <span className="twui-subtle">{t('sidebar.applyHint')}</span>}
+      </div>
       </div>
     </div>
   </DetailSection>;

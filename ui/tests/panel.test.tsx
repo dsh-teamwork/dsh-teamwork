@@ -1191,7 +1191,7 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(document.querySelector('button[role="switch"]')).toBeNull();
   expect(document.body.textContent).not.toContain('切换账号');
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2].click());
-  expect(document.body.textContent).toContain('统一显示一个 Teamwork 入口');
+  expect(document.body.textContent).toContain('统一显示一个导航入口');
   expect(document.body.textContent).toContain('每个团队显示一个入口');
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0].click());
   await click('打开工作台');
