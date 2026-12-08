@@ -73,6 +73,11 @@ function sessionActionSchemas() {
   const named = z.object({ sessionId }).strict();
   return {
     'session/rename': z.object({ sessionId, title: z.string().min(1).max(500) }).strict(),
+    'session/updateQueue': z.object({ sessionId, itemId: z.string().min(1).max(256), action: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('remove') }).strict(),
+      z.object({ kind: z.literal('steer') }).strict(),
+      z.object({ kind: z.literal('edit'), content: z.object({ type: z.literal('text'), text: z.string().max(1024 * 1024) }).strict().array().min(1).max(100) }).strict(),
+    ]) }).strict(),
     'workspace/pinSession': named,
     'workspace/unpinSession': named,
     'workspace/archiveSession': named,
@@ -668,6 +673,8 @@ export function sizeBound(value: unknown, stop: number): number {
 
 function shorten(value: unknown, cap: number, preserve?: unknown): unknown {
   if (preserve !== undefined && value === preserve) return value;
+  // Pending input is editable data, not output: truncating it could silently overwrite the original on save.
+  if (value && typeof value === 'object' && 'type' in value && value.type === 'agent/inbox/spliced') return value;
   if (typeof value === 'string') {
     if (value.length <= cap) return value;
     // Never end on half of a surrogate pair.
@@ -675,7 +682,7 @@ function shorten(value: unknown, cap: number, preserve?: unknown): unknown {
     return value.slice(0, end) + '…';
   }
   if (Array.isArray(value)) return value.map(item => shorten(item, cap, preserve));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shorten(item, cap, preserve)]));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'inbox' ? item : shorten(item, cap, preserve)]));
   return value;
 }
 

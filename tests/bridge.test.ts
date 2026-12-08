@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWED_CALLS, ALLOWED_STREAMS, Bridge, bridgeRoute, SNAPSHOT_BYTES, sizeBound } from '../src/bridge';
+import { ALLOWED_CALLS, ALLOWED_STREAMS, Bridge, bridgeRoute, fitFrame, SNAPSHOT_BYTES, sizeBound } from '../src/bridge';
 import { readDocument, type AttachmentStoreReader } from '../src/phone-files';
 import { MAX_MESSAGE } from '../src/secure-channel';
 import { PhoneSessionError, type PhoneSessionOps } from '../src/phone-session';
@@ -56,10 +56,29 @@ describe('the phone bridge', () => {
       '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/confirmMcp', 'teamwork/credential', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/confirmMcp', 'teamwork/credential', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
+  });
+
+  it('passes bounded native queue edits, withdrawals and steering but refuses attachments and unrelated actions', async () => {
+    const own = bridge();
+    for (const [id, action] of Object.entries({ edit: { kind: 'edit', content: [{ type: 'text', text: 'Follow up' }] }, remove: { kind: 'remove' }, file: { kind: 'edit', content: [{ type: 'file', receiptId: 'r' }] }, steer: { kind: 'steer' }, clear: { kind: 'clear' } })) {
+      own.b.handle({ t: 'call', pairingId: 'p', id, method: 'session/updateQueue', body: { args: { request: { sessionId: 's', itemId: 'message', action } } } });
+    }
+    for (let i = 0; i < 8; i++) await tick();
+    expect(own.asked.filter(call => call.url.endsWith('/api/session/updateQueue'))).toHaveLength(3);
+    for (const id of ['file', 'clear']) expect(own.sent).toContainEqual(expect.objectContaining({ id, body: { result: { ok: false, error: { code: 'teamwork/invalid_request' } } } }));
+  });
+
+  it('never shortens editable inbox text to squeeze a transport frame', () => {
+    const text = 'x'.repeat(10000);
+    const inbox = { 'next-turn': [{ id: 'm', content: [{ type: 'text', text }] }], 'next-step': [] };
+    const snapshot = { body: { value: { type: 'snapshot', projections: { values: { inbox } }, records: [] } } };
+    expect(fitFrame(snapshot, 2000)).toBeUndefined();
+    const event = { body: { value: { type: 'event', event: { type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, inserted: inbox['next-turn'] } } } } };
+    expect(fitFrame(event, 2000)).toBeUndefined();
   });
 
   it('passes native content searches on unchanged and refuses an invalid query', async () => {

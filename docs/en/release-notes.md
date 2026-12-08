@@ -12,6 +12,8 @@
   while `teamwork login` and the CLI's other commands are another coding
   agent's.
 
+- Remote session clients can edit or withdraw still-pending native inbox messages. The bridge admits bounded text edits, removals and native steering of the same queued occurrence into the current running turn, and never truncates editable pending input to fit transport frames.
+
 - The sidebar now includes **Loops**, with the console’s counted tabs,
   due-first lists, searchable people rail, invitations and bounded composers.
   Open and review requests, read the thread, reply, hand over, follow up and
