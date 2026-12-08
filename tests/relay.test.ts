@@ -22,7 +22,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 /** Waits until `check` holds, so a test does not depend on how fast the file system or the event loop is. */
 const until = async (check: () => boolean) => { for (let i = 0; i < 100 && !check(); i++) await tick(5); };
 
-async function link(overrides: { status?: number; token?: string } = {}) {
+async function link(overrides: { status?: number; token?: string; standbyMs?: number } = {}) {
   FakeSocket.made = [];
   const dir = await mkdtemp(join(tmpdir(), 'relay-'));
   const statuses: RelayStatus[] = [];
@@ -36,7 +36,7 @@ async function link(overrides: { status?: number; token?: string } = {}) {
     request: (async (url: string) => { asked.push(url); const status = overrides.status ?? 200; return new Response(JSON.stringify({ url: 'wss://relay.example.test/plugin' }), { status }); }) as typeof fetch,
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     onStatus: s => statuses.push(s),
-    maxBackoffMs: 20, rediscoverMs: 1_000_000,
+    maxBackoffMs: 20, rediscoverMs: 1_000_000, standbyMs: overrides.standbyMs ?? 1_000_000,
   });
   return { relay, statuses, asked, dir, signOut: () => { token = undefined; } };
 }
@@ -123,6 +123,36 @@ describe('the relay link', () => {
       expect(FakeSocket.made).toHaveLength(1);
       relay.stop();
     }
+  });
+
+  it('waits on standby after another DSH on this computer replaced it, and takes the computer back once that one left', async () => {
+    const { relay } = await link({ standbyMs: 10 });
+    relay.refresh(); await until(() => FakeSocket.made.length > 0);
+    const first = FakeSocket.made[0]!;
+    first.emit('open');
+    expect(first.sent[0]).not.toHaveProperty('standby');
+    first.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'host-1' }) });
+    first.emit('close', { code: RELAY_CLOSE.replaced });
+    expect(relay.status).toBe('refused');
+    // The other one still holds it: the standby hello is refused the same way, and asked again later.
+    await until(() => FakeSocket.made.length > 1);
+    const held = FakeSocket.made[1]!;
+    held.emit('open');
+    expect(held.sent[0]).toMatchObject({ t: 'hello', standby: true });
+    held.emit('close', { code: RELAY_CLOSE.replaced });
+    expect(relay.status).toBe('refused');
+    await until(() => FakeSocket.made.length > 2);
+    const back = FakeSocket.made[2]!;
+    back.emit('open');
+    expect(back.sent[0]).toMatchObject({ standby: true });
+    back.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'host-1' }) });
+    expect(relay.status).toBe('connected');
+    // Back in charge, a later drop reconnects as this computer again, not on standby.
+    back.emit('close', { code: 1006 });
+    await until(() => FakeSocket.made.length > 3);
+    FakeSocket.made[3]!.emit('open');
+    expect(FakeSocket.made[3]!.sent[0]).not.toHaveProperty('standby');
+    relay.stop();
   });
 
   it('rejoins after refusing an account in no team, but not after another connection replaced it', async () => {

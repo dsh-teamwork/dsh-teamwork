@@ -92,6 +92,8 @@ export interface RelayLinkOptions {
     maxBackoffMs?: number;
     /** How long to wait before asking a server without a relay again. */
     rediscoverMs?: number;
+    /** About how often a link another DSH on this computer replaced asks, on standby, whether that one has left. */
+    standbyMs?: number;
 }
 export declare class RelayLink {
     private readonly options;
@@ -105,6 +107,12 @@ export declare class RelayLink {
     private hostId?;
     /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
     private refusal?;
+    /**
+     * Another DSH on this computer replaced this link (4409). It dials again on standby: the relay lets it in only once
+     * no other socket holds the computer, so the two never take turns, and the computer stays reachable after that one
+     * quits while this one runs.
+     */
+    private standby;
     private requests;
     constructor(options: RelayLinkOptions);
     get status(): RelayStatus;
@@ -114,8 +122,8 @@ export declare class RelayLink {
     refresh(): void;
     /**
      * After a sync found this account in a team: a relay that refused it as no member (it was in none, say after its
-     * last team was deleted) tries again. A computer replaced by another connection stays refused, so the two do not
-     * take turns kicking each other off.
+     * last team was deleted) tries again. A computer replaced by another connection waits on standby instead, so the
+     * two do not take turns kicking each other off.
      */
     rejoin(): void;
     stop(): void;
