@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backupPath, connect, connected, disconnect, installedMcp, installMcp, keyVariable, readMcp, uninstallMcp, type McpTemplate, type Paths, type Team } from '../cli/src/opencode.js';
 import { SKILL } from '../cli/src/skill.js';
 
@@ -178,5 +178,54 @@ describe('the CLI\'s arguments', () => {
     const { parse } = await import('../cli/src/main.js');
     expect(parse(['knowledge', 'read', 'd1', '--team', 't', '--at', '2', '--json'])).toEqual({ words: ['knowledge', 'read', 'd1'], flags: { team: 't', at: '2', json: 'true' } });
     expect(parse(['--version']).flags).toEqual({ version: 'true' });
+  });
+});
+
+describe('loops from the CLI', () => {
+  const draft = { id: 'd1', loop: null, title: 'Refunds', to: [{ id: 'u-b', name: null, handle: 'bea' }], everyone: false, unreadable: [] };
+  let sent: { method: string; url: string; body: unknown }[];
+  beforeEach(async () => {
+    sent = [];
+    process.env.TEAMWORK_HOME = p.home;
+    await mkdir(p.home, { recursive: true });
+    await writeFile(join(p.home, 'account.json'), JSON.stringify({ server: SERVER, token: 'tok' }));
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      sent.push({ method: init.method ?? 'GET', url: url.slice(SERVER.length), body: init.body ? JSON.parse(String(init.body)) : undefined });
+      const json = url.endsWith('/teams/t1') ? { members: [{ userId: 'u-b', handle: 'Bea' }] } : draft;
+      return new Response(JSON.stringify(json), { status: init.method === 'POST' ? 201 : 200 });
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); delete process.env.TEAMWORK_HOME; });
+
+  it('keeps a draft its member sends, naming members by handle, and changes it with --draft', async () => {
+    const { run } = await import('../cli/src/main.js');
+    const file = join(root, 'body.md');
+    await writeFile(file, 'Is the refund window 30 days?\n');
+    const lines: string[] = [];
+    const got = await run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'Refunds', '--file', file, '--to', '@bea', '--refs', 'document:k1', '--due', '2026-12-20T18:00:00+08:00'], (l) => lines.push(l)) as { sent: boolean; url: string };
+    expect(sent.map((r) => `${r.method} ${r.url}`)).toEqual(['GET /api/teams/t1', 'POST /api/teams/t1/loop-drafts']);
+    expect(sent[1].body).toEqual({ kind: 'ask', title: 'Refunds', body: 'Is the refund window 30 days?', to: ['u-b'], everyone: false, refs: ['document:k1'], dueAt: '2026-12-20T10:00:00.000Z' });
+    expect(got.sent).toBe(false);
+    expect(got.url).toBe(`${SERVER}/teams/t1/loops/drafts/d1`);
+    expect(lines.join('\n')).toContain('Nothing was sent');
+
+    sent = [];
+    await run(['loop', 'reply', 'L1', '--team', 't1', '--file', file, '--draft', 'd1', '--json'], () => {});
+    expect(sent).toEqual([{ method: 'PUT', url: '/api/teams/t1/loop-drafts/d1', body: { loopId: 'L1', body: 'Is the refund window 30 days?', refs: [] } }]);
+  });
+
+  it('asks named members or everyone, never both, and only those in the team', async () => {
+    const { run } = await import('../cli/src/main.js');
+    const file = join(root, 'body.md');
+    await writeFile(file, 'x');
+    const open = (...more: string[]) => run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'T', '--file', file, ...more], () => {});
+    await expect(open('--to', '@bea', '--everyone')).rejects.toThrow(/not both/);
+    await expect(open()).rejects.toThrow(/not both/);
+    await expect(open('--to', '@nobody')).rejects.toThrow(/No member @nobody/);
+    await expect(open('--everyone', '--kind', 'chat')).rejects.toThrow(/--kind/);
+    sent = [];
+    await open('--everyone');
+    expect(sent.map((r) => r.method)).toEqual(['POST']);
+    expect((sent[0].body as { everyone: boolean; to: string[] }).everyone).toBe(true);
   });
 });

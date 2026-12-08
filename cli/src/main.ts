@@ -37,6 +37,7 @@ import {
 } from './account.js';
 import * as opencode from './opencode.js';
 import { packSkill } from '../../src/skill-archive.js';
+import { loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, who, type Detail, type Draft, type Summary } from '../../src/loop-text.js';
 
 declare const CLI_VERSION: string | undefined;
 const VERSION = typeof CLI_VERSION === 'string' ? CLI_VERSION : 'dev';
@@ -61,6 +62,12 @@ const USAGE = `Usage: teamwork <command> [options]
   mcp install <server> --team <id> --target opencode
   mcp uninstall <server> --target opencode
   mcp publish <name> --team <id> [--description <text>] [--update <server>]
+  loop list [--team <id>] [--box waiting|mine|done|all]
+  loop read <loop> --team <id>
+  loop drafts --team <id>         Your drafts, which you send in the console or DSH's Teamwork panel
+  loop open --team <id> --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
+            [--subject document:<id>|artifact:<id>] [--refs <ref,…>] [--due <ISO 8601>] [--draft <id>]
+  loop reply <loop> --team <id> --file <path> [--refs <ref,…>] [--draft <id>]
   connect --target opencode [--team <id>] [--yes]
   disconnect --target opencode [--team <id>] [--yes]
 
@@ -74,7 +81,7 @@ export function parse(argv: string[]) {
     if (!a.startsWith('--')) { words.push(a); continue; }
     const [name, inline] = a.slice(2).split(/=(.*)/s, 2);
     if (inline !== undefined) flags[name] = inline;
-    else if (['json', 'yes', 'help', 'version', 'paste'].includes(name)) flags[name] = 'true';
+    else if (['json', 'yes', 'help', 'version', 'paste', 'everyone'].includes(name)) flags[name] = 'true';
     else if (i + 1 < argv.length) flags[name] = argv[++i];
     else throw new CliError(`--${name} needs a value.`);
   }
@@ -180,6 +187,24 @@ async function login(home: string, flags: Record<string, string>, notice: (line:
 function target(flags: Record<string, string>) {
   if (need(flags, 'target') !== 'opencode') throw new CliError('The only target is opencode. DSH has the Teamwork plugin instead.');
   return { home: cliHome(), dir: opencode.openCodeDir() };
+}
+
+const LOOP_KINDS = ['ask', 'do', 'review', 'handoff'];
+const LOOP_BOXES = ['waiting', 'mine', 'done', 'all'];
+const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+
+/** Links a loop carries, as `document:<id>` or `artifact:<id>`, at most ten. */
+function loopRefs(value: string | undefined) {
+  const refs = list(value);
+  if (refs.length > 10 || refs.some((r) => !/^(document|artifact):[A-Za-z0-9_-]{1,32}$/.test(r))) throw new CliError('--refs is up to ten of document:<id> or artifact:<id>, comma-separated.');
+  return refs;
+}
+
+/** What the agent is told once a draft is kept: that nothing was sent, and where its member sends it. */
+function draftLines(d: Draft, url: string) {
+  const what = d.loop ? `a reply to loop ${d.loop.id} "${d.loop.title}"` : `a loop "${d.title}" to ${d.everyone ? 'everyone in the team' : d.to.map(who).join(', ')}`;
+  return [`Kept draft ${d.id}: ${what}. Nothing was sent.`,
+    `The member reads it, changes what they like and sends it in the console (${url}) or DSH's Teamwork panel; to change it, run the same command with --draft ${d.id}.${unreadableText(d.unreadable)}`];
 }
 
 /** Runs one command; what it prints goes through `say`, and `--json` prints its result instead. */
@@ -369,6 +394,67 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         return out(saved, () => [`Published ${saved.name} (MCP server ${saved.id}, version ${saved.version}); your team installs it from the catalogue and enters its own credentials.`]);
       }
       throw new CliError('teamwork mcp list | install | uninstall | publish');
+    }
+    case 'loop': {
+      // An agent's part in a loop (platform docs/tech/loops.md): read, and keep drafts its member sends. Every step
+      // and every send is the member's; the server refuses them to this token.
+      const account = await signedIn(home);
+      if (sub === 'list') {
+        const box = flags.box ?? 'waiting';
+        if (!LOOP_BOXES.includes(box)) throw new CliError(`--box is one of ${LOOP_BOXES.join(', ')}.`);
+        const ids = flags.team ? [flags.team] : (await teams(account)).map((t) => t.id);
+        const lists = await Promise.all(ids.map(async (teamId) =>
+          ({ teamId, loops: (await call(account, 'GET', `teams/${path(teamId)}/loops?${new URLSearchParams({ box })}`) as { loops: Summary[] }).loops })));
+        return out({ teams: lists }, () => lists.flatMap((l) => [...(ids.length > 1 ? [`Team ${l.teamId}:`] : []), loopListText(l.loops, box)]));
+      }
+      const team = need(flags, 'team');
+      if (sub === 'read') {
+        if (!arg) throw new CliError('Say which loop to read.');
+        const loop = await call(account, 'GET', `teams/${path(team)}/loops/${path(arg)}`) as Detail;
+        const url = loopUrl(account.server, team, loop.id);
+        return out({ ...loop, url }, () => [loopText(loop, url) + unreadableText(loop.unreadable)]);
+      }
+      if (sub === 'drafts') {
+        const { drafts } = await call(account, 'GET', `teams/${path(team)}/loop-drafts`) as { drafts: Draft[] };
+        return out({ drafts: drafts.map((d) => ({ ...d, url: loopDraftUrl(account.server, team, d.id) })) }, () => drafts.length === 0 ? ['No drafts.']
+          : drafts.map((d) => `- draft ${d.id}: ${d.loop ? `reply to loop ${d.loop.id} "${d.loop.title}"` : `"${d.title}" to ${d.everyone ? 'everyone' : d.to.map(who).join(', ')}`}`));
+      }
+      if (sub !== 'open' && sub !== 'reply') throw new CliError('teamwork loop list | read | drafts | open | reply');
+      const body = (await readFile(need(flags, 'file'), 'utf8')).trim();
+      if (!body) throw new CliError('--file is empty.');
+      let input: Record<string, unknown>;
+      if (sub === 'reply') {
+        if (!arg) throw new CliError('Say which loop to reply to.');
+        input = { loopId: arg, body, refs: loopRefs(flags.refs) };
+      } else {
+        const kind = need(flags, 'kind');
+        if (!LOOP_KINDS.includes(kind)) throw new CliError(`--kind is one of ${LOOP_KINDS.join(', ')}.`);
+        const everyone = flags.everyone === 'true';
+        const handles = list(flags.to).map((h) => h.replace(/^@/, ''));
+        if (everyone === handles.length > 0) throw new CliError('Name members with --to, or ask the whole team with --everyone; not both.');
+        let to: string[] = [];
+        if (!everyone) {
+          const { members } = await call(account, 'GET', `teams/${path(team)}`) as { members: { userId: string; handle: string }[] };
+          const byHandle = new Map(members.map((m) => [m.handle.toLowerCase(), m.userId]));
+          to = handles.map((h) => {
+            const id = byHandle.get(h.toLowerCase());
+            if (!id) throw new CliError(`No member @${h} in the team; the members: ${members.map((m) => `@${m.handle}`).join(', ')}`);
+            return id;
+          });
+        }
+        let subject: { type: string; id: string } | undefined;
+        if (flags.subject) {
+          const [ref] = loopRefs(flags.subject);
+          const [type, id] = ref.split(':');
+          subject = { type, id };
+        }
+        if (flags.due && Number.isNaN(Date.parse(flags.due))) throw new CliError('--due is a time in ISO 8601, e.g. 2026-12-20T18:00:00+08:00.');
+        input = { kind, title: need(flags, 'title'), body, to, everyone, refs: loopRefs(flags.refs), dueAt: flags.due ? new Date(flags.due).toISOString() : null, ...(subject ? { subject } : {}) };
+      }
+      const drafts = `teams/${path(team)}/loop-drafts`;
+      const draft = await (flags.draft ? call(account, 'PUT', `${drafts}/${path(flags.draft)}`, input) : call(account, 'POST', drafts, input)) as Draft;
+      const url = loopDraftUrl(account.server, team, draft.id);
+      return out({ ...draft, url, sent: false }, () => draftLines(draft, url));
     }
     case 'connect': {
       const p = target(flags);

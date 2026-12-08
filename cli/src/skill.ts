@@ -5,7 +5,7 @@
  */
 export const SKILL = `---
 name: teamwork
-description: Use the team's shared knowledge and artifacts in DSH Teamwork through the teamwork command. Use before answering from memory about how this team builds, deploys, names or decides things; when the user asks what the team knows or has documented; to record a lesson learned for the team; or to publish a report, progress page or diagram for the team to open.
+description: Use the team's shared knowledge and artifacts in DSH Teamwork through the teamwork command. Use before answering from memory about how this team builds, deploys, names or decides things; when the user asks what the team knows or has documented; to record a lesson learned for the team; to publish a report, progress page or diagram for the team to open; or when the user asks what teammates are waiting on, or wants to ask a teammate something or answer them (loops).
 ---
 
 # Teamwork
@@ -59,9 +59,29 @@ the environment variables its credentials are read from, which the user sets the
 write a credential's value. \`teamwork mcp publish <name> --team <id> --json\` shares a remote server from
 \`opencode.json\` as a template, only when the user asks; it refuses a header that holds a secret literally.
 
+## Loops: what teammates ask, and what the user asks them
+
+A loop is a request that needs someone's answer: a question (\`ask\`), a task (\`do\`), a review or a handoff. You
+read loops and draft; the user sends. Every step (taking a loop on, replying, forwarding, declining, closing) is
+theirs, in the console or DSH's Teamwork panel, and the CLI cannot take one.
+
+- \`teamwork loop list --json\` shows what waits for the user in every team; \`--box mine\` what they opened,
+  \`--box done\` what is closed. \`teamwork loop read <loop> --team <id> --json\` gives a loop with every step.
+- When the user asks you to answer a loop, do the work, then write the full answer to a file and run
+  \`teamwork loop reply <loop> --team <id> --file <path> --json\`.
+- When the user asks you to ask someone: write the full request to a file, then
+  \`teamwork loop open --team <id> --kind ask --title "<one line>" --file <path> --to @handle,@handle --json\`
+  (\`--everyone\` for the whole team; \`--subject document:<id>\` for what it is about; \`--due <ISO 8601>\` only
+  when the user named a time).
+- Both keep a draft and send nothing. Tell the user it waits for them at the link in the result. To change it,
+  run the same command again with \`--draft <id>\`; \`teamwork loop drafts --team <id> --json\` lists them.
+
+Draft only when the user asked. A loop lets nobody read a document or artifact they could not already; when the
+result names people who cannot read a link, tell the user.
+
 ## What this does not do
 
 It does not call models (the harness does that with the user's gateway key), change team settings, manage
-members or keys, or share anything beyond the user. If a command answers \`cli_forbidden\`, that action is not
+members or keys, send anything on the user's behalf, or share anything beyond the user. If a command answers \`cli_forbidden\`, that action is not
 open to the CLI: tell the user to do it in the console.
 `;

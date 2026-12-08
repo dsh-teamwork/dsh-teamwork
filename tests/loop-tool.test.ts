@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { loopListText, registerLoopTool } from '../src/loop-tool.js';
+import { loopListText } from '../src/loop-text.js';
+import { registerLoopTool } from '../src/loop-tool.js';
 
 /** The tool over a client whose platform answers `answer`. */
 function loops(answer: (method: string, path: string, query: string, body: unknown) => { status: number; body: unknown }) {

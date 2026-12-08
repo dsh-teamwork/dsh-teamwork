@@ -16,6 +16,7 @@ teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish
 teamwork mcp list | install | uninstall | publish
+teamwork loop list | read | drafts | open | reply
 ```
 
 - `src/main.ts` is every command; `src/bin.ts` runs one.
