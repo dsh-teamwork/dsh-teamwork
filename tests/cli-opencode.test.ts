@@ -171,6 +171,11 @@ describe('the CLI package', () => {
     const version = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8')).version;
     expect(await version('../cli/package.json')).toBe(await version('../package.json'));
   });
+
+  it('carries the plugin\'s licence and notice, which npm packs only from its own folder', async () => {
+    const text = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
+    for (const name of ['LICENSE', 'NOTICE']) expect(await text(`../cli/${name}`)).toBe(await text(`../${name}`));
+  });
 });
 
 describe('the CLI\'s arguments', () => {
