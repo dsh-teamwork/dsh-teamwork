@@ -291,7 +291,9 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       if (sub === 'install') {
         if (!arg) throw new CliError('Say which skill to install: its id or its name.');
         const p = target(flags);
-        const skill = skills.find((c) => c.id === arg || c.data.name === arg);
+        const matching = skills.filter((c) => c.id === arg || c.data.name === arg);
+        if (matching.length > 1) throw new CliError(`Several of the team's skills are named ${arg}; install one by its id: ${matching.map((c) => c.id).join(', ')}.`);
+        const skill = matching[0];
         if (!skill) throw new CliError(`Team ${team} has no skill ${arg}.`);
         const archive = await download(account, `teams/${path(team)}/skill-archives/${path(skill.data.archiveId)}/download`);
         const change = await opencode.installSkill(p, { configId: skill.id, teamId: team, name: skill.data.name, version: skill.version }, archive, skill.data.sha256);

@@ -59,8 +59,13 @@ export class TeamSkills {
 
   private async reconcile(snapshot: Snapshot | undefined) {
     const desired = new Map<string, { teamId: string; skill: Skill }>();
+    // DSH knows a skill by its name, so a second installed skill of the same name, another team's, is not registered.
+    const names = new Set<string>();
     for (const team of snapshot?.teams ?? []) for (const config of team.configs) {
-      if (config.kind === 'skill') desired.set(join(this.root, team.teamId, `${config.id}@${config.version}`), { teamId: team.teamId, skill: config });
+      if (config.kind !== 'skill') continue;
+      if (names.has(config.data.name)) { this.warn(`The team skill ${config.name} is not installed: another installed skill is also named ${config.data.name}.`); continue; }
+      names.add(config.data.name);
+      desired.set(join(this.root, team.teamId, `${config.id}@${config.version}`), { teamId: team.teamId, skill: config });
     }
     for (const [dir, entry] of this.installed) if (!desired.has(dir)) {
       entry.dispose?.(); this.installed.delete(dir); this.texts.delete(join(dir, 'SKILL.md'));
