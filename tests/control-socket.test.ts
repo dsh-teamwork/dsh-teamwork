@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import { controlSocketPath, serveControlSocket } from '../src/control-socket.js';
 import { panelRoutes, type FetchRoute, type PanelOps, type PanelPhone } from '../src/panel.js';
 import { say, speaking } from '../src/messages.js';
-import { dshHome, run, socketIn } from '../src/teamwork-cli.js';
+import { dshHome, run, socketIn } from '../src/dsh-commands.js';
 
 const route = (name: string, handle: (body: Record<string, unknown>) => unknown): FetchRoute => ({
   path: `/api/teamwork/${name}`, methods: ['POST'], requestBody: 'buffered',
@@ -108,7 +108,7 @@ test.skipIf(process.platform === 'win32')('a personal DSH manages login, sync an
     expect(login.out).not.toContain('redirect_uri=');
     expect(calls).toContainEqual(['login', { manual: true }]);
     expect(login.out).toContain('https://teamwork.example.com/plugin?challenge=c');
-    expect(login.out).toContain('dsh-teamwork authorize <code>');
+    expect(login.out).toContain('teamwork dsh authorize <code>');
     // The page shows a whole line to paste; its code is what reaches the plugin.
     expect(await cli('authorize', '/teamwork', 'authorize', 'ABCD-1234')).toMatchObject({ code: 0 });
     expect(calls).toContainEqual(['authorize', { code: 'ABCD-1234' }]);
@@ -123,7 +123,7 @@ test.skipIf(process.platform === 'win32')('a personal DSH manages login, sync an
     expect(await cli('device', 'accept', 'p1')).toMatchObject({ code: 1 });
     expect(calls.some(([name]) => name === 'decide-phone')).toBe(false);
     Object.assign(phones[0]!, { safetyCode: '12 34 56', phoneConfirmed: true });
-    expect((await cli('device', 'list')).out).toContain('safety code 12 34 56; if the device shows the same, dsh-teamwork device accept p1');
+    expect((await cli('device', 'list')).out).toContain('safety code 12 34 56; if the device shows the same, teamwork dsh device accept p1');
     expect(await cli('device', 'accept', 'p1')).toMatchObject({ code: 0, out: 'Accepted Pixel.' });
     expect(calls).toContainEqual(['decide-phone', { id: 'p1', accept: true, safetyCode: '12 34 56' }]);
     expect((await cli('device', 'list')).out).toBe('p1  Pixel  paired');
@@ -196,7 +196,7 @@ test.skipIf(process.platform === 'win32')('the command passes the real panel rou
   } finally { await close(); }
 });
 
-// `dsh-teamwork web on|off` is the panel's native Web switch for a DSH on a server, through the same route: a refusal
+// `teamwork dsh web on|off` is the panel's native Web switch for a DSH on a server, through the same route: a refusal
 // comes back in the host's words, and status says where the switch stands.
 test.skipIf(process.platform === 'win32')('native Web is switched and shown from the command line', async () => {
   const home = await mkdtemp(join(tmpdir(), 'tw-web-'));

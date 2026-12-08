@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
+  `teamwork dsh`, in the Teamwork CLI. Install it with
+  `npm install -g @dsh-teamwork/cli` (the plugin's package no longer installs
+  a command) and run `teamwork dsh login`, `teamwork dsh status`,
+  `teamwork dsh device pair` and the rest as before; `npm uninstall -g
+  @dsh-teamwork/dsh-teamwork` removes the old one. One command now does both:
+  `teamwork dsh …` acts for the DSH on this machine with its own sign-in,
+  while `teamwork login` and the CLI's other commands are another coding
+  agent's.
+
 - Loops: **Waiting for you** on the panel's home lists the requests teammates
   need you to answer, your own loops with replies and the knowledge changes
   you may decide, due first, with the drafts your agent kept on top to check

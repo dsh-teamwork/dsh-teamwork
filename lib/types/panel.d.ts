@@ -453,7 +453,7 @@ export interface KnowledgeStatus {
     lastError?: string;
     spaces: KnowledgeSpace[];
 }
-/** The knowledge copy's lines in /teamwork status and `dsh-teamwork status`. */
+/** The knowledge copy's lines in /teamwork status and `teamwork dsh status`. */
 export declare function knowledgeLines(k: KnowledgeStatus): string[];
 /** Advisory own-member availability. The gateway remains the admission authority. */
 export interface PanelQuota {

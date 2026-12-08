@@ -389,7 +389,7 @@ acknowledgement and can wait for an offline host.
 
 `src/pin-lock.ts` is the owner's optional PIN lock (`<cache>.pins.json`, mode
 0600): one four-digit PIN, set or turned off in the Teamwork panel or with
-`dsh-teamwork pin set | clear`, kept as scrypt under the key `owner`, with a
+`teamwork dsh pin set | clear`, kept as scrypt under the key `owner`, with a
 failure count that survives a restart. Once a channel is authorized,
 `PhoneSecurity` tells the device `pinRequired`, answers `unlock` with
 `unlocked`, `pinWrong` or `pinLocked` (a device never sets the PIN: `setPin` is
@@ -511,14 +511,17 @@ answers `preview_unavailable`.
 
 Update `package.json`, build and commit the matching `lib/`, and merge reviewed
 changes to main. A matching `v<version>` tag runs `.github/workflows/publish.yaml`:
-its package job builds, verifies committed output, tests and packs; the protected
-stage job verifies the exact SHA-256 and uses trusted OIDC publishing with lifecycle
-scripts disabled. No npm token is stored in the repository.
+its package job builds, verifies committed output, tests and packs the plugin and
+the Teamwork CLI (`cli/`, `@dsh-teamwork/cli`, the one way a DSH on a server gets
+`teamwork dsh`); the protected stage job verifies each tarball's exact SHA-256 and
+uses trusted OIDC publishing with lifecycle scripts disabled, the plugin first. No
+npm token is stored in the repository.
 
 A maintainer completes npm 2FA approval with `npm stage approve <stage-id>` after
 checking `npm stage list`. A staged package is not public. `PUBLISHING=off` pauses
-staging. The npm Trusted Publisher points at this repository, workflow and
-`npm-release` environment. Run `npm pack --ignore-scripts --dry-run --json` to inspect the file list for
+staging. Each package's npm Trusted Publisher points at this repository, workflow
+and `npm-release` environment; `@dsh-teamwork/cli` needs its own, and until it has
+one the CLI's staging step fails after the plugin's has staged. Run `npm pack --ignore-scripts --dry-run --json` to inspect the file list for
 both READMEs, guides and images.
 
 Keep `screenshots.json` to 1–8 relative GitHub-hosted images. Public catalog entries

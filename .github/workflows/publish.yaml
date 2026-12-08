@@ -1,5 +1,5 @@
-# A tag v<version> stages @dsh-teamwork/dsh-teamwork on npm, and a maintainer approves it with
-# `npm stage approve <stage-id>` (2FA). Trusted publishing (OIDC): no npm token is stored anywhere.
+# A tag v<version> stages @dsh-teamwork/dsh-teamwork and the Teamwork CLI, @dsh-teamwork/cli (whose `teamwork dsh`
+# a DSH on a server needs), on npm, and a maintainer approves each with `npm stage approve <stage-id>` (2FA). Trusted publishing (OIDC): no npm token is stored anywhere.
 #
 # `package` builds, tests and packs with no OIDC permission. `stage` holds the only `id-token: write`,
 # runs in the protected `npm-release` environment, re-checks the tarball it was handed and stages it
@@ -21,6 +21,8 @@ jobs:
     outputs:
       artifact: ${{ steps.artifact.outputs.artifact-id }}
       sha256: ${{ steps.pack.outputs.sha256 }}
+      cli-artifact: ${{ steps.cli-artifact.outputs.artifact-id }}
+      cli-sha256: ${{ steps.pack-cli.outputs.sha256 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -57,6 +59,22 @@ jobs:
           path: ${{ runner.temp }}/package
           retention-days: 3
           if-no-files-found: error
+      - name: Pack the CLI
+        id: pack-cli
+        run: |
+          test "$(node -p 'require("./cli/package.json").version')" = "${GITHUB_REF_NAME#v}"
+          mkdir -p "$RUNNER_TEMP/cli-package"
+          (cd cli && pnpm pack --pack-destination "$RUNNER_TEMP/cli-package")
+          cd "$RUNNER_TEMP/cli-package"
+          test "$(ls | wc -l)" = 1
+          echo "sha256=$(sha256sum *.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: cli-artifact
+        with:
+          name: npm-cli-${{ github.sha }}
+          path: ${{ runner.temp }}/cli-package
+          retention-days: 3
+          if-no-files-found: error
 
   stage:
     needs: package
@@ -81,6 +99,20 @@ jobs:
           EXPECTED: ${{ needs.package.outputs.sha256 }}
         run: |
           cd "$RUNNER_TEMP/package"
+          test "$(ls | wc -l)" = 1
+          echo "$EXPECTED  $(ls *.tgz)" | sha256sum --check
+          npm stage publish ./*.tgz
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.package.outputs.cli-artifact }}
+          path: ${{ runner.temp }}/cli-package
+          merge-multiple: true
+      - name: Stage the CLI's tarball the same way
+        env:
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+          EXPECTED: ${{ needs.package.outputs.cli-sha256 }}
+        run: |
+          cd "$RUNNER_TEMP/cli-package"
           test "$(ls | wc -l)" = 1
           echo "$EXPECTED  $(ls *.tgz)" | sha256sum --check
           npm stage publish ./*.tgz

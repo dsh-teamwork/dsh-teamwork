@@ -1,30 +1,30 @@
 #!/usr/bin/env node
 /**
- * `dsh-teamwork`, run on the machine of a running DSH to do what its Teamwork panel does, without a browser — for a
- * DSH on a server:
+ * `teamwork dsh`, run on the machine of a running DSH to do what its Teamwork panel does, without a browser — for a
+ * DSH on a server. The Teamwork CLI (cli/) carries it; the rest of that CLI is another agent's own sign-in, while
+ * these commands act for the DSH here and sign it in:
  *
- *   dsh-teamwork server [url]             the Teamwork server it uses (a self-hosted team sets its own first);
+ *   teamwork dsh server [url]             the Teamwork server it uses (a self-hosted team sets its own first);
  *                                         without a url, prints it
- *   dsh-teamwork login [--browser]        a sign-in link; --browser enables callback on the same machine
- *   dsh-teamwork authorize <code>         finish signing in
- *   dsh-teamwork status                   sign-in, teams, sync, the relay and paired devices
- *   dsh-teamwork sync                     sync the team configuration now
- *   dsh-teamwork pin set | clear          set or disable the device PIN on this DSH
- *   dsh-teamwork web on | off             let the Teamwork server open this DSH's whole Web interface for the account
+ *   teamwork dsh login [--browser]        a sign-in link; --browser enables callback on the same machine
+ *   teamwork dsh authorize <code>         finish signing in
+ *   teamwork dsh status                   sign-in, teams, sync, the relay and paired devices
+ *   teamwork dsh sync                     sync the team configuration now
+ *   teamwork dsh pin set | clear          set or disable the device PIN on this DSH
+ *   teamwork dsh web on | off             let the Teamwork server open this DSH's whole Web interface for the account
  *                                         signed in here (native DSH Web), or stop it
- *   dsh-teamwork web disconnect           end every native Web session open now; the switch stays on
- *   dsh-teamwork logout                   sign out
- *   dsh-teamwork device pair [--guided]   a pairing code, and a QR code for the DSH Teamwork phone app; a browser
+ *   teamwork dsh web disconnect           end every native Web session open now; the switch stays on
+ *   teamwork dsh logout                   sign out
+ *   teamwork dsh device pair [--guided]   a pairing code, and a QR code for the DSH Teamwork phone app; a browser
  *                                         types the code in My DSH
- *   dsh-teamwork device list              paired and waiting devices, with a waiting device's safety code
- *   dsh-teamwork device accept <id>       accept a waiting device, once its safety code matches the one listed here
- *   dsh-teamwork device reject <id>       refuse a waiting device
- *   dsh-teamwork device revoke <id>       remove a paired device
+ *   teamwork dsh device list              paired and waiting devices, with a waiting device's safety code
+ *   teamwork dsh device accept <id>       accept a waiting device, once its safety code matches the one listed here
+ *   teamwork dsh device reject <id>       refuse a waiting device
+ *   teamwork dsh device revoke <id>       remove a paired device
  *
  * It talks to that DSH over the plugin's socket (`src/control-socket.ts`) in the DSH home, `$DSH_HOME` or else ~/.dsh,
  * the same rule DSH itself follows; the plugin keeps its files in that home's `dsh-teamwork/`.
  */
-import { realpathSync } from 'node:fs';
 import { request } from 'node:http';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,7 +32,6 @@ import { createInterface } from 'node:readline';
 import { createInterface as createPrompt } from 'node:readline/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Writable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
 import qrcode from 'qrcode-generator';
 import { knowledgeLines, type PanelPairingOffer, type PanelPhone, type PanelState } from './panel.js';
 
@@ -81,7 +80,7 @@ const confirmationHelp = 'Compare the safety code and confirm it on the device f
 
 const deviceLine = (p: PanelPhone, guided = false) => p.status === 'pending'
   ? `${p.id}  ${p.deviceName}${p.deviceKind ? ` (${kinds[p.deviceKind]})` : ''}  waiting: ${p.safetyCode
-    ? `safety code ${p.safetyCode}; ${p.phoneConfirmed ? (guided ? 'confirmed on device' : `if the device shows the same, dsh-teamwork device accept ${p.id}`) : confirmationHelp}`
+    ? `safety code ${p.safetyCode}; ${p.phoneConfirmed ? (guided ? 'confirmed on device' : `if the device shows the same, teamwork dsh device accept ${p.id}`) : confirmationHelp}`
     : handshakeHelp}`
   : `${p.id}  ${p.deviceName}${p.deviceKind ? ` (${kinds[p.deviceKind]})` : ''}  paired${p.verified ? '' : ' (pair it again: its key is not verified)'}${p.lastUsedAt ? `, last used ${p.lastUsedAt}` : ''}`;
 
@@ -125,15 +124,15 @@ async function guidePairing(socketPath: string, offer: PanelPairingOffer, existi
       return 0;
     }
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') throw new Error(`${(error as Error).message} To start over, run dsh-teamwork device pair --guided.`);
+    if ((error as Error).name !== 'AbortError') throw new Error(`${(error as Error).message} To start over, run teamwork dsh device pair --guided.`);
   } finally { prompt.close(); }
-  err(cancelled && Date.now() < deadline ? 'Pairing cancelled.' : 'Pairing code expired. Run dsh-teamwork device pair --guided to start again.');
+  err(cancelled && Date.now() < deadline ? 'Pairing cancelled.' : 'Pairing code expired. Run teamwork dsh device pair --guided to start again.');
   return 1;
 }
 
 async function device(action: string | undefined, id: string | undefined, socketPath: string, out: (line: string) => void, err: (line: string) => void, input: TerminalInput) {
   const phones = async () => (await state(socketPath)).phones;
-  const needsId = () => { if (!id) { err(`${usage}\n(device ${action} needs the device's id, from dsh-teamwork device list)`); return false; } return true; };
+  const needsId = () => { if (!id) { err(`${usage}\n(device ${action} needs the device's id, from teamwork dsh device list)`); return false; } return true; };
   switch (action) {
     case 'pair': {
       if (id !== undefined && id !== '--guided') { err(usage); return 2; }
@@ -149,18 +148,18 @@ async function device(action: string | undefined, id: string | undefined, socket
         out(`Waiting for a new device. Pairing code valid until ${offer.expiresAt}.`);
         return guidePairing(socketPath, offer, existing, input, out, err);
       }
-      out(`Valid until ${offer.expiresAt}. Run dsh-teamwork device list to compare the safety code and confirm it on the device first.`);
+      out(`Valid until ${offer.expiresAt}. Run teamwork dsh device list to compare the safety code and confirm it on the device first.`);
       return 0;
     }
     case 'list': {
       const listed = await phones();
-      out(listed.length ? listed.map(phone => deviceLine(phone)).join('\n') : 'No device is paired. Run dsh-teamwork device pair.');
+      out(listed.length ? listed.map(phone => deviceLine(phone)).join('\n') : 'No device is paired. Run teamwork dsh device pair.');
       return 0;
     }
     case 'accept': {
       if (!needsId()) return 2;
       const waiting = (await phones()).find((p) => p.id === id && p.status === 'pending');
-      if (!waiting) { err(`No device waits as ${id}. Run dsh-teamwork device list.`); return 1; }
+      if (!waiting) { err(`No device waits as ${id}. Run teamwork dsh device list.`); return 1; }
       // As in the panel: only a finished handshake has a safety code the person can have compared.
       if (!waiting.safetyCode || !waiting.phoneConfirmed) { err(waiting.safetyCode ? confirmationHelp : handshakeHelp); return 1; }
       await call(socketPath, 'decide-phone', { id, accept: true, safetyCode: waiting.safetyCode });
@@ -186,7 +185,7 @@ async function device(action: string | undefined, id: string | undefined, socket
 function describeState(s: PanelState) {
   return [
     `Teamwork server: ${s.server}`,
-    `Signed in: ${s.authenticated ? 'yes' : 'no — dsh-teamwork login'}`,
+    `Signed in: ${s.authenticated ? 'yes' : 'no — teamwork dsh login'}`,
     ...(s.teams.length ? [`Teams: ${s.teams.map((t) => `${t.name} (${t.role})`).join(', ')}`] : []),
     `Sync: ${s.sync.running ? 'running' : s.sync.lastSuccess ? `last ${s.sync.lastSuccess}` : 'not yet'}${s.sync.auto ? ', automatic' : ''}`,
     ...(s.sync.lastError ? [`Sync error: ${s.sync.lastError}`] : []),
@@ -208,15 +207,16 @@ function nativeWebUse(active: { tunnels: number; lastActivity?: string } | undef
 const blockedBy = { pin: 'unavailable while a device PIN is set', web: 'needs DSH Web on this machine (dsh web)' } as const;
 
 const usage = [
-  'usage: dsh-teamwork server [url] | login [--browser] | authorize <code> | status | sync | logout',
-  '       dsh-teamwork pin set | clear',
-  '       dsh-teamwork web on | off | disconnect',
-  '       dsh-teamwork device pair [--guided] | list | accept <id> | reject <id> | revoke <id>',
+  'usage: teamwork dsh server [url] | login [--browser] | authorize <code> | status | sync | logout',
+  '       teamwork dsh pin set | clear',
+  '       teamwork dsh web on | off | disconnect',
+  '       teamwork dsh device pair [--guided] | list | accept <id> | reject <id> | revoke <id>',
 ].join('\n');
 
 /** Runs one command against the DSH on socketPath, writing to out and err; returns the exit code. */
 export async function run(args: string[], socketPath: string, out: (line: string) => void, err: (line: string) => void, input: TerminalInput = process.stdin) {
   const [group, action, value] = args;
+  if (group === undefined || group === 'help' || group === '--help') { out(usage); return 0; }
   if (group === 'server') {
     if (action) await call(socketPath, 'server', { server: action });
     out(`Teamwork server: ${((await call(socketPath, 'state')) as { server: string }).server}`);
@@ -232,15 +232,15 @@ export async function run(args: string[], socketPath: string, out: (line: string
       if (!browser) link.searchParams.delete('redirect_uri');
       out(`Open this in a browser, sign in and confirm:\n${link}`);
       out(browser && automatic
-        ? 'Open the link on this machine to finish automatically. For a browser on another machine, run dsh-teamwork login.'
-        : 'After confirming, copy the code the page shows and run on this machine: dsh-teamwork authorize <code>');
+        ? 'Open the link on this machine to finish automatically. For a browser on another machine, run teamwork dsh login.'
+        : 'After confirming, copy the code the page shows and run on this machine: teamwork dsh authorize <code>');
       return 0;
     }
     case 'authorize':
       if (!action) { err(`${usage}\n(authorize needs the code the sign-in page shows)`); return 2; }
       // The page shows a whole line, /teamwork authorize <code>; its last word is the code.
       await call(socketPath, 'authorize', { code: args.at(-1) });
-      out('Signed in. The team configuration syncs now; dsh-teamwork status shows it.');
+      out('Signed in. The team configuration syncs now; teamwork dsh status shows it.');
       return 0;
     case 'pin': {
       if (args.length !== 2 || (action !== 'set' && action !== 'clear')) { err(usage); return 2; }
@@ -272,7 +272,7 @@ export async function run(args: string[], socketPath: string, out: (line: string
       if (args.length !== 2 || (action !== 'on' && action !== 'off')) { err(usage); return 2; }
       await call(socketPath, 'native-web', { enabled: action === 'on' });
       out(action === 'on'
-        ? 'Native DSH Web is on: the Teamwork server can open this DSH\'s whole Web interface, settings and plugins included, for the account signed in here. dsh-teamwork web off stops it; signing out or changing server turns it off too.'
+        ? 'Native DSH Web is on: the Teamwork server can open this DSH\'s whole Web interface, settings and plugins included, for the account signed in here. teamwork dsh web off stops it; signing out or changing server turns it off too.'
         : 'Native DSH Web is off.');
       return 0;
     }
@@ -291,11 +291,4 @@ export async function run(args: string[], socketPath: string, out: (line: string
   }
   err(usage);
   return 2;
-}
-
-// Run as a command (through npm's bin link too), not when imported by tests.
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.platform === 'win32') { console.error('dsh-teamwork runs on Linux and macOS; on Windows use the Teamwork panel in DSH.'); process.exit(1); }
-  run(process.argv.slice(2), socketIn(dshHome()), console.log, console.error)
-    .then((code) => process.exit(code), (error) => { console.error((error as Error).message); process.exit(1); });
 }
