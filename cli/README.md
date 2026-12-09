@@ -17,7 +17,7 @@ teamwork knowledge spaces | search | read | propose | add
 teamwork artifact create | update
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
-teamwork skill list | install | uninstall | publish
+teamwork skill list | install | uninstall | publish | export
 teamwork mcp list | install | uninstall | publish
 teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | device
@@ -36,6 +36,10 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | d
   environment variable the member sets (`DSH_TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`).
   Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
   the root.
+- `teamwork skill export <folder>` writes the Teamwork skill as
+  `<folder>/teamwork/SKILL.md`, for an agent with no `connect` target that reads
+  skill folders, such as Claude Code (`~/.claude/skills`) or Codex
+  (`~/.codex/skills`); it needs no sign-in and refuses another skill's file.
 - `src/skill-archive.ts` at the root packs a skill folder and unpacks an
   archive, for the CLI and the plugin alike.
 - `node cli/build.mjs` (part of the root `pnpm build`) bundles it into one

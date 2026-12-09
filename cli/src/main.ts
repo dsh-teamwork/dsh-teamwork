@@ -17,6 +17,7 @@
  *   teamwork skill install <skill> --team <id> --target opencode
  *   teamwork skill uninstall <skill> --target opencode
  *   teamwork skill publish <folder> --team <id> [--name <name>] [--update <skill>]
+ *   teamwork skill export <skills folder>   the Teamwork skill as <folder>/teamwork/SKILL.md, for Claude Code, Codex…
  *   teamwork mcp list [--team <id>]         a team's MCP servers, or with no team those installed into OpenCode
  *   teamwork mcp install <server> --team <id> --target opencode
  *   teamwork mcp uninstall <server> --target opencode
@@ -40,6 +41,7 @@ import {
   type Account,
 } from './account.js';
 import * as opencode from './opencode.js';
+import { exportSkill } from './skill.js';
 import { packSkill } from '../../src/skill-archive.js';
 import { dshHome, run as runDsh, socketIn } from '../../src/dsh-commands.js';
 import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from '../../src/loop-text.js';
@@ -63,6 +65,7 @@ const USAGE = `Usage: teamwork <command> [options]
   skill install <skill> --team <id> --target opencode
   skill uninstall <skill> --target opencode
   skill publish <folder> --team <id> [--name <name>] [--update <skill>]
+  skill export <skills folder>    Write the Teamwork skill into another agent's skills folder, e.g. ~/.claude/skills
   mcp list [--team <id>]          A team's MCP servers, or with no team those installed into OpenCode
   mcp install <server> --team <id> --target opencode
   mcp uninstall <server> --target opencode
@@ -337,7 +340,12 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       throw new CliError('teamwork artifact create | update');
     }
     case 'skill': {
-      // What is installed into OpenCode is read and removed here, signed in or not.
+      // The Teamwork skill for a harness without a target, and what is installed into OpenCode, need no sign-in.
+      if (sub === 'export') {
+        if (!arg) throw new CliError('Say which skills folder to write into, e.g. ~/.claude/skills.');
+        const change = await exportSkill(arg);
+        return out(change, () => [change.action === 'none' ? `${change.path} is already up to date.` : `Wrote the Teamwork skill to ${change.path}.`]);
+      }
       if (sub === 'uninstall') {
         if (!arg) throw new CliError('Say which skill to uninstall.');
         const change = await opencode.uninstallSkill(target(flags), arg);
@@ -379,7 +387,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
           : await call(account, 'POST', `teams/${path(team)}/configs`, { kind: 'skill', name: flags.name ?? uploaded.name, data }) as SkillConfig;
         return out(saved, () => [`Published ${saved.name} (skill ${saved.id}, version ${saved.version}); your team installs it from the catalogue.`]);
       }
-      throw new CliError('teamwork skill list | install | uninstall | publish');
+      throw new CliError('teamwork skill list | install | uninstall | publish | export');
     }
     case 'mcp': {
       if (sub === 'uninstall') {

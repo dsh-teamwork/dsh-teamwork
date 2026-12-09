@@ -1,3 +1,7 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { CliError } from './account.js';
+
 /**
  * The Teamwork skill `teamwork connect` writes into a harness (platform docs/tech/harness-access.md, "The CLI and its
  * skill"): when the agent reaches for the team, and how. It is guidance; what the CLI's sign-in opens is the boundary
@@ -85,3 +89,17 @@ It does not call models (the harness does that with a team gateway key an admin 
 members or keys, send anything on the user's behalf, or share anything beyond the user. If a command answers \`cli_forbidden\`, that action is not
 open to the CLI: tell the user to do it in the console.
 `;
+
+/**
+ * `teamwork skill export <folder>`: the Teamwork skill as `<folder>/teamwork/SKILL.md`, for a harness `connect` has no
+ * target for that reads skill folders (Claude Code, Codex). Rewrites an earlier export; refuses any other skill there.
+ */
+export async function exportSkill(folder: string): Promise<{ path: string; action: 'create' | 'change' | 'none' }> {
+  const file = join(resolve(folder), 'teamwork', 'SKILL.md');
+  const before = await readFile(file, 'utf8').catch(() => undefined);
+  if (before === SKILL) return { path: file, action: 'none' };
+  if (before !== undefined && !before.startsWith('---\nname: teamwork\n')) throw new CliError(`${file} is another skill; Teamwork will not replace it.`);
+  await mkdir(join(resolve(folder), 'teamwork'), { recursive: true });
+  await writeFile(file, SKILL);
+  return { path: file, action: before === undefined ? 'create' : 'change' };
+}

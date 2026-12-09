@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backupPath, connect, connected, disconnect, installedMcp, installMcp, keyVariable, readMcp, uninstallMcp, type McpTemplate, type Paths, type Team } from '../cli/src/opencode.js';
-import { SKILL } from '../cli/src/skill.js';
+import { exportSkill, SKILL } from '../cli/src/skill.js';
 
 const SERVER = 'https://teamwork.example';
 const alpha: Team = { id: 'Alpha-1', name: 'Alpha', models: [{ id: 'deepseek-chat', name: 'DeepSeek', contextWindow: 128000, maxTokens: 8192 }, { id: 'bare', name: 'Bare' }] };
@@ -277,5 +277,23 @@ describe('loops from the CLI', () => {
     expect(got.teams.map((t) => t.teamId)).toEqual(['t1']);
     expect(got.failed.map((f) => f.teamId)).toEqual(['t2']);
     expect(lines.join('\n')).toMatch(/Could not read team t2/);
+  });
+});
+
+describe('the Teamwork skill exported for another harness', () => {
+  it('writes teamwork/SKILL.md, rewrites its own export, and refuses another skill of that name', async () => {
+    const skills = join(root, 'skills');
+    expect((await exportSkill(skills)).action).toBe('create');
+    const file = join(skills, 'teamwork', 'SKILL.md');
+    expect(await readFile(file, 'utf8')).toBe(SKILL);
+    expect((await exportSkill(skills)).action).toBe('none');
+
+    await writeFile(file, '---\nname: teamwork\ndescription: an older export\n---\n');
+    expect((await exportSkill(skills)).action).toBe('change');
+    expect(await readFile(file, 'utf8')).toBe(SKILL);
+
+    await writeFile(file, '---\nname: someone-else\n---\n');
+    await expect(exportSkill(skills)).rejects.toThrow(/another skill/);
+    expect(await readFile(file, 'utf8')).toBe('---\nname: someone-else\n---\n');
   });
 });
