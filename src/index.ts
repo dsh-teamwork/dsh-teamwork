@@ -27,7 +27,7 @@ import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamC
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from './team-api.js';
+import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
@@ -1104,8 +1104,8 @@ export async function apply(ctx: Context, config: Config) {
     async teamApi(method, path, query, body) {
       // The panel acts for the member themself, from this computer: the console's routes, by their method, and no other.
       if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
-      const teamId = decodeURIComponent(path.split('/')[1] ?? '');
-      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+      const teamId = teamApiTeam(path);
+      if (teamId === null ? !client.authenticated() : !client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
       return client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
     },
     async artifactView(teamId, artifactId, version, parent) {

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from '../src/team-api.js';
+import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX } from '../src/team-api.js';
+
+describe('teamApiTeam', () => {
+  it('names the team a path acts in, and none for the read of every team', () => {
+    expect(teamApiTeam('teams/t%201/loops')).toBe('t 1');
+    expect(teamApiTeam('teams/t1/seen')).toBe('t1');
+    expect(teamApiTeam('attention')).toBeNull();
+  });
+});
 
 describe('teamApiAllowed', () => {
   it('admits the console routes for artifacts, knowledge and loops, by method', () => {

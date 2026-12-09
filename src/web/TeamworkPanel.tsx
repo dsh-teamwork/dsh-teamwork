@@ -8,7 +8,7 @@ import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
-import { navSignals, useAttention, useMarkSeen, waitsOn } from './attention.js';
+import { navSignals, refreshAttention, useAttention, useMarkSeen, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
 import { fitWorkspacePath } from './workspace-path.js';
@@ -355,6 +355,8 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
   // The amber dots, as the platform says them; opening Shared with me or Knowledge moves the member's seen mark there.
   const attention = useAttention();
+  // Another sign-in or server is another member's attention: read it at once rather than at the next tick.
+  useEffect(() => { void refreshAttention(); }, [state?.server, state?.authRevision, state?.authenticated]);
   const looking = !!state?.authenticated && !!browsed;
   useMarkSeen(browsed?.id, 'artifacts', looking && page === 'artifacts' && artifactView.kind === 'list' && artifactView.list === 'shared');
   useMarkSeen(browsed?.id, 'knowledge', looking && page === 'knowledge');

@@ -52,7 +52,13 @@ export async function refreshAttention(): Promise<void> {
     if (ask !== asked) return;
     teams = new Map(got.teams.map(a => [a.teamId, a]));
     listeners.forEach(listener => listener());
-  } catch { /* No dot is better than a wrong one; the next read tries again. */ }
+  } catch {
+    // Signed out, another account, offline or an older platform: no dot is better than a wrong one, so what the last
+    // read said is dropped, and the next read tries again.
+    if (ask !== asked || !teams.size) return;
+    teams = new Map();
+    listeners.forEach(listener => listener());
+  }
 }
 
 function schedule() {

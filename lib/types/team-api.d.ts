@@ -15,6 +15,11 @@
 export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Whether the panel may send `method` to `path` (relative to `/api/`, without its query). */
 export declare function teamApiAllowed(method: string, path: string): method is TeamApiMethod;
+/**
+ * The team an admitted path acts in, whose membership the host checks before it is sent; null for the one path that
+ * reads every team of the member at once (`attention`), which needs only their sign-in.
+ */
+export declare function teamApiTeam(path: string): string | null;
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress {
     url: string;

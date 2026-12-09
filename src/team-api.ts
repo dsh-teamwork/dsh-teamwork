@@ -57,6 +57,15 @@ export function teamApiAllowed(method: string, path: string): method is TeamApiM
   return allowed.some(([methods, pattern]) => (methods as string[]).includes(method) && pattern.test(path));
 }
 
+/**
+ * The team an admitted path acts in, whose membership the host checks before it is sent; null for the one path that
+ * reads every team of the member at once (`attention`), which needs only their sign-in.
+ */
+export function teamApiTeam(path: string): string | null {
+  if (path === 'attention') return null;
+  return decodeURIComponent(path.split('/')[1] ?? '');
+}
+
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress { url: string; expiresAt: string }
 
