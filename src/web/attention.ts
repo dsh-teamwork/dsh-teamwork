@@ -96,6 +96,32 @@ export function useAttention(): ReadonlyMap<string, TeamAttention> {
   return useSyncExternalStore(subscribe, () => teams, () => teams);
 }
 
+/** Whether something changed at `updatedAt` after the member's mark `seen`: with no mark at all, everything is new. */
+export function changedSince(updatedAt: string, seen: string | null): boolean {
+  if (seen === null) return true;
+  const at = Date.parse(updatedAt);
+  const mark = Date.parse(seen);
+  return Number.isNaN(mark) || (!Number.isNaN(at) && at > mark);
+}
+
+/**
+ * The documents Knowledge's tree marks, by the platform's attention rules: a pending proposal the member may decide
+ * and did not write, and a mention newer than `seen`, their mark as the page opened (undefined until read, when no
+ * mention is new), until they open that document (`opened`).
+ */
+export function documentDots(
+  me: string,
+  proposals: readonly { documentId: string; state: string; canDecide: boolean; author: { id: string } }[],
+  mentions: readonly { id: string; updatedAt: string }[],
+  seen: string | null | undefined,
+  opened: ReadonlySet<string>,
+): Set<string> {
+  const dots = new Set<string>();
+  for (const p of proposals) if (p.state === 'pending' && p.canDecide && p.author.id !== me && p.documentId) dots.add(p.documentId);
+  if (seen !== undefined) for (const m of mentions) if (!opened.has(m.id) && changedSince(m.updatedAt, seen)) dots.add(m.id);
+  return dots;
+}
+
 /** While `looking`, moves the member's seen mark in an area of a team through its newest change. */
 export function useMarkSeen(teamId: string | undefined, area: SeenArea, looking: boolean) {
   const fresh = useAttention().get(teamId ?? '')?.[area];

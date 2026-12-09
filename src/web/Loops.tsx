@@ -17,6 +17,7 @@ import { RowsSkeleton } from './Loading.js';
 import { accountImage } from '../team-icon.js';
 import type { PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
+import { refreshAttention } from './attention.js';
 import { ActionMenu, ago, Byline, open, personName, useAgent, useRead, type MenuAction } from './common.js';
 import { useT, type PanelMessage, type Translate } from './messages.js';
 
@@ -92,6 +93,8 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
   const [list, reloadList] = useRead(() => api.team<{ loops: Summary[] }>('GET', loopPath(team), { query: { box: 'waiting' } }), [team]);
   const [drafts, reloadDrafts] = useRead(() => api.team<{ drafts: Draft[] }>('GET', draftPath(team)).then(got => got.drafts), [team]);
   const reload = () => { reloadList(); reloadDrafts(); };
+  /** After the member acted: the lists and the dots that say what waits on them. */
+  const changed = () => { reload(); void refreshAttention(); };
   // The agent keeps a draft beside this panel, which nothing tells: read again when the member comes back, and now and then.
   const fresh = useRef(reload);
   fresh.current = reload;
@@ -126,7 +129,7 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
       return undefined;
     } finally {
       setBusy('');
-      reload();
+      changed();
     }
   };
   /**
@@ -157,13 +160,13 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
       notify(t(code === 'loop_state_changed' ? 'loops.changed' : code === 'loop_draft_not_found' ? 'loops.draft.gone' : 'loops.failed'), 'danger');
     } finally {
       setBusy('');
-      reload();
+      changed();
     }
   };
   const discard = async (d: Draft) => {
     await api.team('DELETE', draftPath(team, d.id)).then(() => notify(t('loops.draft.discarded')), () => notify(t('loops.failed'), 'danger'));
     setEditing(undefined);
-    reload();
+    changed();
   };
   const bring = async (l: Summary) => {
     const got = await api.team<Detail>('GET', loopPath(team, l.id)).catch(() => undefined);

@@ -4,6 +4,7 @@ import { Badge, Button, Confirm, Icon, Input, Portal, SectionTitle, Tabs, UIRoot
 import type { PanelState } from '../panel.js';
 import { accountImage } from '../team-icon.js';
 import { api } from './api.js';
+import { refreshAttention } from './attention.js';
 import { ActionMenu, AgentSource, ago, personName, useAgent, useRead } from './common.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { dueLabel, later, loopPrompt, prepareLoopHandoff, type Draft, type Person, type Summary } from './Loops.js';
@@ -126,7 +127,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
   const run = async <T,>(work: () => Promise<T>, success?: string): Promise<T | undefined> => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setFailure(false);
-    try { const got = await work(); if (success) notify(success); refresh(); return got; }
+    try { const got = await work(); if (success) notify(success); refresh(); void refreshAttention(); return got; }
     catch { setFailure(true); notify(common('loops.failed'), 'danger'); return undefined; }
     finally { lock.current = false; setBusy(false); }
   };
@@ -170,7 +171,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
         const path = `${base}/loops/${encoded(l.id)}`;
         await api.team('POST', `${path}/${box === 'archived' ? 'restore' : 'archive'}`);
         if (box !== 'archived') notify(common('artifacts.deletedTab'), 'neutral', async () => {
-          await api.team('POST', `${path}/restore`); refresh();
+          await api.team('POST', `${path}/restore`); refresh(); void refreshAttention();
         });
       }) },
       { label: common('artifacts.deleted.purge'), danger: true, onSelect: () => setDeleting(l) },
