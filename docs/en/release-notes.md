@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Skills written for other harnesses share as they are.** A `SKILL.md`
+  whose `description` is a folded (`>`) or literal (`|`) block, or runs on
+  over indented lines, is read whole, where the panel used to show only `>`
+  and the server refused it.
 - **Stay on a version.** A card installed here offers **Stay on vN**, which
   holds this DSH at that version until you choose **Follow latest**.
 - **Sharing says what it installed.** Sharing something new says it is now on
