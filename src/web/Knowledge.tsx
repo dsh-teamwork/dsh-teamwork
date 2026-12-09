@@ -26,6 +26,7 @@ import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
+import { documentDots, refreshAttention, useAttention } from './attention.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
@@ -129,6 +130,11 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   const first = view.kind === 'home' && tree ? tree.spaces[0] : undefined;
   const currentView: View = first ? { kind: 'space', id: first.id } : view;
+  // The mentions new since the mark this page opened with keep their dot while it is open, each until it is opened.
+  const fresh = useAttention().get(team)?.knowledge;
+  const [mark, setMark] = useState<{ team: string; seen: string | null; opened: ReadonlySet<string> } | null>(null);
+  if (fresh && mark?.team !== team) setMark({ team, seen: fresh.seen, opened: new Set() });
+  else if (mark && currentView.kind === 'document' && !mark.opened.has(currentView.id)) setMark({ ...mark, opened: new Set([...mark.opened, currentView.id]) });
 
   const openDocument = currentView.kind === 'document' && tree ? findDocument(tree, currentView.id) : null;
   const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
@@ -152,7 +158,8 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
     </div>;
   }
 
-  const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting, sync, mentions: mentions?.documents ?? [], reloadMentions };
+  const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
+    dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], mentions?.documents ?? [], mark?.team === team ? mark.seen : undefined, mark?.opened ?? new Set()) };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
     : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} headerActionsTarget={headerActionsTarget} />
@@ -189,9 +196,11 @@ interface Ctx {
   sync(): Promise<unknown>;
   mentions: Found[];
   reloadMentions(): void;
+  /** The documents that carry the amber dot (`documentDots`). */
+  dots: ReadonlySet<string>;
 }
 
-const hasAttention = (ctx: Ctx, id: string) => ctx.mentions.some(d => d.id === id) || ctx.pending.some(p => p.documentId === id);
+const hasAttention = (ctx: Ctx, id: string) => ctx.dots.has(id);
 
 /** A document's own icon everywhere a document is listed, with the same neutral fallback. */
 export function KnowledgeGlyph({ icon }: { icon: string }) {

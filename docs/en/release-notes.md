@@ -1,5 +1,13 @@
 # Release notes
 
+## Unreleased
+
+- **Dots clear when you have dealt with them.** After you answer, close or
+  claim a loop, send a draft, or decide or withdraw a proposal, the panel's
+  dots and DSH's sidebar update at once. In the Knowledge tree, a document is
+  marked only for a proposal you can decide (not your own) or a mention newer
+  than your last look, and that mark goes once you open the document.
+
 ## 0.30.3
 
 - **Amber dots show what waits on you.** The panel's **Loops**, **Artifacts**,
