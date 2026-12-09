@@ -38,6 +38,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
     removeBundle: vi.fn(async (_name: string) => ({ application: 'applied' })),
+    setBundleEnabled: vi.fn(async (_name: string, _enabled: boolean) => ({ application: 'applied' })),
   };
   const routes = new Map<string, FetchRoute>();
   const cleanup: Array<() => unknown> = [];
@@ -118,6 +119,14 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect((await removed.json()).message).toBe('Uninstalled from this DSH.');
     manager.listBundles.mockClear();
     expect(manager.removeBundle.mock.calls).toEqual([['team-installed']]);
+    // Turning a bundle on or off reaches only a third-party bundle of this profile.
+    const toggle = (body: unknown) => routes.get('/api/teamwork/plugin-enabled')!.fetch(new Request('http://localhost/api/teamwork/plugin-enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    for (const body of [{ name: '@dsh-teamwork/dsh-teamwork', enabled: false }, { name: 'not-installed', enabled: false }, { name: 'fixture', enabled: 'no' }])
+      expect((await toggle(body)).status).toBe(400);
+    expect(manager.setBundleEnabled).not.toHaveBeenCalled();
+    expect(await (await toggle({ name: 'fixture', enabled: false })).json()).toEqual({ message: 'Disabled.' });
+    expect(manager.setBundleEnabled.mock.calls).toEqual([['fixture', false]]);
+    manager.listBundles.mockClear();
     // Withdrawing reaches the server only for a plugin the member shared: the route would delete an admin's target.
     const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);
     const profile = vi.spyOn(TeamworkClient.prototype, 'profile').mockResolvedValue({ id: 'me' } as Awaited<ReturnType<TeamworkClient['profile']>>);
@@ -170,8 +179,8 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     }));
     expect(local.status).toBe(200);
     expect(await local.json()).toEqual([
-      { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false },
-      { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true },
+      { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false, enabled },
+      { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true, enabled },
     ]);
     const localPresets = await routes.get('/api/teamwork/local-presets')!.fetch(new Request('http://localhost/api/teamwork/local-presets', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',

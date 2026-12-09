@@ -53,6 +53,8 @@ export interface PanelLocalPlugin {
   shareable: boolean;
   /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
   fromTeamwork: boolean;
+  /** Enabled in DSH, so its contributions load. */
+  enabled: boolean;
   /** Its icon as DSH reads it from the package, an image data URL. */
   icon?: string;
 }
@@ -508,6 +510,8 @@ export interface PanelOps {
   uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
   /** Withdraws a plugin the member shared from the team; anyone's install of it stays. Someone else's is refused. */
   withdrawPlugin(teamId: string, id: string): Promise<string>;
+  /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
+  setPluginEnabled(name: string, enabled: boolean): Promise<string>;
   /** Readable plugins installed in this profile, without local paths. */
   localPlugins(): Promise<PanelLocalPlugin[]>;
   /** Pack and inspect one installed version; no bytes leave this computer. */
@@ -748,6 +752,10 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       body.id === null || body.id === undefined ? null : text(body.id, 'field.plugin'),
       text(body.name, 'field.plugin'),
     ) })),
+    post('plugin-enabled', async (body) => {
+      if (typeof body.enabled !== 'boolean') throw new Error(say('request.invalid'));
+      return { message: await ops.setPluginEnabled(text(body.name, 'field.plugin'), body.enabled) };
+    }),
     post('withdraw-plugin', async (body) => ({ message: await ops.withdrawPlugin(text(body.teamId, 'field.team'), text(body.id, 'field.plugin')) })),
     post('prepare-share', (body) => ops.preparePluginShare(text(body.teamId, 'field.team'), text(body.name, 'field.plugin'), text(body.version, 'field.version'))),
     post('share-plugin', (body) => {

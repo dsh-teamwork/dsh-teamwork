@@ -10,7 +10,7 @@
   to drop only the install record and leave the plugin running. A plugin you
   shared says **Shared by you** and can be **withdrawn** from the panel.
   **Local plugins** lists every plugin in this profile and whether it is in
-  the team, with **Share to team**, **Update in team** when your local version
+  the team, with a switch to turn it on or off, **Share to team**, **Update in team** when your local version
   is newer, **Share again** after a withdrawal, and **Uninstall**. A plugin
   you shared is no longer offered for sharing again, and the per-row "Managed
   in DSH's plugin manager" note is gone.

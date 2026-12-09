@@ -138,8 +138,8 @@ test('offers local preset sharing with the same inline preview as plugins', asyn
 
 test('hides sharing for Teamwork-installed plugins but keeps it for manual installs', async () => {
   vi.mocked(api.localPlugins).mockResolvedValue([
-    { name: 'team-plugin', title: 'Team plugin', version: '1.0.0', description: '', shareable: false, fromTeamwork: true },
-    { name: 'manual-plugin', title: 'Manual plugin', version: '1.0.0', description: '', shareable: true, fromTeamwork: false },
+    { name: 'team-plugin', title: 'Team plugin', version: '1.0.0', description: '', shareable: false, fromTeamwork: true, enabled: true },
+    { name: 'manual-plugin', title: 'Manual plugin', version: '1.0.0', description: '', shareable: true, fromTeamwork: false, enabled: false },
   ]);
   await mount();
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -149,6 +149,9 @@ test('hides sharing for Teamwork-installed plugins but keeps it for manual insta
   const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('上传到团队'));
   expect(share).toHaveLength(1);
   expect(share[0].closest('.twui-item')?.textContent).toContain('Manual plugin');
+  // Every local row turns its plugin on or off.
+  const switches = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
+  expect(switches.map(s => [s.getAttribute('aria-label'), s.getAttribute('aria-checked')])).toEqual([['启用 Team plugin', 'true'], ['启用 Manual plugin', 'false']]);
 });
 
 test('a slow profile never redirects someone who already opened the phone page', async () => {

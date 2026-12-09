@@ -173,7 +173,7 @@ name, installs nowhere, and the team's admins may recommend it.
   **Withdraw**: whoever installed it keeps it, and nobody can install it until
   you share it again. **Local plugins** is every third-party bundle in this
   profile, excluding Teamwork itself, saying whether it is in the team, with
-  **Uninstall** and, for one you may share, **Share to team**, **Update in
+  a switch that turns it on or off, **Uninstall** and, for one you may share, **Share to team**, **Update in
   team** (a newer version than the one you shared) or **Share again** (one you
   withdrew). A bundle installed from Teamwork's own archive cache, or one
   somebody else shared, is never offered for sharing.

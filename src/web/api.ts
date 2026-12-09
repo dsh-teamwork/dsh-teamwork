@@ -102,6 +102,7 @@ export const api = {
   install: (id: string, version: string) => call<{ message: string }>('install', { id, version }),
   localPlugins: () => call<PanelLocalPlugin[]>('local-plugins'),
   uninstallPlugin: (teamId: string | null, id: string | null, name: string) => call<{ message: string }>('uninstall-plugin', { teamId, id, name }),
+  setPluginEnabled: (name: string, enabled: boolean) => call<{ message: string }>('plugin-enabled', { name, enabled }),
   withdrawPlugin: (teamId: string, id: string) => call<{ message: string }>('withdraw-plugin', { teamId, id }),
   prepareShare: (teamId: string, name: string, version: string) => call<PanelSharePreview>('prepare-share', { teamId, name, version }),
   sharePlugin: (input: PanelShareInput) => call<PanelShareResult>('share-plugin', { ...input }),

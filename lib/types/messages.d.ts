@@ -60,6 +60,9 @@ declare const en: {
     'uninstall.done': string;
     'uninstall.restart': string;
     'uninstall.pick': string;
+    'enabled.on': string;
+    'enabled.off': string;
+    'enabled.restart': string;
     'withdraw.done': string;
     'withdraw.notMine': string;
     'share.changed': string;

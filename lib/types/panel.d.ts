@@ -48,6 +48,8 @@ export interface PanelLocalPlugin {
     shareable: boolean;
     /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
     fromTeamwork: boolean;
+    /** Enabled in DSH, so its contributions load. */
+    enabled: boolean;
     /** Its icon as DSH reads it from the package, an image data URL. */
     icon?: string;
 }
@@ -648,6 +650,8 @@ export interface PanelOps {
     uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
     /** Withdraws a plugin the member shared from the team; anyone's install of it stays. Someone else's is refused. */
     withdrawPlugin(teamId: string, id: string): Promise<string>;
+    /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
+    setPluginEnabled(name: string, enabled: boolean): Promise<string>;
     /** Readable plugins installed in this profile, without local paths. */
     localPlugins(): Promise<PanelLocalPlugin[]>;
     /** Pack and inspect one installed version; no bytes leave this computer. */

@@ -1578,7 +1578,7 @@ function PluginsPage({ team, teamName, server, plugins, query, run }: {
       {catalog === null ? <Notice tone="warning">{t('more.failed')}</Notice>
         : !cards.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.team.empty')}</p>
         : <div className="twui-plugin-grid">{cards.map(item => (
-          <PluginCard key={item.id} item={item} local={locals?.find(l => l.name === item.package)} state={plugins.find(p => p.id === item.id)}
+          <PluginCard key={item.id} item={item} local={locals?.find(l => l.name === item.package)}
             team={team} teamName={teamName} server={server} run={act} />
         ))}</div>}
     </section>
@@ -1613,9 +1613,9 @@ function UninstallPlugin({ name, version, item, team, run, onDone }: {
   />;
 }
 
-/** One team plugin: who shared it, how many use it, what this DSH has of it, and installing, uninstalling or withdrawing. */
-function PluginCard({ item, local, state, team, teamName, server, run }: {
-  item: PanelCatalogItem; local?: PanelLocalPlugin; state?: PanelPlugin; team: string; teamName: string; server: string; run: Run;
+/** One team plugin: who shared it, how many use it, whether this DSH has it (on or off is the local row's), and installing, uninstalling or withdrawing. */
+function PluginCard({ item, local, team, teamName, server, run }: {
+  item: PanelCatalogItem; local?: PanelLocalPlugin; team: string; teamName: string; server: string; run: Run;
 }) {
   const t = useT();
   const [step, setStep] = useState<'install' | 'uninstall' | 'withdraw' | null>(null);
@@ -1657,7 +1657,6 @@ function PluginCard({ item, local, state, team, teamName, server, run }: {
               ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
               : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
             : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
-          {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
         </div>
         <div className="twui-plugin-card-actions">
           {item.mine && !item.withdrawn && <Button variant="ghost" size="sm" onClick={() => setStep('withdraw')}>{t('plugins.withdraw')}</Button>}
@@ -1704,6 +1703,7 @@ function LocalPluginRow({ local, item, state, team, teamName, run }: {
 }) {
   const t = useT();
   const [step, setStep] = useState<'uninstall' | 'share' | null>(null);
+  const [toggling, setToggling] = useState(false);
   const shareable = !local.fromTeamwork && (!item || item.mine);
   // Only a newer local version is offered as the entry's next one; an older one is the member's to update locally.
   const newer = !!item && local.version.localeCompare(item.packageVersion ?? '', undefined, { numeric: true }) > 0;
@@ -1719,12 +1719,14 @@ function LocalPluginRow({ local, item, state, team, teamName, run }: {
           : item ? <Badge>{t('plugins.inTeam')}</Badge>
           : local.fromTeamwork ? <Badge>{t('local.fromTeamwork')}</Badge>
           : <Badge>{t('plugins.unshared')}</Badge>}
-        {state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
+        {state?.state === 'failed' && <Badge tone={pluginText.failed[1]}>{t(pluginText.failed[0])}</Badge>}
         {offer && !local.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
       </>}
       actions={!step && <>
         {offer && <Button size="sm" icon="plus" disabled={!local.shareable} onClick={() => setStep('share')}>{t(offer)}</Button>}
         <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>
+        <Switch checked={local.enabled} label={t('plugins.enabled', { name: local.title })} disabled={toggling}
+          onChange={enabled => { setToggling(true); void run(() => api.setPluginEnabled(local.name, enabled), result => result.message).finally(() => setToggling(false)); }} />
       </>}
     >
       {step === 'uninstall' && <UninstallPlugin name={local.name} version={local.version} item={item} team={team} run={run} onDone={() => setStep(null)} />}
