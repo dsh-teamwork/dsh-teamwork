@@ -28,7 +28,7 @@ describe('native preset conversion', () => {
       kind: 'preset', name: 'Deputy',
       data: {
         description: 'Gets work done', systemPrompt: 'My role', outputDescription: '', instructions: '',
-        requiredTools: [], optionalTools: [], pluginDependencies: [],
+        requiredTools: [], optionalTools: [],
       },
     });
   });

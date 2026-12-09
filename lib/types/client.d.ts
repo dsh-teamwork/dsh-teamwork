@@ -23,19 +23,6 @@ export declare const snapshotSchema: z.ZodObject<{
             admin: "admin";
             member: "member";
         }>;
-        pluginVersions: z.ZodOptional<z.ZodArray<z.ZodObject<{
-            configId: z.ZodString;
-            name: z.ZodString;
-            data: z.ZodObject<{
-                packageId: z.ZodOptional<z.ZodString>;
-                sha256: z.ZodOptional<z.ZodString>;
-                package: z.ZodString;
-                version: z.ZodString;
-                providesTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                description: z.ZodDefault<z.ZodString>;
-                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
-            }, z.core.$strip>;
-        }, z.core.$strip>>>;
         configs: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
             kind: z.ZodLiteral<"model">;
             modelId: z.ZodString;
@@ -67,10 +54,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 description: z.ZodOptional<z.ZodString>;
                 instructions: z.ZodOptional<z.ZodString>;
                 outputDescription: z.ZodOptional<z.ZodString>;
-                pluginDependencies: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    pluginConfigId: z.ZodString;
-                    version: z.ZodString;
-                }, z.core.$strip>>>;
                 requiredTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 optionalTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 systemPrompt: z.ZodDefault<z.ZodString>;
@@ -167,10 +150,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         description?: string | undefined;
         instructions?: string | undefined;
         outputDescription?: string | undefined;
-        pluginDependencies?: {
-            pluginConfigId: string;
-            version: string;
-        }[] | undefined;
         requiredTools?: string[] | undefined;
         optionalTools?: string[] | undefined;
         sandbox?: "read-only" | undefined;
@@ -281,10 +260,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             description?: string | undefined;
             instructions?: string | undefined;
             outputDescription?: string | undefined;
-            pluginDependencies?: {
-                pluginConfigId: string;
-                version: string;
-            }[] | undefined;
             requiredTools?: string[] | undefined;
             optionalTools?: string[] | undefined;
             sandbox?: "read-only" | undefined;
@@ -347,19 +322,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         updatedAt?: string | undefined;
     })[];
     teamIcon?: string | null | undefined;
-    pluginVersions?: {
-        configId: string;
-        name: string;
-        data: {
-            package: string;
-            version: string;
-            description: string;
-            packageId?: string | undefined;
-            sha256?: string | undefined;
-            providesTools?: string[] | undefined;
-            icon?: string | undefined;
-        };
-    }[] | undefined;
 } | undefined;
 /**
  * A server address as the plugin stores and calls it: https anywhere, plain http only on
@@ -700,10 +662,6 @@ export declare class TeamworkClient {
                     description?: string | undefined;
                     instructions?: string | undefined;
                     outputDescription?: string | undefined;
-                    pluginDependencies?: {
-                        pluginConfigId: string;
-                        version: string;
-                    }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
                     sandbox?: "read-only" | undefined;
@@ -766,19 +724,6 @@ export declare class TeamworkClient {
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
-            pluginVersions?: {
-                configId: string;
-                name: string;
-                data: {
-                    package: string;
-                    version: string;
-                    description: string;
-                    packageId?: string | undefined;
-                    sha256?: string | undefined;
-                    providesTools?: string[] | undefined;
-                    icon?: string | undefined;
-                };
-            }[] | undefined;
         }[];
     }>;
     private syncOnce;
@@ -813,10 +758,6 @@ export declare class TeamworkClient {
                     description?: string | undefined;
                     instructions?: string | undefined;
                     outputDescription?: string | undefined;
-                    pluginDependencies?: {
-                        pluginConfigId: string;
-                        version: string;
-                    }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
                     sandbox?: "read-only" | undefined;
@@ -879,19 +820,6 @@ export declare class TeamworkClient {
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
-            pluginVersions?: {
-                configId: string;
-                name: string;
-                data: {
-                    package: string;
-                    version: string;
-                    description: string;
-                    packageId?: string | undefined;
-                    sha256?: string | undefined;
-                    providesTools?: string[] | undefined;
-                    icon?: string | undefined;
-                };
-            }[] | undefined;
         }[];
     } | undefined>;
     platformCredential(): string;
@@ -938,10 +866,6 @@ export declare class TeamworkClient {
                     description?: string | undefined;
                     instructions?: string | undefined;
                     outputDescription?: string | undefined;
-                    pluginDependencies?: {
-                        pluginConfigId: string;
-                        version: string;
-                    }[] | undefined;
                     requiredTools?: string[] | undefined;
                     optionalTools?: string[] | undefined;
                     sandbox?: "read-only" | undefined;
@@ -1004,19 +928,6 @@ export declare class TeamworkClient {
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
-            pluginVersions?: {
-                configId: string;
-                name: string;
-                data: {
-                    package: string;
-                    version: string;
-                    description: string;
-                    packageId?: string | undefined;
-                    sha256?: string | undefined;
-                    providesTools?: string[] | undefined;
-                    icon?: string | undefined;
-                };
-            }[] | undefined;
         }[];
     } | undefined;
     /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
@@ -1051,6 +962,7 @@ export declare class TeamOverlay {
     apply(snapshot?: Snapshot): Promise<void>;
     private reconcile;
 }
+/** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */
 export declare function pinnedPlugin(snapshot: Snapshot | undefined, id: string, version: string): Extract<TeamConfig, {
     kind: 'plugin';
 }> | undefined;

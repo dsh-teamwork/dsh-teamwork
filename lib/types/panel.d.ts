@@ -251,7 +251,6 @@ export interface PanelPreset {
         required: boolean;
         state: ToolState;
     }>;
-    plugins: PanelPlugin[];
 }
 /**
  * The outbound link to the hosted mobile relay (`src/relay.ts`). `off`: not

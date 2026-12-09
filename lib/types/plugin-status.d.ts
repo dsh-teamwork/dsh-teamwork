@@ -1,4 +1,4 @@
-export type PluginState = 'missing' | 'disabled' | 'version-mismatch' | 'failed' | 'pending' | 'ready' | 'unknown' | 'catalog-changed';
+export type PluginState = 'missing' | 'disabled' | 'version-mismatch' | 'failed' | 'pending' | 'ready' | 'unknown';
 export declare function pluginState(expected: string, bundle: {
     version?: string;
     availability: string;

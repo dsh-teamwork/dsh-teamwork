@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A team preset depends on no plugin, skill or MCP server** (platform ADR
+  0104): it is a prompt and the tools it asks for, over your own DSH. A preset
+  no longer waits on a plugin, its details list none, the phone's preset list
+  no longer sends `dependencies` or the `missing_plugins` block, and
+  `/teamwork plugins` takes no preset: it lists the team's plugins on this DSH.
+  Install plugins, skills and MCP servers on their own pages.
+
 - The panel gives **Presets**, **Plugins**, **Skills** and **MCP servers** a
   page each, in that order, in place of one page with tabs. Nothing but the
   team assistant reaches this DSH until you install it here. Share a skill

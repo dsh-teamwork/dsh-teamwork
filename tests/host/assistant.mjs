@@ -78,7 +78,7 @@ export function apply(ctx) {
         agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
         calls: [{
           type: 'tool-call', id: `publish-${name}`, name: 'teamwork_share_preset',
-          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [], pluginDependencies: [] } }, baseVersion: 0 }),
+          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [] } }, baseVersion: 0 }),
         }],
       }));
       try {

@@ -20,14 +20,13 @@ const icon = z.string().regex(itemIcon).optional().catch(undefined);
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default(''), icon });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
 // so the cached snapshot draws each team as the web console does. Absent or null is the background its id picks.
-const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
+const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), configs: z.array(z.discriminatedUnion('kind', [
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
   // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
   z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
   // A preset names no model, as DSH's own agent presets do (platform ADR 0079): the session chooses its model.
   z.object({ ...common, kind: z.literal('preset'), data: z.object({
     avatar: z.string().optional(), description: z.string().optional(), instructions: z.string().optional(), outputDescription: z.string().optional(),
-    pluginDependencies: z.array(z.object({pluginConfigId:z.string().min(1),version:z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/)})).max(30).optional(),
     requiredTools: z.array(z.string().min(1)).optional(), optionalTools: z.array(z.string().min(1)).optional(),
     systemPrompt: z.string().default(''),
     // A preset may start its sessions in DSH's read-only sandbox; a mode this plugin does not know is dropped.
@@ -70,7 +69,7 @@ export const findConfig = (snapshot: Snapshot | undefined, id: string) => allCon
 /** A team's model by the id DSH selects it by. */
 export const teamModel = (snapshot: Snapshot | undefined, teamId: string, modelId: string) =>
   snapshot?.teams.find(team => team.teamId === teamId)?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && c.modelId === modelId);
-export const teamOf = (snapshot: Snapshot | undefined, configId: string) => snapshot?.teams.find(team => team.configs.some(c => c.id === configId) || team.pluginVersions?.some(p=>p.configId===configId));
+export const teamOf = (snapshot: Snapshot | undefined, configId: string) => snapshot?.teams.find(team => team.configs.some(c => c.id === configId));
 /**
  * A server address as the plugin stores and calls it: https anywhere, plain http only on
  * this machine, no query or fragment, no trailing slash. Throws a message for the member.
@@ -742,12 +741,10 @@ export class TeamOverlay {
   }
 }
 
+/** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */
 export function pinnedPlugin(snapshot:Snapshot|undefined,id:string,version:string):Extract<TeamConfig,{kind:'plugin'}>|undefined {
- const team=snapshot?.teams.find(t=>t.configs.some(c=>c.id===id)||t.pluginVersions?.some(p=>p.configId===id));
- const current=team?.configs.find(c=>c.id===id&&c.kind==='plugin');
- if(current?.kind==='plugin'&&current.data.version===version)return current;
- const old=team?.pluginVersions?.find(p=>p.configId===id&&p.data.version===version);
- return old ? {id,kind:'plugin',name:old.name,version:1,data:old.data} : undefined;
+ const current=snapshot?.teams.flatMap(t=>t.configs).find(c=>c.id===id&&c.kind==='plugin');
+ return current?.kind==='plugin'&&current.data.version===version ? current : undefined;
 }
 /**
  * The name of the team model that cannot run here for want of its `contextWindow`. Without it the adapter cannot

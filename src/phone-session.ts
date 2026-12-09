@@ -2,7 +2,7 @@
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
 
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'missing_plugins' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export class PhoneSessionError extends Error {
   constructor(readonly code: PhoneFailure, message: string = code) { super(message); }
 }
@@ -31,8 +31,8 @@ export function phonePresets(state: PanelState, roster: { id: string; name?: str
     return {
       id: row.id, name: team?.name ?? row.name ?? row.id, description: row.description ?? '', isDefault: row.isDefault,
       ...(team ? { teamId: team.teamId, teamName: team.teamName, version: team.version, ...(team.avatar ? { avatar: team.avatar } : {}) } : {}),
-      blocked: row.broken ? 'preset_unavailable' : team?.plugins.some(plugin => plugin.state !== 'ready') ? 'missing_plugins' : team?.tools.some(tool => tool.required && tool.state === 'missing') ? 'missing_tools' : null,
-      tools: team?.tools ?? [], dependencies: team?.plugins.map(plugin => ({ name: plugin.name, version: plugin.version, state: plugin.state })) ?? [],
+      blocked: row.broken ? 'preset_unavailable' : team?.tools.some(tool => tool.required && tool.state === 'missing') ? 'missing_tools' : null,
+      tools: team?.tools ?? [],
     };
   });
 }

@@ -137,8 +137,9 @@ use a new session to adopt an update. A restart cannot promise to reconstruct a
 deleted old preset: a version mismatch blocks team inference and gives recovery
 guidance.
 
-Required tools and pinned plugin dependencies must be available. Optional
-missing tools are warnings. A registered tool still follows DSH's authorization
+Required tools must be available; optional missing tools are warnings. A team
+preset depends on no plugin, skill or MCP server: install those on their own
+pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
 names no model, as DSH's own presets do: choosing one keeps the session's model.
 
@@ -396,7 +397,7 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | `/teamwork new <id>` | Create a session from the latest preset without starting a task. |
 | `/teamwork use <id>` | Select a team resource in a blank session. |
 | `/teamwork tools` | Inspect visible tool names and conditions. |
-| `/teamwork plugins [presetId]` | Check published plugin dependencies. |
+| `/teamwork plugins` | Check how the team's plugins stand on this DSH. |
 | `/teamwork install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |
 | `/teamwork session [check]` | Inspect session state; `check` refreshes team access/readiness. |
 | `/teamwork continue <instruction>` | Send follow-up input after readiness checks. |

@@ -47,11 +47,10 @@ test('preset stamps live in a file of the plugin, survive a restart, and never i
   expect(third.get('s1')).toBeNull();
 });
 
-test('a preset pin resolves its approved historical plugin rather than the live catalog',()=>{
- const snapshot=snapshotSchema.parse({teams:[{teamId:'t',teamName:'T',role:'member',configs:[{id:'p',kind:'plugin',name:'Tool',version:2,data:{package:'tool',version:'2.0.0'}}],pluginVersions:[{configId:'p',name:'Tool',data:{package:'tool',version:'1.0.0'}}]}]});
- expect(pinnedPlugin(snapshot,'p','1.0.0')?.data.version).toBe('1.0.0');
+test('an install confirms the plugin at the version the team pins now, never another', () => {
+ const snapshot=snapshotSchema.parse({teams:[{teamId:'t',teamName:'T',role:'member',configs:[{id:'p',kind:'plugin',name:'Tool',version:2,data:{package:'tool',version:'2.0.0'}}]}]});
  expect(pinnedPlugin(snapshot,'p','2.0.0')?.data.version).toBe('2.0.0');
- expect(pinnedPlugin(snapshot,'p','3.0.0')).toBeUndefined();
+ expect(pinnedPlugin(snapshot,'p','1.0.0')).toBeUndefined();
 });
 
 test('a read-only preset starts its session read-only once, and a later version leaves the member\'s choice', () => {

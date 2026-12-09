@@ -246,7 +246,6 @@ export interface PanelPreset {
   assistant: boolean;
   /** Checked against the current session; `unknown` without one. */
   tools: Array<{ name: string; required: boolean; state: ToolState }>;
-  plugins: PanelPlugin[];
 }
 
 /**

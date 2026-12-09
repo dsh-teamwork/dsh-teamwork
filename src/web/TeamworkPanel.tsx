@@ -45,7 +45,6 @@ const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   failed: ['plugin.failed', 'danger'],
   pending: ['plugin.pending', 'warning'],
   unknown: ['plugin.unknown', 'neutral'],
-  'catalog-changed': ['plugin.catalogChanged', 'warning'],
 };
 const toolText: Record<ToolState, [PanelMessage, Tone]> = {
   available: ['tool.available', 'success'],
@@ -56,7 +55,6 @@ const toolText: Record<ToolState, [PanelMessage, Tone]> = {
 
 const host = (server: string) => server.replace(/^https?:\/\//, '');
 const missingTools = (preset: PanelPreset) => preset.tools.filter((t) => t.required && (t.state === 'missing' || t.state === 'unknown'));
-const pluginsNotReady = (preset: PanelPreset) => preset.plugins.filter((p) => p.state !== 'ready');
 const role = (t: Translate, value: 'admin' | 'member') => t(value === 'admin' ? 'common.admin' : 'common.member');
 
 /** An error's words for the member: the host words its own; a request that never reached it is worded here. */
@@ -639,7 +637,7 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
     </div>
     {tab === 'presets' && assistants.map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
     <div className="twui-resource-list" key={`${team}:${tab}`}>
-      {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} onInstall={() => setTab('plugins')} />)}
+      {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} />)}
       {tab === 'plugins' && (listed as PanelPlugin[]).map(p => <PluginItem key={p.id} plugin={p} run={run} />)}
       {tab === 'skills' && (listed as PanelSkill[]).map(s => <SkillItem key={s.id} skill={s} run={run} />)}
       {tab === 'mcp' && <McpServers key={`mcp:${team}`} team={team} query={query} run={run} />}
@@ -1285,12 +1283,9 @@ function Budget({ budget, spent }: { budget: PanelSummary['budget']; spent: stri
 /** What stops a preset from starting a session. */
 function presetState(t: Translate, preset: PanelPreset, state: PanelState) {
   const missing = missingTools(preset);
-  const plugins = pluginsNotReady(preset);
   const list = (names: string[]) => names.join(t('list.separator'));
-  const blocked = plugins.length ? t('preset.pluginsNotReady', { plugins: list(plugins.map((p) => p.name)) })
-    : missing.length && state.session ? t('preset.toolsMissing', { tools: list(missing.map((x) => x.name)) })
-    : undefined;
-  return { missing, plugins, blocked };
+  const blocked = missing.length && state.session ? t('preset.toolsMissing', { tools: list(missing.map((x) => x.name)) }) : undefined;
+  return { missing, blocked };
 }
 
 /**
@@ -1400,10 +1395,10 @@ function AssistantItem({ preset, state, dsh }: { preset: PanelPreset; state: Pan
   );
 }
 
-function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPreset; state: PanelState; dsh: Host; run: Run; onInstall(): void }) {
+function PresetItem({ preset, state, dsh, run }: { preset: PanelPreset; state: PanelState; dsh: Host; run: Run }) {
   const t = useT();
   const [expanded, setExpanded] = useState(false);
-  const { missing, plugins, blocked } = presetState(t, preset, state);
+  const { missing, blocked } = presetState(t, preset, state);
   return (
     <Item
       media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
@@ -1422,12 +1417,7 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
           {preset.updatedAt && <span className="twui-subtle">{ago(t, preset.updatedAt)}</span>}
         </>
       }
-      notice={blocked ? (
-        <div className="twui-row" style={{ gap: 6 }}>
-          <Notice tone="warning">{blocked}</Notice>
-          {plugins.length > 0 && <button type="button" className="twui-link" style={{ fontSize: 12 }} onClick={onInstall}>{t('preset.goInstall')}</button>}
-        </div>
-      ) : undefined}
+      notice={blocked ? <Notice tone="warning">{blocked}</Notice> : undefined}
     >
       {expanded && (
         <ItemBody>
@@ -1439,9 +1429,6 @@ function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPrese
                 </Badge>
               ))}</span>
             ) : t('preset.noTools')],
-            [t('preset.plugins'), preset.plugins.length ? (
-              <span className="twui-row" style={{ gap: 6 }}>{preset.plugins.map((p) => <Badge key={p.id} tone={pluginText[p.state][1]}>{p.name} @{p.version} · {t(pluginText[p.state][0])}</Badge>)}</span>
-            ) : t('preset.noPlugins')],
             [t('preset.version'), t('preset.versionValue', { version: preset.version })],
           ]} />
           <p className="twui-subtle">{t('preset.toolsNote')}</p>

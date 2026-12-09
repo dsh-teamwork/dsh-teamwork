@@ -10,14 +10,14 @@ import { recordDownload } from '../src/package-archives.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
-test('a panel request reads one inventory for every preset and sees changes on the next request', async () => {
+test('a panel request reads the plugin inventory once and sees changes on the next request', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-panel-'));
   const cachePath = join(dir, 'cache.json');
   const teamworkArchive = `file:${join(dir, 'teamwork-packages', `${'a'.repeat(64)}.tgz`)}`;
   const configs = [
     { id: 'plugin', kind: 'plugin', name: 'Plugin', version: 1, data: { package: 'fixture', version: '1.0.0' } },
     ...Array.from({ length: 8 }, (_, i) => ({ id: `preset-${i}`, kind: 'preset', name: `Preset ${i}`, version: 1,
-      data: { provider: 'fixture', model: 'model', pluginDependencies: [{ pluginConfigId: 'plugin', version: '1.0.0' }] } })),
+      data: { provider: 'fixture', model: 'model' } })),
   ];
   const snapshot = { teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] };
   await writeFile(cachePath, JSON.stringify(snapshot));
@@ -98,11 +98,12 @@ test('a panel request reads one inventory for every preset and sees changes on t
     expect((await setWorkspace({ teamId: 'other', path: started })).status).toBe(400);
     expect((await setWorkspace({ teamId: 'team', path: started })).status).toBe(200);
     expect(first.presets).toHaveLength(8);
-    expect(first.presets.every(p => p.plugins[0].state === 'ready')).toBe(true);
+    expect(first.presets.every(p => !('plugins' in p))).toBe(true);
+    expect(first.plugins.map(p => p.state)).toEqual(['ready']);
     expect(manager.listBundles).toHaveBeenCalledTimes(1);
     expect(manager.listPlugins).toHaveBeenCalledTimes(1);
     enabled = false;
-    expect((await read()).presets.every(p => p.plugins[0].state === 'disabled')).toBe(true);
+    expect((await read()).plugins.map(p => p.state)).toEqual(['disabled']);
     expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
     const closeChannels = vi.spyOn(PhoneSecurity.prototype, 'reset');

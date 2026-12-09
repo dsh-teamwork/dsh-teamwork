@@ -1,7 +1,7 @@
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'missing_plugins' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export declare class PhoneSessionError extends Error {
     readonly code: PhoneFailure;
     constructor(code: PhoneFailure, message?: string);
@@ -45,11 +45,6 @@ export declare function phonePresets(state: PanelState, roster: {
         name: string;
         required: boolean;
         state: import("./panel.js").ToolState;
-    }[];
-    dependencies: {
-        name: string;
-        version: string;
-        state: import("./plugin-status.js").PluginState;
     }[];
     avatar?: string | undefined;
     teamId?: string | undefined;

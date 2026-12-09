@@ -63,13 +63,11 @@ const filterSchema = {
 };
 /** The tools DSH registers by these names; a preset may also name a plugin's. */
 const HOST_TOOLS = 'read, write, edit, apply_patch, glob, grep, bash, web_search, web_fetch, todo_write, ask_user_question, skill';
-/** One of the team's items at one version (AssetRef in api/openapi.yaml). */
-const assetRef = { type: 'object', required: ['configId', 'version'], additionalProperties: false, properties: { configId: { type: 'string' }, version: { type: 'integer', minimum: 1 } } };
 /** A preset as the server stores it, typed so a model writes arrays as arrays (PresetData in api/openapi.yaml). */
 const presetData = {
   type: 'object',
   additionalProperties: false,
-  description: "No model: as with DSH's own presets, a session chooses its model apart from its preset.",
+  description: "No model: as with DSH's own presets, a session chooses its model apart from its preset. No plugin, skill or MCP server either: a preset depends on none (platform ADR 0104).",
   properties: {
     description: { type: 'string', description: 'One line shown in the preset list' },
     systemPrompt: { type: 'string', description: 'Persona, method and deliverable, in the language the team works in' },
@@ -77,19 +75,7 @@ const presetData = {
     instructions: { type: 'string', description: 'Notes for people; never sent to the model' },
     requiredTools: { type: 'array', items: { type: 'string' }, description: `Tools it cannot work without. DSH's: ${HOST_TOOLS}` },
     optionalTools: { type: 'array', items: { type: 'string' } },
-    pluginDependencies: {
-      type: 'array',
-      items: {
-        type: 'object',
-        required: ['pluginConfigId', 'version'],
-        additionalProperties: false,
-        properties: { pluginConfigId: { type: 'string' }, version: { type: 'string' } },
-      },
-    },
     avatar: { type: 'string', description: "Keep the one it has; omit it for a new preset and clients pick one" },
-    // Kept through an update: what configs returned goes back with the change made.
-    skills: { type: 'array', items: assetRef, description: 'Team skills it brings, as configs returned them' },
-    mcpServers: { type: 'array', items: assetRef, description: 'Team MCP servers it brings, as configs returned them' },
     sandbox: { type: 'string', enum: ['read-only'], description: 'Its sessions start read-only; keep it when configs returned it' },
   },
 };
@@ -148,7 +134,6 @@ export function nativePresetDraft(local: NativePresetDefinition, host: NativePre
       instructions: '',
       requiredTools: [],
       optionalTools: [],
-      pluginDependencies: [],
     },
   };
 }
@@ -585,8 +570,7 @@ export function registerAssistantTools(
         .parse(input);
       const team = client.current()?.teams.find((t) => t.teamId === teamId);
       if (
-        !team?.configs.some((c) => c.id === id && c.kind === 'plugin') &&
-        !team?.pluginVersions?.some((c) => c.configId === id)
+        !team?.configs.some((c) => c.id === id && c.kind === 'plugin')
       )
         throw Error('Choose a plugin in this team');
       return { teamId, result: await install(id, version) };

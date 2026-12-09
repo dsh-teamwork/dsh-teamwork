@@ -21,7 +21,6 @@ export declare function nativePresetDraft(local: NativePresetDefinition, host: N
         instructions: string;
         requiredTools: never[];
         optionalTools: never[];
-        pluginDependencies: never[];
     };
 };
 /** The server is authoritative for access; a team preset fixes the destination, otherwise the member chooses among their teams. */
