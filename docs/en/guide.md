@@ -47,8 +47,9 @@ Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
 The panel is laid out as DSH's own windows are: a navigation column on the left
-with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**,
-**Presets**, **Plugins**, **Skills**, **MCP servers** and **My usage**, and, at its foot, the last sync, your budget in the
+with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
+and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
+**MCP servers**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The settings (account and server, teams, devices and remote access) are a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own

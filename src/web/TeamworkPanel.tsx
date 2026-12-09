@@ -413,8 +413,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
         </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
-        // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), with the team
-        // catalogue's four kinds before My usage: they are installed here, so the panel is where a member uses them.
+        // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a
+        // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="refresh" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
@@ -424,10 +424,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
+          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
           <hr className="twui-nav-divider" />
           {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
-          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
           onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
