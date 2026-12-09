@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.30.2
+
+- **Knowledge spaces have a dedicated header.** See who can read the space,
+  document and folder counts, and available actions. Loading placeholders match
+  the new layout.
+- **Local paths are easier to scan.** The default workspace is read-only, and
+  knowledge copies show their names and paths on separate lines beside a sync
+  switch. Long paths omit whole directories; copying still gives the full path.
+- **Archived tabs are easier to find.** The Loops and Artifacts pages place
+  **Archived** at the right with an archive icon.
+- **Desktop artifact views** use the desktop app's own framing. The CLI can
+  also export a shared skill for agents without a supported install target.
+
 ## 0.30.1
 
 - **Workspace lists are yours, for admins too.** The panel's **Artifacts**
