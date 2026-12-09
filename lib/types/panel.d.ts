@@ -227,6 +227,11 @@ export interface PanelCatalogItem {
     recommended: number;
     /** How this computer has it; absent while it is not installed here. */
     installed?: PanelKeep;
+    /** Shared by the signed-in member. */
+    mine: boolean;
+    /** A plugin's npm package and the version the team pins. */
+    package?: string;
+    packageVersion?: string;
     /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
     withdrawn: boolean;
     /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
@@ -636,6 +641,11 @@ export interface PanelOps {
     use(sessionId: string, id: string): Promise<string>;
     /** Installs a pinned plugin at exactly the version the member confirmed. */
     install(id: string, version: string): Promise<string>;
+    /**
+     * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
+     * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
+     */
+    uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
     /** Readable plugins installed in this profile, without local paths. */
     localPlugins(): Promise<PanelLocalPlugin[]>;
     /** Pack and inspect one installed version; no bytes leave this computer. */

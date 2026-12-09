@@ -165,12 +165,17 @@ name, installs nowhere, and the team's admins may recommend it.
   behavioral change from the host default is its persona can be shared after an
   exact preview; custom plugin compositions stay visible with their conversion
   diagnostic and cannot be uploaded.
-- **Plugins.** **Local plugins** lists this profile's third-party bundles,
-  excluding Teamwork itself, with **Share to Teamwork**. Bundles installed from
-  Teamwork's own archive cache are labeled with their source and do not offer
-  publication back to the team. Preparation runs npm's file selection in
-  process, never runs scripts or a subprocess, and uploads nothing until the
-  final preview is confirmed.
+- **Plugins.** The page has two lists. **Team plugins** is every plugin the
+  team shares, yours aside, recommended first, each marked **On this DSH** when
+  this profile has its package: **Install here** installs the pinned version
+  after you confirm, and **Uninstall** removes the package from this profile,
+  never from the team. **My plugins** is what you shared, with its version,
+  and this profile's third-party bundles you have not shared yet, excluding
+  Teamwork itself: **Share to Teamwork** publishes one, and **Update in team**
+  appears when this profile has a newer version than the one you shared.
+  Bundles installed from Teamwork's own archive cache are never offered back.
+  Preparation runs npm's file selection in process, never runs scripts or a
+  subprocess, and uploads nothing until the final preview is confirmed.
 - **Skills.** **Your local skills** lists the skills in DSH's skills folder
   (`~/.agents/skills`, or `$DSH_AGENTS_HOME/skills`). Sharing one packs its
   folder here, shows its files, and uploads only once you confirm.

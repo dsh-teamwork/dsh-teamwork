@@ -786,7 +786,7 @@ export async function apply(ctx: Context, config: Config) {
     summary: teamId => client.summary(teamId),
     teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
-      const { configs, catalogue, members } = await client.catalog(teamId);
+      const [{ configs, catalogue, members }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
       const items = [...configs, ...catalogue.archived]
         .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && !c.builtin)
@@ -804,6 +804,8 @@ export async function apply(ctx: Context, config: Config) {
             users: catalogue.users[c.id] ?? 0,
             recommended: c.recommendedVersion ?? 0,
             withdrawn: !!c.assetArchived,
+            mine: !!c.assetOwnerId && c.assetOwnerId === profile.id,
+            ...(c.kind === 'plugin' ? { package: text(c.data.package), packageVersion: text(c.data.version) } : {}),
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
           };
         })
@@ -1159,6 +1161,27 @@ export async function apply(ctx: Context, config: Config) {
       const agent = sessionAgent(sessionId);
       if (!agent) throw new Error(say('use.notLoaded'));
       return (await useConfig(agent, id)).text;
+    },
+    async uninstallPlugin(teamId, id, name) {
+      const local = (await readLocalPlugins()).find(plugin => plugin.name === name);
+      const team = teamId && id ? client.current()?.teams.find(t => t.teamId === teamId) : undefined;
+      const item = team?.configs.find(c => c.id === id && c.kind === 'plugin');
+      // A team plugin's record goes only with its own package; anything else must be a bundle in this profile.
+      if (teamId && id && item?.kind === 'plugin' && item.data.package !== name) throw new Error(say('uninstall.pick'));
+      if (!local && !(teamId && id)) throw new Error(say('uninstall.pick'));
+      let restart = false;
+      if (local) {
+        const manager = ctx.get('pluginManager');
+        if (!manager) throw new Error(say('install.noManager'));
+        const removed = await manager.removeBundle(name);
+        if (removed.error || ['failed', 'cancelled', 'overridden'].includes(removed.application)) throw new Error(installFailureMessage(removed));
+        restart = removed.application === 'restart-required';
+        for (const spec of [...restartRequired]) if (spec.startsWith(`${name}@`)) restartRequired.delete(spec);
+      }
+      if (teamId && id && (item || !local)) await client.setHere(teamId, id, null);
+      // The bundle is gone either way; a sync that fails now is retried by the next one, not reported as this failing.
+      try { await configSync.sync(); } catch (error) { ctx.logger.warn('Could not sync after uninstalling %s: %s', name, (error as Error).message); }
+      return say(restart ? 'uninstall.restart' : 'uninstall.done');
     },
     async install(id, version) {
       const item = pinnedPlugin(client.current(), id,version);

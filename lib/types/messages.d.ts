@@ -57,6 +57,9 @@ declare const en: {
     'install.notEnabled': string;
     'install.restart': string;
     'install.done': string;
+    'uninstall.done': string;
+    'uninstall.restart': string;
+    'uninstall.pick': string;
     'share.changed': string;
     'share.unavailable': string;
     'share.previewUnavailable': string;

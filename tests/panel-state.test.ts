@@ -36,6 +36,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
       ] },
     ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
+    removeBundle: vi.fn(async (_name: string) => ({ application: 'applied' })),
   };
   const routes = new Map<string, FetchRoute>();
   const cleanup: Array<() => unknown> = [];
@@ -106,6 +107,16 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect((await read()).plugins.map(p => p.state)).toEqual(['disabled']);
     expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
+    // Uninstalling removes only a third-party bundle of this profile, and a team plugin only by its own package.
+    const uninstall = (body: unknown) => routes.get('/api/teamwork/uninstall-plugin')!.fetch(new Request('http://localhost/api/teamwork/uninstall-plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    for (const body of [{ teamId: null, id: null, name: '@dsh-teamwork/dsh-teamwork' }, { teamId: null, id: null, name: 'not-installed' }, { teamId: 'team', id: 'plugin', name: 'team-installed' }])
+      expect((await uninstall(body)).status).toBe(400);
+    expect(manager.removeBundle).not.toHaveBeenCalled();
+    const removed = await uninstall({ teamId: null, id: null, name: 'team-installed' });
+    expect(removed.status).toBe(200);
+    expect((await removed.json()).message).toBe('Uninstalled from this DSH.');
+    manager.listBundles.mockClear();
+    expect(manager.removeBundle.mock.calls).toEqual([['team-installed']]);
     const closeChannels = vi.spyOn(PhoneSecurity.prototype, 'reset');
     const dropStreams = vi.spyOn(Bridge.prototype, 'dropAll');
     try {
@@ -139,7 +150,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect((await readdir(archives)).filter(name => name !== '.profiles').sort()).toEqual([`${'a'.repeat(64)}.tgz`, 'notes.txt']);
     expect((await read()).plugins).toEqual([]);
     // The preview and signing out each read the bundles once more, to learn which archive is still installed.
-    expect(manager.listBundles).toHaveBeenCalledTimes(4);
+    expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
     const local = await routes.get('/api/teamwork/local-plugins')!.fetch(new Request('http://localhost/api/teamwork/local-plugins', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',

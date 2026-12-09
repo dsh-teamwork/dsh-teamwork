@@ -1239,6 +1239,8 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }
+/* A page that opens on a group (the plugins page) starts it under the search, not a section's gap below. */
+.twui-resource-toolbar + .twui-resource-group { margin-top: 0; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 /* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
 .twui-knowledge-summary { display: grid; gap: 4px; }

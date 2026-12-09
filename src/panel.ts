@@ -225,6 +225,11 @@ export interface PanelCatalogItem {
   recommended: number;
   /** How this computer has it; absent while it is not installed here. */
   installed?: PanelKeep;
+  /** Shared by the signed-in member. */
+  mine: boolean;
+  /** A plugin's npm package and the version the team pins. */
+  package?: string;
+  packageVersion?: string;
   /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
   withdrawn: boolean;
   /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
@@ -496,6 +501,11 @@ export interface PanelOps {
   use(sessionId: string, id: string): Promise<string>;
   /** Installs a pinned plugin at exactly the version the member confirmed. */
   install(id: string, version: string): Promise<string>;
+  /**
+   * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
+   * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
+   */
+  uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
   /** Readable plugins installed in this profile, without local paths. */
   localPlugins(): Promise<PanelLocalPlugin[]>;
   /** Pack and inspect one installed version; no bytes leave this computer. */
@@ -731,6 +741,11 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('use', async (body) => ({ message: await ops.use(text(body.sessionId, 'field.session'), text(body.id, 'field.config')) })),
     post('install', async (body) => ({ message: await ops.install(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
     post('local-plugins', () => ops.localPlugins()),
+    post('uninstall-plugin', async (body) => ({ message: await ops.uninstallPlugin(
+      body.teamId === null || body.teamId === undefined ? null : text(body.teamId, 'field.team'),
+      body.id === null || body.id === undefined ? null : text(body.id, 'field.plugin'),
+      text(body.name, 'field.plugin'),
+    ) })),
     post('prepare-share', (body) => ops.preparePluginShare(text(body.teamId, 'field.team'), text(body.name, 'field.plugin'), text(body.version, 'field.version'))),
     post('share-plugin', (body) => {
       if (typeof body.description !== 'string' || [...body.description].length > 1000 || typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0)
