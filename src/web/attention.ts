@@ -1,7 +1,8 @@
 /**
  * What waits on the member in each of their teams, as the platform says it (`GET /api/attention`, platform ADR 0107),
  * for the amber dots on the panel's navigation and on Teamwork's entries in DSH's sidebar. One read serves every
- * entry: it runs every twenty seconds while anything shows a dot, and again after the member looks at an area, which
+ * entry: it runs every twenty seconds while anything shows a dot and DSH's window is in view, at once when it comes
+ * back into view, and again after the member looks at an area, which
  * moves their seen mark on the platform so the web console and the phone drop the dot too.
  */
 import { useEffect, useSyncExternalStore } from 'react';
@@ -61,17 +62,33 @@ export async function refreshAttention(): Promise<void> {
   }
 }
 
+const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
 function schedule() {
   clearTimeout(timer);
-  if (!listeners.size) return;
+  if (!listeners.size || hidden()) return;
   timer = setTimeout(() => { void refreshAttention().finally(schedule); }, REREAD_MS);
+}
+
+// A DSH left open in the background asks the platform nothing; coming back reads at once.
+function onVisibility() {
+  if (hidden()) clearTimeout(timer);
+  else void refreshAttention().finally(schedule);
 }
 
 function subscribe(listener: () => void) {
   const first = !listeners.size;
   listeners.add(listener);
-  if (first) void refreshAttention().finally(schedule);
-  return () => { listeners.delete(listener); if (!listeners.size) clearTimeout(timer); };
+  if (first) {
+    document.addEventListener('visibilitychange', onVisibility);
+    void refreshAttention().finally(schedule);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size) return;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
 }
 
 /** Every team's attention, read again while any component holds it. */
