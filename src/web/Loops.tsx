@@ -1,7 +1,7 @@
 /**
  * What waits for the member in the browsed team's loops (docs/tech/loops.md in the platform repository), on the
  * panel's home: first the drafts their agent kept, to read, change and send or throw away; then loops asked of them
- * that they have not answered and their own with replies to read, due first, each with the platform's one-line brief
+ * that they have not answered and their own with replies to read, due first, each with its status
  * where it wrote one; then, folded, what they put off. A responder says "I'll handle it" (the loop is claimed, then a
  * session with the team's assistant opens with the loop typed in and not sent) or declines it with a reason; an owner
  * brings the replies into a session or closes the loop; either may put it off. Every step is the member's own
@@ -25,14 +25,15 @@ export type Person = { id: string; name: string | null; handle: string; image: s
 export type Summary = {
   id: string; audience: 'members' | 'everyone'; kind: 'ask' | 'do' | 'review' | 'handoff'; title: string; state: string; owner: Person;
   role: 'owner' | 'responder' | 'watcher' | null; myState: string | null; progress: { replied: number; total: number }; updatedAt: string;
-  snoozedUntil: string | null; dueAt: string | null; brief: string | null;
+  snoozedUntil: string | null; dueAt: string | null;
 };
 export type Draft = {
   id: string; loop: Summary | null; kind: Summary['kind']; title: string; body: string; to: Person[]; everyone: boolean; refs: string[];
   subject: { type: string; id: string } | null; dueAt: string | null;
   actor: 'person' | 'agent'; unreadable: { ref: string; people: Person[] }[]; updatedAt: string;
 };
-type Detail = Summary & { events: { type: string; by: Person; body: string }[] };
+type Detail = Summary & { assist?: boolean; events: { id: string; type: string; by: Person; body: string; refs?: string[] }[] };
+type HandoffSuggestion = { text: string; evidence: { eventId: string; quote: string }[] };
 type Proposal = { id: string; documentTitle: string; author: Person; actor: 'person' | 'agent'; canDecide: boolean; createdAt: string };
 
 const loopPath = (team: string, id = '') => `teams/${encodeURIComponent(team)}/loops${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -62,6 +63,26 @@ export function loopPrompt(t: Translate, l: Detail, owner: boolean) {
     ? t('loops.prompt.bring', { title: l.title, body: first })
     : t('loops.prompt.handle', { id: l.id, kind: t(`loops.kind.${l.kind}` as PanelMessage), owner: personName(l.owner) ?? t('inbox.someone'), title: l.title, body: first });
   return [head, ...replies].join('\n\n');
+}
+
+/** A cited starting plan is optional; the original context is always handed off. */
+export async function prepareLoopHandoff(t: Translate, l: Detail, at: string, server: string) {
+  const url = `${server.replace(/\/+$/, '')}/${at}`;
+  let suggestion: HandoffSuggestion | null = null;
+  if (l.assist) {
+    try {
+      const guidance = await api.team<{ basedOn: string; action: HandoffSuggestion | null }>('POST', `${at}/guidance`, { body: {} });
+      if (guidance.basedOn === l.events.at(-1)?.id) suggestion = guidance.action;
+    } catch { /* The original request still makes a usable draft. */ }
+  }
+  const parts = [t('loops.prompt.handle', { id: l.id, kind: t(`loops.kind.${l.kind}` as PanelMessage), owner: personName(l.owner) ?? t('inbox.someone'), title: l.title, body: l.events[0]?.body ?? '' }), url];
+  if (l.dueAt) parts.push(t('loopPage.handoff.due', { at: l.dueAt }));
+  const refs = [...new Set(l.events.flatMap(e => e.refs ?? []))];
+  if (refs.length) parts.push(t('loopPage.handoff.refs', { refs: refs.join(', ') }));
+  for (const e of l.events.slice(1)) if (e.body) parts.push(`${personName(e.by)} · ${e.type}\n${e.body}\n${url}#loop-event-${encodeURIComponent(e.id)}`);
+  if (suggestion) parts.push(t('loopPage.handoff.suggested', { action: suggestion.text }) + '\n' + suggestion.evidence.map(e => `- “${e.quote}” (${url}#loop-event-${encodeURIComponent(e.eventId)})`).join('\n'));
+  parts.push(t('loopPage.handoff.plan', { id: l.id }));
+  return parts.join('\n\n');
 }
 
 export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { state: PanelState; team: string; me: string | undefined; notify: Notify; onProposal(id: string): void; onOpen(): void }) {
@@ -115,7 +136,7 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
     const unclaimed = l.myState === null || l.myState === 'pending';
     const claimed = unclaimed ? await step(l, 'claim') : await api.team<Detail>('GET', loopPath(team, l.id)).catch(() => undefined);
     if (!claimed) { if (!unclaimed) notify(t('loops.failed'), 'danger'); return; }
-    agent.start?.(loopPrompt(t, claimed, false));
+    agent.start?.(await prepareLoopHandoff(t, claimed, loopPath(team, l.id), state.server));
   };
   const snooze = (l: Summary, until: Date | null) => void step(l, 'snooze', { until: until?.toISOString() ?? null }).then(done => { if (done && until) notify(t('loops.snoozed')); });
   /** Sends a draft as the member left it: its events keep who drafted it. */
@@ -170,7 +191,6 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
   const mine = drafts ?? [];
   const row = (l: Summary) => <Item key={l.id} icon="loops" title={l.title}
     subtitle={<>
-      {l.brief && <span className="twui-muted">{l.brief}<br /></span>}
       <Byline person={{ ...l.owner, image: accountImage(l.owner.image, state.server) }}>{l.role === 'owner'
         ? t('loops.answered', { replied: l.progress.replied, total: l.progress.total })
         : t('loops.asked', { who: personName(l.owner) ?? t('inbox.someone'), kind: t(`loops.kind.${l.kind}` as PanelMessage) })} · {ago(t, l.updatedAt)}</Byline>

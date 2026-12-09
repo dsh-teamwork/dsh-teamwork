@@ -467,7 +467,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeCollaboration assistant={askTeamAssistant} assistantAvatar={assistantPreset && <PresetAvatar avatar={assistantPreset.avatar} name={assistantPreset.name} />} assistantUnavailable={assistantUnavailable} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
+                <Agent.Provider value={agent}><HomeCollaboration server={state.server} assistant={askTeamAssistant} assistantAvatar={assistantPreset && <PresetAvatar avatar={assistantPreset.avatar} name={assistantPreset.name} />} assistantUnavailable={assistantUnavailable} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
                 <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
                 <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} open={openKnowledge} />
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
@@ -1295,11 +1295,20 @@ function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t
   const ready = !!state && !!preset && !presetState(t, preset, state).blocked;
   return useMemo<AgentEntry>(() => ({
     start: ready ? (prompt?: string) => startSession(dsh, preset!, state!, prompt) : undefined,
+    startDraft: state && team ? (prompt) => {
+      const entry = state.teams.find(entry => entry.id === team);
+      const workspace = workspaceAt(dsh, entry?.workspace);
+      dsh.uiWorkspace.startSession(workspace?.workspaceId, {
+        ...(ready ? { agentPreset: `team:${team}:${preset!.id}` } : {}),
+        prompt: `${t('loopPage.handoff.team', { name: entry?.name ?? team, id: team })}\n\n${prompt}`,
+        whenDraftExists: 'replace',
+      });
+    } : undefined,
     session(id) {
       const title = id ? sessions.get(id) : undefined;
       return title === undefined ? undefined : { title, open: () => dsh.uiWorkspace.openSession(id) };
     },
-  }), [dsh, preset, state, ready, sessions]);
+  }), [dsh, preset, state, team, ready, sessions, t]);
 }
 
 /** Every model the team provides, each row opening a session with it selected. */
