@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -54,6 +54,13 @@ async function navTo(label: string) {
   const item = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.getAttribute('aria-label') === label);
   expect(item, label).toBeTruthy(); await act(async () => { item!.click(); await Promise.resolve(); });
 }
+/** Opens a team card's "…" menu and returns its choices, which stay open to click. */
+async function cardMenu(card: Element) {
+  await act(async () => card.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+  return [...card.querySelectorAll<HTMLButtonElement>('[role="menu"] button')];
+}
+/** A team card's visible buttons, its "…" menu left out. */
+const cardButtons = (card: Element) => [...card.querySelectorAll<HTMLButtonElement>('button:not([aria-haspopup])')].filter(b => !b.closest('[role="menu"]')).map(b => b.textContent);
 /** Clicks the button with this accessible name. */
 async function press(label: string) {
   const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
@@ -149,7 +156,7 @@ test('hides sharing for Teamwork-installed plugins but keeps it for manual insta
   expect(document.body.textContent).toContain('从 Teamwork 安装');
   const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('上传到团队'));
   expect(share).toHaveLength(1);
-  expect(share[0].closest('.twui-item')?.textContent).toContain('Manual plugin');
+  expect(share[0].closest('.twui-table-row')?.textContent).toContain('Manual plugin');
   // Every local row turns its plugin on or off.
   const switches = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
   expect(switches.map(s => [s.getAttribute('aria-label'), s.getAttribute('aria-checked')])).toEqual([['启用 Team plugin', 'true'], ['启用 Manual plugin', 'false']]);
@@ -718,11 +725,13 @@ test('finds the selected team assistant from home and leads the preset grid with
   await navTo('Presets');
   const cards = [...document.querySelectorAll('.twui-team-card')];
   expect(cards[0]?.querySelector('h4')?.textContent).toBe('Alpha assistant');
-  expect([...cards[0]!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Details', 'Ask the assistant']);
+  // Asking it is the card's one action; its details wait in the menu.
+  expect(cardButtons(cards[0]!)).toEqual(['Ask the assistant']);
+  expect((await cardMenu(cards[0]!)).map(b => b.textContent)).toEqual(['Details']);
   expect(document.querySelector('.twui-featured')).toBeNull();
   // The team's other presets follow as cards: what syncs here shows even before the catalogue lists it.
   const card = cards.find(c => c.querySelector('h4')?.textContent === 'Preset a');
-  expect(card?.querySelector('.twui-item-subtitle')?.textContent).toBe('v1');
+  expect(card?.querySelector('.twui-team-card-meta')?.textContent).toContain('v1');
   expect(card?.textContent).toContain('On this DSH');
 });
 
@@ -779,12 +788,12 @@ test('shows every team preset as a card, and installs one on this DSH alone or f
   expect(document.body.textContent).toContain('Team presets');
   expect(card('Daily notes').textContent).toContain('Alice');
   expect(card('Daily notes').textContent).toContain('3 using');
-  // The recommendation leads the facts under the name, beside who shared it.
-  expect(card('Pinned notes').querySelector('.twui-team-card-tags')?.textContent).toContain('Recommended · v2');
-  expect(card('Pinned notes').querySelector('.twui-team-card-foot')?.textContent).toContain('Pinned to v1');
-  expect(card('Installed notes').querySelector('.twui-team-card-foot')?.textContent).toContain('On this DSH');
+  // The recommendation sits beside the name; what this DSH has leads the one line of facts under it.
+  expect(card('Pinned notes').querySelector('.twui-team-card-title')?.textContent).toContain('Recommended · v2');
+  expect(card('Pinned notes').querySelector('.twui-team-card-meta')?.textContent).toContain('Pinned to v1');
+  expect(card('Installed notes').querySelector('.twui-team-card-meta')?.textContent).toContain('On this DSH');
   expect(card('Withdrawn notes').textContent).toContain('Withdrawn');
-  expect([...card('Withdrawn notes').querySelectorAll('button')].map(b => b.textContent)).toEqual([]);
+  expect(cardButtons(card('Withdrawn notes'))).toEqual([]);
   expect(card('Daily notes').querySelector('.twui-byline svg')).not.toBeNull();
   await click('Install here');
   expect(api.here).toHaveBeenCalledWith('a', 'x', { mode: 'latest' });
@@ -830,19 +839,24 @@ test('skills and MCP servers share the plugin cards: the author withdraws their 
   await act(async () => { await Promise.resolve(); });
   const card = (name: string) => [...document.querySelectorAll('.twui-team-card')].find(c => c.querySelector('h4')?.textContent === name)!;
   expect(card('Review').textContent).toContain('Shared by you');
-  expect(card('Review').querySelector('.twui-item-subtitle')?.textContent).toBe('review · v3');
+  expect(card('Review').querySelector('.twui-team-card-meta')?.textContent).toContain('review · v3');
   const local = document.querySelector('section[aria-labelledby="teamwork-local-skills"]')!;
   expect(local.textContent).toContain('Shared · v3');
   expect([...local.querySelectorAll('button')].map(b => b.textContent)).toContain('Update in team');
-  await act(async () => [...card('Review').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Withdraw')!.click());
+  // Withdrawing is in the card's menu, beside uninstalling, and asks first.
+  const choices = await cardMenu(card('Review'));
+  expect(choices.map(b => b.textContent)).toEqual(['Stay on v3', 'Withdraw', 'Uninstall']);
+  await act(async () => choices.find(b => b.textContent === 'Withdraw')!.click());
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === 'Withdraw')!;
   await act(async () => { confirm.click(); for (let i = 0; i < 5; i++) await Promise.resolve(); });
   expect(api.withdraw).toHaveBeenCalledWith('a', 'mine');
   await navTo('MCP servers');
   await act(async () => { await Promise.resolve(); });
-  expect(card('Docs').querySelector('.twui-team-card-foot')?.textContent).toContain('1 credential(s) to enter');
+  expect(card('Docs').querySelector('.twui-team-card-meta')?.textContent).toContain('1 credential(s) missing');
   expect(card('Docs').querySelector('input')).toBeNull();
-  await act(async () => [...card('Docs').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Credentials')!.click());
+  // A missing credential makes entering it the card's one action.
+  expect(cardButtons(card('Docs'))).toEqual(['Credentials']);
+  await click('Credentials');
   expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
 });
 
@@ -860,7 +874,7 @@ test('lists the MCP servers on this DSH, the team’s marked, and shares a remot
   await mount(); await click('Choose'); await navTo('MCP servers');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const local = document.querySelector('section[aria-labelledby="teamwork-local-mcp"]')!;
-  const row = (name: string) => [...local.querySelectorAll('.twui-item')].find(r => r.textContent?.includes(name))!;
+  const row = (name: string) => [...local.querySelectorAll('.twui-table-row')].find(r => r.textContent?.includes(name))!;
   expect(row('notes').textContent).toContain('Connected');
   expect(row('notes').textContent).toContain('Shared · v2');
   expect(row('search').textContent).toContain('Not shared');
@@ -878,9 +892,17 @@ test('lists the MCP servers on this DSH, the team’s marked, and shares a remot
   const dialog = document.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain('Secrets taken out of the headers: 1');
   expect(dialog.textContent).not.toContain('sk-live-1');
-  // It updates the member's own server, whose name it keeps, rather than sharing a new one.
-  expect(dialog.textContent).toContain('Notes · v2');
-  expect(dialog.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.disabled).toBe(true);
+  // It updates the member's own server, whose name it keeps, and asks for nothing but the confirmation.
+  expect(dialog.textContent).toContain('Update Notes to v3 in Alpha?');
+  expect(dialog.querySelectorAll('input, select, textarea')).toHaveLength(0);
+  vi.mocked(api.shareMcp).mockResolvedValue({ configId: 'notes-id', configVersion: 3, selected: true, synced: true });
+  vi.mocked(api.credential).mockResolvedValue(undefined);
+  await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Update in team')!.click());
+  await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+  expect(api.shareMcp).toHaveBeenCalledWith(expect.objectContaining({ teamId: 'a', name: 'Notes', configId: 'notes-id', baseVersion: 2,
+    data: expect.objectContaining({ serverName: 'notes', headers: { Authorization: 'Bearer ${credential:AUTHORIZATION}' } }) }));
+  expect(JSON.stringify(vi.mocked(api.shareMcp).mock.calls)).not.toContain('sk-live-1');
+  expect(api.credential).toHaveBeenCalledWith('a', 'notes-id', 'AUTHORIZATION', 'sk-live-1');
 });
 
 test('a request waits for the device before it can be confirmed, and says so', async () => {

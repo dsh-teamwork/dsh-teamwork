@@ -1237,23 +1237,48 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }
 /* A page that opens on a group (the plugins page) starts it at the content's edge, not a section's gap below. */
 .twui-resource-group:first-child { margin-top: 0; }
-/* A team's entries of any kind, as compact cards four to a row: the mark beside the name, two lines of description, the
-   facts, then what this DSH has of it over the actions. A narrow panel shows two, a phone-wide one. */
-.twui-team-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-@container (max-width: 760px) { .twui-team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 440px) { .twui-team-grid { grid-template-columns: minmax(0, 1fr); } }
-.twui-team-card { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 12px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); }
-.twui-team-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.twui-team-card-head > .twui-tile { width: 32px; height: 32px; }
-.twui-team-card-name { display: flex; min-width: 0; flex-direction: column; }
-.twui-team-card-name > .twui-item-title { display: block; overflow: hidden; font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-.twui-team-card-name > .twui-item-subtitle { overflow: hidden; font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+/* A team's entries of any kind, as compact row-shaped cards: the mark, the name with its few tags over two lines of
+   description and one line of facts, then the one action that matters now and a "…" menu. Three or more to a row
+   where they fit, one in a narrow panel. */
+.twui-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; margin-top: 4px; }
+.twui-team-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); }
+.twui-team-card > .twui-tile { width: 40px; height: 40px; align-self: start; }
+.twui-team-card-body { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.twui-team-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.twui-team-card-title > .twui-item-title { display: block; flex: 0 1 auto; min-width: 4em; overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-team-card-title > .twui-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-team-card-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.twui-team-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; }
-.twui-team-card-tags:empty { display: none; }
-.twui-team-card-foot { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
-.twui-team-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.twui-team-card-actions:empty { display: none; }
+.twui-team-card-meta { display: flex; align-items: center; gap: 4px 10px; min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.twui-team-card-meta > * { flex: none; }
+.twui-team-card-meta > .twui-badge { padding: 0 6px; font-size: 11px; line-height: 16px; }
+.twui-team-card-meta > span:not(.twui-badge) { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.twui-team-card-actions { display: flex; align-items: center; gap: 2px; }
+/* A table of things on this computer (Table, TableRow): rows share the table's columns through subgrid, so names,
+   identifiers, statuses and actions line up; a narrow panel stacks each row instead. */
+.twui-table { display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr) auto; container-type: inline-size; margin-top: 4px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); overflow: hidden; }
+.twui-table-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 16px; padding: 8px 12px; border-top: 0.5px solid var(--twui-border); }
+.twui-table-row:first-child { border-top: 0; }
+.twui-table-head { padding-block: 6px; color: var(--twui-fg-subtle); font-size: 11px; font-weight: 500; line-height: 16px; }
+.twui-table-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.twui-table-name > .twui-tile { width: 32px; height: 32px; flex: none; }
+.twui-table-name-text { display: flex; min-width: 0; flex-direction: column; }
+.twui-table-title { overflow: hidden; color: var(--twui-fg); font-size: 13px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-desc { overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-detail { min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.twui-table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.twui-table-extra { grid-column: 1 / -1; padding-top: 8px; }
+.twui-table-extra:empty { display: none; }
+@container (max-width: 640px) {
+  .twui-table-head { display: none; }
+  .twui-table-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .twui-table-name { grid-column: 1 / -1; }
+  .twui-table-detail, .twui-table-status { grid-column: 1 / -1; padding-left: 42px; }
+  .twui-table-detail:empty, .twui-table-status:empty { display: none; }
+  .twui-table-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 42px; }
+}
+/* What a share confirmation says of the thing shared: three lines at most, the rest on hover. */
+.twui-share-summary { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 /* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
 .twui-knowledge-summary { display: grid; gap: 4px; }

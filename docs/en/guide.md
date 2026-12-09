@@ -147,10 +147,11 @@ names no model, as DSH's own presets do: choosing one keeps the session's model.
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
 and **MCP servers**, in that order. Each opens with a grid of cards of
 everything the team shares of that kind, yours included, recommended first,
-four compact cards to a row: a card names who shared it and how many use it,
-carries the recommendation beside them, and says at its foot what this DSH
-has of it. Below the grid are your
-own, each saying whether you shared it. Nothing reaches this DSH until you
+as compact cards, three or more to a row: a card carries its name and tags,
+two lines of description, and one line saying what this DSH has of it, who
+shared it and how many use it, then the one action that matters now and a
+**…** menu with the rest. Below the grid, a table lists your own, one row
+each with its name, its identifier or address, its status and its actions. Nothing reaches this DSH until you
 install it here, the team assistant aside: **Install here** follows the latest
 version, **Stay on vN** holds this DSH at the version it has, **Follow latest**
 moves a held one onto the latest, and **Uninstall** takes
@@ -165,7 +166,10 @@ while one waits for a credential or for you to confirm where a new version
 sends it.
 
 Share your own from the page of its kind; what you share is published in your
-name, installs nowhere, and the team's admins may recommend it.
+name, installs nowhere, and the team's admins may recommend it. Sharing asks
+for nothing but a confirmation: a skill, plugin or MCP server you shared
+before is updated under its name and description, and a new one takes its
+own.
 
 - **Presets.** The team assistant is the grid's first card. A preset on this DSH
   offers **Start a session**, held while a required tool is missing, and
@@ -198,7 +202,8 @@ name, installs nowhere, and the team's admins may recommend it.
   marked **From the team**, which appear as soon as you install one. A skill
   the `skills` CLI fetched from a public source (such as `find-skills`) is
   recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
-  folder here, shows its files, and uploads only once you confirm.
+  folder here, lists its files under the confirmation, and uploads only once
+  you confirm.
 - **MCP servers.** A card on this DSH says whether it is ready, waits for a
   credential, or waits for you to confirm where a new version sends it;
   **Credentials** opens both. **Local MCP servers** lists the servers in this

@@ -63,22 +63,6 @@ export function credentialsFor(headers: Record<string, string>, previous: McpTem
     ?? { ref, label: Object.entries(headers).find(([, value]) => referencesIn(value).includes(ref))?.[0] ?? ref });
 }
 
-/** Header lines as a form edits them, `Name: value` one to a line, and back. */
-export function headerLines(headers: Record<string, string>): string {
-  return Object.entries(headers)
-    .map(([name, value]) => `${name}: ${value}`)
-    .join('\n');
-}
-export function parseHeaderLines(text: string): Record<string, string> {
-  const headers: Record<string, string> = {};
-  for (const line of text.split('\n')) {
-    const at = line.indexOf(':');
-    if (at <= 0) continue;
-    headers[line.slice(0, at).trim()] = line.slice(at + 1).trim();
-  }
-  return headers;
-}
-
 /** A server's name in DSH in the form a team server's name takes: lowercase, with single hyphens. */
 export function serverName(name: string): string {
   return name

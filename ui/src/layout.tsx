@@ -180,6 +180,45 @@ export function EntityRow({ icon, media, title, meta, time, trailing, onActivate
  * actions on the right, an optional notice under them (why an action is
  * unavailable), and an optional body below a divider (details, a confirmation).
  */
+/**
+ * Things of one kind as a table: a header naming the columns (name, identifier, status, and an empty one over the
+ * actions), then one `TableRow` each. Every row shares the table's columns, so they line up whatever a row holds; a
+ * narrow table drops the header and stacks each row's cells.
+ */
+export function Table({ label, columns, children }: { label: string; columns: [string, string, string]; children: ReactNode }) {
+  return (
+    <div className="twui-table" role="table" aria-label={label}>
+      <div className="twui-table-row twui-table-head" role="row">
+        {columns.map(column => <span key={column} role="columnheader">{column}</span>)}
+        <span role="columnheader" />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One row of a `Table`: its mark, name and one line of description; its identifier; its status; its actions. What
+ * the row opens (a confirmation, a preview) follows it across every column. */
+export function TableRow({ icon, media, title, description, detail, status, actions, children }: {
+  icon?: IconName; media?: ReactNode; title: ReactNode; description?: string; detail?: ReactNode; status?: ReactNode; actions?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <div className="twui-table-row" role="row">
+      <div className="twui-table-name" role="cell">
+        {media ? <span className="twui-tile twui-tile-media">{media}</span> : <span className="twui-tile"><Icon name={icon ?? 'plugin'} size={16} /></span>}
+        <div className="twui-table-name-text">
+          <span className="twui-table-title">{title}</span>
+          {description && <span className="twui-table-desc" title={description}>{description}</span>}
+        </div>
+      </div>
+      <div className="twui-table-detail twui-mono" role="cell">{detail}</div>
+      <div className="twui-table-status" role="cell">{status}</div>
+      <div className="twui-table-actions" role="cell">{actions}</div>
+      {children && <div className="twui-table-extra" role="cell">{children}</div>}
+    </div>
+  );
+}
+
 export function Item({ icon, media, title, subtitle, description, tags, actions, notice, children, onActivate }: {
   icon?: IconName;
   /** The caller's own picture in the icon's place and at its size, such as an avatar drawn as an `<svg>`. */

@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-- **Compact cards, four to a row.** Every resource page shows the team's
-  entries as smaller cards, four across (two in a narrow panel).
+- **Row-shaped team cards.** Every resource page shows the team's entries as
+  compact cards: name and tags, two lines of description, one line of facts,
+  the one action that matters now and a **…** menu with the rest.
+- **Your local resources are a table.** Local presets, plugins, skills and MCP
+  servers list one row each: name, identifier or address, status, actions.
+- **Sharing is one confirmation.** Sharing a skill, plugin or MCP server no
+  longer asks which entry to update or for a name, description, headers or
+  credential labels: one you shared before is updated as it is, and a new one
+  takes its own.
 - **What you install shows at once under this DSH's own.** A team skill or MCP
   server you install appears in **Your local skills** or **Local MCP servers**
   straight away, marked **From the team**.
