@@ -132,7 +132,6 @@ function ArtifactList({ state, team, view, setView, query, person, notify, onCha
   person(p: Person): PanelPerson; notify: Notify; onChanged(): void;
 }) {
   const t = useT();
-  const admin = state.teams.find(x => x.id === team)?.role === 'admin';
   // The archive keeps the tabs' counts of the list it was opened from.
   const [list, setList] = useState<PanelArtifactListName>(view.kind === 'list' ? view.list : 'mine');
   const listed = useArtifactList(team, list);
@@ -167,7 +166,6 @@ function ArtifactList({ state, team, view, setView, query, person, notify, onCha
       }} items={[
         { id: 'mine', label: t('artifacts.mine'), ...count(listed.counts?.mine) },
         { id: 'shared', label: t('artifacts.shared'), ...count(listed.counts?.shared) },
-        ...(admin ? [{ id: 'all' as const, label: t('artifacts.all'), ...count(listed.counts?.all) }] : []),
         { id: 'deleted', label: t('artifacts.deletedTab') },
       ]} />
       {!deleted && <div className="twui-artifact-layout" role="radiogroup" aria-label={t('artifacts.layout.label')}>
@@ -336,7 +334,7 @@ function sampleArtifact(t: Translate) {
   </style></head><body><main><header><h1>${s('title')}</h1><p>${s('subtitle')}</p></header><div class="metrics">${metric('newTeams', '128')}${metric('retention', '41%')}${metric('conversion', '6.2%')}</div><section class="card"><h2>${s('highlights')}</h2><ul><li>${s('note1')}</li><li>${s('note2')}</li><li>${s('note3')}</li></ul></section><footer>${s('source')}</footer></main></body></html>`;
 }
 
-/** The archive: what the member owns, or (the team's admin) the team's, newest first. */
+/** The archive: what the member owns, newest first; an admin's too (platform ADR 0106). */
 function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; person(p: Person): PanelPerson; notify: Notify; onChanged(): void }) {
   const t = useT();
   const base = `${teamPath(team)}/artifacts/deleted`;

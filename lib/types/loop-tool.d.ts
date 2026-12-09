@@ -15,7 +15,6 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     action: z.ZodLiteral<"list">;
     box: z.ZodDefault<z.ZodEnum<{
         mine: "mine";
-        all: "all";
         done: "done";
         waiting: "waiting";
     }>>;

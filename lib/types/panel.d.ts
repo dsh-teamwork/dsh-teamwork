@@ -492,8 +492,8 @@ export interface PanelInbox {
         createdAt: string;
     }[];
 }
-export type PanelArtifactListName = 'mine' | 'shared' | 'all';
-/** One page of a team's artifacts, newest change first; `next` continues it. `counts.all` is null for a member. */
+export type PanelArtifactListName = 'mine' | 'shared';
+/** One page of a team's artifacts, newest change first; `next` continues it. */
 export interface PanelArtifactList {
     artifacts: {
         id: string;
@@ -510,7 +510,6 @@ export interface PanelArtifactList {
     counts: {
         mine: number;
         shared: number;
-        all: number | null;
     };
 }
 /** An attachment the platform now holds, as it answers an upload. */

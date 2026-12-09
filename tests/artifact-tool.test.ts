@@ -83,7 +83,7 @@ test('list reads a page of the team\'s artifacts for the agent, and takes nothin
   const asked: unknown[][] = [];
   const client = {
     endpoint: 'https://t.example', current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }] }),
-    listArtifacts: async (...args: unknown[]) => { asked.push(args.slice(0, 3)); return { artifacts: [{ id: 'art_1', title: 'Q4', kind: 'html', sharing: 'team', owner: { id: 'u', name: null }, currentVersion: 2, updatedAt: '2026-12-01T00:00:00Z', via: 'team' }], next: null, counts: { mine: 0, shared: 1, all: null } }; },
+    listArtifacts: async (...args: unknown[]) => { asked.push(args.slice(0, 3)); return { artifacts: [{ id: 'art_1', title: 'Q4', kind: 'html', sharing: 'team', owner: { id: 'u', name: null }, currentVersion: 2, updatedAt: '2026-12-01T00:00:00Z', via: 'team' }], next: null, counts: { mine: 0, shared: 1 } }; },
   };
   let tool: any;
   registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => undefined });

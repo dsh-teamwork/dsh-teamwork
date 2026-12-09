@@ -16,7 +16,7 @@ const ops: PanelOps = {
   signOutPreview: async () => ({ teams: [], knowledgeDocuments: 0, archives: null }),
   chooseKnowledgeSpace: async () => {},
   searchKnowledge: async () => [],
-  artifacts: async (teamId, list, before) => { calls.push(['team-artifacts', [teamId, list, before]]); return { artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }; },
+  artifacts: async (teamId, list, before) => { calls.push(['team-artifacts', [teamId, list, before]]); return { artifacts: [], next: null, counts: { mine: 0, shared: 0 } }; },
   teamApi: async (method, path, query, body) => { calls.push(['team-api', [method, path, query, body]]); return { status: 200, body: {} }; },
   artifactView: async (teamId, artifactId, version, parent) => { calls.push(['artifact-view', [teamId, artifactId, version, parent]]); return { path: '/teamwork-a/k/', origin: null, expiresAt: '' }; },
   knowledgeFiles: async (teamId, documentId) => { calls.push(['knowledge-files', [teamId, documentId]]); return { path: '/teamwork-k/k/', origin: null, expiresAt: '' }; },
@@ -111,10 +111,11 @@ describe('panel routes', () => {
   it('lists a team\'s artifacts only by a list the server knows, and continues a page by its cursor', async () => {
     calls.length = 0;
     await post('team-artifacts', { teamId: 't', list: 'shared' });
-    await post('team-artifacts', { teamId: 't', list: 'all', before: '17.x' });
-    expect(calls).toEqual([['team-artifacts', ['t', 'shared', undefined]], ['team-artifacts', ['t', 'all', '17.x']]]);
+    await post('team-artifacts', { teamId: 't', list: 'mine', before: '17.x' });
+    expect(calls).toEqual([['team-artifacts', ['t', 'shared', undefined]], ['team-artifacts', ['t', 'mine', '17.x']]]);
     calls.length = 0;
     expect((await post('team-artifacts', { teamId: 't', list: 'everyone' })).status).toBe(400);
+    expect((await post('team-artifacts', { teamId: 't', list: 'all' })).status).toBe(400);
     expect((await post('team-artifacts', { teamId: 't', list: 'mine', before: 7 })).status).toBe(400);
     expect(calls).toEqual([]);
   });

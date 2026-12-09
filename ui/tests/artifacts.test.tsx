@@ -21,12 +21,12 @@ const updatedBy = { id: 'u2', name: 'Kim', handle: 'kim', image: null };
 const mine: PanelArtifactList = {
   artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner, currentVersion: 4, updatedAt: new Date(Date.now() - 10 * 60000).toISOString(), updatedBy, via: null }],
   next: null,
-  counts: { mine: 1, shared: 1, all: 2 },
+  counts: { mine: 1, shared: 1 },
 };
 const shared: PanelArtifactList = {
   artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u3', name: null, handle: 'lee', image: null }, currentVersion: 2, updatedAt: new Date(Date.now() - 30 * 60000).toISOString(), updatedBy, via: 'team' }],
   next: null,
-  counts: { mine: 1, shared: 1, all: 2 },
+  counts: { mine: 1, shared: 1 },
 };
 const detail = {
   id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team' as const, owner, currentVersion: 2,
@@ -179,7 +179,7 @@ test('the detail stage reuses its view, opens the source session and folds the i
 });
 
 test('the first-run guide copies prompts, starts a local session and opens its unsaved sample', async () => {
-  vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: 0 } });
+  vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } });
   await renderArtifacts();
   expect(document.querySelectorAll('.twui-artifact-first-steps > li')).toHaveLength(3);
   expect(document.querySelectorAll('.twui-artifact-prompts > li')).toHaveLength(3);
