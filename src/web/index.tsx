@@ -12,6 +12,8 @@ import { SidebarBrandIcon as TeamIcon } from './SidebarBrandIcon.js';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from './TeamworkPanel.js';
 import { TeamIcon as TeamLogo } from './TeamIcon.js';
 import { api } from './api.js';
+import { useAttention, waitsOn } from './attention.js';
+import type { ReactNode } from 'react';
 import { words } from './messages.js';
 import { pickLocale } from '../locale.js';
 
@@ -53,14 +55,14 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
           ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, () => (
             <TeamworkPanel host={host} initialTeamId={team.id} />
           )));
-          ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id, order: 60 + index / 1000, label: team.name }, (owner: { size?: number }) => <TeamLogo team={team} size={owner?.size || 16} />));
+          ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id, order: 60 + index / 1000, label: team.name }, (owner: { size?: number }) => <Dotted teamId={team.id}><TeamLogo team={team} size={owner?.size || 16} /></Dotted>));
         });
       } else {
         const t = words(pickLocale(ctx.locale?.getSnapshot().active));
         const label = preferences?.mode === 'teams' ? 'Teamwork' : preferences?.name === 'custom' ? preferences.customName : preferences?.name === 'full' ? t('sidebar.full') : 'Teamwork';
-        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label }, (owner: { size?: number }) => (
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 60, label }, (owner: { size?: number }) => <Dotted>{
           preferences?.mode !== 'teams' && preferences?.logo ? <img src={preferences.logo} alt="" aria-hidden="true" width={owner?.size || 16} height={owner?.size || 16} style={{ objectFit: 'contain', display: 'block' }} /> : <TeamIcon size={owner?.size || 16} />
-        )));
+        }</Dotted>));
       }
     };
     void api.state(undefined).then(register, () => register());
@@ -94,3 +96,17 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
 
 /** The Teamwork page's key in DSH's settings window. */
 const SETTINGS_ID = 'teamwork';
+
+/**
+ * A sidebar entry's icon with the amber dot where something waits on the member: in its team, or in any team for the
+ * one Teamwork entry. DSH's sidebar keeps no badge of its own, so the dot is drawn on the icon, outside the panel's
+ * styles, in the panel's signal colour.
+ */
+function Dotted({ teamId, children }: { teamId?: string; children: ReactNode }) {
+  const attention = useAttention();
+  const on = teamId ? waitsOn(attention.get(teamId)) : [...attention.values()].some(waitsOn);
+  return <span style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>
+    {children}
+    {on && <span aria-hidden="true" style={{ position: 'absolute', top: -2, right: -2, width: 6, height: 6, borderRadius: '50%', background: '#e8a33d' }} />}
+  </span>;
+}

@@ -8,6 +8,7 @@ import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
+import { navSignals, useAttention, useMarkSeen, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
 import { fitWorkspacePath } from './workspace-path.js';
@@ -352,6 +353,11 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   }, [authenticated, selectedTeam, team]);
 
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
+  // The amber dots, as the platform says them; opening Shared with me or Knowledge moves the member's seen mark there.
+  const attention = useAttention();
+  const looking = !!state?.authenticated && !!browsed;
+  useMarkSeen(browsed?.id, 'artifacts', looking && page === 'artifacts' && artifactView.kind === 'list' && artifactView.list === 'shared');
+  useMarkSeen(browsed?.id, 'knowledge', looking && page === 'knowledge');
   const agent = useAgentEntry(dsh, state, team, t);
   const assistantPreset = state?.presets.find(p => p.teamId === team && p.assistant);
   const assistantUnavailable = assistantPreset && state ? presetState(t, assistantPreset, state).blocked : t('home.work.quick.noAssistant');
@@ -404,6 +410,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const spacePage = spaceLanding && (knowledgeView.kind !== 'space' || knowledgeView.id === place?.spacePage?.id) ? place?.spacePage : undefined;
   const loadingSpace = spaceLanding && !!team && (place?.loading ?? true);
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
+  const signals = navSignals(attention.get(team));
   const title: Record<Page, string> = {
     loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
     presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), mcp: t('tabs.mcp'),
@@ -420,19 +427,19 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
         </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <><Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /><div ref={setArtifactLayoutTarget} /></>
           : isTab(shown) && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.label')} /> : undefined}
-        navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
+        navHead={<TeamSwitcher state={state} team={team} elsewhere={state.teams.filter(x => x.id !== team && waitsOn(attention.get(x.id))).map(x => x.id)} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
         // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a
         // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
-          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
+          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} signal={signals.loops} onClick={() => openLoops()} />
+          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} signal={signals.artifacts} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place?.spaceId}
-            signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
+            signal={signals.knowledge || !!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
-          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
+          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} signal={signals.usage} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
           <hr className="twui-nav-divider" />
           {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
@@ -556,7 +563,7 @@ function SettingsElsewhere({ pending }: { pending: number }) {
 }
 
 /** The team the panel shows, at the top of its navigation: a menu when the member has more than one. */
-function TeamSwitcher({ state, team, selectTeam, collapse, expand }: { state: PanelState; team: string; selectTeam(id: string): void; collapse(): void; expand(): void }) {
+function TeamSwitcher({ state, team, elsewhere, selectTeam, collapse, expand }: { state: PanelState; team: string; elsewhere: readonly string[]; selectTeam(id: string): void; collapse(): void; expand(): void }) {
   const t = useT();
   const shown = state.teams.find(x => x.id === team);
   const [detail] = useRead(() => shown ? api.team<{ members: unknown[] }>('GET', `teams/${encodeURIComponent(shown.id)}`) : Promise.resolve(undefined), [shown?.id]);
@@ -564,14 +571,14 @@ function TeamSwitcher({ state, team, selectTeam, collapse, expand }: { state: Pa
   const identity = <>
     <span className="twui-nav-team-mark">{mark}</span>
     <span className="twui-nav-team-text">
-      <strong className="twui-team-name">{shown?.name ?? 'Teamwork'}</strong>
+      <strong className="twui-team-name">{shown?.name ?? 'Teamwork'}{!!elsewhere.length && <span className="twui-signal-dot twui-nav-team-signal" role="img" aria-label={t('nav.waitingElsewhere')} />}</strong>
       <small>{detail ? t(detail.members.length === 1 ? 'nav.memberCountOne' : 'nav.memberCount', { count: detail.members.length }) : '…'}</small>
     </span>
   </>;
   return <div className="twui-nav-team-header" data-switchable={state.teams.length > 1 || undefined}>
     {state.teams.length > 1
       ? <div className="twui-nav-team twui-nav-team-switch"><Select label={t('nav.chooseTeam')} value={team} onChange={selectTeam}
-          triggerContent={identity} options={state.teams.map(x => ({ value: x.id, label: x.name, description: role(t, x.role) }))} /></div>
+          triggerContent={identity} options={state.teams.map(x => ({ value: x.id, label: x.name, description: elsewhere.includes(x.id) ? `${role(t, x.role)} · ${t('nav.waiting')}` : role(t, x.role) }))} /></div>
       : <div className="twui-nav-team twui-nav-team-single">{identity}</div>}
     <button type="button" className="twui-nav-collapse" aria-label={t('nav.collapse')} title={t('nav.collapse')} aria-expanded={true} onClick={collapse}><Icon name="panelLeftClose" /></button>
     <button type="button" className="twui-nav-expand" aria-label={t('nav.expand')} title={t('nav.expand')} aria-expanded={false} onClick={expand}>

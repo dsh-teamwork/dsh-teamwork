@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+- **Amber dots show what waits on you.** The panel's **Loops**, **Artifacts**,
+  **Knowledge** and **My usage** entries carry a dot when something waits on
+  you there, and the team switcher carries one when another team needs you.
+  Teamwork's entries in DSH's sidebar show the same dot. Opening **Shared with
+  me** or **Knowledge** clears its dot on the web console and the phone too.
+  Needs a server with platform ADR 0107.
+
 ## 0.30.2
 
 - **Knowledge spaces have a dedicated header.** See who can read the space,

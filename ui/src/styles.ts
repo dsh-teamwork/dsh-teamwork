@@ -828,6 +828,7 @@ export const css = String.raw`
 .twui-footer-actions .twui-btn { font-size: 11px; height: 24px; padding-inline: 6px; }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.twui-nav-team-signal { display: inline-block; margin-left: 6px; vertical-align: 2px; }
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; }
