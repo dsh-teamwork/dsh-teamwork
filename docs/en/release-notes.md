@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.30.3
 
 - **Amber dots show what waits on you.** The panel's **Loops**, **Artifacts**,
   **Knowledge** and **My usage** entries carry a dot when something waits on
