@@ -1,3 +1,4 @@
+import { useResourceRefresh } from './common.js';
 /**
  * The browsed team's knowledge in the panel, laid out as the web console's Knowledge screen (platform
  * apps/web/src/pages/team/knowledge): with a space, landing directly on the first one's search, recent documents and
@@ -38,6 +39,7 @@ type Actor = 'person' | 'agent';
 type Origin = { actor: Actor; client: string; computer: string; sessionId: string };
 type Version = Origin & { number: number; author: Person; note: string; createdAt: string };
 type Doc = KnowledgeDocumentSummary & {
+  archived?: boolean; revision?: string;
   spaceId: string; canEdit: boolean; version: number; text: string; updatedBy: Person;
   versions: Version[]; attachments: { name: string; contentType: string; size: number }[]; backlinks: { id: string; title: string; spaceId: string }[];
 };
@@ -49,7 +51,7 @@ type Proposal = Origin & {
   state: ProposalState; stale: boolean; canDecide: boolean; reason: string; version: number; createdAt: string; decidedAt: string | null;
 };
 type ProposalDetail = Proposal & { text: string; baseText: string };
-type Deleted = { id: string; title: string; spaceId: string; folderId: string; deletedBy: Person; deletedAt: string; purgedAt: string };
+type Deleted = { revision?: string; id: string; title: string; spaceId: string; folderId: string; deletedBy: Person; deletedAt: string };
 type Activity = Origin & {
   id: string; subject: 'space' | 'folder' | 'document' | 'artifact' | 'proposal'; subjectId: string; spaceId: string; title: string;
   action: string; before: string; after: string; by: Person; createdAt: string;
@@ -116,6 +118,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   setKnowledgeServer(state.server);
   const base = knowledgePath(team);
   const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base, revision]);
+  useResourceRefresh(reloadTree);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ proposals: Proposal[] }>('GET', `${base}/proposals`, { query: { state: 'pending' } }), [base]);
   const [mentions, reloadMentions] = useRead(() => api.team<{ documents: Found[] }>('GET', `${base}/mentions`), [base]);
   const [members] = useRead(() => api.team<{ members: Member[] }>('GET', `teams/${encodeURIComponent(team)}`).then(x => x.members), [team]);
@@ -579,6 +582,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     return () => { live = false; };
   }, [path, view.version, attempt]);
   const reload = () => setAttempt(n => n + 1);
+  useResourceRefresh(reload);
   const [files, setFiles] = useState<string | null>(null);
   useEffect(() => {
     // The key holds for an hour: a new one is asked for before it ends, so a page left open keeps its files.
@@ -602,7 +606,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const { busy, act } = useAct(ctx.notify);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<{revision?: string}>();
 
   const summary = findDocument(ctx.tree, view.id);
   const doc = online && online !== 'gone' ? online : null;
@@ -688,7 +692,11 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const more: MenuAction[] = [
     ...(canChange && latestShown ? [
       { label: t('kb.manage.move'), icon: 'folderInput' as const, onSelect: () => setMoving(true) },
-      { label: t('kb.manage.delete'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting(true) },
+      { label: t('resource.archive'), onSelect: () => void act('archive', () => api.team('POST', `${path}/archive`)).then(ok => { if (ok) { ctx.reloadTree(); ctx.go({kind: 'space', id: spaceId});
+          ctx.notify(t('artifacts.deletedTab'), 'neutral', async () => {
+            await api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(view.id)}/restore`); ctx.reloadTree();
+          }); } }) },
+      { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc?.revision}) },
     ] : []),
   ];
   const rail = commentsOpen && latestShown || (kui && kui.hasOutline(body));
@@ -717,11 +725,12 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       </span>
       {fromCopy && <Badge outline title={t('kb.fromCopyHint')}>{t('kb.fromCopy')}</Badge>}
       {online === null && <Badge tone="warning" outline>{t('kb.offline')}</Badge>}
+      {doc?.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
       {doc && !doc.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}
       <div className="twui-kb-doc-actions">
         {editingNow === 'edit' && <span ref={setSlot} className="twui-kb-slot" />}
         {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
-        {latestShown && reading && kui && doc && !doc.canEdit &&
+        {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&
           <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>}
         {latestShown && tab === 'read' && editingNow !== 'propose' && <span className="twui-kb-toggle">
           <Button size="sm" variant="ghost" icon="messageSquare" aria-pressed={commentsOpen} aria-label={t('kb.comments.title')} title={t('kb.comments.title')}
@@ -802,12 +811,12 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <MoveDocument space={space} folderId={doc.folderId} busy={busy === 'move'}
         onMove={folderId => void act('move', () => api.team('PATCH', path, { body: { folderId } }).then(() => { setMoving(false); reload(); ctx.reloadTree(); }), t('kb.manage.moved'))} />
     </Confirm>}
-    {deleting && <Confirm tone="warning" title={t('kb.manage.deleteTitle', { title })} description={t('kb.manage.deleteNote')}
-      confirmLabel={t('kb.manage.delete')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
-      onConfirm={() => void act('delete', () => api.team('DELETE', path), t('kb.manage.deleted')).then(ok => {
-        setDeleting(false);
+    {deleting && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title })} description={t('kb.manage.purgeNote')}
+      confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
+      onConfirm={() => void act('delete', () => api.team('DELETE', `${path}/permanent`, {query: {revision: deleting.revision ?? ''}}), t('kb.manage.purged', {title})).then(ok => {
+        setDeleting(undefined);
         if (ok) { ctx.reloadTree(); ctx.go(spaceId ? { kind: 'space', id: spaceId } : { kind: 'home' }); }
-      })} onCancel={() => setDeleting(false)} />}
+      })} onCancel={() => setDeleting(undefined)} />}
   </section>;
 }
 
@@ -985,30 +994,39 @@ function Mentions({ ctx }: { ctx: Ctx }) {
 function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
   const t = useT();
   const [data, reload] = useRead(() => api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`), [ctx.base]);
+  useResourceRefresh(reload);
   const spaces = new Map(ctx.tree.spaces.map(s => [s.id, s]));
   const current = spaces.get(spaceId ?? '');
-  const documents = data?.documents.filter(d => !spaceId || d.spaceId === spaceId);
+  const [query, setQuery] = useState('');
+  const documents = data?.documents.filter(d => (!spaceId || d.spaceId === spaceId) && d.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const { busy, act } = useAct(ctx.notify);
+  const [destinations, setDestinations] = useState<Record<string, string>>({});
   const [purging, setPurging] = useState<Deleted | null>(null);
-  const restore = (d: Deleted) => act(d.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(d.id)}/restore`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.restored', { title: d.title }));
-  const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.purged', { title: d.title }));
+  const restore = (d: Deleted) => act(d.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(d.id)}/restore`, {body: destinations[d.id] === undefined ? undefined : {folderId: destinations[d.id]}}).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.restored', { title: d.title }));
+  const purge = (d: Deleted) => act(d.id, () => api.team('DELETE', `${ctx.base}/deleted/${encodeURIComponent(d.id)}`, {query: {revision: d.revision ?? ''}}).then(() => { reload(); ctx.reloadTree(); }), t('kb.manage.purged', { title: d.title }));
   return <section className="twui-stack" aria-label={t('kb.deleted')}>
     {current && <div><Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'space', id: current.id })}>{current.name}</Button></div>}
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
+    <Input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
     {documents && !documents.length && <p className="twui-muted">{t('kb.noDeleted')}</p>}
     {documents && !!documents.length && <div className="twui-resource-list">
       {documents.map(d => {
         const by = ctx.person(d.deletedBy);
+        const space = spaces.get(d.spaceId);
+        const missing = !!d.folderId && !space?.folders.some(folder => folder.id === d.folderId);
         return <div key={d.id} id={`twui-deleted-${d.id}`}><Item icon="fileText" title={d.title}
           subtitle={<Byline person={by}>{[
             t('kb.deletedBy', { name: personName(by) ?? t('inbox.someone'), when: ago(t, d.deletedAt) }),
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
-            t('kb.purgedOn', { date: new Date(d.purgedAt).toLocaleDateString(t.locale) }),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
-            <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
+            {missing && <label>{t('resource.destination')}<select value={destinations[d.id] ?? '-'} onChange={e => setDestinations(old => ({...old,[d.id]:e.target.value}))}>
+              <option disabled value="-">{t('resource.destination')}</option><option value="">{space?.name}</option>
+              {space?.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+              <small>{t(space?.reading === 'team' ? 'resource.teamAccess' : 'resource.memberAccess')}</small></label>}
+            <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy || missing && destinations[d.id] === undefined} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
           </>} /></div>;
       })}

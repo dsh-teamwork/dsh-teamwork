@@ -1,3 +1,4 @@
+import { useResourceRefresh } from './common.js';
 /**
  * The browsed team's artifacts as the web console presents them: list rows or lazy page previews with a remembered
  * layout, stable lists while another tab loads, and a first-run guide with prompts and a local sample. One artifact
@@ -16,17 +17,18 @@ import { api, TeamApiError } from './api.js';
 import { AgentSource, ago, Byline, open, personName, servedAddress, useAgent, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
 
-type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
+type Notify = (message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>) => void;
 type Sharing = 'private' | 'members' | 'team';
 /** A person as the platform's artifact routes name them; their picture is an address on its server. */
 type Person = { id: string; name: string | null; handle: string; image: string | null };
 type Version = { number: number; author: Person; createdAt: string; note: string; actor: 'person' | 'agent'; client: string; computer: string; sessionId: string; size: number };
 type Detail = {
+  archived?: boolean; revision?: string;
   id: string; title: string; kind: string; sharing: Sharing; owner: Person; currentVersion: number; updatedAt: string;
   access: 'owner' | 'reader' | 'admin'; members: Person[]; versions: Version[];
 };
 type Activity = { id: string; action: string; before: string; after: string; actor: 'person' | 'agent'; computer: string; sessionId?: string; createdAt: string; by: Person };
-type Deleted = { id: string; title: string; kind: string; owner: Person; deletedBy: Person; deletedAt: string; purgedAt: string };
+type Deleted = { revision?: string; id: string; title: string; kind: string; owner: Person; deletedBy: Person; deletedAt: string };
 type TeamMember = { userId: string; name?: string; handle: string; image: string | null };
 type Summary = PanelArtifactList['artifacts'][number];
 
@@ -74,6 +76,7 @@ function useArtifactList(team: string, list: PanelArtifactListName) {
     }
   }, [team, list, key]);
   useEffect(() => { void reload(); }, [reload]);
+  useResourceRefresh(reload, !loading && (state?.items.length ?? 0) <= 50);
   const current = state?.key === key ? state : null;
   const shown = current ?? (state?.key.startsWith(`${team}/`) ? state : null);
   const more = async () => {
@@ -339,11 +342,14 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
   const base = `${teamPath(team)}/artifacts/deleted`;
   const [data, reload] = useRead(() => api.team<{ artifacts: Deleted[] }>('GET', base), [base]);
   const [busy, setBusy] = useState('');
+  const [query, setQuery] = useState('');
+  const matches = data?.artifacts.filter(row => row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) ?? [];
+  useResourceRefresh(reload);
   const [purging, setPurging] = useState<Deleted>();
   const act = async (p: Deleted, purge: boolean) => {
     setBusy(p.id);
     try {
-      if (purge) await api.team('DELETE', `${base}/${encodeURIComponent(p.id)}`);
+      if (purge) await api.team('DELETE', `${base}/${encodeURIComponent(p.id)}`, {query: {revision: p.revision ?? ''}});
       else await api.team('POST', `${base}/${encodeURIComponent(p.id)}/restore`);
       notify(t(purge ? 'artifacts.deleted.purged' : 'artifacts.deleted.restored', { title: p.title }));
       setPurging(undefined);
@@ -359,15 +365,15 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
     <p className="twui-muted">{t('artifacts.deleted.note')}</p>
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    {data && !data.artifacts.length && <p className="twui-muted">{t('artifacts.deleted.none')}</p>}
-    {data && !!data.artifacts.length && <div className="twui-resource-list">
-      {data.artifacts.map(p => {
+    <Input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
+    {data && !matches.length && <p className="twui-muted">{t('artifacts.deleted.none')}</p>}
+    {data && !!matches.length && <div className="twui-resource-list">
+      {matches.map(p => {
         const by = person(p.deletedBy);
         return <Item key={p.id} title={p.title}
           subtitle={<Byline person={by}>{[
             personName(by) ?? t('inbox.someone'),
             p.owner.id !== p.deletedBy.id && t('artifacts.deleted.owner', { name: personName(person(p.owner)) ?? '' }),
-            t('artifacts.deleted.purgedOn', { date: new Date(p.purgedAt).toLocaleDateString(t.locale) }),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
             <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
@@ -443,12 +449,13 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
     return () => { live = false; };
   }, [base, attempt]);
   const reload = () => setAttempt(n => n + 1);
+  useResourceRefresh(reload);
   const [chosen, setChosen] = useState<number>();
   const [against, setAgainst] = useState<number | null>(null);
   const [rail, setRail] = useState(true);
   const [acting, setActing] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<{revision?: string}>();
   const consoleLink = consoleUrl && `${consoleUrl}/artifacts/${encodeURIComponent(id)}`;
   const requested = chosen ?? (artifact && artifact !== 'gone' ? artifact.currentVersion : undefined);
   const view = useArtifactFrame(team, id, requested);
@@ -491,6 +498,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
       <div className="twui-artifact-heading">
         {backButton}
         <span className="twui-artifact-divider" aria-hidden="true" />
+        {artifact.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
         <h2 className="twui-artifact-title">
           {artifact.access === 'owner'
             ? <TitleEditor title={artifact.title} onSave={title => void act(() => api.team('PATCH', base, { body: { title } }))} />
@@ -558,7 +566,14 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         </section>
         <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
         {artifact.access !== 'reader' && <div className="twui-artifact-delete-row">
-          <Button size="sm" variant="ghost" className="twui-artifact-delete" icon="trash" disabled={acting} onClick={() => setDeleting(true)}>{t('artifacts.delete')}</Button>
+          <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(async () => {
+            await api.team('POST', `${base}/archive`);
+            notify(t('artifacts.deletedTab'), 'neutral', async () => {
+              await api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`);
+              onChanged(false);
+            });
+          }, true)}>{t('resource.archive')}</Button>
+          <Button size="sm" variant="ghost" className="twui-artifact-delete" icon="trash" disabled={acting} onClick={() => setDeleting({revision: artifact.revision})}>{t('artifacts.deleted.purge')}</Button>
         </div>}
       </aside>}
     </div>
@@ -566,9 +581,9 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
       onClick={() => agent.start!(`${t('agent.artifact', { title: artifact.title, id, version: shown })}\n\n`)}>{t('agent.ask')}</Button>}
     {sharing && <ShareDialog team={team} artifact={artifact} person={person} onClose={() => setSharing(false)}
       onSaved={() => { setSharing(false); reload(); onChanged(false); }} />}
-    {deleting && <Confirm tone="warning" confirmDanger title={t('artifacts.deleteTitle', { title: artifact.title })} description={t('artifacts.deleteConfirm')}
-      confirmLabel={t('artifacts.delete')} cancelLabel={t('common.cancel')} busy={acting}
-      onConfirm={() => void act(() => api.team('DELETE', base), true).then(() => setDeleting(false))} onCancel={() => setDeleting(false)} />}
+    {deleting && <Confirm tone="warning" confirmDanger title={t('artifacts.deleted.purgeTitle', { title: artifact.title })} description={t('artifacts.deleted.purgeConfirm')}
+      confirmLabel={t('artifacts.deleted.purge')} cancelLabel={t('common.cancel')} busy={acting}
+      onConfirm={() => void act(() => api.team('DELETE', `${teamPath(team)}/artifacts/permanent/${encodeURIComponent(id)}`, {query: {revision: deleting.revision ?? ''}}), true).then(() => setDeleting(undefined))} onCancel={() => setDeleting(undefined)} />}
   </section>;
 }
 

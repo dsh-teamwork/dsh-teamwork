@@ -195,3 +195,25 @@ test('the first-run guide copies prompts, starts a local session and opens its u
   await press('共享页面');
   expect(document.querySelector('.twui-artifact-first')).not.toBeNull();
 });
+
+test('archiving a page offers undo and never calls permanent deletion', async () => {
+  await renderArtifacts();
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click());
+  await press('归档');
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/artifacts/art_1/archive');
+  const undo = notify.mock.calls.find(([message]) => message === '已归档')?.[2];
+  expect(undo).toBeTypeOf('function');
+  await act(async () => { await undo(); });
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/artifacts/deleted/art_1/restore');
+  expect(vi.mocked(api.team).mock.calls.some(([method]) => method === 'DELETE')).toBe(false);
+});
+
+test('permanent deletion sends a destructive request only after confirmation', async () => {
+  await renderArtifacts();
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click());
+  await press('永久删除');
+  expect(vi.mocked(api.team).mock.calls.some(([method]) => method === 'DELETE')).toBe(false);
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].findLast(button => button.textContent === '永久删除');
+  await act(async () => confirm!.click());
+  expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/artifacts/permanent/art_1', { query: { revision: '' } });
+});

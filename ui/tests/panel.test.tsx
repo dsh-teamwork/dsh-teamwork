@@ -1084,10 +1084,10 @@ test('space home holds the document tree and recently-deleted filter in one colu
   expect(document.querySelector('.twui-kb-document-author .twui-person-avatar')).not.toBeNull();
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
   const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
-  expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['最近删除', 'false']]);
+  expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['已归档', 'false']]);
   await act(async () => { choices()[1]!.click(); });
   expect(document.querySelector('[role="menu"]')).toBeNull();
-  expect(document.querySelector('.twui-kb-page [aria-label="最近删除"]')?.textContent).toContain('Deleted runbook');
+  expect(document.querySelector('.twui-kb-page [aria-label="已归档"]')?.textContent).toContain('Deleted runbook');
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-page .twui-btn')!.click(); });
   expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
 });

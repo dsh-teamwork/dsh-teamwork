@@ -56,7 +56,7 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('HEAD', 'teams/t1/artifacts')).toBe(false);
     expect(teamApiAllowed('POST', 'teams/t1/loop-drafts')).toBe(false);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/delete')).toBe(false);
-    expect(teamApiAllowed('DELETE', 'teams/t1/loops/l1')).toBe(false);
+    expect(teamApiAllowed('DELETE', 'teams/t1/loops/l1')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/guidance/extra')).toBe(false);
   });
 });

@@ -32,7 +32,7 @@ import { useT, type PanelMessage, type Translate } from './messages.js';
 type Chunk = NonNullable<ReturnType<typeof useKnowledge>>;
 type EditorHandle = import('./knowledge/chunk.js').EditorHandle;
 type Quote = import('./knowledge/chunk.js').Quote;
-export type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
+export type Notify = (message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>) => void;
 
 type Person = { id: string; name: string | null; handle: string; image: string | null };
 type Origin = { actor: 'person' | 'agent'; client: string; computer: string; sessionId: string };
