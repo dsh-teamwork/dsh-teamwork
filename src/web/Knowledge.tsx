@@ -1009,9 +1009,9 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
     <Head title={t('kb.deleted')} note={t('kb.deletedNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/deleted`} />
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
-    <Input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
-    {documents && !documents.length && <p className="twui-muted">{t('kb.noDeleted')}</p>}
-    {documents && !!documents.length && <div className="twui-resource-list">
+    <div className="twui-archive-toolbar"><Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} /></div>
+    {documents && !documents.length && <p className="twui-muted">{t(query.trim() ? 'empty.noMatch' : 'kb.noDeleted')}</p>}
+    {documents && !!documents.length && <div className="twui-archive-list">
       {documents.map(d => {
         const by = ctx.person(d.deletedBy);
         const space = spaces.get(d.spaceId);
@@ -1022,13 +1022,19 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
-            {missing && <label>{t('resource.destination')}<select value={destinations[d.id] ?? '-'} onChange={e => setDestinations(old => ({...old,[d.id]:e.target.value}))}>
-              <option disabled value="-">{t('resource.destination')}</option><option value="">{space?.name}</option>
-              {space?.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
-              <small>{t(space?.reading === 'team' ? 'resource.teamAccess' : 'resource.memberAccess')}</small></label>}
             <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy || missing && destinations[d.id] === undefined} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
-          </>} /></div>;
+          </>}>
+          {missing && <div className="twui-archive-destination">
+            <label htmlFor={`twui-restore-folder-${d.id}`}>{t('resource.destination')}</label>
+            <select id={`twui-restore-folder-${d.id}`} aria-describedby={`twui-restore-access-${d.id}`}
+              value={destinations[d.id] ?? '-'} onChange={e => setDestinations(old => ({ ...old, [d.id]: e.target.value }))}>
+              <option disabled value="-">—</option><option value="">{space?.name}</option>
+              {space?.folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <small id={`twui-restore-access-${d.id}`}>{t(space?.reading === 'team' ? 'resource.teamAccess' : 'resource.memberAccess')}</small>
+          </div>}
+        </Item></div>;
       })}
     </div>}
     {purging && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}

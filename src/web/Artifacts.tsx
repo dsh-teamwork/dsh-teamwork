@@ -362,23 +362,25 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
     }
   };
   return <>
-    <p className="twui-muted">{t('artifacts.deleted.note')}</p>
+    <div className="twui-archive-toolbar">
+      <p className="twui-muted">{t('artifacts.deleted.note')}</p>
+      <Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
+    </div>
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    <Input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
-    {data && !matches.length && <p className="twui-muted">{t('artifacts.deleted.none')}</p>}
-    {data && !!matches.length && <div className="twui-resource-list">
+    {data && !matches.length && <p className="twui-muted">{t(query.trim() ? 'empty.noMatch' : 'artifacts.deleted.none')}</p>}
+    {data && !!matches.length && <div className="twui-archive-list">
       {matches.map(p => {
         const by = person(p.deletedBy);
-        return <Item key={p.id} title={p.title}
+        return <Item key={p.id} icon="shapes" title={p.title}
           subtitle={<Byline person={by}>{[
             personName(by) ?? t('inbox.someone'),
             p.owner.id !== p.deletedBy.id && t('artifacts.deleted.owner', { name: personName(person(p.owner)) ?? '' }),
+            ago(t, p.deletedAt),
           ].filter(Boolean).join(' · ')}</Byline>}
           actions={<>
             <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
-            <span className="twui-subtle">{ago(t, p.deletedAt)}</span>
           </>} />;
       })}
     </div>}

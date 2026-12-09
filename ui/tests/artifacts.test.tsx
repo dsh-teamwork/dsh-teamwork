@@ -213,7 +213,7 @@ test('permanent deletion sends a destructive request only after confirmation', a
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click());
   await press('永久删除');
   expect(vi.mocked(api.team).mock.calls.some(([method]) => method === 'DELETE')).toBe(false);
-  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].findLast(button => button.textContent === '永久删除');
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].reverse().find(button => button.textContent === '永久删除');
   await act(async () => confirm!.click());
   expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/artifacts/permanent/art_1', { query: { revision: '' } });
 });
