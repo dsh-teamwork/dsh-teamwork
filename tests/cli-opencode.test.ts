@@ -150,6 +150,14 @@ describe('team MCP servers in OpenCode', () => {
     expect(await readdir(p.dir)).not.toContain('opencode.json');
   });
 
+  it('stays installed through a connect that follows it, and goes with its team on disconnect', async () => {
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 1 }, docs);
+    await connect(p, SERVER, [alpha], true);
+    expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 1, key: 'teamwork-Alpha-1-team-docs' }]);
+    await disconnect(p, 'Alpha-1', true);
+    expect(await readdir(p.dir)).not.toContain('opencode.json');
+  });
+
   it('publishes a remote server from OpenCode as a template, and refuses a literal secret', async () => {
     await mkdir(p.dir, { recursive: true });
     await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: {

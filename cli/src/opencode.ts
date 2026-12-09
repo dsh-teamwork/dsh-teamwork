@@ -203,12 +203,13 @@ export async function connect(p: Paths, server: string, teams: Team[], apply: bo
     await copyFile(configPath(p), backupPath(p));
   }
   // The manifest is written first, so a failure part-way leaves a record that lets disconnect undo it.
+  // What `skill install` and `mcp install` recorded before stays recorded, so uninstall and disconnect still find it.
   const next: Manifest = {
+    ...manifest,
     providers: [...new Set([...manifest.providers, ...teams.map((t) => providerKey(t.id))])],
-    // A file it makes is its own to delete again, whatever an earlier connect found.
-    created: before ? manifest.providers.length > 0 && manifest.created : true,
+    // A file it makes is its own to delete again, whatever an earlier connect found; so is one `mcp install` made.
+    created: before ? (manifest.providers.length > 0 || (manifest.mcp ?? []).length > 0) && manifest.created : true,
     skill: true,
-    skills: manifest.skills ?? [],
   };
   await writePrivate(manifestPath(p), JSON.stringify(next), p.home);
   if (configChanged) await writeConfig(p, config);

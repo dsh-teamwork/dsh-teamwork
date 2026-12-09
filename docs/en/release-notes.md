@@ -7,6 +7,10 @@
   plugin took that for the member's own choice, so a session from a read-only
   preset such as Team knowledge Q&A ran with workspace write. Only a mode in a
   session that has already had a turn, a fork, is now kept.
+- **`teamwork connect` no longer forgets team MCP servers installed before
+  it.** `teamwork mcp list` and `mcp uninstall` lost them after a `connect`, and
+  `disconnect` left their entries in `opencode.json`.
+
 - **The Plugins page shows the whole team and everything on this DSH.** **Team
   plugins** is a grid of cards of every plugin the team shares, recommended
   first, marked **On this DSH** where this profile has it, with **Install
