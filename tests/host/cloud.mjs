@@ -8,14 +8,14 @@ export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer'];
 export function apply(ctx) {
   const timer = setTimeout(async () => {
     try {
-      const snapshot = JSON.parse(await readFile(process.env.TEAMWORK_TEST_SNAPSHOT, 'utf8'));
+      const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
       snapshot.configs.unshift({ id: 'm1', kind: 'model', modelId:'m1', name: 'Team model', version: 1, data: { provider: 'deepseek', model: 'deepseek-chat', contextWindow: 131072 } });
-      await writeFile(process.env.TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] })); await ctx.dshTeamwork.reload();
-      await ctx.agents.create({ sessionId: 'plain-' + process.pid, meta: { cwd: process.env.TEAMWORK_TEST_CWD } });
+      await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] })); await ctx.dshTeamwork.reload();
+      await ctx.agents.create({ sessionId: 'plain-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD } });
       const agent = ctx.agents.get('plain-' + process.pid);
       assert.deepEqual(agent.model.current(), { provider: 'teamwork-platform-host-smoke', model: 'm1' });
       // DSH's own default model, which has no key on a cloud computer, is replaced too.
-      await ctx.agents.create({ sessionId: 'keyless-' + process.pid, meta: { cwd: process.env.TEAMWORK_TEST_CWD }, agentOptions: { provider: 'deepseek-official', model: 'deepseek-flash' } });
+      await ctx.agents.create({ sessionId: 'keyless-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD }, agentOptions: { provider: 'deepseek-official', model: 'deepseek-flash' } });
       const keyless = ctx.agents.get('keyless-' + process.pid);
       for (let i = 0; i < 50 && keyless.model.current()?.provider !== 'teamwork-platform-host-smoke'; i++) await new Promise(resolve => setTimeout(resolve, 100));
       assert.deepEqual(keyless.model.current(), { provider: 'teamwork-platform-host-smoke', model: 'm1' });
@@ -39,7 +39,7 @@ async function automationTasks(ctx) {
     return response.json();
   };
   const value = (answer) => { assert.equal(answer.status, 200, JSON.stringify(answer)); assert.equal(answer.body.result?.ok, true, JSON.stringify(answer)); return answer.body.result.value; };
-  const { sessionId } = value(await call('session/create', { cwd: process.env.TEAMWORK_TEST_CWD }));
+  const { sessionId } = value(await call('session/create', { cwd: process.env.DSH_TEAMWORK_TEST_CWD }));
   const created = value(await call('schedule/create', { title: 'Host check', prompt: 'Report the build.', timing: { kind: 'at', at: new Date(Date.now() + 3600_000).toISOString() }, target: { kind: 'session', sessionId } }));
   assert.equal(created.status, 'active');
   assert.ok(value(await call('schedule/catalog')).some(task => task.id === created.id));

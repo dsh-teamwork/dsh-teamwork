@@ -4,7 +4,7 @@
 //
 //   node scripts/sync-knowledge-ui.mjs [path to a dsh-teamwork-platform checkout]
 //
-// The checkout defaults to ../dsh-teamwork-platform, or $TEAMWORK_PLATFORM. Its commit is written to
+// The checkout defaults to ../dsh-teamwork-platform, or $DSH_TEAMWORK_PLATFORM. Its commit is written to
 // vendor/knowledge-ui/SOURCE, so a review can tell which sources the copy was built from.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const platform = resolve(process.argv[2] ?? process.env.TEAMWORK_PLATFORM ?? join(root, '..', 'dsh-teamwork-platform'));
+const platform = resolve(process.argv[2] ?? process.env.DSH_TEAMWORK_PLATFORM ?? join(root, '..', 'dsh-teamwork-platform'));
 const source = join(platform, 'packages', 'knowledge-ui');
 if (!existsSync(join(source, 'package.json'))) throw new Error(`No platform checkout with packages/knowledge-ui at ${platform}`);
 
