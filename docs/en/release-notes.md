@@ -13,6 +13,10 @@
   web console's Workspace catalogue is gone, and admins manage the catalogue
   on its four Team management pages.
 
+- A plugin shows its own icon in the panel, as in DSH's plugin list: the one
+  the server read from its package, else the one DSH read from the installed
+  package. Skills and MCP servers keep their mark.
+
 - **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
   `teamwork dsh`, in the Teamwork CLI. Install it with
   `npm install -g @dsh-teamwork/cli` (the plugin's package no longer installs
