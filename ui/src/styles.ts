@@ -1235,15 +1235,19 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }
+/* A page that opens on a group (the plugins page) starts it at the content's edge, not a section's gap below. */
+.twui-resource-group:first-child { margin-top: 0; }
 /* The team's plugins, as cards: the mark and name, two lines of description, the facts, then the actions at the foot. */
 .twui-plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 4px; }
 .twui-plugin-card { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 16px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); }
-.twui-plugin-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.twui-plugin-card-name { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.twui-plugin-card-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-plugin-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.twui-plugin-card-name { display: flex; min-width: 0; flex-direction: column; gap: 2px; margin-top: -2px; }
+.twui-plugin-card-name > .twui-item-title { overflow-wrap: anywhere; }
+.twui-plugin-card-name > .twui-item-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-plugin-card-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 13px; line-height: 18px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .twui-plugin-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
-.twui-plugin-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 4px; }
+.twui-plugin-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
+.twui-plugin-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 /* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
 .twui-knowledge-summary { display: grid; gap: 4px; }

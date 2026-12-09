@@ -1634,10 +1634,11 @@ function PluginCard({ item, local, state, team, teamName, server, run }: {
     <article className="twui-plugin-card">
       <div className="twui-plugin-card-head">
         {icon.media ? <span className="twui-tile twui-tile-media">{icon.media}</span> : <span className="twui-tile"><Icon name={icon.icon!} size={18} /></span>}
-        <div className="twui-plugin-card-name">
-          <h4 className="twui-item-title">{item.name}</h4>
-          <span className="twui-item-subtitle">{spec}</span>
-        </div>
+        {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+      </div>
+      <div className="twui-plugin-card-name">
+        <h4 className="twui-item-title">{item.name}</h4>
+        <span className="twui-item-subtitle">{spec}</span>
       </div>
       {item.description && item.description !== spec && <p className="twui-plugin-card-desc">{item.description}</p>}
       <div className="twui-plugin-card-tags">
@@ -1646,20 +1647,24 @@ function PluginCard({ item, local, state, team, teamName, server, run }: {
           {item.author || t('more.team')}
         </span>}
         <span className="twui-subtle">{t('more.users', { count: item.users })}</span>
-        {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
         {item.withdrawn && <Badge tone="warning">{t('plugins.withdrawn')}</Badge>}
-        {local
-          ? item.packageVersion && local.version !== item.packageVersion
-            ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
-            : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
-          : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
-        {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
       </div>
-      <div className="twui-plugin-card-actions">
-        {item.mine && !item.withdrawn && <Button variant="ghost" size="sm" onClick={() => setStep('withdraw')}>{t('plugins.withdraw')}</Button>}
-        {(local || item.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
-        {behind && <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
-        {!local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
+      {/* The foot: what this DSH has of it at the start, the actions at the end. */}
+      <div className="twui-plugin-card-foot">
+        <div className="twui-plugin-card-tags">
+          {local
+            ? item.packageVersion && local.version !== item.packageVersion
+              ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
+              : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
+            : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
+          {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
+        </div>
+        <div className="twui-plugin-card-actions">
+          {item.mine && !item.withdrawn && <Button variant="ghost" size="sm" onClick={() => setStep('withdraw')}>{t('plugins.withdraw')}</Button>}
+          {(local || item.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
+          {behind && <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
+          {!local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
+        </div>
       </div>
       {step === 'install' && <Confirm
         title={t('plugin.confirmTitle', { spec })}
