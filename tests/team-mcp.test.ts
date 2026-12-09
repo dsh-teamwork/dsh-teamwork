@@ -151,7 +151,7 @@ describe('team MCP servers on this computer', () => {
     expect(JSON.parse(await readFile(join(root, 'teamwork-mcp.json'), 'utf8'))).toEqual({});
   });
 
-  it('lists the servers DSH’s own settings configure, with their state, and never a registered one', async () => {
+  it('lists the servers DSH’s own settings configure with their state, then the team’s installed here', async () => {
     const { manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     expect(mcp.local()).toEqual([]);
@@ -165,9 +165,14 @@ describe('team MCP servers on this computer', () => {
       }) } },
     };
     await mcp.attach(configured, credentials);
+    await mcp.apply(snapshot(server(1)));
     expect(mcp.local()).toEqual([
       { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' }, command: '', state: 'connecting' },
       { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp --root .', state: 'disabled' },
+      // A server installed from a team follows, naming its team; until its credential is in, it waits on it.
+      { name: 'team-docs', transport: 'streamable-http', url: 'https://mcp.example.com/mcp', headers: {}, command: '', state: 'waiting-credentials', team: 'team-1' },
     ]);
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
+    expect(mcp.local().at(-1)).toMatchObject({ name: 'team-docs', state: 'connected' });
   });
 });

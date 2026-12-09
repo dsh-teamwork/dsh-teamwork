@@ -83,8 +83,9 @@ export declare class TeamMcp {
      */
     attach(manager: McpManager | undefined, credentials: Credentials | undefined): Promise<void>;
     /**
-     * The servers configured in DSH's own MCP settings on this computer, with each one's state: the member's own, never
-     * one a plugin registers, a team server among them. Nothing is read while DSH has no MCP manager.
+     * The MCP servers on this computer, each with its state: those configured in DSH's own MCP settings, the member's
+     * own, then those installed here from a team, which name their team. A server another plugin registers is not
+     * among them. Nothing is read while DSH has no MCP manager.
      */
     local(): PanelLocalMcp[];
     /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */

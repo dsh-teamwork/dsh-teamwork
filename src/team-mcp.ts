@@ -99,14 +99,15 @@ export class TeamMcp {
   }
 
   /**
-   * The servers configured in DSH's own MCP settings on this computer, with each one's state: the member's own, never
-   * one a plugin registers, a team server among them. Nothing is read while DSH has no MCP manager.
+   * The MCP servers on this computer, each with its state: those configured in DSH's own MCP settings, the member's
+   * own, then those installed here from a team, which name their team. A server another plugin registers is not
+   * among them. Nothing is read while DSH has no MCP manager.
    */
   local(): PanelLocalMcp[] {
     const manager = this.manager;
     if (!manager) return [];
     const states = new Map(manager.list().map(view => [view.name, view.status]));
-    return Object.entries(manager.config?.servers?.get() ?? {}).map(([name, entry]) => ({
+    const own = Object.entries(manager.config?.servers?.get() ?? {}).map(([name, entry]): PanelLocalMcp => ({
       name,
       transport: entry.transport === 'stdio' ? 'stdio' : 'streamable-http',
       url: entry.url ?? '',
@@ -114,6 +115,12 @@ export class TeamMcp {
       command: [entry.command ?? '', ...(entry.args ?? [])].filter(Boolean).join(' '),
       state: localState(states.get(name)),
     }));
+    // A team server registers only once its credentials are in and its address confirmed; until then it waits on them.
+    const team = [...this.servers].map(([key, { teamId, server }]): PanelLocalMcp => ({
+      name: server.data.serverName, transport: 'streamable-http', url: server.data.url, headers: {}, command: '',
+      state: this.registered.has(key) ? localState(states.get(server.data.serverName)) : 'waiting-credentials', team: teamId,
+    }));
+    return [...own, ...team];
   }
 
   /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */

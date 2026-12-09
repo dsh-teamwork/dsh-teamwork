@@ -781,7 +781,12 @@ export async function apply(ctx: Context, config: Config) {
       try { const front = parseSkill(text); return { id: entry.name, name: front.name, description: front.description, shareable: true }; }
       catch (error) { return { id: entry.name, name: entry.name, description: '', shareable: false, problem: (error as Error).message }; }
     }));
-    return skills.filter((skill): skill is PanelLocalSkill => !!skill).sort((a, b) => a.name.localeCompare(b.name));
+    // A skill the `skills` CLI installed from a public source (vercel-labs' find-skills, say) is recorded in its lock
+    // file beside the folder; it is somebody else's, so it is neither listed nor shared.
+    const lock = await readFile(joinPath(localSkillsDir(), '..', '.skill-lock.json'), 'utf8').then(text => JSON.parse(text) as { skills?: Record<string, unknown> }, () => ({ skills: {} }));
+    const fetched = new Set(Object.keys(lock.skills ?? {}));
+    const own = skills.filter((skill): skill is PanelLocalSkill => !!skill && !fetched.has(skill.id)).sort((a, b) => a.name.localeCompare(b.name));
+    return [...own, ...teamSkills.local().map(skill => ({ ...skill, shareable: false }))];
   };
   const discardPanelPreview = async (id: string) => {
     const saved = panelPreviews.get(id);

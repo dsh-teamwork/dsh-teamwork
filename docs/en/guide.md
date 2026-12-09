@@ -146,9 +146,10 @@ names no model, as DSH's own presets do: choosing one keeps the session's model.
 
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
 and **MCP servers**, in that order. Each opens with a grid of cards of
-everything the team shares of that kind, yours included, recommended first:
-a card names who shared it and how many use it, carries the recommendation at
-its top, and says at its foot what this DSH has of it. Below the grid are your
+everything the team shares of that kind, yours included, recommended first,
+four compact cards to a row: a card names who shared it and how many use it,
+carries the recommendation beside them, and says at its foot what this DSH
+has of it. Below the grid are your
 own, each saying whether you shared it. Nothing reaches this DSH until you
 install it here, the team assistant aside: **Install here** follows the latest
 version, **Stay on vN** holds this DSH at the version it has, **Follow latest**
@@ -191,20 +192,24 @@ name, installs nowhere, and the team's admins may recommend it.
   somebody else shared, is never offered for sharing.
   Preparation runs npm's file selection in process, never runs scripts or a
   subprocess, and uploads nothing until the final preview is confirmed.
-- **Skills.** **Your local skills** lists the skills in DSH's skills folder
+- **Skills.** **Your local skills** lists your skills in DSH's skills folder
   (`~/.agents/skills`, or `$DSH_AGENTS_HOME/skills`), each saying whether you
-  shared a skill of its name. Sharing one packs its folder here, shows its
-  files, and uploads only once you confirm.
+  shared a skill of its name, then the team's skills installed on this DSH,
+  marked **From the team**, which appear as soon as you install one. A skill
+  the `skills` CLI fetched from a public source (such as `find-skills`) is
+  recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
+  folder here, shows its files, and uploads only once you confirm.
 - **MCP servers.** A card on this DSH says whether it is ready, waits for a
   credential, or waits for you to confirm where a new version sends it;
   **Credentials** opens both. **Local MCP servers** lists the servers in this
   DSH's own MCP settings, each saying whether it is connected and whether you
-  shared it; a remote one shares from its row. A local (stdio) server runs a
-  command on your computer, so it is listed but never shared. You can also
-  paste a remote server's configuration from Claude Code, Cursor or OpenCode.
-  Either way, a literal secret in a header is taken out in the panel and
+  shared it, then the team's servers installed here, marked **From the team**,
+  which appear as soon as you install one. A remote one of your own shares
+  from its row: a literal secret in a header is taken out in the panel and
   becomes a credential each member fills in on their own computer (yours is
-  saved on this DSH); the server refuses a template that still holds one.
+  saved on this DSH), and the server refuses a template that still holds one.
+  A local (stdio) server runs a command on your computer, so it is listed but
+  never shared.
 
 Any signed-in session can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the

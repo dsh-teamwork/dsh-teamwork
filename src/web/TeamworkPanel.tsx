@@ -21,7 +21,7 @@ import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowl
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { SidebarSettings } from './SidebarSettings.js';
-import { credentialsFor, headerLines, parseHeaderLines, parsePasted, serverName, withoutSecrets, type McpTemplate } from './mcp-template.js';
+import { credentialsFor, headerLines, parseHeaderLines, serverName, withoutSecrets, type McpTemplate } from './mcp-template.js';
 
 /** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
@@ -1429,9 +1429,9 @@ const cardTile = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') =>
   : <span className="twui-tile"><Icon name={mark} size={18} /></span>;
 
 /**
- * One team entry as a card, the same for every kind: its mark with the admin's recommendation at the top, its name and
- * what it is, who shared it and how many use it, then what this DSH has of it at the foot's start and the actions at
- * its end. A kind brings its own status, actions and dialogs.
+ * One team entry as a compact card, the same for every kind: its mark beside its name and what it is, the admin's
+ * recommendation with who shared it and how many use it, then what this DSH has of it over the actions. A kind
+ * brings its own status, actions and dialogs.
  */
 function TeamCard({ item, server, media, subtitle, status, actions, children }: {
   item: PanelCatalogItem; server: string; media: ReactNode; subtitle: string; status?: ReactNode; actions?: ReactNode; children?: ReactNode;
@@ -1441,14 +1441,14 @@ function TeamCard({ item, server, media, subtitle, status, actions, children }: 
     <article className="twui-team-card">
       <div className="twui-team-card-head">
         {media}
-        {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+        <div className="twui-team-card-name">
+          <h4 className="twui-item-title" title={item.name}>{item.name}</h4>
+          <span className="twui-item-subtitle" title={subtitle}>{subtitle}</span>
+        </div>
       </div>
-      <div className="twui-team-card-name">
-        <h4 className="twui-item-title">{item.name}</h4>
-        <span className="twui-item-subtitle">{subtitle}</span>
-      </div>
-      {item.description && item.description !== subtitle && <p className="twui-team-card-desc">{item.description}</p>}
+      {item.description && item.description !== subtitle && <p className="twui-team-card-desc" title={item.description}>{item.description}</p>}
       <div className="twui-team-card-tags">
+        {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
         {item.mine ? <Badge tone="brand">{t('catalog.byMe')}</Badge> : <span className="twui-subtle twui-byline">
           {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
           {item.author || t('more.team')}
@@ -1586,7 +1586,8 @@ function PresetCard({ item, preset, state, dsh, team, teamName, run }: {
 function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; team: string; teamName: string; query: string; run: Run }) {
   const t = useT();
   const synced = state.skills.filter(s => s.teamId === team);
-  const [catalog, act] = useCatalog(team, synced.map(s => `${s.id}:${s.version}`).sort().join(','), run);
+  const syncedKey = synced.map(s => `${s.id}:${s.version}`).sort().join(',');
+  const [catalog, act, epoch] = useCatalog(team, syncedKey, run);
   if (catalog === undefined) return <RowsSkeleton count={3} />;
   const cards = teamEntries(catalog, 'skill', synced.map(s => ({ id: s.id, name: s.name, description: s.description, version: s.version, skillName: s.skill, ...(s.icon ? { icon: s.icon } : {}) })))
     .filter(item => found(query, item.name, item.description, item.author, item.skillName));
@@ -1598,41 +1599,39 @@ function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; 
           actions={<><SharedActions item={item} team={team} teamName={teamName} run={act} /><HereActions item={item} team={team} run={act} /></>} />
       ))}
     </TeamGrid>
-    <LocalSkills team={team} teamName={teamName} query={query} run={act} entries={(catalog ?? []).filter(item => item.kind === 'skill' && item.mine)} />
+    <LocalSkills team={team} teamName={teamName} query={query} run={act} refresh={`${epoch}|${syncedKey}`} entries={(catalog ?? []).filter(item => item.kind === 'skill' && item.mine)} />
   </>;
 }
 
 /**
  * The MCP servers page: every server the team shares as a card, its credentials entered here into DSH's own store and
- * never sent to the team (src/team-mcp.ts), a version that moves them held until the member confirms it; then
- * sharing a server from a pasted configuration.
+ * never sent to the team (src/team-mcp.ts), a version that moves them held until the member confirms it; then the
+ * servers on this computer, where one of the member's own is shared.
  */
 function McpPage({ team, teamName, server, query, run }: { team: string; teamName: string; server: string; query: string; run: Run }) {
   const [catalog, act, epoch] = useCatalog(team, '', run);
-  const [pick, setPick] = useState<{ config: string; target: string; n: number }>();
   if (catalog === undefined) return <RowsSkeleton count={3} />;
   const cards = teamEntries(catalog, 'mcp', []).filter(item => found(query, item.name, item.description, item.author));
   return <>
     <TeamGrid id="teamwork-team-mcp" kind="mcp" catalog={catalog} cards={cards.length} query={query}>
       {cards.map(item => <McpCard key={item.id} item={item} team={team} teamName={teamName} server={server} run={act} />)}
     </TeamGrid>
-    <LocalMcpServers epoch={epoch} query={query} entries={(catalog ?? []).filter(item => item.kind === 'mcp')}
-      onShare={(config, target) => setPick(p => ({ config, target, n: (p?.n ?? 0) + 1 }))} />
-    <ShareMcp team={team} teamName={teamName} run={act} pick={pick} />
+    <LocalMcpServers epoch={epoch} query={query} team={team} teamName={teamName} run={act} entries={(catalog ?? []).filter(item => item.kind === 'mcp')} />
   </>;
 }
 
 /**
- * The servers DSH's own MCP settings configure on this computer, each with its state and how it stands in the team:
- * shared by the member (matched by server name, their own entry first), in the team as someone else's, or not. A
- * remote one is shared through the same preview as a pasted configuration, its secrets taken out first; a local
- * (stdio) one runs a command on this computer, so it is never shared.
+ * The MCP servers on this computer, each with its state: those in DSH's own MCP settings, saying how each stands in
+ * the team (shared by the member, matched by server name, in the team as someone else's, or not), then those installed
+ * here from a team, which appear as soon as a card installs them. A remote one of the member's own is shared through a
+ * preview that takes its secrets out first; a local (stdio) one runs a command on this computer, so it is never shared.
  */
-function LocalMcpServers({ epoch, query, entries, onShare }: {
-  epoch: number; query: string; entries: PanelCatalogItem[]; onShare(config: string, target: string): void;
+function LocalMcpServers({ epoch, query, team, teamName, run, entries }: {
+  epoch: number; query: string; team: string; teamName: string; run: Run; entries: PanelCatalogItem[];
 }) {
   const t = useT();
   const [items, setItems] = useState<PanelLocalMcp[] | null>();
+  const [sharing, setSharing] = useState<{ server: PanelLocalMcp; target: string }>();
   useEffect(() => {
     let active = true;
     api.localMcp().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
@@ -1650,15 +1649,17 @@ function LocalMcpServers({ epoch, query, entries, onShare }: {
           const mine = named.find(item => item.mine);
           const standing = localStanding(t, mine);
           const remote = local.transport === 'streamable-http';
-          return <Item key={local.name} icon="mcp" title={local.name}
+          const shareable = remote && !local.team && (mine || !named.length);
+          return <Item key={`${local.team ?? ''}/${local.name}`} icon="mcp" title={local.name}
             description={<span className="twui-mono">{remote ? local.url : local.command}</span>}
             tags={<>
               <Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>
-              {!remote ? <Badge>{t('mcpLocal.stdio')}</Badge> : mine || !named.length ? standing.badge : <Badge tone="success">{t('plugins.inTeam')}</Badge>}
+              {local.team ? <Badge tone="brand">{t('catalog.fromTeam')}</Badge>
+                : !remote ? <Badge>{t('mcpLocal.stdio')}</Badge> : shareable ? standing.badge : <Badge tone="success">{t('plugins.inTeam')}</Badge>}
             </>}
-            actions={remote && (mine || !named.length) && <Button size="sm" icon="plus" onClick={() =>
-              onShare(JSON.stringify({ mcpServers: { [local.name]: { url: local.url, headers: local.headers } } }), mine && !mine.withdrawn ? mine.id : '')}>{standing.action}</Button>} />;
+            actions={shareable && <Button size="sm" icon="plus" onClick={() => setSharing({ server: local, target: mine && !mine.withdrawn ? mine.id : '' })}>{standing.action}</Button>} />;
         })}
+      {sharing && <McpSharePreview key={sharing.server.name} server={sharing.server} target={sharing.target} team={team} teamName={teamName} run={run} onClose={() => setSharing(undefined)} />}
     </section>
   );
 }
@@ -1998,17 +1999,19 @@ function LocalPresetItem({ preset, entry, team, teamName, run }: { preset: Panel
 }
 
 /**
- * The skills in this computer's DSH skills folder, each shared with the team in the member's name by its folder's
- * name: packed and checked here, shown in full, and uploaded only on confirmation. Sharing installs it nowhere.
+ * The skills on this computer: those in its DSH skills folder, each shared with the team in the member's name by its
+ * folder's name (packed and checked here, shown in full, and uploaded only on confirmation; sharing installs it
+ * nowhere), then those installed here from a team, which appear as soon as a card installs them. The list is read
+ * again after every action on the page (`refresh`) and every sync.
  */
-function LocalSkills({ team, teamName, query, run, entries }: { team: string; teamName: string; query: string; run: Run; entries: PanelCatalogItem[] }) {
+function LocalSkills({ team, teamName, query, run, entries, refresh }: { team: string; teamName: string; query: string; run: Run; entries: PanelCatalogItem[]; refresh: string }) {
   const t = useT();
   const [items, setItems] = useState<PanelLocalSkill[] | null>();
   useEffect(() => {
     let active = true;
     api.localSkills().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
     return () => { active = false; };
-  }, []);
+  }, [refresh]);
   if (items === undefined) return <RowsSkeleton count={2} />;
   if (items === null) return <Notice tone="warning">{t('skillShare.failed')}</Notice>;
   const shown = items.filter(item => `${item.name} ${item.id} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
@@ -2017,7 +2020,7 @@ function LocalSkills({ team, teamName, query, run, entries }: { team: string; te
       <SectionTitle id="teamwork-local-skills" title={t('skillShare.title')}>{t('skillShare.hint')}</SectionTitle>
       {!shown.length
         ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'skillShare.empty')}</p>
-        : shown.map(skill => <LocalSkillItem key={skill.id} skill={skill} entry={entries.find(item => item.skillName === skill.name)} team={team} teamName={teamName} run={run} />)}
+        : shown.map(skill => <LocalSkillItem key={skill.id} skill={skill} entry={skill.team ? undefined : entries.find(item => item.skillName === skill.name)} team={team} teamName={teamName} run={run} />)}
     </section>
   );
 }
@@ -2040,12 +2043,12 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
       icon="skill"
       title={skill.name}
       description={skill.description || undefined}
-      tags={<>
+      tags={skill.team ? <Badge tone="brand">{t('catalog.fromTeam')}</Badge> : <>
         <span className="twui-subtle twui-mono">{skill.id}</span>
         {standing.badge}
         {!skill.shareable && <Badge tone="warning">{t('skillShare.unavailable')}</Badge>}
       </>}
-      actions={!preview && <Button size="sm" icon="plus" busy={busy} disabled={!skill.shareable} onClick={() => {
+      actions={!preview && !skill.team && <Button size="sm" icon="plus" busy={busy} disabled={!skill.shareable} onClick={() => {
         setBusy(true);
         void run(async () => {
           const next = await api.prepareSkillShare(team, skill.id);
@@ -2091,70 +2094,53 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
 }
 
 /**
- * Shares a remote MCP server with the team in the member's name, from a pasted configuration: its first remote server
- * becomes a template whose headers hold `${credential:REF}` references, any literal secret taken out here before
- * anything is sent. Each member who installs it enters their own credentials on their own computer.
+ * Shares a remote MCP server from this DSH's own settings with the team in the member's name, as a new entry or a new
+ * version of the member's own (`target`): its headers become `${credential:REF}` references, every literal secret
+ * taken out here before anything is sent. Each member who installs it enters their own credentials on their own
+ * computer; the sharer's, taken out here, are kept as this DSH's own once it is shared.
  */
-function ShareMcp({ team, teamName, run, pick }: { team: string; teamName: string; run: Run; pick?: { config: string; target: string; n: number } }) {
+function McpSharePreview({ server, target: initial, team, teamName, run, onClose }: {
+  server: PanelLocalMcp; target: string; team: string; teamName: string; run: Run; onClose(): void;
+}) {
   const t = useT();
-  const [pasted, setPasted] = useState('');
-  const [draft, setDraft] = useState<McpTemplate>();
-  const [lines, setLines] = useState('');
-  const [name, setName] = useState('');
-  const [removed, setRemoved] = useState(0);
+  const [first] = useState(() => withoutSecrets(server.headers));
+  const [draft, setDraft] = useState<McpTemplate>(() => ({ serverName: serverName(server.name), transport: 'streamable-http', url: server.url, headers: first.headers, credentials: credentialsFor(first.headers), description: '' }));
+  const [lines, setLines] = useState(() => headerLines(first.headers));
+  const [name, setName] = useState(() => serverName(server.name));
+  const [removed, setRemoved] = useState(first.removed);
   const [targets, setTargets] = useState<PanelMcpTarget[]>([]);
-  const [target, setTarget] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [target, setTarget] = useState(initial);
   const [busy, setBusy] = useState(false);
-  // The values taken out of what was pasted or typed, by reference: once the server is shared, they become this DSH's
-  // own credentials for it, so the sharer need not enter them again. They go nowhere else.
-  const [secrets, setSecrets] = useState<Record<string, string>>({});
-  // A configuration, pasted or a local server's, opens the preview; `targetId` preselects the member's own server it
-  // updates.
-  const read = (text = pasted, targetId = '') => {
-    const parsed = parsePasted(text);
-    setFailed(!parsed);
-    if (!parsed) return;
-    setSecrets(parsed.values);
-    setDraft({ serverName: parsed.serverName, transport: 'streamable-http', url: parsed.url, headers: parsed.headers, credentials: credentialsFor(parsed.headers), description: '' });
-    setLines(headerLines(parsed.headers)); setName(parsed.serverName); setRemoved(parsed.removed); setTarget(targetId);
+  // The values taken out of the headers, by reference: once the server is shared, they become this DSH's own
+  // credentials for it, so the sharer need not enter them again. They go nowhere else.
+  const [secrets, setSecrets] = useState<Record<string, string>>(first.values);
+  useEffect(() => {
     void api.mcpTargets(team).then(next => {
       setTargets(next);
-      const selected = next.find(item => item.id === targetId);
+      const selected = next.find(item => item.id === initial);
       if (selected) setName(selected.name);
     }, () => setTargets([]));
-  };
-  useEffect(() => { if (pick) read(pick.config, pick.target); }, [pick?.n]);
+  }, []);
   // Header lines are read again on every change, so a secret typed into one becomes a reference before it is sent.
   const readLines = (text: string) => {
     const { headers, removed: taken, values } = withoutSecrets(parseHeaderLines(text));
     setLines(taken ? headerLines(headers) : text);
     if (taken) { setRemoved(n => n + taken); setSecrets(s => ({ ...s, ...values })); }
-    setDraft(d => d && { ...d, headers, credentials: credentialsFor(headers, d.credentials) });
+    setDraft(d => ({ ...d, headers, credentials: credentialsFor(headers, d.credentials) }));
   };
   const chooseTarget = (id: string) => {
     setTarget(id);
     const selected = targets.find(item => item.id === id);
     if (selected) setName(selected.name);
   };
-  if (!draft) return (
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-share-mcp">
-      <SectionTitle id="teamwork-share-mcp" title={t('mcpShare.title')}>{t('mcpShare.hint')}</SectionTitle>
-      <textarea className="twui-input twui-mono" rows={6} value={pasted} aria-label={t('mcpShare.paste')} placeholder={MCP_EXAMPLE} onChange={e => setPasted(e.target.value)} />
-      {failed && <Notice tone="warning">{t('mcpShare.unreadable')}</Notice>}
-      <div><Button size="sm" icon="search" disabled={!pasted.trim()} onClick={() => read()}>{t('mcpShare.read')}</Button></div>
-    </section>
-  );
   return (
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-share-mcp">
-      <SectionTitle id="teamwork-share-mcp" title={t('mcpShare.title')}>{t('mcpShare.hint')}</SectionTitle>
       <Confirm
         title={t('mcpShare.previewTitle', { name: draft.serverName || name, team: teamName })}
         description={t('mcpShare.previewBody')}
         confirmLabel={t('share.confirm')}
         cancelLabel={t('common.cancel')}
         busy={busy}
-        onCancel={() => { setDraft(undefined); setPasted(''); setRemoved(0); setSecrets({}); }}
+        onCancel={onClose}
         onConfirm={() => {
           setBusy(true);
           void run(async () => {
@@ -2170,7 +2156,7 @@ function ShareMcp({ team, teamName, run, pick }: { team: string; teamName: strin
               const value = secrets[c.ref];
               if (value) kept += await api.credential(team, result.configId, c.ref, value).then(() => 1, () => 0);
             }
-            setDraft(undefined); setPasted(''); setRemoved(0); setSecrets({});
+            onClose();
             return { ...result, kept };
           }, result => [
             t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion }),
@@ -2198,11 +2184,8 @@ function ShareMcp({ team, teamName, run, pick }: { team: string; teamName: strin
           ]} />
         </div>
       </Confirm>
-    </section>
   );
 }
-
-const MCP_EXAMPLE = '{"mcpServers": {"tracker": {"url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer …"}}}}';
 
 /** Plugins installed in this profile, offered for sharing without entering an assistant session. */
 /** Pack and check one local version, then publish it as new or as the next version of the member's own entry once they confirm. */

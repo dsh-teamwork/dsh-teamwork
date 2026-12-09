@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Compact cards, four to a row.** Every resource page shows the team's
+  entries as smaller cards, four across (two in a narrow panel).
+- **What you install shows at once under this DSH's own.** A team skill or MCP
+  server you install appears in **Your local skills** or **Local MCP servers**
+  straight away, marked **From the team**.
+- **MCP servers share from this DSH only.** The **Share an MCP server** paste
+  box is gone; share one of your own from its row in **Local MCP servers**.
+- **Fetched skills stay out of the local list.** A skill the `skills` CLI
+  installed from a public source, such as `find-skills`, is no longer listed
+  for sharing.
 - **The MCP servers page lists this DSH's own servers.** **Local MCP
   servers** shows each server in DSH's MCP settings, whether it is connected
   and whether you shared it, and shares or updates a remote one from its row

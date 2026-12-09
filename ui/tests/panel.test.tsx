@@ -779,7 +779,8 @@ test('shows every team preset as a card, and installs one on this DSH alone or f
   expect(document.body.textContent).toContain('Team presets');
   expect(card('Daily notes').textContent).toContain('Alice');
   expect(card('Daily notes').textContent).toContain('3 using');
-  expect(card('Pinned notes').querySelector('.twui-team-card-head')?.textContent).toContain('Recommended · v2');
+  // The recommendation leads the facts under the name, beside who shared it.
+  expect(card('Pinned notes').querySelector('.twui-team-card-tags')?.textContent).toContain('Recommended · v2');
   expect(card('Pinned notes').querySelector('.twui-team-card-foot')?.textContent).toContain('Pinned to v1');
   expect(card('Installed notes').querySelector('.twui-team-card-foot')?.textContent).toContain('On this DSH');
   expect(card('Withdrawn notes').textContent).toContain('Withdrawn');
@@ -845,7 +846,7 @@ test('skills and MCP servers share the plugin cards: the author withdraws their 
   expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
 });
 
-test('lists the MCP servers in DSH’s own settings, and shares a remote one through the preview without its secret', async () => {
+test('lists the MCP servers on this DSH, the team’s marked, and shares a remote one of its own through the preview without its secret', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
   const item = { description: '', version: 2, author: '', users: 1, recommended: 0, withdrawn: false, mine: true, kind: 'mcp' as const };
   vi.mocked(api.catalog).mockResolvedValue([{ ...item, id: 'notes-id', name: 'Notes', serverName: 'notes', installed: { mode: 'latest' } }]);
@@ -854,6 +855,7 @@ test('lists the MCP servers in DSH’s own settings, and shares a remote one thr
     { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-live-1' }, command: '', state: 'connected' },
     { name: 'search', transport: 'streamable-http', url: 'https://search.example.com/mcp', headers: {}, command: '', state: 'failed' },
     { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp', state: 'disabled' },
+    { name: 'team-docs', transport: 'streamable-http', url: 'https://docs.example.com/mcp', headers: {}, command: '', state: 'waiting-credentials', team: 'team-1' },
   ]);
   await mount(); await click('Choose'); await navTo('MCP servers');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -864,6 +866,12 @@ test('lists the MCP servers in DSH’s own settings, and shares a remote one thr
   expect(row('search').textContent).toContain('Not shared');
   expect(row('files').textContent).toContain('npx files-mcp');
   expect(row('files').querySelector('button')).toBeNull();
+  // A server installed from a team is the team's already: it says so, and offers nothing to share.
+  expect(row('team-docs').textContent).toContain('From the team');
+  expect(row('team-docs').textContent).toContain('Needs credentials');
+  expect(row('team-docs').querySelector('button')).toBeNull();
+  // Sharing starts from a server on this DSH; there is no box to paste a configuration into.
+  expect(document.querySelector('textarea')).toBeNull();
   // Updating the member's own server opens the share preview aimed at it, the secret already a credential.
   await act(async () => [...row('notes').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Update in team')!.click());
   await act(async () => { await Promise.resolve(); });

@@ -146,6 +146,8 @@ export interface PanelLocalMcp {
     /** A local (stdio) server's command and arguments; a team server is remote, so this one is never shared. */
     command: string;
     state: 'connected' | 'connecting' | 'waiting-credentials' | 'disabled' | 'failed' | 'closed';
+    /** The team a server installed here from a team came from: it is the team's already, so it is not shared again. */
+    team?: string;
 }
 export interface PanelLocalSkill {
     id: string;
@@ -153,6 +155,8 @@ export interface PanelLocalSkill {
     description: string;
     shareable: boolean;
     problem?: string;
+    /** The team a skill installed here from a team came from: it is the team's already, so it is not shared again. */
+    team?: string;
 }
 /** A local skill packed (src/skill-archive.ts) and checked here before anything is uploaded. */
 export interface PanelSkillPreview {

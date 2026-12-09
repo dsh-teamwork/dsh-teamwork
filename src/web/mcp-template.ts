@@ -1,8 +1,8 @@
 /**
  * A team MCP server as a template (platform docs/adr/0100-team-mcp-servers-are-templates.md), as the panel shares
- * one: what a member pastes from their own agent's configuration becomes a server name, an address and headers that
- * hold no secret, only `${credential:REF}` references each member fills in on their own computer. A literal secret in
- * a pasted header is dropped here, in the panel, and never sent. The same rules as the web console's
+ * one: a server in the member's own DSH settings becomes a server name, an address and headers that hold no secret,
+ * only `${credential:REF}` references each member fills in on their own computer. A literal secret in a header is
+ * dropped here, in the panel, and never sent. The same rules as the web console's
  * `apps/web/src/lib/mcp-template.ts`; the server refuses a template that breaks them either way.
  */
 
@@ -79,35 +79,7 @@ export function parseHeaderLines(text: string): Record<string, string> {
   return headers;
 }
 
-/**
- * Reads one remote server from a pasted configuration: a `{"mcpServers": {name: {...}}}` file (DSH, Claude Code,
- * Cursor), OpenCode's `{"mcp": {name: {type: "remote", ...}}}`, or one server's entry alone. Returns null for
- * anything else, a local (stdio) server included: a team server is reached over the network.
- */
-export function parsePasted(text: string): { serverName: string; url: string; headers: Record<string, string>; removed: number; values: Record<string, string> } | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!isObject(parsed)) return null;
-  let name = '';
-  let entry: Record<string, unknown> = parsed;
-  const group = isObject(parsed.mcpServers) ? parsed.mcpServers : isObject(parsed.mcp) ? parsed.mcp : null;
-  if (group) {
-    const first = Object.entries(group).find(([, v]) => isObject(v));
-    if (!first) return null;
-    [name, entry] = first as [string, Record<string, unknown>];
-  }
-  if (typeof entry.url !== 'string') return null;
-  const raw = isObject(entry.headers) ? entry.headers : {};
-  const headers = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
-  const cleaned = withoutSecrets(headers);
-  return { serverName: serverName(name), url: entry.url, headers: cleaned.headers, removed: cleaned.removed, values: cleaned.values };
-}
-
-/** A pasted name in the form a team server's name takes: lowercase, with single hyphens. */
+/** A server's name in DSH in the form a team server's name takes: lowercase, with single hyphens. */
 export function serverName(name: string): string {
   return name
     .toLowerCase()
@@ -115,8 +87,4 @@ export function serverName(name: string): string {
     .replace(/[-_]{2,}/g, '-')
     .replace(/^[-_]+|[-_]+$/g, '')
     .slice(0, 64);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
