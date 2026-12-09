@@ -4,7 +4,7 @@
  * its key read from an environment variable set to one of the team's gateway keys, which a team admin issues.
  *
  * A team MCP server goes in `opencode.json`'s `mcp`, each credential its template names read from an environment
- * variable the member sets (`TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, as DSH's store names it), so no secret is written anywhere.
+ * variable the member sets (`DSH_TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`), so no secret is written anywhere.
  *
  * `opencode.json` is merged, never overwritten: the CLI keeps a manifest of what it wrote and a copy of the file as
  * it was before its first change, both in its own directory, and `disconnect` removes only its own keys.
@@ -44,9 +44,17 @@ export async function checkOpenCode(run = promisify(execFile)) {
 export interface TeamModel { id: string; name: string; contextWindow?: number; maxTokens?: number }
 export interface Team { id: string; name: string; models: TeamModel[] }
 
+/**
+ * A team MCP credential's variable in OpenCode's environment: DSH's store name under the `DSH_TEAMWORK_` prefix.
+ * The store keeps its own `TEAMWORK_…` name, so values members already entered in DSH stay where they are.
+ */
+function mcpVariable(teamId: string, configId: string, ref: string) {
+  return `DSH_${credentialName(teamId, configId, ref)}`;
+}
+
 /** The environment variable a team's gateway key is read from; the console names the same one. */
 export function keyVariable(teamId: string) {
-  return `TEAMWORK_${teamId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_KEY`;
+  return `DSH_TEAMWORK_${teamId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_KEY`;
 }
 
 export const providerKey = (teamId: string) => `teamwork-${teamId}`;
@@ -96,7 +104,7 @@ export const mcpKey = (teamId: string, serverName: string) => `teamwork-${teamId
 
 /** A template as OpenCode's remote server entry: each reference read from its environment variable, and no OAuth. */
 export function mcpEntry(teamId: string, configId: string, template: McpTemplate) {
-  const headers = Object.fromEntries(Object.entries(template.headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `{env:${credentialName(teamId, configId, ref)}}`)]));
+  const headers = Object.fromEntries(Object.entries(template.headers).map(([name, value]) => [name, value.replace(REFERENCE, (_, ref: string) => `{env:${mcpVariable(teamId, configId, ref)}}`)]));
   return { type: 'remote', url: template.url, headers, oauth: false, enabled: true };
 }
 
@@ -334,7 +342,7 @@ export async function installMcp(p: Paths, item: { configId: string; teamId: str
   await writeConfig(p, config);
   return {
     change: { path: configPath(p), action: before ? 'change' : 'create', what: `the team MCP server ${key}, version ${item.version}` },
-    variables: template.credentials.map((c) => credentialName(item.teamId, item.configId, c.ref)),
+    variables: template.credentials.map((c) => mcpVariable(item.teamId, item.configId, c.ref)),
   };
 }
 

@@ -157,5 +157,5 @@ test('sharing with anyone and deleting wait for the member; making it private an
   expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'share', artifactId: 'p', sharing: 'private' }, ...exec }, allow)).toEqual({ kind: 'allow' });
   expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'delete', artifactId: 'p' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
   expect(await gate({ name: 'other', arguments: {}, ...exec }, allow)).toEqual({ kind: 'allow' });
-  expect(doneText({ done: 'deleted', artifactId: 'p', title: 'Q4' })).toMatch(/Recently deleted/);
+  expect(doneText({ done: 'deleted', artifactId: 'p', title: 'Q4' })).toMatch(/Archived/);
 });

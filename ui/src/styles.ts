@@ -1232,6 +1232,24 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-resource-list .twui-item-trigger::after { border-radius: var(--twui-radius-xl); }
 @media (hover: hover) { .twui-resource-list > .twui-item[data-clickable]:hover { background: var(--twui-hover); } }
 .twui-resource-list > .twui-item[data-clickable]:active { background: var(--dsw-alias-interactive-bg-active, var(--twui-hover)); }
+.twui-archive-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.twui-archive-toolbar p { margin: 0; }
+.twui-archive-toolbar > .twui-input { width: min(100%, 320px); }
+.twui-archive-list, .twlp .twui-archive-loop-list { border: 1px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-surface); }
+.twui-archive-list > * + * { border-top: 1px solid var(--twui-border); }
+.twui-archive-list .twui-item { margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.twui-archive-list .twui-item-main { padding: 16px; align-items: center; }
+.twui-archive-list .twui-item-title { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.twui-archive-list .twui-item-actions { align-items: center; }
+.twui-archive-list .twui-item-actions .twui-btn[data-variant="ghost"] { color: var(--twui-danger); }
+.twui-archive-destination { display: grid; gap: 6px; margin: 0 16px 16px; padding: 12px; background: var(--twui-hover); border-radius: var(--twui-radius-md); }
+.twui-archive-destination select { width: min(100%, 320px); min-height: 36px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-sm); padding-inline: 8px; background: var(--twui-surface); color: inherit; font: inherit; }
+.twui-archive-destination small { color: var(--twui-fg-muted); }
+.twlp .twui-archive-loop-list { padding-inline: 14px; }
+@container (max-width: 560px) {
+  .twui-archive-toolbar > .twui-input { width: 100%; }
+  .twui-archive-list .twui-item-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }

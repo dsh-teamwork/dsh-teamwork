@@ -3,7 +3,7 @@ import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, P
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 /**
- * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0103): an image data
+ * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
  * URL, drawn as an image; anything else is dropped.
  */
 export declare const itemIcon: RegExp;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotSchema } from '../src/client.js';
 
-// A plugin's, skill's or MCP server's icon is the platform's read of its source (platform ADR 0103). The panel draws it
+// A plugin's, skill's or MCP server's icon is the platform's read of its source (platform ADR 0104). The panel draws it
 // as an image, so the snapshot keeps only an image data URL: an address would let a page be fetched from wherever it
 // pointed.
 describe('an item icon in the snapshot', () => {

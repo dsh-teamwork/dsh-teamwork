@@ -27,13 +27,13 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | d
   `src/dsh-commands.ts` at the root, which reaches the running DSH through the
   plugin's socket (`src/control-socket.ts`) and holds no account of the CLI's.
 - `src/account.ts` signs in through the plugin's flow, asking for a code for
-  the CLI, and keeps the token in `account.json` under `$TEAMWORK_HOME`, else
+  the CLI, and keeps the token in `account.json` under `$DSH_TEAMWORK_HOME`, else
   `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
 - `src/opencode.ts` is the OpenCode target: the Teamwork skill
   (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
   undone key by key, the team skills installed into its `skills/<name>/`,
   and the team MCP servers in its `mcp`, each credential read from an
-  environment variable the member sets (`TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`).
+  environment variable the member sets (`DSH_TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`).
   Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
   the root.
 - `src/skill-archive.ts` at the root packs a skill folder and unpacks an
@@ -45,3 +45,5 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | d
 It is versioned with the plugin and staged by the same release workflow
 (`.github/workflows/publish.yaml`), once `@dsh-teamwork/cli` has its npm
 trusted publisher.
+
+Set `DSH_TEAMWORK_SERVER` to choose the server for `teamwork login`. An explicit `--server` takes precedence.

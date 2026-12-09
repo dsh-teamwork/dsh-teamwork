@@ -26,7 +26,7 @@ export function apply(ctx) {
       const id = `assistant-${process.pid}`;
       await ctx.agents.create({
         sessionId: id,
-        meta: { cwd: process.env.TEAMWORK_TEST_CWD, agentPreset: preset },
+        meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD, agentPreset: preset },
         setup: async (child) => {
           await ctx.agentPresets.mount(child, preset);
         },
@@ -35,7 +35,7 @@ export function apply(ctx) {
       agent.model.select({ provider: 'local-fixture', model: 'local-model' });
       await ctx.agentPresets.select(agent, preset);
       assert.deepEqual(agent.model.current(), { provider: 'local-fixture', model: 'local-model' });
-      const snapshot = JSON.parse(await readFile(process.env.TEAMWORK_TEST_SNAPSHOT, 'utf8'));
+      const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
       snapshot.configs.push({
         id: 'assistant',
         builtin: 'team-assistant',
@@ -48,11 +48,11 @@ export function apply(ctx) {
           optionalTools: [],
         },
       });
-      await writeFile(process.env.TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
+      await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
       await ctx.dshTeamwork.reload();
       const publisherId = `publisher-${process.pid}`;
       await ctx.agents.create({
-        sessionId: publisherId, meta: { cwd: process.env.TEAMWORK_TEST_CWD, agentPreset: preset },
+        sessionId: publisherId, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD, agentPreset: preset },
         setup: async child => { await ctx.agentPresets.mount(child, preset); },
       });
       const publisher = ctx.agents.get(publisherId);
@@ -68,8 +68,8 @@ export function apply(ctx) {
         calls: [{ type: 'tool-call', id: 'prepare-native', name: 'teamwork_prepare_preset', arguments: '{"localPresetId":"standard"}' }],
       });
       assert(JSON.stringify(prepared).includes('published":false'), 'A native preset can be drafted outside a team session');
-      const tokenPath = process.env.TEAMWORK_TEST_CACHE.replace(/\.json$/, '.token.json');
-      await writeFile(tokenPath, JSON.stringify({ server: process.env.TEAMWORK_TEST_SERVER, token: 'host-token' }), { mode: 0o600 });
+      const tokenPath = process.env.DSH_TEAMWORK_TEST_CACHE.replace(/\.json$/, '.token.json');
+      await writeFile(tokenPath, JSON.stringify({ server: process.env.DSH_TEAMWORK_TEST_SERVER, token: 'host-token' }), { mode: 0o600 });
       await ctx.dshTeamwork.reload();
       publisher.session.append('turn/start', { turn: 1 });
       publisher.session.append('approval/policy', { policy: 'ask' });
@@ -88,7 +88,7 @@ export function apply(ctx) {
         assert(!published.includes('host-token'), 'The tool result never exposes the platform token');
         assert((await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-1'), 'Publication sync immediately registers the team preset');
         assert.equal(ctx.agentPresets.presetForSession(publisher.session), preset, 'Publishing does not change the native session preset');
-        await fetch(`${process.env.TEAMWORK_TEST_SERVER}/__test/fail-next-sync`, { method: 'POST' });
+        await fetch(`${process.env.DSH_TEAMWORK_TEST_SERVER}/__test/fail-next-sync`, { method: 'POST' });
         const unsynced = await publishNative('Native unsynced');
         assert(unsynced.includes('published":true') && unsynced.includes('synced":false'), unsynced);
         assert(!(await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-2'), 'A failed sync never claims the new preset is available');
@@ -97,7 +97,7 @@ export function apply(ctx) {
       }
       const signedOut = await ctx.commands.execute(publisher, '/teamwork logout', [], new AbortController().signal);
       assert.equal(signedOut.result.kind, 'success', signedOut.result.text);
-      await writeFile(process.env.TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
+      await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
       await ctx.dshTeamwork.reload();
       const selection = await ctx.commands.execute(
         agent,
@@ -265,7 +265,7 @@ export function apply(ctx) {
           JSON.stringify(result).includes('rejected'),
         'Approval must refuse this call',
       );
-      const archive = await readFile(process.env.TEAMWORK_TEST_ARCHIVE);
+      const archive = await readFile(process.env.DSH_TEAMWORK_TEST_ARCHIVE);
       const token = randomBytes(16).toString('hex');
       server = createServer((req, res) => {
         if (req.headers.authorization !== `Bearer ${token}`) {
@@ -285,7 +285,7 @@ export function apply(ctx) {
         createHash('sha256').update(bytes).digest('hex'),
         createHash('sha256').update(archive).digest('hex'),
       );
-      const archiveDirectory = `${process.env.TEAMWORK_TEST_CWD}/teamwork-packages`;
+      const archiveDirectory = `${process.env.DSH_TEAMWORK_TEST_CWD}/teamwork-packages`;
       await mkdir(archiveDirectory, { recursive: true });
       const path = `${archiveDirectory}/${createHash('sha256').update(bytes).digest('hex')}.tgz`;
       await writeFile(path, bytes, { mode: 0o600 });

@@ -49,7 +49,7 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   ...Object.keys(sessionActionSchemas()),
   ...GOAL_CALLS,
   ...SCHEDULE_CALLS,
-  // A team's catalogue as this computer has it, read only (the server's ADR 0102).
+  // A team's catalogue as this computer has it, read only (the server's ADR 0103).
   'teamwork/catalogue',
 ]);
 
@@ -351,7 +351,7 @@ export class Bridge {
           return answer(200, { result: { ok: true, value } });
         }
         // A team's catalogue as this computer has it, for a computer's settings page on the web console (the server's
-        // ADR 0098), read only: installing, removing and an MCP server's credentials stay in the panel (ADR 0102).
+        // ADR 0098), read only: installing, removing and an MCP server's credentials stay in the panel (ADR 0103).
         if (frame.method === 'teamwork/catalogue') {
           if (!operations.catalogue) return answer(503, { error: 'configuration_unsupported' });
           const value = await operations.catalogue((input.data as unknown as { teamId: string }).teamId);

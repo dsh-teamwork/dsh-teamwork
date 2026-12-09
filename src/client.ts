@@ -12,7 +12,7 @@ import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 /**
- * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0103): an image data
+ * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
  * URL, drawn as an image; anything else is dropped.
  */
 export const itemIcon = /^data:image\/(?:svg\+xml|png|jpeg|webp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/;

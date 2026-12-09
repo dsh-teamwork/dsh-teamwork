@@ -73,7 +73,7 @@ not a Windows Desktop GUI test.
 The fixture profile sets `npm_config_ignore_workspace_root_check=true` for its
 own workspace root and explicitly denies `@google/genai` and `protobufjs`
 through `allowBuilds: false`, which the committed plugin does not need. On a
-retry, `TEAMWORK_TEST_PNPM_HOME` and `TEAMWORK_TEST_XDG_CACHE_HOME` may name the
+retry, `DSH_TEAMWORK_TEST_PNPM_HOME` and `DSH_TEAMWORK_TEST_XDG_CACHE_HOME` may name the
 retained run's cache directories to reuse partial downloads; their defaults
 remain unique per run. Successful runs clean up; failures retain diagnostics that
 can contain a local browser token. Do not publish raw host logs.

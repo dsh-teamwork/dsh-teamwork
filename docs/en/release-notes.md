@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Archive instead of Recently deleted:** the agent's and the panel's delete
+  now archives a shared page or a knowledge document. An archived item leaves
+  the lists but stays readable, read-only, to whoever could read it, and is
+  restored or deleted for good from **Archived** or from the item itself;
+  nothing expires after 30 days any more. Loops are archived the same way.
+  Needs a server with platform ADR 0102.
 - **Row-shaped team cards.** Every resource page shows the team's entries as
   compact cards: name and tags, two lines of description, one line of facts,
   the one action that matters now and a **…** menu with the rest.
@@ -82,7 +88,7 @@
   server pages search from the header, as shared pages do.
 
 - **A team preset depends on no plugin, skill or MCP server** (platform ADR
-  0104): it is a prompt and the tools it asks for, over your own DSH. A preset
+  0105): it is a prompt and the tools it asks for, over your own DSH. A preset
   no longer waits on a plugin, its details list none, the phone's preset list
   no longer sends `dependencies` or the `missing_plugins` block, and
   `/teamwork plugins` takes no preset: it lists the team's plugins on this DSH.

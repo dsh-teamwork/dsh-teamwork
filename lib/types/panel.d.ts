@@ -240,7 +240,7 @@ export interface PanelCatalogItem {
     version: number;
     updatedAt?: string;
     avatar?: string;
-    /** A plugin's, skill's or MCP server's own icon, as the platform read it (platform ADR 0103): an image data URL. */
+    /** A plugin's, skill's or MCP server's own icon, as the platform read it (platform ADR 0104): an image data URL. */
     icon?: string;
     /** Who shares it; empty for the team's own. */
     author: string;

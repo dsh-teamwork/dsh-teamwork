@@ -68,7 +68,7 @@ const HOST_TOOLS = 'read, write, edit, apply_patch, glob, grep, bash, web_search
 const presetData = {
   type: 'object',
   additionalProperties: false,
-  description: "No model: as with DSH's own presets, a session chooses its model apart from its preset. No plugin, skill or MCP server either: a preset depends on none (platform ADR 0104).",
+  description: "No model: as with DSH's own presets, a session chooses its model apart from its preset. No plugin, skill or MCP server either: a preset depends on none (platform ADR 0105).",
   properties: {
     description: { type: 'string', description: 'One line shown in the preset list' },
     systemPrompt: { type: 'string', description: 'Persona, method and deliverable, in the language the team works in' },

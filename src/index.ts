@@ -249,7 +249,7 @@ export async function apply(ctx: Context, config: Config) {
       return { id: row.id, name: row.name ?? row.id, description: row.description ?? '', shareable: !problem, ...(problem ? { problem } : {}) };
     });
   };
-  /** The teams' pinned plugins and how each stands on this DSH. A preset depends on none (platform ADR 0104). */
+  /** The teams' pinned plugins and how each stands on this DSH. A preset depends on none (platform ADR 0105). */
   const plugins = async (readInventory = readPluginInventory) => {
     const pinned = allConfigs(client.current()).filter((c): c is Extract<TeamConfig,{kind:'plugin'}> => c.kind==='plugin');
     if (!pinned.length) return [];
@@ -472,7 +472,7 @@ export async function apply(ctx: Context, config: Config) {
           return { selected: agent.model.current() };
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
       },
-      // A computer's settings page reads what is installed here; installing stays in the panel (ADR 0102).
+      // A computer's settings page reads what is installed here; installing stays in the panel (ADR 0103).
       // The team's server refusing this member (not in the team, removed) is not a computer out of reach.
       catalogue: teamId => panel.catalog(teamId).catch((error: unknown) => {
         if (!client.authenticated()) throw new PhoneSessionError('not_authenticated');

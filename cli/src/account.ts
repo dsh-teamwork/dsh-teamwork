@@ -13,9 +13,9 @@ import { join } from 'node:path';
 
 export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
 
-/** Where the CLI keeps its files: `$TEAMWORK_HOME`, else `dsh-teamwork` in the XDG configuration directory. */
+/** Where the CLI keeps its files: `$DSH_TEAMWORK_HOME`, else `dsh-teamwork` in the XDG configuration directory. */
 export function cliHome(env: NodeJS.ProcessEnv = process.env) {
-  if (env.TEAMWORK_HOME?.trim()) return env.TEAMWORK_HOME;
+  if (env.DSH_TEAMWORK_HOME?.trim()) return env.DSH_TEAMWORK_HOME;
   return join(env.XDG_CONFIG_HOME?.trim() || join(homedir(), '.config'), 'dsh-teamwork');
 }
 

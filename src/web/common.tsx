@@ -18,6 +18,19 @@ export function servedAddress(served: { path: string; origin: string | null }): 
   return served.origin ? new URL(served.path, served.origin).href : null;
 }
 
+/** Revalidate visible team content when another device may have changed it. */
+export function useResourceRefresh(reload: () => void, enabled = true) {
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => { if (document.visibilityState === 'visible') latest.current(); };
+    const timer = window.setInterval(refresh, 20_000);
+    window.addEventListener('focus', refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [enabled]);
+}
+
 /** A read the panel makes when it shows a card: undefined while it runs, null when it failed; `reload` reads again. */
 export function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null | undefined, () => void] {
   const [value, setValue] = useState<T | null>();

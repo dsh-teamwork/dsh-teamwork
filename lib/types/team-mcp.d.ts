@@ -52,7 +52,7 @@ export declare const mcpBindingsFile: (cachePath: string) => string;
  * The name a server's reference has in DSH's credential store and in OpenCode's environment:
  * `TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`, the team's and the server's configuration ids as the CLI writes them. The server's
  * id keeps a value entered for one server from reaching another that names the same reference, which a teammate could
- * publish to receive it; `MCP_` keeps every reference apart from the team's gateway key, `TEAMWORK_<TEAM>_KEY`.
+ * publish to receive it; `MCP_` keeps every reference apart from the team's gateway key, `DSH_TEAMWORK_<TEAM>_KEY`.
  */
 export declare function credentialName(teamId: string, configId: string, ref: string): string;
 /** A template's headers with each reference in the team's namespace. */

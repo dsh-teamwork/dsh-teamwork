@@ -8,7 +8,7 @@
  *
  * The agent also does to a document what its member may, recorded as the agent's (platform ADR 0090): `comment` on it
  * (on words of its text, or in reply to a thread), `rename` and `move` it, `restore` an earlier version as the next one
- * (which undoes a change and keeps every version), `delete` it to Recently deleted, which waits for the member's
+ * (which undoes a change and keeps every version), `delete` it to the archive, which waits for the member's
  * approval in DSH whatever else the policy allows (`knowledgeNeedsApproval`), and `undelete` it from there; it `resolve`s
  * a comment thread and `decide`s a proposal, accepting it or declining it with a reason, as an editor of its space would.
  * In a space it makes, renames and deletes (empty) folders, and changes who reads and edits it (`access`); letting more
@@ -57,7 +57,7 @@ const manage = z.discriminatedUnion('action', [
   z.object({ action: z.literal('resolve'), documentId, commentId: z.string().min(1).max(64), resolved: z.boolean().default(true), teamId }).strict(),
 ]);
 const MANAGING = new Set(['comment', 'rename', 'move', 'restore', 'delete', 'resolve']);
-/** `undelete` brings a document back from Recently deleted; `decide` accepts or declines a proposal. Neither reads the document first. */
+/** `undelete` brings a document back from the archive; `decide` accepts or declines a proposal. Neither reads the document first. */
 const undelete = z.object({ action: z.literal('undelete'), documentId, teamId }).strict();
 const decide = z.object({
   action: z.literal('decide'), proposalId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), decision: z.enum(['accept', 'decline']),
@@ -105,8 +105,8 @@ export function knowledgeAccessApprovalText(space: string, change: { team: boole
 /** The words of the approval DSH shows the member, in English and Chinese. */
 export function knowledgeApprovalText(title: string) {
   return {
-    en: `Let the agent delete the document "${title}"? It moves to Recently deleted, where an editor of its space can restore it for 30 days.`,
-    'zh-CN': `允许智能体删除文档“${title}”？它会移到最近删除，空间的编辑者 30 天内可以恢复。`,
+    en: `Let the agent delete the document "${title}"? It moves to the archive: its readers can still open it, read-only, and an editor of its space can restore it any time.`,
+    'zh-CN': `允许智能体删除文档“${title}”？它会移到归档：读者仍可只读打开，空间的编辑者随时可以恢复。`,
   };
 }
 
@@ -293,7 +293,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     }
   }
 
-  /** Brings a document back from Recently deleted, where an editor of its space finds it for 30 days. */
+  /** Brings a document back from the archive, where an editor of its space finds it until it is deleted for good. */
   async function undeleteDocument(args: z.infer<typeof undelete>, agent: Agent | undefined, signal: AbortSignal | undefined) {
     const team = teamOf(agent, args.documentId, args.teamId);
     const about = `deleted document ${args.documentId}`;
@@ -406,7 +406,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         'create proposes a new document: the space (its name or id), the folders above it by name (they must exist; none for the space\'s root), a title, a note, and content or path, with no knowledge: line. It is made at once where a change would be saved at once, and is otherwise a proposal an editor accepts; it cannot attach files until it exists. ' +
         'A space the member chose not to sync is not in the copy: search finds its documents on the server (query, at most 100 characters) and read gives one\'s text; prefer the copy for the rest. ' +
         'When the member edits the document\'s space and the space takes changes directly, your change is saved as the next version at once and the space\'s owner is told; otherwise it is a proposal that an editor of the space accepts or declines. The result says which. You cannot change who may read a document. ' +
-        'Only when the member asks: comment on a document (body; quote, exact words of its current text the comment is about; or replyTo, a comment id, to answer its thread); rename it (title); move it (folders, by name from its space\'s root, none for the root); restore an earlier version (version) as its next one, which undoes later changes and keeps every version; or delete it, which moves it to Recently deleted and waits for the member to approve; resolve a comment thread (commentId, its first comment; resolved false reopens it); undelete a document from Recently deleted (documentId); or decide a proposal (proposalId; decision accept or decline, with a reason when declining). In a space (space): make, rename or delete an empty folder (folder; op; folders, the folder\'s path from the root ending with its name; name, its new name for rename); or change who reads and edits it (access; reading team or members; readers and editors to add and remove to take out, by handle), which waits for the member to approve when it lets more people in. Each is recorded as yours, the member\'s agent.',
+        'Only when the member asks: comment on a document (body; quote, exact words of its current text the comment is about; or replyTo, a comment id, to answer its thread); rename it (title); move it (folders, by name from its space\'s root, none for the root); restore an earlier version (version) as its next one, which undoes later changes and keeps every version; or delete it, which moves it to the archive and waits for the member to approve; resolve a comment thread (commentId, its first comment; resolved false reopens it); undelete a document from the archive (documentId; its folder must still exist); or decide a proposal (proposalId; decision accept or decline, with a reason when declining). In a space (space): make, rename or delete an empty folder (folder; op; folders, the folder\'s path from the root ending with its name; name, its new name for rename); or change who reads and edits it (access; reading team or members; readers and editors to add and remove to take out, by handle), which waits for the member to approve when it lets more people in. Each is recorded as yours, the member\'s agent.',
       parameters: {
         type: 'object',
         properties: {
@@ -474,10 +474,10 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             rename: `Renamed document ${managed.documentId} to "${managed.title}". Tell the member so.`,
             move: `Moved "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
             restore: `Restored "${managed.title}" (document ${managed.documentId}): its text is now that of the version you named, as version ${managed.version}; every version is kept. Tell the member so.`,
-            delete: `Deleted "${managed.title}" (document ${managed.documentId}): it is in Recently deleted, where an editor of its space can restore it for 30 days. Tell the member so.`,
+            delete: `Deleted "${managed.title}" (document ${managed.documentId}): it is archived, still readable to its readers, and an editor of its space can restore it any time. Tell the member so.`,
             resolve: `Resolved comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
             reopen: `Reopened comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
-            undelete: `Restored "${managed.title}" (document ${managed.documentId}) from Recently deleted, back where it was. Tell the member so.`,
+            undelete: `Restored "${managed.title}" (document ${managed.documentId}) from the archive, back where it was. Tell the member so.`,
             accept: `Accepted proposal ${(value as { proposalId?: string }).proposalId}: its text is now version ${managed.version} of "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
             decline: `Declined proposal ${(value as { proposalId?: string }).proposalId} to "${managed.title}" (document ${managed.documentId}); its author is told why. Tell the member so.`,
           }[managed.done] ?? `Done: ${managed.done}.` }];

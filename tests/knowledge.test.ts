@@ -794,7 +794,7 @@ describe('the agent manages a document as its member', () => {
     await expect(tool().execute({ action: 'comment', documentId: 'd1', body: '' }, exec)).rejects.toThrow();
   });
 
-  it('resolves a thread, brings a document back from Recently deleted, and decides proposals', async () => {
+  it('resolves a thread, brings a document back from the archive, and decides proposals', async () => {
     const { tool, exec, asked } = managing((method, path) =>
       method === 'GET' ? { status: 200, body: doc }
       : path.endsWith('/deleted/d1/restore') ? { status: 200, body: { title: 'Runbook' } }
@@ -808,7 +808,7 @@ describe('the agent manages a document as its member', () => {
     expect(await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1', resolved: false }, exec)).toMatchObject({ done: 'reopen' });
     const back = await tool().execute({ action: 'undelete', documentId: 'd1' }, exec);
     expect(back).toEqual({ teamId: 'a', documentId: 'd1', title: 'Runbook', done: 'undelete' });
-    expect(tool().output.render({}, back)[0].text).toContain('from Recently deleted');
+    expect(tool().output.render({}, back)[0].text).toContain('from the archive');
     const accepted = await tool().execute({ action: 'decide', proposalId: 'p1', decision: 'accept', teamId: 'a' }, exec);
     expect(accepted).toMatchObject({ done: 'accept', version: 5, title: 'Runbook', proposalId: 'p1' });
     expect(tool().output.render({}, accepted)[0].text).toContain('version 5');

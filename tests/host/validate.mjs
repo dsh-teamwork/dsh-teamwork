@@ -7,15 +7,15 @@ export const inject = ['dshTeamwork', 'agentPresets', 'agents', 'commands', 'plu
 export function apply(ctx) {
  const timer = setTimeout(async () => {
   try {
-   const cache = process.env.TEAMWORK_TEST_CACHE;
-   const snapshot = JSON.parse(await readFile(process.env.TEAMWORK_TEST_SNAPSHOT, 'utf8'));
+   const cache = process.env.DSH_TEAMWORK_TEST_CACHE;
+   const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await writeFile(cache, JSON.stringify({ teams: [snapshot] })); await ctx.dshTeamwork.reload();
    const releaseLocal = await ctx.agentPresets.register({ id: 'local-review', name: '[Host smoke] Review', plugins: [] });
    const originalRoster = await ctx.agentPresets.list();
    assert(originalRoster.some(p => p.id === 'team:host-smoke:review'));
    const id = `teamwork-host-${process.pid}`;
-   await ctx.agents.create({ sessionId: id, meta: { cwd: process.env.TEAMWORK_TEST_CWD, agentPreset: 'team:host-smoke:review' }, setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'team:host-smoke:review'); } });
+   await ctx.agents.create({ sessionId: id, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD, agentPreset: 'team:host-smoke:review' }, setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'team:host-smoke:review'); } });
    const agent = ctx.agents.get(id);
    assert(ctx.commands.list(agent).some(c => c.name === 'teamwork'));
    // A preset names no model (platform ADR 0079): a session created under one keeps the host's choice.

@@ -219,7 +219,7 @@ describe('the phone bridge', () => {
   });
 
   it('lists a team\u2019s items as this computer has them, and installs, removes or sets a credential for none', async () => {
-    // A paired browser reads the catalogue; changing it, and an MCP server's credentials, stay in the panel (ADR 0102).
+    // A paired browser reads the catalogue; changing it, and an MCP server's credentials, stay in the panel (ADR 0103).
     const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
     const { b, sent } = bridge({ session: { ...base, catalogue: async teamId => [{ id: `${teamId}-item` } as never] } });
     const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });

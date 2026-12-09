@@ -72,8 +72,8 @@ export function artifactNeedsApproval(raw: unknown): { action: 'share' | 'delete
 /** The words of the approval DSH shows the member, in English and Chinese. */
 export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApproval>>, title: string) {
   if (ask.action === 'delete') return {
-    en: `Let the agent delete the artifact "${title}"? It moves to Recently deleted, where you can restore it for 30 days.`,
-    'zh-CN': `允许智能体删除共享页面“${title}”？它会移到最近删除，30 天内可以恢复。`,
+    en: `Let the agent delete the artifact "${title}"? It moves to the archive: its readers can still open it, read-only, and you can restore it any time.`,
+    'zh-CN': `允许智能体删除共享页面“${title}”？它会移到归档：读者仍可只读打开，你随时可以恢复。`,
   };
   const whom = ask.sharing === 'team' ? { en: 'everyone in the team', zh: '全队' } : { en: ask.members!.join(', '), zh: ask.members!.join('、') };
   return {
@@ -185,7 +185,7 @@ export function doneText(v: { done: string; artifactId: string; title?: string; 
     case 'renamed': return `Renamed artifact ${v.artifactId} to ${name}: ${v.url}`;
     case 'restored': return `Restored ${name}: version ${v.version} is now its newest, a copy of the one asked for: ${v.url}`;
     case 'shared': return `${name} is now ${v.sharing === 'private' ? 'private to its owner' : v.sharing === 'team' ? 'readable by everyone in the team' : 'readable by the members chosen'}: ${v.url}`;
-    default: return `Moved ${name} to Recently deleted. The member can restore it in the console's Artifacts for 30 days.`;
+    default: return `Archived ${name}. Its readers can still open it, read-only; the member can restore it from the archive in the console's Artifacts any time.`;
   }
 }
 
@@ -275,7 +275,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         'list finds artifacts to change: the member\'s own (the default), those shared with them, or with all every one of the team for its administrator, newest change first; continue with before. ' +
         'open writes a version of an artifact the member may read into a new folder of this workspace, to change it and update it. ' +
         'As the member could in the console: rename gives one they own a new title; restore makes an earlier version the newest again; ' +
-        'share sets who reads one they own: private, members (by their handles) or team; delete moves one to Recently deleted, where the member can restore it for 30 days. ' +
+        'share sets who reads one they own: private, members (by their handles) or team; delete archives one: it stays readable to its readers, and the member can restore it any time. ' +
         'Sharing with anyone and deleting wait for the member to approve them; do either only when the member asked.',
       parameters: {
         type: 'object',

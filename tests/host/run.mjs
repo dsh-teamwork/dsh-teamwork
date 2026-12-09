@@ -106,9 +106,9 @@ await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registr
 // is reused and the tarball is never downloaded.
 // Optional cache overrides let a retry reuse a partial download; the default still
 // keeps every run isolated, and the download assertion needs that fresh store.
-const pnpmHome = process.env.TEAMWORK_TEST_PNPM_HOME ?? join(work, 'pnpm-home');
-const xdgCache = process.env.TEAMWORK_TEST_XDG_CACHE_HOME ?? join(work, 'cache');
-const env = { ...process.env, DSH_HOME: home, PNPM_HOME: pnpmHome, XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: xdgCache, npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), TEAMWORK_TEST_ARCHIVE: localArchive, TEAMWORK_TEST_CACHE: cache, TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, TEAMWORK_TEST_RESULT: result, TEAMWORK_TEST_CWD: work, TEAMWORK_TEST_SERVER: teamEndpoint };
+const pnpmHome = process.env.DSH_TEAMWORK_TEST_PNPM_HOME ?? join(work, 'pnpm-home');
+const xdgCache = process.env.DSH_TEAMWORK_TEST_XDG_CACHE_HOME ?? join(work, 'cache');
+const env = { ...process.env, DSH_HOME: home, PNPM_HOME: pnpmHome, XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: xdgCache, npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), DSH_TEAMWORK_TEST_ARCHIVE: localArchive, DSH_TEAMWORK_TEST_CACHE: cache, DSH_TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, DSH_TEAMWORK_TEST_RESULT: result, DSH_TEAMWORK_TEST_CWD: work, DSH_TEAMWORK_TEST_SERVER: teamEndpoint };
 if (cloudOnly) await writeFile(join(work, 'token'), 'host-written-token');
 let child, logs = '';
 let success = false;
