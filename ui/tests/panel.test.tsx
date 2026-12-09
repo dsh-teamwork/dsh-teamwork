@@ -39,7 +39,7 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -1250,9 +1250,9 @@ test('the home keeps knowledge and artifacts without recommendations, and artifa
     return { members: [] };
   });
   vi.mocked(api.artifacts).mockImplementation(async (_team, list, before) => list === 'mine'
-    ? before ? { artifacts: [{ id: 'art_2', title: 'Older chart', kind: 'svg', sharing: 'private', owner: { id: 'me', name: null }, currentVersion: 1, updatedAt: iso(9000), via: null }], next: null, counts: { mine: 2, shared: 1, all: null } }
-      : { artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: { id: 'me', name: null }, currentVersion: 4, updatedAt: iso(10), via: null }], next: 'cursor', counts: { mine: 2, shared: 1, all: null } }
-    : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: null, handle: 'lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1, all: null } });
+    ? before ? { artifacts: [{ id: 'art_2', title: 'Older chart', kind: 'svg', sharing: 'private', owner: { id: 'me', name: null }, currentVersion: 1, updatedAt: iso(9000), via: null }], next: null, counts: { mine: 2, shared: 1 } }
+      : { artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: { id: 'me', name: null }, currentVersion: 4, updatedAt: iso(10), via: null }], next: 'cursor', counts: { mine: 2, shared: 1 } }
+    : { artifacts: [{ id: 'art_9', title: 'Roadmap', kind: 'html', sharing: 'team', owner: { id: 'u2', name: null, handle: 'lee' }, currentVersion: 2, updatedAt: iso(30), via: 'team' }], next: null, counts: { mine: 2, shared: 1 } });
   await mount(); await pick();
   const section = (title: string) => [...document.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === title || s.querySelector('h3')?.textContent === title)!;
   const homeKnowledge = section('知识文档');
@@ -1292,15 +1292,15 @@ test('the home keeps knowledge and artifacts without recommendations, and artifa
   expect(byline('@lee · 全队').querySelector('.twui-person-avatar')).not.toBeNull();
   expect(section('共享页面').querySelector('.twui-byline')).toBe(byline('@lee · 全队'));
   expect(shared).not.toContain('Q4 report');
-  // An administrator also has the team's every artifact.
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toContain('团队全部');
+  // An administrator lists only what a member would (platform ADR 0106).
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).not.toContain('团队全部');
 });
 
 test('returns from a session to the last shared artifact detail', async () => {
   const person = { id: 'me', name: 'Ada', handle: 'ada', image: null };
   vi.mocked(api.artifacts).mockResolvedValue({
     artifacts: [{ id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), updatedBy: person, via: null }],
-    next: null, counts: { mine: 1, shared: 0, all: 1 },
+    next: null, counts: { mine: 1, shared: 0 },
   });
   const detail = {
     id: 'art_1', title: 'Q4 report', kind: 'html', sharing: 'team', owner: person, currentVersion: 2, updatedAt: new Date().toISOString(), access: 'owner', members: [],

@@ -70,7 +70,7 @@ const USAGE = `Usage: teamwork <command> [options]
   mcp install <server> --team <id> --target opencode
   mcp uninstall <server> --target opencode
   mcp publish <name> --team <id> [--description <text>] [--update <server>]
-  loop list [--team <id>] [--box waiting|mine|done|all]
+  loop list [--team <id>] [--box waiting|mine|done]
   loop read <loop> --team <id>
   loop drafts --team <id>         Your drafts, which you send in the console or DSH's Teamwork panel
   loop open --team <id> --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
@@ -214,7 +214,7 @@ async function readText(flags: Record<string, string>) {
 
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const LOOP_KINDS = ['ask', 'do', 'review', 'handoff'];
-const LOOP_BOXES = ['waiting', 'mine', 'done', 'all'];
+const LOOP_BOXES = ['waiting', 'mine', 'done'];
 const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
 
 /** Links a loop carries, as `document:<id>` or `artifact:<id>`, at most ten. */

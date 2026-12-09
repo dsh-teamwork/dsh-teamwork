@@ -140,12 +140,20 @@ export class ArtifactViews {
   }
 }
 
-/** The origin of a web page, or nothing for another kind of address (the desktop's own). */
+/**
+ * The desktop app's own pages. Its panel frames `/teamwork-a/` on this DSH's web server from here, so without it in
+ * `frame-ancestors` the browser refuses every artifact and the frame stays blank. `URL.origin` is `null` for this
+ * scheme, so it is named whole.
+ */
+const DESKTOP_ORIGIN = 'dsh-app://app';
+
+/** The origin of the page that frames a view: a web page's, the desktop app's, or nothing for any other address. */
 function webOrigin(address: string | undefined) {
   if (!address) return undefined;
   try {
     const url = new URL(address);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
+    return url.protocol === 'dsh-app:' && url.host === 'app' ? DESKTOP_ORIGIN : undefined;
   } catch { return undefined; }
 }
 

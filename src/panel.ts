@@ -410,12 +410,12 @@ export interface PanelInbox {
   toReview: { id: string; documentId: string; title: string; author: PanelPerson; source: string; note: string; stale: boolean; createdAt: string }[];
   changes: { documentId: string; title: string; version: number; author: PanelPerson; source: string; note: string; createdAt: string }[];
 }
-export type PanelArtifactListName = 'mine' | 'shared' | 'all';
-/** One page of a team's artifacts, newest change first; `next` continues it. `counts.all` is null for a member. */
+export type PanelArtifactListName = 'mine' | 'shared';
+/** One page of a team's artifacts, newest change first; `next` continues it. */
 export interface PanelArtifactList {
   artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; updatedBy?: PanelPerson; via: 'you' | 'team' | null }[];
   next: string | null;
-  counts: { mine: number; shared: number; all: number | null };
+  counts: { mine: number; shared: number };
 }
 
 /** An attachment the platform now holds, as it answers an upload. */
@@ -751,7 +751,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       return ops.searchKnowledge(text(body.teamId, 'field.team'), body.query);
     }),
     post('team-artifacts', (body) => {
-      if (body.list !== 'mine' && body.list !== 'shared' && body.list !== 'all') throw new Error(say('request.invalid'));
+      if (body.list !== 'mine' && body.list !== 'shared') throw new Error(say('request.invalid'));
       if (body.before !== undefined && (typeof body.before !== 'string' || body.before.length > 100)) throw new Error(say('request.invalid'));
       return ops.artifacts(text(body.teamId, 'field.team'), body.list, body.before as string | undefined);
     }),

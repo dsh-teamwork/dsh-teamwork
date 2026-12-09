@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.30.1
+
+- **Workspace lists are yours, for admins too.** The panel's **Artifacts**
+  page no longer has a **Whole team** tab, and the agent's artifact, loop and
+  assistant tools and `teamwork loop list --box` no longer list the whole
+  team's artifacts or loops. An admin still opens any artifact or loop of the
+  team from its link. Needs a server with platform ADR 0106; an older plugin
+  that asks such a server for the whole team's list is refused.
+
 ## 0.30.0
 
 - **Archive instead of Recently deleted:** the agent's and the panel's delete
