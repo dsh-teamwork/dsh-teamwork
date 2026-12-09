@@ -39,6 +39,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
     removeBundle: vi.fn(async (_name: string) => ({ application: 'applied' })),
     setBundleEnabled: vi.fn(async (_name: string, _enabled: boolean) => ({ application: 'applied' })),
+    installBundle: vi.fn(async (_target: string) => ({ application: 'applied' })),
   };
   const routes = new Map<string, FetchRoute>();
   const cleanup: Array<() => unknown> = [];
@@ -126,6 +127,19 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect(manager.setBundleEnabled).not.toHaveBeenCalled();
     expect(await (await toggle({ name: 'fixture', enabled: false })).json()).toEqual({ message: 'Disabled.' });
     expect(manager.setBundleEnabled.mock.calls).toEqual([['fixture', false]]);
+    manager.listBundles.mockClear();
+    // Installing never touches a bundle of the same package; replacing, the member's confirmed choice, removes it first,
+    // and installs nothing over a bundle whose removal waits for a restart.
+    const post = (route: string, body: unknown) => routes.get(`/api/teamwork/${route}`)!.fetch(new Request(`http://localhost/api/teamwork/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    manager.removeBundle.mockClear();
+    const kept = await post('install', { id: 'plugin', version: '1.0.0' });
+    expect(kept.status).toBe(400);
+    expect(manager.removeBundle).not.toHaveBeenCalled();
+    const replaced = await post('replace-plugin', { id: 'plugin', version: '1.0.0' });
+    expect(replaced.status).toBe(400);
+    expect((await replaced.json()).error).toBe('The installed version is removed when DSH restarts. Restart DSH, then install the team version.');
+    expect(manager.removeBundle.mock.calls).toEqual([['fixture']]);
+    expect(manager.installBundle).not.toHaveBeenCalled();
     manager.listBundles.mockClear();
     // Withdrawing reaches the server only for a plugin the member shared: the route would delete an admin's target.
     const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);

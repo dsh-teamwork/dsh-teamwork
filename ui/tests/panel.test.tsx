@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -758,7 +758,7 @@ test('draws each preset with the avatar its admin chose, or the one its name pic
 
 test('offers the team’s presets this DSH lacks or pins behind, and installs one on this DSH alone', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  const item = { kind: 'preset' as const, description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: 0, withdrawn: false };
+  const item = { kind: 'preset' as const, description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: 0, withdrawn: false, mine: false };
   vi.mocked(api.catalog).mockResolvedValue([
     { ...item, id: 'x', name: 'Daily notes' },
     { ...item, id: 'pinned', name: 'Pinned notes', recommended: 2, installed: { mode: 'pinned', version: 1 } },
@@ -778,6 +778,30 @@ test('offers the team’s presets this DSH lacks or pins behind, and installs on
   expect(api.here).toHaveBeenCalledWith('a', 'x', { mode: 'latest' });
   await click('Follow latest');
   expect(api.here).toHaveBeenCalledWith('a', 'pinned', { mode: 'latest' });
+});
+
+test('offers the team’s version where this DSH has another version of a colleague’s plugin, and replaces it once confirmed', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  const item = { kind: 'plugin' as const, description: '', version: 1, author: 'Alice', users: 1, recommended: 0, withdrawn: false, mine: false };
+  vi.mocked(api.catalog).mockResolvedValue([
+    { ...item, id: 'theirs', name: 'Lint', package: 'lint', packageVersion: '2.0.0' },
+    { ...item, id: 'own', name: 'Own', package: 'own', packageVersion: '2.0.0', mine: true },
+    { ...item, id: 'same', name: 'Same', package: 'same', packageVersion: '1.0.0' },
+  ]);
+  vi.mocked(api.localPlugins).mockResolvedValue(['lint', 'own', 'same'].map(name => ({ name, title: name, version: '1.0.0', description: '', shareable: true, fromTeamwork: false, enabled: true })));
+  vi.mocked(api.here).mockResolvedValue(undefined);
+  vi.mocked(api.replacePlugin).mockResolvedValue({ message: 'Installed and enabled.' });
+  await mount(); await click('Choose'); await navTo('Plugins');
+  await act(async () => { await Promise.resolve(); });
+  // Only a colleague's plugin at another version: the author's own differing version is theirs to share instead.
+  const replace = [...document.querySelectorAll<HTMLButtonElement>('.twui-plugin-card button')].filter(b => b.textContent === 'Use team version');
+  expect(replace.map(b => b.closest('.twui-plugin-card')?.querySelector('h4')?.textContent)).toEqual(['Lint']);
+  await act(async () => replace[0].click());
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Replace v1.0.0 on this DSH with the team’s v2.0.0?');
+  const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === 'Use team version')!;
+  await act(async () => { confirm.click(); for (let i = 0; i < 5; i++) await Promise.resolve(); });
+  expect(api.here).toHaveBeenCalledWith('a', 'theirs', { mode: 'latest' });
+  expect(api.replacePlugin).toHaveBeenCalledWith('theirs', '2.0.0');
 });
 
 test('a request waits for the device before it can be confirmed, and says so', async () => {

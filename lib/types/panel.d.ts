@@ -643,6 +643,8 @@ export interface PanelOps {
     use(sessionId: string, id: string): Promise<string>;
     /** Installs a pinned plugin at exactly the version the member confirmed. */
     install(id: string, version: string): Promise<string>;
+    /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
+    replacePlugin(id: string, version: string): Promise<string>;
     /**
      * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
      * (`teamId` and `id`), its install record; with no such bundle it only drops the record.

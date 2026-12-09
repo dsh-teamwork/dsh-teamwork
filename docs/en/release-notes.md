@@ -2,18 +2,20 @@
 
 ## Unreleased
 
-- **The Plugins page shows the whole team and everything on this DSH.**
-  **Team plugins** is a grid of cards of every plugin the team shares,
-  recommended first, marked **On this DSH** where this profile has it, with
-  **Install here** (one confirmation now records and installs it) and
-  **Uninstall**, which now removes the package from this DSH profile; it used
-  to drop only the install record and leave the plugin running. A plugin you
-  shared says **Shared by you** and can be **withdrawn** from the panel.
-  **Local plugins** lists every plugin in this profile and whether it is in
-  the team, with a switch to turn it on or off, **Share to team**, **Update in team** when your local version
-  is newer, **Share again** after a withdrawal, and **Uninstall**. A plugin
-  you shared is no longer offered for sharing again, and the per-row "Managed
-  in DSH's plugin manager" note is gone.
+- **The Plugins page shows the whole team and everything on this DSH.** **Team
+  plugins** is a grid of cards of every plugin the team shares, recommended
+  first, marked **On this DSH** where this profile has it, with **Install
+  here** (one confirmation now records and installs it) and **Uninstall**,
+  which now removes the package from this DSH profile; it used to drop only
+  the install record and leave the plugin running. **Use team version**
+  replaces another local version of a colleague's plugin with the team's,
+  after you confirm. A plugin you shared says **Shared by you** and can be
+  **withdrawn** from the panel. **Local plugins** lists every plugin in this
+  profile and whether it is in the team, with a switch to turn it on or off,
+  **Share to team**, **Update in team** when your local version is newer,
+  **Share again** after a withdrawal, and **Uninstall**. A plugin you shared
+  is no longer offered for sharing again, and the per-row "Managed in DSH's
+  plugin manager" note is gone.
 - **Search is in the page header.** The presets, plugins, skills and MCP
   server pages search from the header, as shared pages do.
 

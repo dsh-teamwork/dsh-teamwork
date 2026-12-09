@@ -60,6 +60,7 @@ declare const en: {
     'uninstall.done': string;
     'uninstall.restart': string;
     'uninstall.pick': string;
+    'replace.restart': string;
     'enabled.on': string;
     'enabled.off': string;
     'enabled.restart': string;

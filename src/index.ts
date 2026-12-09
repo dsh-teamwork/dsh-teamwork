@@ -723,13 +723,23 @@ export async function apply(ctx: Context, config: Config) {
     return { preset: item.kind === 'preset', text: say('use.done', { name: item.name }) };
   };
   /** Installs a pinned plugin disabled, enables it only when it adds configuration and overrides nothing. Callers confirm first. */
-  const installPlugin = async (item: Extract<TeamConfig, { kind: 'plugin' }>, agent?: Agent) => {
+  // `replace` is the member's confirmed choice to take out the bundle of the same name this profile has (one package,
+  // one bundle in DSH) for the team's version; without it that bundle is never touched.
+  const installPlugin = async (item: Extract<TeamConfig, { kind: 'plugin' }>, agent?: Agent, replace = false) => {
     const spec = `${item.data.package}@${item.data.version}`;
     const epoch=client.sessionRevision(),signature=JSON.stringify(item);
     const manager = ctx.get('pluginManager');
     if (!manager) throw new Error(say('install.noManager'));
     const existing = (await manager.listBundles()).find(bundle => bundle.name === item.data.package);
-    if (existing && (existing.installed || existing.enabled || existing.availability === 'installation')) throw new Error(say('install.exists'));
+    if (existing && (existing.installed || existing.enabled || existing.availability === 'installation')) {
+      if (!replace || existing.availability !== 'profile') throw new Error(say('install.exists'));
+      const removed = await manager.removeBundle(item.data.package);
+      if (removed.error || ['failed', 'cancelled', 'overridden'].includes(removed.application)) throw new Error(installFailureMessage(removed));
+      for (const spec of [...restartRequired]) if (spec.startsWith(`${item.data.package}@`)) restartRequired.delete(spec);
+      // A removal DSH finishes only on restart leaves the old bundle in place: installing over it would fail half-way.
+      const left = (await manager.listBundles()).find(bundle => bundle.name === item.data.package);
+      if (left && (left.installed || left.enabled)) throw new Error(say('replace.restart'));
+    }
     const teamId=teamOf(client.current(),item.id)?.teamId;
     const target=item.data.packageId ? await client.downloadPackage(teamId!,item.data.packageId,item.data.sha256!) : spec;
     if(epoch!==client.sessionRevision() || JSON.stringify(pinnedPlugin(client.current(),item.id,item.data.version))!==signature)throw new Error(say('install.changed'));
@@ -1207,6 +1217,12 @@ export async function apply(ctx: Context, config: Config) {
       // The member confirmed this exact version; a sync since then may have changed the pin.
       if (item.data.version !== version) throw new Error(say('install.pinChanged'));
       return installPlugin(item);
+    },
+    async replacePlugin(id, version) {
+      const item = pinnedPlugin(client.current(), id, version);
+      if (!item || item.kind !== 'plugin') throw new Error(say('install.pick'));
+      if (item.data.version !== version) throw new Error(say('install.pinChanged'));
+      return installPlugin(item, undefined, true);
     },
   };
   // An artifact the panel shows, served by this DSH's web server (src/team-api.ts), where there is one.

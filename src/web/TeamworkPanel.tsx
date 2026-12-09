@@ -1618,9 +1618,12 @@ function PluginCard({ item, local, team, teamName, server, run }: {
   item: PanelCatalogItem; local?: PanelLocalPlugin; team: string; teamName: string; server: string; run: Run;
 }) {
   const t = useT();
-  const [step, setStep] = useState<'install' | 'uninstall' | 'withdraw' | null>(null);
+  const [step, setStep] = useState<'install' | 'replace' | 'uninstall' | 'withdraw' | null>(null);
   const [busy, setBusy] = useState(false);
   const name = item.package ?? '';
+  // This profile has another version of the package: one package is one bundle in DSH, so the team's replaces it.
+  // The author's own differing version is their work in progress, which their local row offers to share instead.
+  const replaceable = !!local && !!item.packageVersion && local.version !== item.packageVersion && !item.withdrawn && !item.mine;
   const spec = `${name}@${item.packageVersion ?? ''}`;
   const behind = item.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
   const icon = ownIcon(item.icon, 'puzzle');
@@ -1663,6 +1666,7 @@ function PluginCard({ item, local, team, teamName, server, run }: {
           {(local || item.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
           {behind && <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
           {!local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
+          {replaceable && <Button size="sm" onClick={() => setStep('replace')}>{t('plugins.replace')}</Button>}
         </div>
       </div>
       {step === 'install' && <Confirm
@@ -1676,6 +1680,19 @@ function PluginCard({ item, local, team, teamName, server, run }: {
           // Recorded first, so the sync it runs brings the pinned version this install takes.
           if (!item.installed) await api.here(team, item.id, { mode: 'latest' });
           return api.install(item.id, item.packageVersion ?? '');
+        })}
+      />}
+      {step === 'replace' && <Confirm
+        title={t('plugins.replaceTitle', { team: item.packageVersion ?? '', local: local?.version ?? '' })}
+        description={t('plugins.replaceBody', { spec: `${name}@${local?.version ?? ''}` })}
+        confirmLabel={t('plugins.replace')}
+        cancelLabel={t('common.cancel')}
+        confirmDanger
+        busy={busy}
+        onCancel={() => setStep(null)}
+        onConfirm={() => confirm(async () => {
+          if (!item.installed) await api.here(team, item.id, { mode: 'latest' });
+          return api.replacePlugin(item.id, item.packageVersion ?? '');
         })}
       />}
       {step === 'withdraw' && <Confirm

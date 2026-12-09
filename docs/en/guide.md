@@ -169,7 +169,10 @@ name, installs nowhere, and the team's admins may recommend it.
   plugin the team shares, recommended first, each marked **On this DSH** when
   this profile has its package: **Install here** installs the pinned version
   after you confirm, and **Uninstall** removes the package from this profile,
-  never from the team. A plugin you shared says **Shared by you** and offers
+  never from the team. Where this profile has another version of a
+  colleague's plugin, **Use team version** uninstalls it and installs the
+  team's, after you confirm; DSH holds one version of a package, so nothing
+  else ever replaces yours. A plugin you shared says **Shared by you** and offers
   **Withdraw**: whoever installed it keeps it, and nobody can install it until
   you share it again. **Local plugins** is every third-party bundle in this
   profile, excluding Teamwork itself, saying whether it is in the team, with

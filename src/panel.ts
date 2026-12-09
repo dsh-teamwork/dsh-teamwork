@@ -503,6 +503,8 @@ export interface PanelOps {
   use(sessionId: string, id: string): Promise<string>;
   /** Installs a pinned plugin at exactly the version the member confirmed. */
   install(id: string, version: string): Promise<string>;
+  /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
+  replacePlugin(id: string, version: string): Promise<string>;
   /**
    * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
    * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
@@ -746,6 +748,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     post('server', (body) => ops.setServer(body.server === null ? null : text(body.server, 'field.server'))),
     post('use', async (body) => ({ message: await ops.use(text(body.sessionId, 'field.session'), text(body.id, 'field.config')) })),
     post('install', async (body) => ({ message: await ops.install(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
+    post('replace-plugin', async (body) => ({ message: await ops.replacePlugin(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
     post('local-plugins', () => ops.localPlugins()),
     post('uninstall-plugin', async (body) => ({ message: await ops.uninstallPlugin(
       body.teamId === null || body.teamId === undefined ? null : text(body.teamId, 'field.team'),

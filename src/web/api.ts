@@ -100,6 +100,7 @@ export const api = {
   setServer: (server: string | null) => call('server', { server }),
   use: (sessionId: string, id: string) => call<{ message: string }>('use', { sessionId, id }),
   install: (id: string, version: string) => call<{ message: string }>('install', { id, version }),
+  replacePlugin: (id: string, version: string) => call<{ message: string }>('replace-plugin', { id, version }),
   localPlugins: () => call<PanelLocalPlugin[]>('local-plugins'),
   uninstallPlugin: (teamId: string | null, id: string | null, name: string) => call<{ message: string }>('uninstall-plugin', { teamId, id, name }),
   setPluginEnabled: (name: string, enabled: boolean) => call<{ message: string }>('plugin-enabled', { name, enabled }),
