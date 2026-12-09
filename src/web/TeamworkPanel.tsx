@@ -1473,8 +1473,9 @@ function TeamCard({ item, server, media, subtitle, status, actions, children }: 
 }
 
 /**
- * What every kind's card offers beside its own actions: following the latest version where this DSH is pinned behind
- * it, and withdrawing what the member shared once they confirm. A withdrawn entry stays wherever it is installed.
+ * What every kind's card offers beside its own actions: pinning the version this DSH follows, following the latest
+ * version where this DSH is pinned behind it, and withdrawing what the member shared once they confirm. A withdrawn
+ * entry stays wherever it is installed.
  */
 function SharedActions({ item, team, teamName, run }: { item: PanelCatalogItem; team: string; teamName: string; run: Run }) {
   const t = useT();
@@ -1484,6 +1485,8 @@ function SharedActions({ item, team, teamName, run }: { item: PanelCatalogItem; 
   return <>
     {item.mine && !item.withdrawn && <Button variant="ghost" size="sm" onClick={() => setWithdrawing(true)}>{t('catalog.withdraw')}</Button>}
     {behind && <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
+    {item.installed?.mode === 'latest' && !item.withdrawn && <Button variant="ghost" size="sm" title={t('more.pinHint')}
+      onClick={() => run(() => api.here(team, item.id, { mode: 'pinned', version: item.version }), t('more.pinnedHere', { version: item.version }))}>{t('more.pin', { version: item.version })}</Button>}
     {withdrawing && <Confirm
       title={t('catalog.withdrawTitle', { name: item.name, team: teamName })}
       description={t('catalog.withdrawBody')}
@@ -1917,7 +1920,7 @@ function LocalPresetItem({ preset, entry, team, teamName, run }: { preset: Panel
               });
               setPreview(undefined);
               return result;
-            }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+            }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
           }}
         >
           <div className="twui-stack">
@@ -2011,7 +2014,7 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
               ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }) });
             setPreview(undefined);
             return result;
-          }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+          }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
         }}
       >
         <div className="twui-stack">
@@ -2095,7 +2098,7 @@ function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run
               ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }) });
             setDraft(undefined); setPasted(''); setRemoved(0);
             return result;
-          }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+          }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
         }}
       >
         <div className="twui-stack">
@@ -2178,7 +2181,7 @@ function SharePlugin({ local: plugin, target: chosen, team, teamName, run, onDon
           setPreview(undefined);
           onDone();
           return result;
-        }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+        }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
       }}
     >
       <div className="twui-stack">

@@ -152,7 +152,8 @@ a card names who shared it and how many use it, carries the recommendation at
 its top, and says at its foot what this DSH has of it. Below the grid are your
 own, each saying whether you shared it. Nothing reaches this DSH until you
 install it here, the team assistant aside: **Install here** follows the latest
-version, **Follow latest** moves a pinned one onto it, and **Uninstall** takes
+version, **Stay on vN** holds this DSH at the version it has, **Follow latest**
+moves a held one onto the latest, and **Uninstall** takes
 one off this DSH alone. Whatever you shared says **Shared by you** and offers
 **Withdraw**: whoever installed it keeps it, and nobody can install it until
 you share it again. Each computer keeps its own installs; on another

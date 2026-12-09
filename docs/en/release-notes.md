@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Stay on a version.** A card installed here offers **Stay on vN**, which
+  holds this DSH at that version until you choose **Follow latest**.
+- **Sharing says what it installed.** Sharing something new says it is now on
+  this DSH, following its latest version; it no longer claims installing
+  still waits for a confirmation.
 - **A read-only team preset now starts its session read-only in DSH Web.** DSH
   Web records the composer's sandbox mode as it creates every session, and the
   plugin took that for the member's own choice, so a session from a read-only
