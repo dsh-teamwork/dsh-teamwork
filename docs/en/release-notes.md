@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The MCP servers page lists this DSH's own servers.** **Local MCP
+  servers** shows each server in DSH's MCP settings, whether it is connected
+  and whether you shared it, and shares or updates a remote one from its row
+  without pasting its configuration; its secrets are taken out first, as
+  before. A local (stdio) server is listed but cannot be shared.
 - **`teamwork mcp uninstall` takes the server's own name** (`team-docs`), as
   well as its key in `opencode.json` or its id; `teamwork mcp list` shows it first.
 - **MCP credentials are easier to get right.** The **Credentials** dialog

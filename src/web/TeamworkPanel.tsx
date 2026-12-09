@@ -9,7 +9,7 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
@@ -1608,16 +1608,64 @@ function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; 
  * sharing a server from a pasted configuration.
  */
 function McpPage({ team, teamName, server, query, run }: { team: string; teamName: string; server: string; query: string; run: Run }) {
-  const [catalog, act] = useCatalog(team, '', run);
+  const [catalog, act, epoch] = useCatalog(team, '', run);
+  const [pick, setPick] = useState<{ config: string; target: string; n: number }>();
   if (catalog === undefined) return <RowsSkeleton count={3} />;
   const cards = teamEntries(catalog, 'mcp', []).filter(item => found(query, item.name, item.description, item.author));
   return <>
     <TeamGrid id="teamwork-team-mcp" kind="mcp" catalog={catalog} cards={cards.length} query={query}>
       {cards.map(item => <McpCard key={item.id} item={item} team={team} teamName={teamName} server={server} run={act} />)}
     </TeamGrid>
-    <ShareMcp team={team} teamName={teamName} run={act} />
+    <LocalMcpServers epoch={epoch} query={query} entries={(catalog ?? []).filter(item => item.kind === 'mcp')}
+      onShare={(config, target) => setPick(p => ({ config, target, n: (p?.n ?? 0) + 1 }))} />
+    <ShareMcp team={team} teamName={teamName} run={act} pick={pick} />
   </>;
 }
+
+/**
+ * The servers DSH's own MCP settings configure on this computer, each with its state and how it stands in the team:
+ * shared by the member (matched by server name, their own entry first), in the team as someone else's, or not. A
+ * remote one is shared through the same preview as a pasted configuration, its secrets taken out first; a local
+ * (stdio) one runs a command on this computer, so it is never shared.
+ */
+function LocalMcpServers({ epoch, query, entries, onShare }: {
+  epoch: number; query: string; entries: PanelCatalogItem[]; onShare(config: string, target: string): void;
+}) {
+  const t = useT();
+  const [items, setItems] = useState<PanelLocalMcp[] | null>();
+  useEffect(() => {
+    let active = true;
+    api.localMcp().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, [epoch]);
+  if (items === undefined) return <RowsSkeleton count={2} />;
+  const shown = (items ?? []).filter(item => found(query, item.name, item.url, item.command));
+  return (
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
+      <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
+      {items === null ? <Notice tone="warning">{t('mcpLocal.failed')}</Notice>
+        : !shown.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
+        : shown.map(local => {
+          const named = entries.filter(item => item.serverName === serverName(local.name));
+          const mine = named.find(item => item.mine);
+          const standing = localStanding(t, mine);
+          const remote = local.transport === 'streamable-http';
+          return <Item key={local.name} icon="mcp" title={local.name}
+            description={<span className="twui-mono">{remote ? local.url : local.command}</span>}
+            tags={<>
+              <Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>
+              {!remote ? <Badge>{t('mcpLocal.stdio')}</Badge> : mine || !named.length ? standing.badge : <Badge tone="success">{t('plugins.inTeam')}</Badge>}
+            </>}
+            actions={remote && (mine || !named.length) && <Button size="sm" icon="plus" onClick={() =>
+              onShare(JSON.stringify({ mcpServers: { [local.name]: { url: local.url, headers: local.headers } } }), mine && !mine.withdrawn ? mine.id : '')}>{standing.action}</Button>} />;
+        })}
+    </section>
+  );
+}
+
+const mcpLocalTone: Record<PanelLocalMcp['state'], 'success' | 'warning' | 'danger' | 'neutral'> = {
+  connected: 'success', connecting: 'neutral', 'waiting-credentials': 'warning', disabled: 'neutral', failed: 'danger', closed: 'neutral',
+};
 
 function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem; team: string; teamName: string; server: string; run: Run }) {
   const t = useT();
@@ -2047,7 +2095,7 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
  * becomes a template whose headers hold `${credential:REF}` references, any literal secret taken out here before
  * anything is sent. Each member who installs it enters their own credentials on their own computer.
  */
-function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run: Run }) {
+function ShareMcp({ team, teamName, run, pick }: { team: string; teamName: string; run: Run; pick?: { config: string; target: string; n: number } }) {
   const t = useT();
   const [pasted, setPasted] = useState('');
   const [draft, setDraft] = useState<McpTemplate>();
@@ -2061,15 +2109,22 @@ function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run
   // The values taken out of what was pasted or typed, by reference: once the server is shared, they become this DSH's
   // own credentials for it, so the sharer need not enter them again. They go nowhere else.
   const [secrets, setSecrets] = useState<Record<string, string>>({});
-  const read = () => {
-    const parsed = parsePasted(pasted);
+  // A configuration, pasted or a local server's, opens the preview; `targetId` preselects the member's own server it
+  // updates.
+  const read = (text = pasted, targetId = '') => {
+    const parsed = parsePasted(text);
     setFailed(!parsed);
     if (!parsed) return;
     setSecrets(parsed.values);
     setDraft({ serverName: parsed.serverName, transport: 'streamable-http', url: parsed.url, headers: parsed.headers, credentials: credentialsFor(parsed.headers), description: '' });
-    setLines(headerLines(parsed.headers)); setName(parsed.serverName); setRemoved(parsed.removed); setTarget('');
-    void api.mcpTargets(team).then(setTargets, () => setTargets([]));
+    setLines(headerLines(parsed.headers)); setName(parsed.serverName); setRemoved(parsed.removed); setTarget(targetId);
+    void api.mcpTargets(team).then(next => {
+      setTargets(next);
+      const selected = next.find(item => item.id === targetId);
+      if (selected) setName(selected.name);
+    }, () => setTargets([]));
   };
+  useEffect(() => { if (pick) read(pick.config, pick.target); }, [pick?.n]);
   // Header lines are read again on every change, so a secret typed into one becomes a reference before it is sent.
   const readLines = (text: string) => {
     const { headers, removed: taken, values } = withoutSecrets(parseHeaderLines(text));
@@ -2087,7 +2142,7 @@ function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run
       <SectionTitle id="teamwork-share-mcp" title={t('mcpShare.title')}>{t('mcpShare.hint')}</SectionTitle>
       <textarea className="twui-input twui-mono" rows={6} value={pasted} aria-label={t('mcpShare.paste')} placeholder={MCP_EXAMPLE} onChange={e => setPasted(e.target.value)} />
       {failed && <Notice tone="warning">{t('mcpShare.unreadable')}</Notice>}
-      <div><Button size="sm" icon="search" disabled={!pasted.trim()} onClick={read}>{t('mcpShare.read')}</Button></div>
+      <div><Button size="sm" icon="search" disabled={!pasted.trim()} onClick={() => read()}>{t('mcpShare.read')}</Button></div>
     </section>
   );
   return (

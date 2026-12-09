@@ -1,5 +1,5 @@
 import type { Snapshot, TeamConfig } from './client.js';
-import type { McpState } from './panel.js';
+import type { McpState, PanelLocalMcp } from './panel.js';
 export type McpServer = Extract<TeamConfig, {
     kind: 'mcp';
 }>;
@@ -14,6 +14,16 @@ export interface McpManager {
         name: string;
         status?: unknown;
     }>;
+    /** The servers configured in DSH's own MCP settings, by name; registered ones are not among them. */
+    config?: {
+        servers?: Record<string, {
+            transport?: string;
+            url?: string;
+            headers?: Record<string, string>;
+            command?: string;
+            args?: string[];
+        }>;
+    };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
@@ -67,6 +77,11 @@ export declare class TeamMcp {
      * failure is warned, never thrown: nothing awaits it.
      */
     attach(manager: McpManager | undefined, credentials: Credentials | undefined): Promise<void>;
+    /**
+     * The servers configured in DSH's own MCP settings on this computer, with each one's state: the member's own, never
+     * one a plugin registers, a team server among them. Nothing is read while DSH has no MCP manager.
+     */
+    local(): PanelLocalMcp[];
     /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
     apply(snapshot: Snapshot | undefined): Promise<void>;
     private background;

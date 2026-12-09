@@ -197,10 +197,14 @@ name, installs nowhere, and the team's admins may recommend it.
   files, and uploads only once you confirm.
 - **MCP servers.** A card on this DSH says whether it is ready, waits for a
   credential, or waits for you to confirm where a new version sends it;
-  **Credentials** opens both. Paste a remote server's configuration from DSH, Claude
-  Code, Cursor or OpenCode. A literal secret in a header is taken out in the
-  panel and becomes a credential each member fills in on their own computer;
-  the server refuses a template that still holds one.
+  **Credentials** opens both. **Local MCP servers** lists the servers in this
+  DSH's own MCP settings, each saying whether it is connected and whether you
+  shared it; a remote one shares from its row. A local (stdio) server runs a
+  command on your computer, so it is listed but never shared. You can also
+  paste a remote server's configuration from Claude Code, Cursor or OpenCode.
+  Either way, a literal secret in a header is taken out in the panel and
+  becomes a credential each member fills in on their own computer (yours is
+  saved on this DSH); the server refuses a template that still holds one.
 
 Any signed-in session can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the

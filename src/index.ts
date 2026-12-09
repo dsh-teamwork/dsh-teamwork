@@ -821,6 +821,7 @@ export async function apply(ctx: Context, config: Config) {
             mine: !!c.assetOwnerId && c.assetOwnerId === profile.id,
             ...(c.kind === 'plugin' ? { package: text(c.data.package), packageVersion: text(c.data.version) } : {}),
             ...(c.kind === 'skill' ? { skillName: text(c.data.name) } : {}),
+            ...(c.kind === 'mcp' ? { serverName: text(c.data.serverName) } : {}),
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
             // A preset, skill or MCP server installed here whose version this DSH has not synced yet; a plugin waits
             // for its own confirmation instead.
@@ -938,6 +939,7 @@ export async function apply(ctx: Context, config: Config) {
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
     localSkills: readLocalSkills,
+    localMcp: async () => teamMcp.local(),
     async prepareSkillShare(teamId, localId) {
       if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
       const local = (await readLocalSkills()).find(skill => skill.id === localId);

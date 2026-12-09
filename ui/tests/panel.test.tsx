@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host, RenderFactorySlot } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -39,7 +39,7 @@ const renderFactorySlot: RenderFactorySlot = (_name, props) => props.open ? <div
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0, all: null } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -821,7 +821,7 @@ test('skills and MCP servers share the plugin cards: the author withdraws their 
   vi.mocked(api.catalog).mockResolvedValue([
     { ...item, kind: 'skill', id: 'mine', name: 'Review', skillName: 'review', mine: true, installed: { mode: 'latest' } },
     { ...item, kind: 'mcp', id: 'docs', name: 'Docs', author: 'Alice', installed: { mode: 'latest' },
-      mcp: { registered: false, credentials: [{ ref: 'TOKEN', label: 'Token', help: '', configured: false }] } },
+      mcp: { registered: false, credentials: [{ ref: 'TOKEN', label: 'Token', help: '', configured: false, use: [] }] } },
   ]);
   vi.mocked(api.localSkills).mockResolvedValue([{ id: 'review-folder', name: 'review', description: '', shareable: true }]);
   vi.mocked(api.withdraw).mockResolvedValue({ message: 'Withdrawn from the team.' });
@@ -843,6 +843,36 @@ test('skills and MCP servers share the plugin cards: the author withdraws their 
   expect(card('Docs').querySelector('input')).toBeNull();
   await act(async () => [...card('Docs').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Credentials')!.click());
   expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
+});
+
+test('lists the MCP servers in DSH’s own settings, and shares a remote one through the preview without its secret', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  const item = { description: '', version: 2, author: '', users: 1, recommended: 0, withdrawn: false, mine: true, kind: 'mcp' as const };
+  vi.mocked(api.catalog).mockResolvedValue([{ ...item, id: 'notes-id', name: 'Notes', serverName: 'notes', installed: { mode: 'latest' } }]);
+  vi.mocked(api.mcpTargets).mockResolvedValue([{ id: 'notes-id', name: 'Notes', version: 2, description: '', data: { serverName: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: {}, credentials: [], description: '' } }]);
+  vi.mocked(api.localMcp).mockResolvedValue([
+    { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-live-1' }, command: '', state: 'connected' },
+    { name: 'search', transport: 'streamable-http', url: 'https://search.example.com/mcp', headers: {}, command: '', state: 'failed' },
+    { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp', state: 'disabled' },
+  ]);
+  await mount(); await click('Choose'); await navTo('MCP servers');
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const local = document.querySelector('section[aria-labelledby="teamwork-local-mcp"]')!;
+  const row = (name: string) => [...local.querySelectorAll('.twui-item')].find(r => r.textContent?.includes(name))!;
+  expect(row('notes').textContent).toContain('Connected');
+  expect(row('notes').textContent).toContain('Shared · v2');
+  expect(row('search').textContent).toContain('Not shared');
+  expect(row('files').textContent).toContain('npx files-mcp');
+  expect(row('files').querySelector('button')).toBeNull();
+  // Updating the member's own server opens the share preview aimed at it, the secret already a credential.
+  await act(async () => [...row('notes').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Update in team')!.click());
+  await act(async () => { await Promise.resolve(); });
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).toContain('Secrets taken out of the headers: 1');
+  expect(dialog.textContent).not.toContain('sk-live-1');
+  // It updates the member's own server, whose name it keeps, rather than sharing a new one.
+  expect(dialog.textContent).toContain('Notes · v2');
+  expect(dialog.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.disabled).toBe(true);
 });
 
 test('a request waits for the device before it can be confirmed, and says so', async () => {

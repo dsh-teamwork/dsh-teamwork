@@ -140,6 +140,21 @@ export interface PanelPresetShareInput {
 }
 
 /** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
+/**
+ * A server configured in DSH's own MCP settings on this computer (src/team-mcp.ts), as the MCP page lists it. A remote
+ * one carries its address and headers as DSH holds them, a secret included: the page takes every secret out before
+ * anything is shared, as it does for a pasted configuration, and keeps it for this DSH's own credential alone.
+ */
+export interface PanelLocalMcp {
+  name: string;
+  transport: 'stdio' | 'streamable-http';
+  url: string;
+  headers: Record<string, string>;
+  /** A local (stdio) server's command and arguments; a team server is remote, so this one is never shared. */
+  command: string;
+  state: 'connected' | 'connecting' | 'waiting-credentials' | 'disabled' | 'failed' | 'closed';
+}
+
 export interface PanelLocalSkill {
   id: string;
   name: string;
@@ -238,6 +253,8 @@ export interface PanelCatalogItem {
   packageVersion?: string;
   /** A skill's name in DSH, as its SKILL.md gives it: what a local skill of the member's matches it by. */
   skillName?: string;
+  /** An MCP server's name in DSH, its tools' namespace: what a server in the member's own DSH settings matches it by. */
+  serverName?: string;
   /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
   withdrawn: boolean;
   /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
@@ -542,6 +559,8 @@ export interface PanelOps {
   /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
   shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
   discardSkillShare(previewId: string): Promise<void>;
+  /** The servers configured in DSH's own MCP settings on this computer. */
+  localMcp(): Promise<PanelLocalMcp[]>;
   /** The member's own MCP servers in a team, to publish a new version of one. */
   mcpTargets(teamId: string): Promise<PanelMcpTarget[]>;
   /** Publishes an MCP template in the member's name, then syncs; the server refuses one that holds a secret. */
@@ -796,6 +815,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     }),
     post('discard-preset-share', (body) => ops.discardPresetShare(text(body.previewId, 'field.config'))),
     post('local-skills', () => ops.localSkills()),
+    post('local-mcp', () => ops.localMcp()),
     post('prepare-skill-share', (body) => ops.prepareSkillShare(text(body.teamId, 'field.team'), text(body.localId, 'field.config'))),
     post('share-skill', (body) => {
       if (typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0) throw new Error(say('request.invalid'));

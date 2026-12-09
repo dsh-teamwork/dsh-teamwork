@@ -14,13 +14,15 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Snapshot, TeamConfig } from './client.js';
-import type { McpState } from './panel.js';
+import type { McpState, PanelLocalMcp } from './panel.js';
 
 export type McpServer = Extract<TeamConfig, { kind: 'mcp' }>;
 /** What the plugin uses of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`). */
 export interface McpManager {
   register(name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }): () => void;
   list(): Array<{ name: string; status?: unknown }>;
+  /** The servers configured in DSH's own MCP settings, by name; registered ones are not among them. */
+  config?: { servers?: Record<string, { transport?: string; url?: string; headers?: Record<string, string>; command?: string; args?: string[] }> };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
@@ -57,6 +59,12 @@ export function bindingOf(server: McpServer): Binding {
   const headers = Object.entries(server.data.headers).filter(([, value]) => value.match(REFERENCE)).map(([name]) => name.toLowerCase()).sort();
   return { origin: new URL(server.data.url).origin, headers, refs: server.data.credentials.map((c) => c.ref) };
 }
+/** A server's runtime status from DSH's MCP manager, as the page words it; reconnecting reads as connecting. */
+function localState(status: unknown): PanelLocalMcp['state'] {
+  const state = (status as { state?: string } | undefined)?.state;
+  return state === 'connected' || state === 'disabled' || state === 'failed' || state === 'waiting-credentials' ? state
+    : state === 'connecting' || state === 'reconnecting' ? 'connecting' : 'closed';
+}
 const same = (a: Binding, b: Binding) => a.origin === b.origin && a.headers.join('\n') === b.headers.join('\n');
 const describeBinding = (b: Binding) => `${b.origin}${b.headers.length ? ` (${b.headers.join(', ')})` : ''}`;
 
@@ -85,6 +93,24 @@ export class TeamMcp {
     this.manager = manager;
     this.credentials = credentials;
     return this.background();
+  }
+
+  /**
+   * The servers configured in DSH's own MCP settings on this computer, with each one's state: the member's own, never
+   * one a plugin registers, a team server among them. Nothing is read while DSH has no MCP manager.
+   */
+  local(): PanelLocalMcp[] {
+    const manager = this.manager;
+    if (!manager) return [];
+    const states = new Map(manager.list().map(view => [view.name, view.status]));
+    return Object.entries(manager.config?.servers ?? {}).map(([name, entry]) => ({
+      name,
+      transport: entry.transport === 'stdio' ? 'stdio' : 'streamable-http',
+      url: entry.url ?? '',
+      headers: entry.headers ?? {},
+      command: [entry.command ?? '', ...(entry.args ?? [])].filter(Boolean).join(' '),
+      state: localState(states.get(name)),
+    }));
   }
 
   /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */

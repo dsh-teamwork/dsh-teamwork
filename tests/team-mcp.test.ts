@@ -150,4 +150,23 @@ describe('team MCP servers on this computer', () => {
     expect(registered.size).toBe(0);
     expect(JSON.parse(await readFile(join(root, 'teamwork-mcp.json'), 'utf8'))).toEqual({});
   });
+
+  it('lists the servers DSH’s own settings configure, with their state, and never a registered one', async () => {
+    const { manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    expect(mcp.local()).toEqual([]);
+    const configured: McpManager = {
+      ...manager,
+      list: () => [{ name: 'notes', status: { state: 'reconnecting' } }, { name: 'files', status: { state: 'disabled' } }, { name: 'team-docs', status: { state: 'connected' } }],
+      config: { servers: {
+        notes: { transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' } },
+        files: { transport: 'stdio', command: 'npx', args: ['files-mcp', '--root', '.'] },
+      } },
+    };
+    await mcp.attach(configured, credentials);
+    expect(mcp.local()).toEqual([
+      { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' }, command: '', state: 'connecting' },
+      { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp --root .', state: 'disabled' },
+    ]);
+  });
 });
