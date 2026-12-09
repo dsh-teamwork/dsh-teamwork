@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A read-only team preset now starts its session read-only in DSH Web.** DSH
+  Web records the composer's sandbox mode as it creates every session, and the
+  plugin took that for the member's own choice, so a session from a read-only
+  preset such as Team knowledge Q&A ran with workspace write. Only a mode in a
+  session that has already had a turn, a fork, is now kept.
 - **The Plugins page shows the whole team and everything on this DSH.** **Team
   plugins** is a grid of cards of every plugin the team shares, recommended
   first, marked **On this DSH** where this profile has it, with **Install

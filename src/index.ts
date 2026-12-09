@@ -22,7 +22,7 @@ import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { PresetContext } from './preset-context.js';
-import { PresetStamps, presetStampPath, sameRevision, startingSandbox, toolReport, assertBlank } from './preset-session.js';
+import { PresetStamps, presetStampPath, sameRevision, startingSandbox, modeChosen, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
@@ -269,7 +269,8 @@ export async function apply(ctx: Context, config: Config) {
     // `sandbox/mode` event as DSH's /permission records one (dsh-sandbox-policy's setSandboxMode); the member may relax it.
     try {
       const session = agent.session as unknown as { snapshotEvents(): readonly { type: string }[]; append(type: string, data: unknown): unknown };
-      const mode = startingSandbox(stamps.get(String(agent.id)), preset, session.snapshotEvents().some(event => event.type === 'sandbox/mode'));
+      const chosen = modeChosen(session.snapshotEvents(), ctx.agents.turnBoundaryOf(agent.session).lastTurn);
+      const mode = startingSandbox(stamps.get(String(agent.id)), preset, chosen);
       if (mode) session.append('sandbox/mode', { mode });
     } catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
     keep(stamps.set(String(agent.id), preset));
