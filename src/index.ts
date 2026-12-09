@@ -809,8 +809,8 @@ export async function apply(ctx: Context, config: Config) {
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
           };
         })
-        // A withdrawn item is listed only where this computer still has it.
-        .filter(item => !item.withdrawn || item.installed)
+        // A withdrawn item is listed only to its author and where this computer still has it.
+        .filter(item => !item.withdrawn || item.installed || item.mine)
         .sort((a, b) => Number(b.recommended > 0) - Number(a.recommended > 0) || b.users - a.users || a.name.localeCompare(b.name));
       // A team MCP server installed here says what it needs on this computer; nothing of it reaches the server.
       return Promise.all(items.map(async item => {
@@ -1161,6 +1161,15 @@ export async function apply(ctx: Context, config: Config) {
       const agent = sessionAgent(sessionId);
       if (!agent) throw new Error(say('use.notLoaded'));
       return (await useConfig(agent, id)).text;
+    },
+    async withdrawPlugin(teamId, id) {
+      const [{ configs }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      const item = configs.find(c => c.id === id && c.kind === 'plugin');
+      // The route also deletes for an admin; the panel only ever withdraws the member's own plugin.
+      if (!item || !item.assetOwnerId || item.assetOwnerId !== profile.id) throw new Error(say('withdraw.notMine'));
+      await client.withdraw(teamId, id);
+      try { await configSync.sync(); } catch (error) { ctx.logger.warn('Could not sync after withdrawing %s: %s', id, (error as Error).message); }
+      return say('withdraw.done');
     },
     async uninstallPlugin(teamId, id, name) {
       const local = (await readLocalPlugins()).find(plugin => plugin.name === name);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Bridge } from '../src/bridge.js';
 import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
+import { TeamworkClient } from '../src/client.js';
 import { recordDownload } from '../src/package-archives.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
@@ -117,6 +118,18 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect((await removed.json()).message).toBe('Uninstalled from this DSH.');
     manager.listBundles.mockClear();
     expect(manager.removeBundle.mock.calls).toEqual([['team-installed']]);
+    // Withdrawing reaches the server only for a plugin the member shared: the route would delete an admin's target.
+    const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);
+    const profile = vi.spyOn(TeamworkClient.prototype, 'profile').mockResolvedValue({ id: 'me' } as Awaited<ReturnType<TeamworkClient['profile']>>);
+    const catalog = vi.spyOn(TeamworkClient.prototype, 'catalog').mockResolvedValue({ configs: [
+      { id: 'mine', kind: 'plugin', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'plugin' },
+    ] } as unknown as Awaited<ReturnType<TeamworkClient['catalog']>>);
+    const withdrawing = (id: string) => routes.get('/api/teamwork/withdraw-plugin')!.fetch(new Request('http://localhost/api/teamwork/withdraw-plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teamId: 'team', id }) }));
+    for (const id of ['theirs', 'team-owned', 'unknown']) expect((await withdrawing(id)).status).toBe(400);
+    expect(withdraw).not.toHaveBeenCalled();
+    expect((await withdrawing('mine')).status).toBe(200);
+    expect(withdraw.mock.calls).toEqual([['team', 'mine']]);
+    for (const spy of [withdraw, profile, catalog]) spy.mockRestore();
     const closeChannels = vi.spyOn(PhoneSecurity.prototype, 'reset');
     const dropStreams = vi.spyOn(Bridge.prototype, 'dropAll');
     try {

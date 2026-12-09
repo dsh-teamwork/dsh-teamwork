@@ -1542,10 +1542,10 @@ function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; ru
 const ownIcon = (icon: string | undefined, mark: 'puzzle' | 'fileText' | 'server') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
 
 /**
- * The plugins page: every plugin the team shares, marked with what this DSH has installed, then the member's own,
- * shared or still only local. A row is one npm package: its team entry, the bundle this profile has of it, and how
- * the host sees it. Installing records it on this DSH and installs the pinned version once the member confirms
- * running its code; uninstalling removes the bundle from the profile and the record with it.
+ * The plugins page: every plugin the team shares, the member's own included, as cards marked with what this DSH has
+ * installed; then every plugin in this DSH profile as a row, saying whether it is in the team. A card is a team entry:
+ * installing records it on this DSH and installs the pinned version once the member confirms running its code, and
+ * its author may withdraw it. A row is a local bundle: shared, updated in the team or uninstalled from the profile.
  */
 function PluginsPage({ team, teamName, server, plugins, query, run }: {
   team: string; teamName: string; server: string; plugins: PanelPlugin[]; query: string; run: Run;
@@ -1564,81 +1564,104 @@ function PluginsPage({ team, teamName, server, plugins, query, run }: {
   // Every action changes what the server or this profile holds: read both again after it.
   const act: Run = (action, done) => run(action, done).finally(() => setEpoch(e => e + 1));
   if (catalog === undefined || locals === undefined) return <RowsSkeleton count={3} />;
-  const localOf = (name?: string) => (name ? locals?.find(l => l.name === name) : undefined);
   const matches = (...texts: (string | undefined)[]) => texts.join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  const items = (catalog ?? []).filter(item => matches(item.name, item.description, item.author, item.package));
-  const teams = items.filter(item => !item.mine), mine = items.filter(item => item.mine);
-  const claimed = new Set((catalog ?? []).map(item => item.package));
-  const unshared = (locals ?? []).filter(l => !claimed.has(l.name) && matches(l.title, l.description, l.name));
-  // The team's plugins are cards to browse; the member's own are rows, the shape their share and update actions need.
-  const row = (item: PanelCatalogItem | undefined, local: PanelLocalPlugin | undefined, own: boolean) => (
-    <PluginRow key={item?.id ?? `local:${local!.name}`} item={item} local={local} state={item && plugins.find(p => p.id === item.id)}
-      own={own} card={!own} team={team} teamName={teamName} server={server} run={act} />
-  );
+  const cards = (catalog ?? []).filter(item => matches(item.name, item.description, item.author, item.package));
+  const rows = (locals ?? []).filter(local => matches(local.title, local.description, local.name));
+  // A local bundle's team entry: the member's own when they shared that package, else anyone's.
+  const entryOf = (name: string) => {
+    const entries = (catalog ?? []).filter(item => item.package === name);
+    return entries.find(item => item.mine) ?? entries[0];
+  };
   return <>
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-team-plugins">
       <SectionTitle id="teamwork-team-plugins" title={t('plugins.team.title')}>{t('plugins.team.hint')}</SectionTitle>
       {catalog === null ? <Notice tone="warning">{t('more.failed')}</Notice>
-        : !teams.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.team.empty')}</p>
-        : <div className="twui-plugin-grid">{teams.map(item => row(item, localOf(item.package), false))}</div>}
+        : !cards.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.team.empty')}</p>
+        : <div className="twui-plugin-grid">{cards.map(item => (
+          <PluginCard key={item.id} item={item} local={locals?.find(l => l.name === item.package)} state={plugins.find(p => p.id === item.id)}
+            team={team} teamName={teamName} server={server} run={act} />
+        ))}</div>}
     </section>
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-my-plugins">
-      <SectionTitle id="teamwork-my-plugins" title={t('plugins.mine.title')}>{t('plugins.mine.hint')}</SectionTitle>
-      {locals === null && <Notice tone="warning">{t('local.failed')}</Notice>}
-      {!mine.length && !unshared.length
-        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.mine.empty')}</p>
-        : <>{mine.map(item => row(item, localOf(item.package), true))}{unshared.map(local => row(undefined, local, true))}</>}
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-plugins">
+      <SectionTitle id="teamwork-local-plugins" title={t('plugins.local.title')}>{t('plugins.local.hint')}</SectionTitle>
+      {locals === null ? <Notice tone="warning">{t('local.failed')}</Notice>
+        : !rows.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.local.empty')}</p>
+        : rows.map(local => {
+          const item = entryOf(local.name);
+          return <LocalPluginRow key={local.name} local={local} item={item} state={item && plugins.find(p => p.id === item.id)}
+            team={team} teamName={teamName} run={act} />;
+        })}
     </section>
   </>;
 }
 
-function PluginRow({ item, local, state, own, card, team, teamName, server, run }: {
-  item?: PanelCatalogItem; local?: PanelLocalPlugin; state?: PanelPlugin; own: boolean; card: boolean; team: string; teamName: string; server: string; run: Run;
+/** Uninstalls a plugin's package from this DSH profile, and a team entry's install record with it, once confirmed. */
+function UninstallPlugin({ name, version, item, team, run, onDone }: {
+  name: string; version: string; item?: PanelCatalogItem; team: string; run: Run; onDone(): void;
 }) {
   const t = useT();
-  const [step, setStep] = useState<'install' | 'uninstall' | 'share' | null>(null);
   const [busy, setBusy] = useState(false);
-  const name = item?.package ?? local!.name;
-  const spec = `${name}@${item?.packageVersion ?? local!.version}`;
-  const behind = item?.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
-  // A bundle from elsewhere is never offered back; one with diagnostics waits until they are fixed.
-  const shareable = own && !!local && !local.fromTeamwork;
-  // Only a newer local version is offered as the team entry's next one; an older one is the member's to update locally.
-  const newer = shareable && !!item && local!.version.localeCompare(item.packageVersion ?? '', undefined, { numeric: true }) > 0;
-  const confirm = async (action: () => Promise<unknown>, done: (result: any) => string) => {
+  return <Confirm
+    title={t('plugins.uninstallTitle', { spec: `${name}@${version}` })}
+    description={t('plugins.uninstallBody')}
+    confirmLabel={t('plugins.uninstall')}
+    cancelLabel={t('common.cancel')}
+    confirmDanger
+    busy={busy}
+    onCancel={onDone}
+    onConfirm={async () => { setBusy(true); await run(() => api.uninstallPlugin(item ? team : null, item?.id ?? null, name), result => result.message); setBusy(false); onDone(); }}
+  />;
+}
+
+/** One team plugin: who shared it, how many use it, what this DSH has of it, and installing, uninstalling or withdrawing. */
+function PluginCard({ item, local, state, team, teamName, server, run }: {
+  item: PanelCatalogItem; local?: PanelLocalPlugin; state?: PanelPlugin; team: string; teamName: string; server: string; run: Run;
+}) {
+  const t = useT();
+  const [step, setStep] = useState<'install' | 'uninstall' | 'withdraw' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const name = item.package ?? '';
+  const spec = `${name}@${item.packageVersion ?? ''}`;
+  const behind = item.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
+  const icon = ownIcon(item.icon, 'puzzle');
+  const confirm = async (action: () => Promise<{ message: string }>) => {
     setBusy(true);
-    await run(action, done);
+    await run(action, result => result.message.split('\n')[0]);
     setBusy(false);
     setStep(null);
   };
-  const icon = ownIcon(item?.icon ?? local?.icon, 'puzzle');
-  const title = item?.name ?? local!.title;
-  const description = (item ? item.description : local!.description) || undefined;
-  const tags = <>
-      {item && !own && <span className="twui-subtle">
-        {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
-        {' '}{item.author || t('more.team')} · {t('more.users', { count: item.users })}
-      </span>}
-      {item && item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
-      {item?.withdrawn && <Badge tone="warning">{t('plugins.withdrawn')}</Badge>}
-      {own && (item ? <Badge>{t('plugins.shared', { version: item.version })}</Badge> : <Badge>{t('plugins.unshared')}</Badge>)}
-      {local
-        ? item?.packageVersion && local.version !== item.packageVersion
-          ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
-          : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
-        : item?.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
-      {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
-      {local?.fromTeamwork && !item && <Badge>{t('local.fromTeamwork')}</Badge>}
-      {shareable && !local!.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
-  </>;
-  const actions = !step && <>
-      {behind && <Button size="sm" onClick={() => run(() => api.here(team, item!.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
-      {shareable && (!item || newer) && <Button size="sm" icon="plus" disabled={!local!.shareable} onClick={() => setStep('share')}>{t(item ? 'plugins.update' : 'share.action')}</Button>}
-      {item && !local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
-      {(local || item?.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
-  </>;
-  const dialogs = <>
-      {step === 'install' && item && <Confirm
+  return (
+    <article className="twui-plugin-card">
+      <div className="twui-plugin-card-head">
+        {icon.media ? <span className="twui-tile twui-tile-media">{icon.media}</span> : <span className="twui-tile"><Icon name={icon.icon!} size={18} /></span>}
+        <div className="twui-plugin-card-name">
+          <h4 className="twui-item-title">{item.name}</h4>
+          <span className="twui-item-subtitle">{spec}</span>
+        </div>
+      </div>
+      {item.description && item.description !== spec && <p className="twui-plugin-card-desc">{item.description}</p>}
+      <div className="twui-plugin-card-tags">
+        {item.mine ? <Badge tone="brand">{t('plugins.byMe')}</Badge> : <span className="twui-subtle twui-byline">
+          {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
+          {item.author || t('more.team')}
+        </span>}
+        <span className="twui-subtle">{t('more.users', { count: item.users })}</span>
+        {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+        {item.withdrawn && <Badge tone="warning">{t('plugins.withdrawn')}</Badge>}
+        {local
+          ? item.packageVersion && local.version !== item.packageVersion
+            ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
+            : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
+          : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
+        {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
+      </div>
+      <div className="twui-plugin-card-actions">
+        {item.mine && !item.withdrawn && <Button variant="ghost" size="sm" onClick={() => setStep('withdraw')}>{t('plugins.withdraw')}</Button>}
+        {(local || item.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
+        {behind && <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
+        {!local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
+      </div>
+      {step === 'install' && <Confirm
         title={t('plugin.confirmTitle', { spec })}
         description={t('plugin.confirmBody')}
         confirmLabel={t('plugin.confirm')}
@@ -1649,38 +1672,58 @@ function PluginRow({ item, local, state, own, card, team, teamName, server, run 
           // Recorded first, so the sync it runs brings the pinned version this install takes.
           if (!item.installed) await api.here(team, item.id, { mode: 'latest' });
           return api.install(item.id, item.packageVersion ?? '');
-        }, result => result.message.split('\n')[0])}
+        })}
       />}
-      {step === 'uninstall' && <Confirm
-        title={t('plugins.uninstallTitle', { spec: local ? `${name}@${local.version}` : spec })}
-        description={t('plugins.uninstallBody')}
-        confirmLabel={t('plugins.uninstall')}
+      {step === 'withdraw' && <Confirm
+        title={t('plugins.withdrawTitle', { name: item.name, team: teamName })}
+        description={t('plugins.withdrawBody')}
+        confirmLabel={t('plugins.withdraw')}
         cancelLabel={t('common.cancel')}
         confirmDanger
         busy={busy}
         onCancel={() => setStep(null)}
-        onConfirm={() => confirm(() => api.uninstallPlugin(item ? team : null, item?.id ?? null, name), result => result.message)}
+        onConfirm={() => confirm(() => api.withdrawPlugin(team, item.id))}
       />}
-      {step === 'share' && local && <SharePlugin local={local} target={item?.id} team={team} teamName={teamName} run={run} onDone={() => setStep(null)} />}
-  </>;
-  if (card) return (
-    <article className="twui-plugin-card">
-      <div className="twui-plugin-card-head">
-        {icon.media ? <span className="twui-tile twui-tile-media">{icon.media}</span> : <span className="twui-tile"><Icon name={icon.icon!} size={18} /></span>}
-        <div className="twui-plugin-card-name">
-          <h4 className="twui-item-title">{title}</h4>
-          <span className="twui-item-subtitle">{spec}</span>
-        </div>
-      </div>
-      {description && description !== spec && <p className="twui-plugin-card-desc">{description}</p>}
-      <div className="twui-plugin-card-tags">{tags}</div>
-      {actions && <div className="twui-plugin-card-actions">{actions}</div>}
-      {dialogs}
+      {step === 'uninstall' && <UninstallPlugin name={name} version={local?.version ?? item.packageVersion ?? ''} item={item} team={team} run={run} onDone={() => setStep(null)} />}
     </article>
   );
+}
+
+/**
+ * One plugin in this DSH profile: whether it is in the team, and sharing it, sharing a newer version (or a withdrawn
+ * one again) over the member's own entry, or uninstalling it. A bundle installed from Teamwork's archives, or one
+ * someone else shared, is never offered for sharing.
+ */
+function LocalPluginRow({ local, item, state, team, teamName, run }: {
+  local: PanelLocalPlugin; item?: PanelCatalogItem; state?: PanelPlugin; team: string; teamName: string; run: Run;
+}) {
+  const t = useT();
+  const [step, setStep] = useState<'uninstall' | 'share' | null>(null);
+  const shareable = !local.fromTeamwork && (!item || item.mine);
+  // Only a newer local version is offered as the entry's next one; an older one is the member's to update locally.
+  const newer = !!item && local.version.localeCompare(item.packageVersion ?? '', undefined, { numeric: true }) > 0;
+  const offer = !shareable ? null : !item ? 'plugins.upload' : item.withdrawn ? 'plugins.reshare' : newer ? 'plugins.update' : null;
   return (
-    <Item {...icon} title={title} description={description} tags={<><span className="twui-subtle twui-mono">{spec}</span>{tags}</>} actions={actions}>
-      {dialogs}
+    <Item
+      {...ownIcon(local.icon, 'puzzle')}
+      title={local.title}
+      description={local.description || undefined}
+      tags={<>
+        <span className="twui-subtle twui-mono">{local.name}@{local.version}</span>
+        {item?.mine ? <Badge tone={item.withdrawn ? 'warning' : 'success'}>{t(item.withdrawn ? 'plugins.withdrawn' : 'plugins.shared', { version: item.version })}</Badge>
+          : item ? <Badge>{t('plugins.inTeam')}</Badge>
+          : local.fromTeamwork ? <Badge>{t('local.fromTeamwork')}</Badge>
+          : <Badge>{t('plugins.unshared')}</Badge>}
+        {state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
+        {offer && !local.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
+      </>}
+      actions={!step && <>
+        {offer && <Button size="sm" icon="plus" disabled={!local.shareable} onClick={() => setStep('share')}>{t(offer)}</Button>}
+        <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>
+      </>}
+    >
+      {step === 'uninstall' && <UninstallPlugin name={local.name} version={local.version} item={item} team={team} run={run} onDone={() => setStep(null)} />}
+      {step === 'share' && <SharePlugin local={local} target={item?.id} team={team} teamName={teamName} run={run} onDone={() => setStep(null)} />}
     </Item>
   );
 }

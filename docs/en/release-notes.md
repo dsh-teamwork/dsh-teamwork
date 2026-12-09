@@ -2,19 +2,20 @@
 
 ## Unreleased
 
-- **The Plugins page shows the whole team and your own.** **Team plugins**
-  lists every plugin the team shares, recommended first, marked **On this
-  DSH** where this profile has it, with **Install here** (one confirmation now
-  records and installs it) and **Uninstall**, which now removes the package
-  from this DSH profile; it used to drop only the install record and leave the
-  plugin running. **My plugins** lists what you shared with its version and
-  the local plugins you have not shared, with **Share to Teamwork** or, when
-  your local version is newer, **Update in team**. A plugin you shared is no
-  longer offered for sharing again, and the per-row "Managed in DSH's plugin
-  manager" note is gone.
-- **Team plugins are cards, and search is in the page header.** The team's
-  plugins sit in a grid of cards; the presets, plugins, skills and MCP server
-  pages search from the header, as shared pages do.
+- **The Plugins page shows the whole team and everything on this DSH.**
+  **Team plugins** is a grid of cards of every plugin the team shares,
+  recommended first, marked **On this DSH** where this profile has it, with
+  **Install here** (one confirmation now records and installs it) and
+  **Uninstall**, which now removes the package from this DSH profile; it used
+  to drop only the install record and leave the plugin running. A plugin you
+  shared says **Shared by you** and can be **withdrawn** from the panel.
+  **Local plugins** lists every plugin in this profile and whether it is in
+  the team, with **Share to team**, **Update in team** when your local version
+  is newer, **Share again** after a withdrawal, and **Uninstall**. A plugin
+  you shared is no longer offered for sharing again, and the per-row "Managed
+  in DSH's plugin manager" note is gone.
+- **Search is in the page header.** The presets, plugins, skills and MCP
+  server pages search from the header, as shared pages do.
 
 - **A team preset depends on no plugin, skill or MCP server** (platform ADR
   0104): it is a prompt and the tools it asks for, over your own DSH. A preset

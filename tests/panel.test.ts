@@ -31,6 +31,7 @@ const ops: PanelOps = {
   use: async (sessionId, id) => `used ${id} in ${sessionId}`,
   install: async (id, version) => { calls.push(['install', [id, version]]); return 'installed'; },
   uninstallPlugin: async (teamId, id, name) => { calls.push(['uninstall', [teamId, id, name]]); return 'uninstalled'; },
+  withdrawPlugin: async (teamId, id) => { calls.push(['withdraw', [teamId, id]]); return 'withdrawn'; },
   localPlugins: async () => [],
   preparePluginShare: async (teamId, name, version) => { calls.push(['prepare-share', [teamId, name, version]]); return { previewId: 'preview', teamId, package: name, version, name, description: '', sha256: 'a'.repeat(64), size: 1, files: [], targetId: '', targets: [] }; },
   sharePlugin: async input => { calls.push(['share-plugin', [input]]); return { configId: 'config', configVersion: 1, selected: true, synced: true }; },
@@ -81,7 +82,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'revoke-phone', 'server', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'revoke-phone', 'server', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw-plugin', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 

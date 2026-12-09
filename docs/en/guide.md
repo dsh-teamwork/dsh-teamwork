@@ -165,15 +165,18 @@ name, installs nowhere, and the team's admins may recommend it.
   behavioral change from the host default is its persona can be shared after an
   exact preview; custom plugin compositions stay visible with their conversion
   diagnostic and cannot be uploaded.
-- **Plugins.** The page has two lists. **Team plugins** is every plugin the
-  team shares, yours aside, recommended first, each marked **On this DSH** when
+- **Plugins.** The page has two parts. **Team plugins** is a grid of every
+  plugin the team shares, recommended first, each marked **On this DSH** when
   this profile has its package: **Install here** installs the pinned version
   after you confirm, and **Uninstall** removes the package from this profile,
-  never from the team. **My plugins** is what you shared, with its version,
-  and this profile's third-party bundles you have not shared yet, excluding
-  Teamwork itself: **Share to Teamwork** publishes one, and **Update in team**
-  appears when this profile has a newer version than the one you shared.
-  Bundles installed from Teamwork's own archive cache are never offered back.
+  never from the team. A plugin you shared says **Shared by you** and offers
+  **Withdraw**: whoever installed it keeps it, and nobody can install it until
+  you share it again. **Local plugins** is every third-party bundle in this
+  profile, excluding Teamwork itself, saying whether it is in the team, with
+  **Uninstall** and, for one you may share, **Share to team**, **Update in
+  team** (a newer version than the one you shared) or **Share again** (one you
+  withdrew). A bundle installed from Teamwork's own archive cache, or one
+  somebody else shared, is never offered for sharing.
   Preparation runs npm's file selection in process, never runs scripts or a
   subprocess, and uploads nothing until the final preview is confirmed.
 - **Skills.** **Your local skills** lists the skills in DSH's skills folder

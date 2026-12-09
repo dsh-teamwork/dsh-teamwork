@@ -646,6 +646,8 @@ export interface PanelOps {
      * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
      */
     uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
+    /** Withdraws a plugin the member shared from the team; anyone's install of it stays. Someone else's is refused. */
+    withdrawPlugin(teamId: string, id: string): Promise<string>;
     /** Readable plugins installed in this profile, without local paths. */
     localPlugins(): Promise<PanelLocalPlugin[]>;
     /** Pack and inspect one installed version; no bytes leave this computer. */

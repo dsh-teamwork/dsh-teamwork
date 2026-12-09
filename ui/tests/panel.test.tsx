@@ -146,7 +146,7 @@ test('hides sharing for Teamwork-installed plugins but keeps it for manual insta
   await navTo('DSH 插件');
   await act(async () => { await Promise.resolve(); });
   expect(document.body.textContent).toContain('从 Teamwork 安装');
-  const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('分享到 Teamwork'));
+  const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('上传到团队'));
   expect(share).toHaveLength(1);
   expect(share[0].closest('.twui-item')?.textContent).toContain('Manual plugin');
 });

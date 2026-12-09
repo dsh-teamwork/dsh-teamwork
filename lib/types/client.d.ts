@@ -630,6 +630,11 @@ export declare class TeamworkClient {
      * off this computer with null (`PUT` and `DELETE …/installs/{id}`).
      */
     setHere(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
+    /**
+     * Withdraws one of the member's own items from the team (`DELETE …/configs/{id}`, which the server takes from its
+     * owner as a withdrawal): it stays where it is installed and installs nowhere new.
+     */
+    withdraw(teamId: string, id: string): Promise<void>;
     /** Narrow team operations; credentials never enter model-visible results. */
     assistantRead(teamId: string, action: 'configs' | 'usage' | 'budgets' | 'members' | 'submissions' | 'history' | 'providers', signal: AbortSignal, filters?: Record<string, string>): Promise<any>;
     sync(): Promise<{
