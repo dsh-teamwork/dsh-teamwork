@@ -409,7 +409,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         actions={shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
-        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
+        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} />
+          : isTab(shown) && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.label')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
         // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a
         // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
@@ -456,7 +457,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
-          : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} onTab={navigate} query={query} onQuery={setQuery} />
+          : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
@@ -618,8 +619,8 @@ function HomeFooter({ state, budget, spent, run, openConnection }: {
  * assistant is the one item already on it. It takes everything it shows as props, so a host's own settings page can
  * hold it as it is.
  */
-function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: setQuery }: {
-  state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; onTab(tab: Tab): void; query: string; onQuery(query: string): void;
+function Resources({ state, team, dsh, run, tab, query }: {
+  state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; query: string;
 }) {
   const t = useT();
   const browsed = state.teams.find(x => x.id === team);
@@ -630,11 +631,6 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
   const assistants = query ? [] : presets.filter(p => p.assistant);
   const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'skills' ? skills : []).filter(matches);
   return <>
-    <div className="twui-resource-toolbar">
-      <div className="twui-resource-toolbar-actions">
-        <Input type="search" icon="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={query} onChange={e => setQuery(e.target.value)} />
-      </div>
-    </div>
     {tab === 'presets' && assistants.map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
     {tab !== 'plugins' && <div className="twui-resource-list" key={`${team}:${tab}`}>
       {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} />)}
@@ -1574,16 +1570,17 @@ function PluginsPage({ team, teamName, server, plugins, query, run }: {
   const teams = items.filter(item => !item.mine), mine = items.filter(item => item.mine);
   const claimed = new Set((catalog ?? []).map(item => item.package));
   const unshared = (locals ?? []).filter(l => !claimed.has(l.name) && matches(l.title, l.description, l.name));
+  // The team's plugins are cards to browse; the member's own are rows, the shape their share and update actions need.
   const row = (item: PanelCatalogItem | undefined, local: PanelLocalPlugin | undefined, own: boolean) => (
     <PluginRow key={item?.id ?? `local:${local!.name}`} item={item} local={local} state={item && plugins.find(p => p.id === item.id)}
-      own={own} team={team} teamName={teamName} server={server} run={act} />
+      own={own} card={!own} team={team} teamName={teamName} server={server} run={act} />
   );
   return <>
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-team-plugins">
       <SectionTitle id="teamwork-team-plugins" title={t('plugins.team.title')}>{t('plugins.team.hint')}</SectionTitle>
       {catalog === null ? <Notice tone="warning">{t('more.failed')}</Notice>
         : !teams.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.team.empty')}</p>
-        : teams.map(item => row(item, localOf(item.package), false))}
+        : <div className="twui-plugin-grid">{teams.map(item => row(item, localOf(item.package), false))}</div>}
     </section>
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-my-plugins">
       <SectionTitle id="teamwork-my-plugins" title={t('plugins.mine.title')}>{t('plugins.mine.hint')}</SectionTitle>
@@ -1595,8 +1592,8 @@ function PluginsPage({ team, teamName, server, plugins, query, run }: {
   </>;
 }
 
-function PluginRow({ item, local, state, own, team, teamName, server, run }: {
-  item?: PanelCatalogItem; local?: PanelLocalPlugin; state?: PanelPlugin; own: boolean; team: string; teamName: string; server: string; run: Run;
+function PluginRow({ item, local, state, own, card, team, teamName, server, run }: {
+  item?: PanelCatalogItem; local?: PanelLocalPlugin; state?: PanelPlugin; own: boolean; card: boolean; team: string; teamName: string; server: string; run: Run;
 }) {
   const t = useT();
   const [step, setStep] = useState<'install' | 'uninstall' | 'share' | null>(null);
@@ -1614,36 +1611,33 @@ function PluginRow({ item, local, state, own, team, teamName, server, run }: {
     setBusy(false);
     setStep(null);
   };
-  return (
-    <Item
-      {...ownIcon(item?.icon ?? local?.icon, 'puzzle')}
-      title={item?.name ?? local!.title}
-      description={(item ? item.description : local!.description) || undefined}
-      tags={<>
-        <span className="twui-subtle twui-mono">{spec}</span>
-        {item && !own && <span className="twui-subtle">
-          {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
-          {' '}{item.author || t('more.team')} · {t('more.users', { count: item.users })}
-        </span>}
-        {item && item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
-        {item?.withdrawn && <Badge tone="warning">{t('plugins.withdrawn')}</Badge>}
-        {own && (item ? <Badge>{t('plugins.shared', { version: item.version })}</Badge> : <Badge>{t('plugins.unshared')}</Badge>)}
-        {local
-          ? item?.packageVersion && local.version !== item.packageVersion
-            ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
-            : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
-          : item?.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
-        {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
-        {local?.fromTeamwork && !item && <Badge>{t('local.fromTeamwork')}</Badge>}
-        {shareable && !local!.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
-      </>}
-      actions={!step && <>
-        {behind && <Button size="sm" onClick={() => run(() => api.here(team, item!.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
-        {shareable && (!item || newer) && <Button size="sm" icon="plus" disabled={!local!.shareable} onClick={() => setStep('share')}>{t(item ? 'plugins.update' : 'share.action')}</Button>}
-        {item && !local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
-        {(local || item?.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
-      </>}
-    >
+  const icon = ownIcon(item?.icon ?? local?.icon, 'puzzle');
+  const title = item?.name ?? local!.title;
+  const description = (item ? item.description : local!.description) || undefined;
+  const tags = <>
+      {item && !own && <span className="twui-subtle">
+        {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
+        {' '}{item.author || t('more.team')} · {t('more.users', { count: item.users })}
+      </span>}
+      {item && item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+      {item?.withdrawn && <Badge tone="warning">{t('plugins.withdrawn')}</Badge>}
+      {own && (item ? <Badge>{t('plugins.shared', { version: item.version })}</Badge> : <Badge>{t('plugins.unshared')}</Badge>)}
+      {local
+        ? item?.packageVersion && local.version !== item.packageVersion
+          ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
+          : <Badge tone="success" dot>{t('plugins.installed')}</Badge>
+        : item?.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
+      {local && state && state.state !== 'ready' && state.state !== 'missing' && state.state !== 'version-mismatch' && <Badge tone={pluginText[state.state][1]}>{t(pluginText[state.state][0])}</Badge>}
+      {local?.fromTeamwork && !item && <Badge>{t('local.fromTeamwork')}</Badge>}
+      {shareable && !local!.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
+  </>;
+  const actions = !step && <>
+      {behind && <Button size="sm" onClick={() => run(() => api.here(team, item!.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>}
+      {shareable && (!item || newer) && <Button size="sm" icon="plus" disabled={!local!.shareable} onClick={() => setStep('share')}>{t(item ? 'plugins.update' : 'share.action')}</Button>}
+      {item && !local && !item.withdrawn && <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>}
+      {(local || item?.installed) && <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('plugins.uninstall')}</Button>}
+  </>;
+  const dialogs = <>
       {step === 'install' && item && <Confirm
         title={t('plugin.confirmTitle', { spec })}
         description={t('plugin.confirmBody')}
@@ -1668,6 +1662,25 @@ function PluginRow({ item, local, state, own, team, teamName, server, run }: {
         onConfirm={() => confirm(() => api.uninstallPlugin(item ? team : null, item?.id ?? null, name), result => result.message)}
       />}
       {step === 'share' && local && <SharePlugin local={local} target={item?.id} team={team} teamName={teamName} run={run} onDone={() => setStep(null)} />}
+  </>;
+  if (card) return (
+    <article className="twui-plugin-card">
+      <div className="twui-plugin-card-head">
+        {icon.media ? <span className="twui-tile twui-tile-media">{icon.media}</span> : <span className="twui-tile"><Icon name={icon.icon!} size={18} /></span>}
+        <div className="twui-plugin-card-name">
+          <h4 className="twui-item-title">{title}</h4>
+          <span className="twui-item-subtitle">{spec}</span>
+        </div>
+      </div>
+      {description && description !== spec && <p className="twui-plugin-card-desc">{description}</p>}
+      <div className="twui-plugin-card-tags">{tags}</div>
+      {actions && <div className="twui-plugin-card-actions">{actions}</div>}
+      {dialogs}
+    </article>
+  );
+  return (
+    <Item {...icon} title={title} description={description} tags={<><span className="twui-subtle twui-mono">{spec}</span>{tags}</>} actions={actions}>
+      {dialogs}
     </Item>
   );
 }

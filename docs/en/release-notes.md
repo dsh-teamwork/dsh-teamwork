@@ -12,6 +12,9 @@
   your local version is newer, **Update in team**. A plugin you shared is no
   longer offered for sharing again, and the per-row "Managed in DSH's plugin
   manager" note is gone.
+- **Team plugins are cards, and search is in the page header.** The team's
+  plugins sit in a grid of cards; the presets, plugins, skills and MCP server
+  pages search from the header, as shared pages do.
 
 - **A team preset depends on no plugin, skill or MCP server** (platform ADR
   0104): it is a prompt and the tools it asks for, over your own DSH. A preset

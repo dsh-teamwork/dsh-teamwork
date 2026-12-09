@@ -830,10 +830,6 @@ export const css = String.raw`
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; }
-.twui-resource-toolbar-actions { display: flex; align-items: center; gap: 12px; max-width: 100%; margin-inline-start: auto; }
-.twui-resource-toolbar-actions > :is(.twui-input, .twui-btn) { height: 36px; }
-.twui-resource-toolbar-actions .twui-input { width: 240px; min-width: 0; }
-.twui-resource-toolbar-actions .twui-btn { flex: 0 0 auto; }
 .twui-resource-toolbar .twui-tabs { flex: 1 1 auto; }
 .twui-resource-toolbar .twui-segmented { flex: 0 1 auto; }
 /* Artifacts: the console's list/grid browser, first-run guide and full-height reading stage. */
@@ -841,7 +837,7 @@ export const css = String.raw`
 .twui-artifact-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 24px; }
 .twui-artifact-list-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 .twui-artifact-list-actions > .twui-input { width: 240px; height: 36px; }
-.twui-artifact-header-search { width: 200px; max-width: 30cqw; height: 32px; }
+.twui-header-search { width: 220px; max-width: 30cqw; height: 32px; }
 .twui-artifact-tabs { display: flex; align-items: flex-end; gap: 12px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-artifact-tabs > .twui-tabs { flex: 1; min-width: 0; gap: 24px; border-bottom: 0; }
 .twui-artifact-tabs .twui-tab:last-child { margin-left: auto; }
@@ -1239,8 +1235,15 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }
-/* A page that opens on a group (the plugins page) starts it under the search, not a section's gap below. */
-.twui-resource-toolbar + .twui-resource-group { margin-top: 0; }
+/* The team's plugins, as cards: the mark and name, two lines of description, the facts, then the actions at the foot. */
+.twui-plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 4px; }
+.twui-plugin-card { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 16px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); }
+.twui-plugin-card-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.twui-plugin-card-name { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.twui-plugin-card-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-plugin-card-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 13px; line-height: 18px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.twui-plugin-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.twui-plugin-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 4px; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 /* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
 .twui-knowledge-summary { display: grid; gap: 4px; }
@@ -1321,8 +1324,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-panel-content { gap: 16px; padding-top: 28px; }
 @container (max-width: 680px) {
   .twui-panel-column { padding-inline: 16px; }
-  .twui-resource-toolbar-actions { flex: 1 1 180px; }
-  .twui-resource-toolbar-actions .twui-input { flex: 1 1 180px; }
 }
 @media (pointer: coarse) {
   .twui-select-trigger, .twui-select-primary, .twui-select-option, .twui-btn { min-height: 44px; height: auto; }

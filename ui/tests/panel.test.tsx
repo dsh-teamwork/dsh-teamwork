@@ -49,7 +49,7 @@ async function click(text: string) {
   const button = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === text);
   expect(button, text).toBeTruthy(); await act(async () => button!.click());
 }
-/** Opens a page from the panel's navigation by its label: 首页, 共享页面, 知识文档, 预设与插件, 我的用量 or Teamwork 设置. */
+/** Opens a page from the panel's navigation by its label: 首页, 共享页面, 知识文档, 我的用量, DSH 预设, DSH 插件 or Teamwork 设置. */
 async function navTo(label: string) {
   const item = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.getAttribute('aria-label') === label);
   expect(item, label).toBeTruthy(); await act(async () => { item!.click(); await Promise.resolve(); });
@@ -59,9 +59,8 @@ async function press(label: string) {
   const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
   expect(button, label).toBeTruthy(); await act(async () => button!.click());
 }
-/** Opens a section of the panel's own settings (账号与服务器, 团队 or 设备与远程访问), or the presets and plugins page. */
+/** Opens a section of the panel's own settings (账号与服务器, 团队 or 设备与远程访问). */
 async function settings(section: string) {
-  if (/^(预设与插件|Presets and plugins)$/.test(section)) return navTo(section);
   const gear = [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => /^Teamwork (设置|settings)$/.test(b.getAttribute('aria-label') ?? ''));
   expect(gear, 'settings').toBeTruthy(); await act(async () => gear!.click());
   const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(b => b.textContent?.startsWith(section));
@@ -107,7 +106,7 @@ test('a limited home budget shows its remaining points and use meter', async () 
   expect(document.querySelector('.twui-shell-nav-foot [role="progressbar"]')).toBeNull();
   expect(meter?.getAttribute('aria-valuenow')).toBe('75');
   expect(meter?.firstElementChild?.getAttribute('style')).toContain('width: 75%');
-  await navTo('预设与插件');
+  await navTo('DSH 预设');
   expect(document.querySelector('.twui-shell-footer')).toBeNull();
 });
 
@@ -122,7 +121,7 @@ test('offers local preset sharing with the same inline preview as plugins', asyn
   });
   await mount();
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  await settings('预设与插件');
+  await navTo('DSH 预设');
   await act(async () => { await Promise.resolve(); });
   expect(document.body.textContent).toContain('本地预设');
   expect(document.body.textContent).toContain('Custom plugins cannot be converted');
@@ -144,9 +143,8 @@ test('hides sharing for Teamwork-installed plugins but keeps it for manual insta
   ]);
   await mount();
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  await settings('预设与插件');
-  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(button => button.textContent?.startsWith('插件'))!;
-  await act(async () => { tab.click(); await Promise.resolve(); });
+  await navTo('DSH 插件');
+  await act(async () => { await Promise.resolve(); });
   expect(document.body.textContent).toContain('从 Teamwork 安装');
   const share = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('分享到 Teamwork'));
   expect(share).toHaveLength(1);
@@ -450,10 +448,10 @@ test('My usage says so when the usage cannot be read, and why', async () => {
   expect(document.body.textContent).toContain('teams/b/usage/stats: HTTP 403');
 });
 
-test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, presets and plugins, my usage', async () => {
+test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, my usage, then each kind of resource', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '协作事项', '共享页面', '知识文档', '预设与插件', '我的用量'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', 'MCP 服务器'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
@@ -643,14 +641,13 @@ test('chooses a team, filters its resources without changing sessions, and shows
   expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
   expect(document.querySelector('.twui-shell-header')?.textContent).not.toContain('Alpha');
   await settings('设备与远程访问'); expect(document.body.textContent).toContain('用手机 App 或网页「我的 DSH」操作');
-  // The resources keep their tab while the panel is away.
-  await settings('预设与插件');
-  const resourceTabs = () => [...document.querySelectorAll('.twui-resource-toolbar [role="tab"]')];
-  expect(resourceTabs().map(tab => tab.textContent?.replace(/\d+/g, '').trim())).toEqual(['预设', '插件', '技能', 'MCP 服务器']);
-  await act(async () => (resourceTabs()[1] as HTMLButtonElement).click());
+  // A resource page stays open while the panel is away.
+  await navTo('DSH 插件');
+  const current = () => [...document.querySelectorAll<HTMLButtonElement>('nav button')].find(b => b.getAttribute('aria-current') === 'page')?.getAttribute('aria-label');
+  expect(current()).toBe('DSH 插件');
   act(() => root.unmount());
-  await mount(); await settings('预设与插件');
-  expect(resourceTabs()[1].getAttribute('aria-selected')).toBe('true');
+  await mount();
+  expect(current()).toBe('DSH 插件');
 });
 
 test('keeps language settings in DSH rather than duplicating them in the account panel', async () => {
@@ -714,7 +711,7 @@ test('finds the selected team assistant from home and keeps its examples in reso
   // Team a's default folder is a DSH workspace, so the session opens there.
   expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
   // The resources page keeps the assistant's example questions.
-  await navTo('Presets and plugins');
+  await navTo('Presets');
   await click('What did I spend this month?');
   expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: 'What did I spend this month?', whenDraftExists: 'replace' });
   expect(document.querySelector('.twui-resource-list .twui-item-tags')?.textContent).toContain('a · v1');
@@ -735,7 +732,7 @@ test('a preset always starts a session, even the one a started open session uses
   const session = { id: 's1', model: null, preset: { id: 'preset-a', teamId: 'a', name: 'Preset a', version: 1 }, started: true, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session });
   await mount(); await click('Choose');
-  await navTo('Presets and plugins');
+  await navTo('Presets');
   const rows = document.querySelector('.twui-resource-list')!;
   expect(rows.textContent).not.toContain('Use here');
   const start = [...rows.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start a session')!;
@@ -748,7 +745,7 @@ test('a preset always starts a session, even the one a started open session uses
 test('draws each preset with the avatar its admin chose, or the one its name picks', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [{ ...state.presets[0], avatar: 'legal' }, state.presets[1]] });
   await mount(); await click('Choose');
-  await navTo('Presets and plugins');
+  await navTo('Presets');
   const plate = () => document.querySelector('.twui-resource-list .twui-tile-media rect')?.getAttribute('fill');
   expect(plate()).toBe(presetAvatar('legal', 'Preset a').plate);
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
@@ -766,7 +763,7 @@ test('offers the team’s presets this DSH lacks or pins behind, and installs on
     { ...item, id: 'gone', name: 'Withdrawn notes', withdrawn: true },
   ]);
   vi.mocked(api.here).mockResolvedValue(undefined);
-  await mount(); await click('Choose'); await settings('Presets and plugins');
+  await mount(); await click('Choose'); await navTo('Presets');
   expect(document.body.textContent).toContain('More presets from the team');
   expect(document.body.textContent).toContain('Alice · v2 · 3 using');
   expect(document.body.textContent).toContain('Recommended · v2');
@@ -1373,7 +1370,7 @@ test('one team has no team-switch affordance but keeps the collapse control', as
 
 test('canceling global space creation preserves the page underneath', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/knowledge') ? { canCreateSpace: true, spaces: [] } : { members: [] });
-  await mount(); await pick(); await navTo('预设与插件');
+  await mount(); await pick(); await navTo('DSH 预设');
   const title = document.querySelector('.twui-shell-title')?.textContent;
   await press('新建空间');
   expect(document.querySelector('.twui-confirm')).not.toBeNull();
