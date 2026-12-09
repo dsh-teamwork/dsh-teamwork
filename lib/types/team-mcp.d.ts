@@ -1,5 +1,5 @@
 import type { Snapshot, TeamConfig } from './client.js';
-import type { McpState } from './panel.js';
+import type { McpState, PanelLocalMcp } from './panel.js';
 export type McpServer = Extract<TeamConfig, {
     kind: 'mcp';
 }>;
@@ -14,6 +14,21 @@ export interface McpManager {
         name: string;
         status?: unknown;
     }>;
+    /**
+     * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
+     * current snapshot; registered ones are not among them.
+     */
+    config?: {
+        servers?: {
+            get(): Readonly<Record<string, {
+                transport?: string;
+                url?: string;
+                headers?: Readonly<Record<string, string>>;
+                command?: string;
+                args?: readonly string[];
+            }>> | undefined;
+        };
+    };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
@@ -23,10 +38,14 @@ export interface Credentials {
     set(ref: string, value: string): Promise<void>;
     unset(ref: string): Promise<void>;
 }
-/** Where a server's credentials were entered for: its origin and the names of the headers that carry them. */
+/**
+ * Where a server's credentials were entered for: its origin and the names of the headers that carry them; and every
+ * reference it has had here, whose values are deleted when it is uninstalled (absent in a record from before).
+ */
 interface Binding {
     origin: string;
     headers: string[];
+    refs?: string[];
 }
 export declare const mcpBindingsFile: (cachePath: string) => string;
 /**
@@ -63,6 +82,12 @@ export declare class TeamMcp {
      * failure is warned, never thrown: nothing awaits it.
      */
     attach(manager: McpManager | undefined, credentials: Credentials | undefined): Promise<void>;
+    /**
+     * The MCP servers on this computer, each with its state: those configured in DSH's own MCP settings, the member's
+     * own, then those installed here from a team, which name their team. A server another plugin registers is not
+     * among them. Nothing is read while DSH has no MCP manager.
+     */
+    local(): PanelLocalMcp[];
     /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
     apply(snapshot: Snapshot | undefined): Promise<void>;
     private background;

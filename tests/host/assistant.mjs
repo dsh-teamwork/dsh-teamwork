@@ -78,13 +78,14 @@ export function apply(ctx) {
         agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
         calls: [{
           type: 'tool-call', id: `publish-${name}`, name: 'teamwork_share_preset',
-          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [], pluginDependencies: [] } }, baseVersion: 0 }),
+          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [] } }, baseVersion: 0 }),
         }],
       }));
       try {
         const published = await publishNative('Native shared');
         assert(published.includes('published":true') && published.includes('synced":true'), published);
-        assert(published.includes('configVersion":1') && published.includes('/presets?item=shared-1'), published);
+        // The result names the entry; it links nowhere, since members find it in DSH's panel.
+        assert(published.includes('configVersion":1') && published.includes('configId":"shared-1') && !published.includes('?item='), published);
         assert(!published.includes('host-token'), 'The tool result never exposes the platform token');
         assert((await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-1'), 'Publication sync immediately registers the team preset');
         assert.equal(ctx.agentPresets.presetForSession(publisher.session), preset, 'Publishing does not change the native session preset');

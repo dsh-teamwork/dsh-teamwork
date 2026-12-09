@@ -679,6 +679,7 @@ export const css = String.raw`
 .twui-nav-item[aria-current="page"] > svg { color: var(--twui-fg); }
 .twui-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
+.twui-nav-divider { height: 1px; margin: 6px 10px; border: 0; background: var(--twui-border); }
 .twui-nav-children { position: relative; display: grid; gap: 2px; }
 .twui-nav-children::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 18px; width: 1px; background: var(--twui-border); }
 .twui-nav-sub { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 0 10px 0 36px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
@@ -702,7 +703,7 @@ export const css = String.raw`
 .twui-nav-team-text > small { font-weight: 400; }
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
 .twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; }
-.twui-tile-media > img { display: block; width: 100%; height: 100%; }
+.twui-tile-media > img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
@@ -829,10 +830,6 @@ export const css = String.raw`
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; }
-.twui-resource-toolbar-actions { display: flex; align-items: center; gap: 12px; max-width: 100%; margin-inline-start: auto; }
-.twui-resource-toolbar-actions > :is(.twui-input, .twui-btn) { height: 36px; }
-.twui-resource-toolbar-actions .twui-input { width: 240px; min-width: 0; }
-.twui-resource-toolbar-actions .twui-btn { flex: 0 0 auto; }
 .twui-resource-toolbar .twui-tabs { flex: 1 1 auto; }
 .twui-resource-toolbar .twui-segmented { flex: 0 1 auto; }
 /* Artifacts: the console's list/grid browser, first-run guide and full-height reading stage. */
@@ -840,7 +837,7 @@ export const css = String.raw`
 .twui-artifact-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 24px; }
 .twui-artifact-list-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 .twui-artifact-list-actions > .twui-input { width: 240px; height: 36px; }
-.twui-artifact-header-search { width: 200px; max-width: 30cqw; height: 32px; }
+.twui-header-search { width: 220px; max-width: 30cqw; height: 32px; }
 .twui-artifact-tabs { display: flex; align-items: flex-end; gap: 12px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-artifact-tabs > .twui-tabs { flex: 1; min-width: 0; gap: 24px; border-bottom: 0; }
 .twui-artifact-tabs .twui-tab:last-child { margin-left: auto; }
@@ -1256,17 +1253,57 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
 .twui-resource-group > .twui-group-head { margin-bottom: 4px; }
+/* A page that opens on a group (the plugins page) starts it at the content's edge, not a section's gap below. */
+.twui-resource-group:first-child { margin-top: 0; }
+/* A team's entries of any kind, as compact row-shaped cards: the mark, the name with its few tags over two lines of
+   description and one line of facts, then the one action that matters now and a "…" menu. Three or more to a row
+   where they fit, one in a narrow panel. */
+.twui-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; margin-top: 4px; }
+.twui-team-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); }
+.twui-team-card > .twui-tile { width: 40px; height: 40px; align-self: start; }
+.twui-team-card-body { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.twui-team-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.twui-team-card-title > .twui-item-title { display: block; flex: 0 1 auto; min-width: 4em; overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-team-card-title > .twui-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.twui-team-card-desc { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.twui-team-card-meta { display: flex; align-items: center; gap: 4px 10px; min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.twui-team-card-meta > * { flex: none; }
+.twui-team-card-meta > .twui-badge { padding: 0 6px; font-size: 11px; line-height: 16px; }
+.twui-team-card-meta > span:not(.twui-badge) { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.twui-team-card-actions { display: flex; align-items: center; gap: 2px; }
+/* A table of things on this computer (Table, TableRow): rows share the table's columns through subgrid, so names,
+   identifiers, statuses and actions line up; a narrow panel stacks each row instead. */
+.twui-table { display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(0, 1.5fr) minmax(0, 1.3fr) auto; container-type: inline-size; margin-top: 4px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); overflow: hidden; }
+.twui-table-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 16px; padding: 8px 12px; border-top: 0.5px solid var(--twui-border); }
+.twui-table-row:first-child { border-top: 0; }
+.twui-table-head { padding-block: 6px; color: var(--twui-fg-subtle); font-size: 11px; font-weight: 500; line-height: 16px; }
+.twui-table-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.twui-table-name > .twui-tile { width: 32px; height: 32px; flex: none; }
+.twui-table-name-text { display: flex; min-width: 0; flex-direction: column; }
+.twui-table-title { overflow: hidden; color: var(--twui-fg); font-size: 13px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-desc { overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-detail { min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.twui-table-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.twui-table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.twui-table-extra { grid-column: 1 / -1; padding-top: 8px; }
+.twui-table-extra:empty { display: none; }
+@container (max-width: 640px) {
+  .twui-table-head { display: none; }
+  .twui-table-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .twui-table-name { grid-column: 1 / -1; }
+  .twui-table-detail, .twui-table-status { grid-column: 1 / -1; padding-left: 42px; }
+  .twui-table-detail:empty, .twui-table-status:empty { display: none; }
+  .twui-table-actions { grid-column: 1 / -1; justify-content: flex-start; padding-left: 42px; }
+}
+/* What a share confirmation says of the thing shared: three lines at most, the rest on hover. */
+.twui-share-summary { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
 /* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
 .twui-knowledge-summary { display: grid; gap: 4px; }
 .twui-knowledge-summary > strong { font-size: 14px; line-height: 22px; font-weight: 500; }
 .twui-knowledge-summary > span, .twui-knowledge-summary > p { margin: 0; font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
-.twui-featured .twui-item { box-shadow: inset 3px 0 0 var(--twui-brand); }
-.twui-featured .twui-item-main { padding: 14px 16px 14px 19px; }
-.twui-featured .twui-tile { background: var(--twui-brand); color: var(--twui-brand-fg); }
 .twui-tile.twui-tile-media { background: none; overflow: hidden; }
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
-.twui-featured .twui-item-desc { max-width: 68ch; }
 .twui-loading-identity, .twui-loading-nav-items { pointer-events: none; }
 .twui-loading-identity :is(.twui-nav-collapse, .twui-nav-profile), .twui-loading-nav-items .twui-nav-item { cursor: default; }
 .twui-loading-identity :is(strong, small) { display: flex; align-items: center; min-height: 1.3em; }
@@ -1336,8 +1373,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-panel-content { gap: 16px; padding-top: 28px; }
 @container (max-width: 680px) {
   .twui-panel-column { padding-inline: 16px; }
-  .twui-resource-toolbar-actions { flex: 1 1 180px; }
-  .twui-resource-toolbar-actions .twui-input { flex: 1 1 180px; }
 }
 @media (pointer: coarse) {
   .twui-select-trigger, .twui-select-primary, .twui-select-option, .twui-btn { min-height: 44px; height: auto; }

@@ -150,6 +150,23 @@ describe('team MCP servers in OpenCode', () => {
     expect(await readdir(p.dir)).not.toContain('opencode.json');
   });
 
+  it('uninstalls by the server’s own name, and asks for its key when two teams share it', async () => {
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 1 }, docs);
+    await installMcp(p, { configId: 'c2', teamId: 'Beta-2', version: 1 }, docs);
+    await expect(uninstallMcp(p, 'team-docs')).rejects.toThrow(/teamwork-Alpha-1-team-docs, teamwork-Beta-2-team-docs/);
+    await uninstallMcp(p, 'teamwork-Beta-2-team-docs');
+    await uninstallMcp(p, 'team-docs');
+    expect(await installedMcp(p)).toEqual([]);
+  });
+
+  it('stays installed through a connect that follows it, and goes with its team on disconnect', async () => {
+    await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 1 }, docs);
+    await connect(p, SERVER, [alpha], true);
+    expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 1, key: 'teamwork-Alpha-1-team-docs' }]);
+    await disconnect(p, 'Alpha-1', true);
+    expect(await readdir(p.dir)).not.toContain('opencode.json');
+  });
+
   it('publishes a remote server from OpenCode as a template, and refuses a literal secret', async () => {
     await mkdir(p.dir, { recursive: true });
     await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: {

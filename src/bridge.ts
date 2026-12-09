@@ -24,7 +24,7 @@ import { PRESET_NAME } from './phone-permission.js';
 import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
-import { ROUTE_PREFIX, type FetchRoute, type PanelKeep } from './panel.js';
+import { ROUTE_PREFIX, type FetchRoute } from './panel.js';
 
 /** DSH's current goal and its native CAS lifecycle, passed on unchanged. */
 const GOAL_CALLS: ReadonlySet<string> = new Set([
@@ -36,11 +36,6 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
   'schedule/catalog', 'schedule/history', 'schedule/create', 'schedule/edit', 'schedule/run',
 ]);
 
-/**
- * A team's catalogue on this computer, for a computer's settings page on the web console (the server's ADR 0098): the
- * list with this computer's state, and installing or removing one item here, as the panel does.
- */
-const CATALOGUE_CALLS: ReadonlySet<string> = new Set(['teamwork/catalogue', 'teamwork/install', 'teamwork/uninstall', 'teamwork/credential', 'teamwork/confirmMcp']);
 
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
@@ -54,7 +49,8 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   ...Object.keys(sessionActionSchemas()),
   ...GOAL_CALLS,
   ...SCHEDULE_CALLS,
-  ...CATALOGUE_CALLS,
+  // A team's catalogue as this computer has it, read only (the server's ADR 0103).
+  'teamwork/catalogue',
 ]);
 
 /** Streams a phone may open on the mux. A test holds this list. */
@@ -320,14 +316,6 @@ export class Bridge {
           'teamwork/changes': z.object({ sessionId, seq: z.number().int().nonnegative() }).strict(),
           'teamwork/changeDiff': z.object({ sessionId, seq: z.number().int().nonnegative(), index: z.number().int().nonnegative().max(10_000) }).strict(),
           'teamwork/catalogue': z.object({ teamId: id }).strict(),
-          'teamwork/install': z.object({
-            teamId: id, configId: id,
-            keep: z.union([z.object({ mode: z.literal('latest') }).strict(), z.object({ mode: z.literal('pinned'), version: z.number().int().min(1) }).strict()]),
-          }).strict(),
-          'teamwork/uninstall': z.object({ teamId: id, configId: id }).strict(),
-          // A credential's value travels only inside the encrypted channel, and the answer never repeats it.
-          'teamwork/credential': z.object({ teamId: id, configId: id, ref: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), value: z.string().max(8192) }).strict(),
-          'teamwork/confirmMcp': z.object({ teamId: id, configId: id }).strict(),
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
@@ -362,14 +350,11 @@ export class Bridge {
           const value = await read.catch((error: unknown) => { throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found'); });
           return answer(200, { result: { ok: true, value } });
         }
-        if (CATALOGUE_CALLS.has(frame.method)) {
-          const mcp = frame.method === 'teamwork/credential' || frame.method === 'teamwork/confirmMcp';
-          if (mcp ? !operations.credential || !operations.confirmMcp : !operations.catalogue || !operations.place) return answer(503, { error: 'configuration_unsupported' });
-          const { teamId, configId, keep, ref, value: secret } = input.data as unknown as { teamId: string; configId?: string; keep?: PanelKeep; ref?: string; value?: string };
-          const value = frame.method === 'teamwork/catalogue' ? await operations.catalogue!(teamId)
-            : frame.method === 'teamwork/credential' ? await operations.credential!(teamId, configId!, ref!, secret!).then(() => null)
-              : frame.method === 'teamwork/confirmMcp' ? await operations.confirmMcp!(teamId, configId!).then(() => null)
-                : await operations.place!(teamId, configId!, frame.method === 'teamwork/install' ? keep! : null).then(() => null);
+        // A team's catalogue as this computer has it, for a computer's settings page on the web console (the server's
+        // ADR 0098), read only: installing, removing and an MCP server's credentials stay in the panel (ADR 0103).
+        if (frame.method === 'teamwork/catalogue') {
+          if (!operations.catalogue) return answer(503, { error: 'configuration_unsupported' });
+          const value = await operations.catalogue((input.data as unknown as { teamId: string }).teamId);
           return answer(200, { result: { ok: true, value } });
         }
         const value = frame.method === 'teamwork/configuration'

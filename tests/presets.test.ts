@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { snapshotSchema } from '../src/client.js';
-import { assertBlank, sameRevision, startingSandbox, toolReport, PresetStamps, presetStampPath } from '../src/preset-session.js';
+import { assertBlank, modeChosen, sameRevision, startingSandbox, toolReport, PresetStamps, presetStampPath } from '../src/preset-session.js';
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,11 +47,10 @@ test('preset stamps live in a file of the plugin, survive a restart, and never i
   expect(third.get('s1')).toBeNull();
 });
 
-test('a preset pin resolves its approved historical plugin rather than the live catalog',()=>{
- const snapshot=snapshotSchema.parse({teams:[{teamId:'t',teamName:'T',role:'member',configs:[{id:'p',kind:'plugin',name:'Tool',version:2,data:{package:'tool',version:'2.0.0'}}],pluginVersions:[{configId:'p',name:'Tool',data:{package:'tool',version:'1.0.0'}}]}]});
- expect(pinnedPlugin(snapshot,'p','1.0.0')?.data.version).toBe('1.0.0');
+test('an install confirms the plugin at the version the team pins now, never another', () => {
+ const snapshot=snapshotSchema.parse({teams:[{teamId:'t',teamName:'T',role:'member',configs:[{id:'p',kind:'plugin',name:'Tool',version:2,data:{package:'tool',version:'2.0.0'}}]}]});
  expect(pinnedPlugin(snapshot,'p','2.0.0')?.data.version).toBe('2.0.0');
- expect(pinnedPlugin(snapshot,'p','3.0.0')).toBeUndefined();
+ expect(pinnedPlugin(snapshot,'p','1.0.0')).toBeUndefined();
 });
 
 test('a read-only preset starts its session read-only once, and a later version leaves the member\'s choice', () => {
@@ -62,6 +61,16 @@ test('a read-only preset starts its session read-only once, and a later version 
   expect(startingSandbox(null, { teamId: 't', id: 'qa' }, false)).toBeUndefined();
   // A fork of a session, or one whose stamp was lost, keeps the mode its log already sets.
   expect(startingSandbox(null, preset, true)).toBeUndefined();
+});
+
+test('a new session\'s host default mode is not the member\'s choice; a mode in a session that had a turn is', () => {
+  const mode = [{ type: 'session' }, { type: 'sandbox/mode' }];
+  // DSH Web writes the composer's mode as it creates every session: a read-only preset still starts it read-only.
+  expect(modeChosen(mode, 0)).toBe(false);
+  expect(startingSandbox(null, { teamId: 't', id: 'qa', sandbox: 'read-only' }, modeChosen(mode, 0))).toBe('read-only');
+  // A fork, or a session whose stamp was lost, has had a turn: its mode is the member's.
+  expect(modeChosen(mode, 1)).toBe(true);
+  expect(modeChosen([{ type: 'session' }], 1)).toBe(false);
 });
 
 test('the snapshot keeps a read-only preset and drops a sandbox mode it does not know', () => {

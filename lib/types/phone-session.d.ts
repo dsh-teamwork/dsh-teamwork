@@ -1,7 +1,7 @@
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
-import type { PanelCatalogItem, PanelKeep, PanelState } from './panel.js';
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'missing_plugins' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported' | 'install_refused';
+import type { PanelCatalogItem, PanelState } from './panel.js';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export declare class PhoneSessionError extends Error {
     readonly code: PhoneFailure;
     constructor(code: PhoneFailure, message?: string);
@@ -31,12 +31,6 @@ export interface PhoneSessionOps {
     accepted(sessionId: string, requestId: string): boolean;
     /** A team's presets and plugins, each with how this computer has it (the server's ADR 0098). */
     catalogue?(teamId: string): Promise<PanelCatalogItem[]>;
-    /** Installs one on this computer, or takes it off with null, as the panel does, then syncs. */
-    place?(teamId: string, configId: string, keep: PanelKeep | null): Promise<void>;
-    /** Stores one credential of a team MCP server installed here, or deletes it with an empty value (src/team-mcp.ts). */
-    credential?(teamId: string, configId: string, ref: string, value: string): Promise<void>;
-    /** Accepts where a held version of a team MCP server sends its credentials. */
-    confirmMcp?(teamId: string, configId: string): Promise<void>;
 }
 /** Native preset ids remain the create API's ids; team metadata only enriches their presentation. */
 export declare function phonePresets(state: PanelState, roster: {
@@ -51,11 +45,6 @@ export declare function phonePresets(state: PanelState, roster: {
         name: string;
         required: boolean;
         state: import("./panel.js").ToolState;
-    }[];
-    dependencies: {
-        name: string;
-        version: string;
-        state: import("./plugin-status.js").PluginState;
     }[];
     avatar?: string | undefined;
     teamId?: string | undefined;

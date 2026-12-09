@@ -10,10 +10,6 @@ export interface PresetContext {
     instructions: string;
     outputDescription: string;
     systemPrompt: string;
-    pluginDependencies?: {
-        pluginConfigId: string;
-        version: string;
-    }[];
     requiredTools: string[];
     optionalTools: string[];
     /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */

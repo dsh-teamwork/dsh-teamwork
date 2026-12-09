@@ -26,6 +26,8 @@ export class TeamSkills {
   private registry?: SkillRegistry;
   /** The folders unpacked here and their registrations, by folder. */
   private installed = new Map<string, { skill: Skill; dispose?: () => void }>();
+  /** What the last snapshot installs here, as soon as it arrives: a skill still downloading is already on the list. */
+  private wanted: Array<{ teamId: string; skill: Skill }> = [];
   private operations: Promise<void> = Promise.resolve();
   constructor(private root: string, private download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>,
     private warn: (message: string) => void) {}
@@ -37,8 +39,15 @@ export class TeamSkills {
     for (const [dir, entry] of this.installed) entry.dispose = this.register(dir, entry.skill);
   }
 
+  /** The skills installed here from a team, named by team and entry rather than by the folder each is in. */
+  local(): Array<{ id: string; name: string; description: string; team: string }> {
+    return this.wanted.map(({ teamId, skill }) => ({ id: `team:${teamId}/${skill.id}`, name: skill.data.name, description: skill.data.description, team: teamId }));
+  }
+
   /** Brings this computer to the skills `snapshot` holds; one that fails to install is reported and retried next sync. */
   apply(snapshot: Snapshot | undefined) {
+    this.wanted = [];
+    for (const team of snapshot?.teams ?? []) for (const config of team.configs) if (config.kind === 'skill') this.wanted.push({ teamId: team.teamId, skill: config });
     const next = this.operations.then(() => this.reconcile(snapshot));
     this.operations = next.catch(() => {});
     return next;

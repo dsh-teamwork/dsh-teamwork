@@ -11,17 +11,22 @@ import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
-const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default('') });
+/**
+ * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
+ * URL, drawn as an image; anything else is dropped.
+ */
+export const itemIcon = /^data:image\/(?:svg\+xml|png|jpeg|webp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/;
+const icon = z.string().regex(itemIcon).optional().catch(undefined);
+const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default(''), icon });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
 // so the cached snapshot draws each team as the web console does. Absent or null is the background its id picks.
-const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
+const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), configs: z.array(z.discriminatedUnion('kind', [
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
   // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
   z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
   // A preset names no model, as DSH's own agent presets do (platform ADR 0079): the session chooses its model.
   z.object({ ...common, kind: z.literal('preset'), data: z.object({
     avatar: z.string().optional(), description: z.string().optional(), instructions: z.string().optional(), outputDescription: z.string().optional(),
-    pluginDependencies: z.array(z.object({pluginConfigId:z.string().min(1),version:z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/)})).max(30).optional(),
     requiredTools: z.array(z.string().min(1)).optional(), optionalTools: z.array(z.string().min(1)).optional(),
     systemPrompt: z.string().default(''),
     // A preset may start its sessions in DSH's read-only sandbox; a mode this plugin does not know is dropped.
@@ -31,14 +36,14 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), t
   // A skill published from an uploaded archive (platform docs/tech/team-catalogue.md); src/team-skills.ts installs it.
   z.object({ ...common, kind: z.literal('skill'), data: z.object({
     archiveId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64), description: z.string().min(1), files: z.array(z.string()).default([]),
+    name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64), description: z.string().min(1), files: z.array(z.string()).default([]), icon,
   }) }),
   // A remote MCP server as a template (platform ADR 0100): its headers name credentials; src/team-mcp.ts registers it.
   z.object({ ...common, kind: z.literal('mcp'), data: z.object({
     serverName: z.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), transport: z.literal('streamable-http'), url: z.string().url(),
     headers: z.record(z.string(), z.string()).default({}),
     credentials: z.array(z.object({ ref: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), label: z.string(), help: z.string().optional() })).default([]),
-    description: z.string().default(''),
+    description: z.string().default(''), icon,
   }) }),
 ])) });
 /**
@@ -64,7 +69,7 @@ export const findConfig = (snapshot: Snapshot | undefined, id: string) => allCon
 /** A team's model by the id DSH selects it by. */
 export const teamModel = (snapshot: Snapshot | undefined, teamId: string, modelId: string) =>
   snapshot?.teams.find(team => team.teamId === teamId)?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && c.modelId === modelId);
-export const teamOf = (snapshot: Snapshot | undefined, configId: string) => snapshot?.teams.find(team => team.configs.some(c => c.id === configId) || team.pluginVersions?.some(p=>p.configId===configId));
+export const teamOf = (snapshot: Snapshot | undefined, configId: string) => snapshot?.teams.find(team => team.configs.some(c => c.id === configId));
 /**
  * A server address as the plugin stores and calls it: https anywhere, plain http only on
  * this machine, no query or fragment, no trailing slash. Throws a message for the member.
@@ -231,6 +236,19 @@ export class TeamworkClient {
     const bytes=Buffer.from(await response.arrayBuffer());
     if(bytes.length>5*1024*1024||createHash('sha256').update(bytes).digest('hex')!==digest)throw new Error('Skill digest mismatch');
     return bytes;
+  }
+  /**
+   * Uploads a packed skill (src/skill-archive.ts) as the member's archive, unpublished until a configuration names it;
+   * the server reads it again and answers with what it found, held here to the digest packed.
+   */
+  async uploadSkill(teamId:string,bytes:Buffer,signal:AbortSignal) {
+    if(!this.token)throw new Error('Sign in first');
+    const sha256=createHash('sha256').update(bytes).digest('hex');
+    const response=await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/skill-archives`,{method:'POST',headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,'Content-Type':'application/gzip'},body:new Uint8Array(bytes),signal,redirect:'error'});
+    if(!response.ok)throw new Error(`Skill upload failed (${response.status}): ${failure(await response.json().catch(()=>({})))}`);
+    const uploaded=z.object({id:z.string().min(1),name:z.string(),description:z.string(),sha256:z.string()}).parse(await response.json());
+    if(uploaded.sha256!==sha256)throw new Error('Uploaded skill digest mismatch');
+    return uploaded;
   }
   /**
    * Publishes an artifact (docs/tech/artifacts.md in the platform repository): a new one, or a version on top of
@@ -551,6 +569,20 @@ export class TeamworkClient {
     if (!response.ok) throw new Error(`Teamwork operation failed (${response.status}): ${failure(await response.json().catch(() => ({})))}`);
     if (epoch !== this.epoch) throw new Error('Account changed during the operation');
   }
+  /**
+   * Withdraws one of the member's own items from the team (`DELETE …/configs/{id}`, which the server takes from its
+   * owner as a withdrawal): it stays where it is installed and installs nowhere new.
+   */
+  async withdraw(teamId: string, id: string) {
+    if (!this.token) throw new Error('Sign in first');
+    const epoch = this.epoch;
+    const response = await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/configs/${encodeURIComponent(id)}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${this.token}`, Origin: new URL(this.endpoint).origin },
+      signal: AbortSignal.timeout(10000), redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Teamwork operation failed (${response.status}): ${failure(await response.json().catch(() => ({})))}`);
+    if (epoch !== this.epoch) throw new Error('Account changed during the operation');
+  }
   /** Narrow team operations; credentials never enter model-visible results. */
   async assistantRead(teamId: string, action: 'configs'|'usage'|'budgets'|'members'|'submissions'|'history'|'providers', signal: AbortSignal, filters:Record<string,string>={}) {
     if (!this.token) throw new Error('Sign in first');
@@ -723,12 +755,10 @@ export class TeamOverlay {
   }
 }
 
+/** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */
 export function pinnedPlugin(snapshot:Snapshot|undefined,id:string,version:string):Extract<TeamConfig,{kind:'plugin'}>|undefined {
- const team=snapshot?.teams.find(t=>t.configs.some(c=>c.id===id)||t.pluginVersions?.some(p=>p.configId===id));
- const current=team?.configs.find(c=>c.id===id&&c.kind==='plugin');
- if(current?.kind==='plugin'&&current.data.version===version)return current;
- const old=team?.pluginVersions?.find(p=>p.configId===id&&p.data.version===version);
- return old ? {id,kind:'plugin',name:old.name,version:1,data:old.data} : undefined;
+ const current=snapshot?.teams.flatMap(t=>t.configs).find(c=>c.id===id&&c.kind==='plugin');
+ return current?.kind==='plugin'&&current.data.version===version ? current : undefined;
 }
 /**
  * The name of the team model that cannot run here for want of its `contextWindow`. Without it the adapter cannot

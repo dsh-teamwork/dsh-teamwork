@@ -76,6 +76,8 @@ export function Byline({ person, children }: { person: PanelPerson; children: Re
 export interface AgentEntry {
   /** Starts a session with the team's assistant; a prompt is typed but left unsent. Absent while no team preset can start one. */
   start?(prompt?: string): void;
+  /** Replaces the new-session draft with an unsent handoff using the team preset if available, otherwise the local DSH default. */
+  startDraft?(prompt: string): void;
   /** The session of this DSH by its id, as the platform recorded it on a change; none for another computer's. */
   session(id: string): { title: string; open(): void } | undefined;
 }

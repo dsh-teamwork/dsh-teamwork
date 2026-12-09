@@ -45,7 +45,7 @@ describe('team MCP servers on this computer', () => {
     await mcp.attach(manager, credentials);
     await mcp.apply(snapshot(server(1)));
     expect(registered.size).toBe(0);
-    expect((await mcp.state('team-1', 'docs'))?.credentials).toEqual([{ ref: 'DOCS_TOKEN', label: 'Docs token', help: '', configured: false }]);
+    expect((await mcp.state('team-1', 'docs'))?.credentials).toEqual([{ ref: 'DOCS_TOKEN', label: 'Docs token', help: '', configured: false, use: ['Authorization: Bearer {value}'] }]);
 
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
     expect(store.get(credentialName('team-1', 'docs', 'DOCS_TOKEN'))).toBe('secret-value');
@@ -82,6 +82,20 @@ describe('team MCP servers on this computer', () => {
     // A new version at the same origin follows without asking.
     await again.apply(snapshot(server(3, 'https://elsewhere.example.net/v2/mcp')));
     expect(registered.get('team-docs')?.url).toBe('https://elsewhere.example.net/v2/mcp');
+  });
+
+  it('deletes a server’s credentials here once it is no longer installed, and only then', async () => {
+    const { store, manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    await mcp.attach(manager, credentials);
+    await mcp.apply(snapshot(server(1)));
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
+    // Signed out, nothing is known to be uninstalled: the value stays.
+    await mcp.apply(undefined);
+    expect(store.size).toBe(1);
+    // Uninstalled from this computer, withdrawn or out of the team: the value goes with it.
+    await mcp.apply(snapshot());
+    expect(store.size).toBe(0);
   });
 
   it('keeps a hold across signing out and in again', async () => {
@@ -135,5 +149,30 @@ describe('team MCP servers on this computer', () => {
     await mcp.apply({ teams: [] });
     expect(registered.size).toBe(0);
     expect(JSON.parse(await readFile(join(root, 'teamwork-mcp.json'), 'utf8'))).toEqual({});
+  });
+
+  it('lists the servers DSH’s own settings configure with their state, then the team’s installed here', async () => {
+    const { manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    expect(mcp.local()).toEqual([]);
+    const configured: McpManager = {
+      ...manager,
+      list: () => [{ name: 'notes', status: { state: 'reconnecting' } }, { name: 'files', status: { state: 'disabled' } }, { name: 'team-docs', status: { state: 'connected' } }],
+      // DSH holds them behind a cordis Volatile: the record is its `get()`, never the object itself.
+      config: { servers: { get: () => ({
+        notes: { transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' } },
+        files: { transport: 'stdio', command: 'npx', args: ['files-mcp', '--root', '.'] },
+      }) } },
+    };
+    await mcp.attach(configured, credentials);
+    await mcp.apply(snapshot(server(1)));
+    expect(mcp.local()).toEqual([
+      { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' }, command: '', state: 'connecting' },
+      { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp --root .', state: 'disabled' },
+      // A server installed from a team follows, naming its team; until its credential is in, it waits on it.
+      { name: 'team-docs', transport: 'streamable-http', url: 'https://mcp.example.com/mcp', headers: {}, command: '', state: 'waiting-credentials', team: 'team-1' },
+    ]);
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
+    expect(mcp.local().at(-1)).toMatchObject({ name: 'team-docs', state: 'connected' });
   });
 });

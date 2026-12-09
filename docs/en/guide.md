@@ -47,8 +47,9 @@ Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
 The panel is laid out as DSH's own windows are: a navigation column on the left
-with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**,
-**Presets and plugins** and **My usage**, in the web console's order, and, at its foot, the last sync, your budget in the
+with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
+and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
+**MCP servers**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The settings (account and server, teams, devices and remote access) are a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
@@ -87,9 +88,8 @@ assigned by guessing. The page can refresh and retry.
 
 Create or join teams in the web console. New teams receive a built-in assistant;
 existing teams are unchanged. Team renaming does not automatically rename the
-assistant. It leads the panel's presets: **Ask the assistant** starts a session
-with it, and clicking one of its example questions starts one with that question
-already typed in, ready to edit and send. Give it a working model and ask it to inspect real state.
+assistant. It is the first card in the panel's team presets, on every DSH
+without installing: **Ask the assistant** starts a session with it. Give it a working model and ask it to inspect real state.
 
 ### Without a browser
 
@@ -136,17 +136,85 @@ use a new session to adopt an update. A restart cannot promise to reconstruct a
 deleted old preset: a version mismatch blocks team inference and gives recovery
 guidance.
 
-Required tools and pinned plugin dependencies must be available. Optional
-missing tools are warnings. A registered tool still follows DSH's authorization
+Required tools must be available; optional missing tools are warnings. A team
+preset depends on no plugin, skill or MCP server: install those on their own
+pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
 names no model, as DSH's own presets do: choosing one keeps the session's model.
 
-## Share and add presets and plugins
+## Presets, plugins, skills and MCP servers
 
-Open **Presets and plugins** in the web console to share a preset or plugin.
-A preset's details export the portable JSON; importing opens the complete editor
-for review and field-level correction before publication. After validation,
-everyone on the team can see it, and it is selected on your own DSH.
+The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
+and **MCP servers**, in that order. Each opens with a grid of cards of
+everything the team shares of that kind, yours included, recommended first,
+as compact cards, three or more to a row: a card carries its name and tags,
+two lines of description, and one line saying what this DSH has of it, who
+shared it and how many use it, then the one action that matters now and a
+**…** menu with the rest. Below the grid, a table lists your own, one row
+each with its name, its identifier or address, its status and its actions. Nothing reaches this DSH until you
+install it here, the team assistant aside: **Install here** follows the latest
+version, **Stay on vN** holds this DSH at the version it has, **Follow latest**
+moves a held one onto the latest, and **Uninstall** takes
+one off this DSH alone. Whatever you shared says **Shared by you** and offers
+**Withdraw**: whoever installed it keeps it, and nobody can install it until
+you share it again. Each computer keeps its own installs; on another
+computer, install in its panel; that computer's settings in **My DSH** on the
+web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
+asks for your own credentials behind its card's **Credentials**, which shows the header each is sent in so
+you enter the value alone, and deletes them when you uninstall it; the **MCP servers** entry shows a dot
+while one waits for a credential or for you to confirm where a new version
+sends it.
+
+Share your own from the page of its kind; what you share is published in your
+name, installs nowhere, and the team's admins may recommend it. Sharing asks
+for nothing but a confirmation: a skill, plugin or MCP server you shared
+before is updated under its name and description, and a new one takes its
+own.
+
+- **Presets.** The team assistant is the grid's first card. A preset on this DSH
+  offers **Start a session**, held while a required tool is missing, and
+  **Details**, its tools and version. **Local presets** lists only
+  user-authored native presets, never DSH's built-in modes or synchronized
+  `team:` presets, each saying whether you shared one of its name, with
+  **Share to team**, **Update in team** or **Share again**. A preset whose only
+  behavioral change from the host default is its persona can be shared after an
+  exact preview; custom plugin compositions stay visible with their conversion
+  diagnostic and cannot be uploaded.
+- **Plugins.** The page has two parts. **Team plugins** is a grid of every
+  plugin the team shares, recommended first, each marked **On this DSH** when
+  this profile has its package: **Install here** installs the pinned version
+  after you confirm, and **Uninstall** removes the package from this profile,
+  never from the team. Where this profile has another version of a
+  colleague's plugin, **Use team version** uninstalls it and installs the
+  team's, after you confirm; DSH holds one version of a package, so nothing
+  else ever replaces yours. Whether a plugin is on or off is its local row's,
+  not its card's. **Local plugins** is every third-party bundle in this
+  profile, excluding Teamwork itself, saying whether it is in the team, with
+  a switch that turns it on or off, **Uninstall** and, for one you may share, **Share to team**, **Update in
+  team** (a newer version than the one you shared) or **Share again** (one you
+  withdrew). A bundle installed from Teamwork's own archive cache, or one
+  somebody else shared, is never offered for sharing.
+  Preparation runs npm's file selection in process, never runs scripts or a
+  subprocess, and uploads nothing until the final preview is confirmed.
+- **Skills.** **Your local skills** lists your skills in DSH's skills folder
+  (`~/.agents/skills`, or `$DSH_AGENTS_HOME/skills`), each saying whether you
+  shared a skill of its name, then the team's skills installed on this DSH,
+  marked **From the team**, which appear as soon as you install one. A skill
+  the `skills` CLI fetched from a public source (such as `find-skills`) is
+  recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
+  folder here, lists its files under the confirmation, and uploads only once
+  you confirm.
+- **MCP servers.** A card on this DSH says whether it is ready, waits for a
+  credential, or waits for you to confirm where a new version sends it;
+  **Credentials** opens both. **Local MCP servers** lists the servers in this
+  DSH's own MCP settings, each saying whether it is connected and whether you
+  shared it, then the team's servers installed here, marked **From the team**,
+  which appear as soon as you install one. A remote one of your own shares
+  from its row: a literal secret in a header is taken out in the panel and
+  becomes a credential each member fills in on their own computer (yours is
+  saved on this DSH), and the server refuses a template that still holds one.
+  A local (stdio) server runs a command on your computer, so it is listed but
+  never shared.
 
 Any signed-in session can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the
@@ -155,37 +223,17 @@ choose one of your teams. A team-bound session cannot publish across its team.
 `teamwork_prepare_preset` converts a native preset only when its sole behavioral
 change from the host default is its persona prefix; custom plugin compositions
 are refused rather than silently losing capabilities. The host confirms the
-publication, and the result returns its version, console link and sync outcome.
+publication, and the result returns its version and sync outcome.
 A sync failure leaves the publication intact but does not claim it is available
 on this DSH yet.
 
-For local plugins, the **Plugins** tab of the Teamwork panel's **Presets and plugins** page lists this profile's
-third-party bundles, excluding Teamwork itself, with **Share to Teamwork**.
-Bundles installed from Teamwork's own archive cache are labeled with their
-source and do not offer publication back to the team.
-Preparation runs npm's file selection in process, never runs scripts or a
-subprocess, and uploads nothing until the final preview is confirmed.
-Publication is followed by a sync attempt; installation remains separate.
+The Teamwork CLI publishes skills and MCP servers too (`teamwork skill
+publish`, `teamwork mcp publish`).
 
-The Presets tab has the same local-management pattern. **Local presets** contain
-only user-authored native presets, never DSH's built-in modes or synchronized
-`team:` presets. A preset whose only behavioral change from the host default is
-its persona can be shared after an exact preview. Custom plugin compositions
-stay visible with their conversion diagnostic and cannot be uploaded.
-
-Choose **Add** beside an item in **Presets and plugins** to sync it to DSH; it
-follows the latest version unless you pin one. The team's recommendations are
-already on your DSH, and you can remove them. Everything you have syncs to every
-DSH you sign in on, a new one included, unless you uncheck that DSH under **On
-which DSHs** in the item's details. The Teamwork panel in DSH lists the team's
-other presets and plugins below the ones on this DSH: **Install here** puts one
-on this DSH alone, and **Remove from this DSH** takes one off it. On your
-computer, preview and confirm plugin installation in DSH.
-
-**Version history**, opened from the top of Presets and plugins, keeps previous
-versions and lets admins restore a team configuration. A member's item keeps
-its own history, and an admin can move a recommendation to an earlier version
-without editing the item.
+Admins manage every item, the team's own and every member's, on the web
+console's four Team management pages, where they recommend a version, withdraw
+an item and open its **Version history**. A recommendation is a label; it
+installs nothing.
 
 ## Artifacts
 
@@ -386,7 +434,7 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | `/teamwork new <id>` | Create a session from the latest preset without starting a task. |
 | `/teamwork use <id>` | Select a team resource in a blank session. |
 | `/teamwork tools` | Inspect visible tool names and conditions. |
-| `/teamwork plugins [presetId]` | Check published plugin dependencies. |
+| `/teamwork plugins` | Check how the team's plugins stand on this DSH. |
 | `/teamwork install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |
 | `/teamwork session [check]` | Inspect session state; `check` refreshes team access/readiness. |
 | `/teamwork continue <instruction>` | Send follow-up input after readiness checks. |

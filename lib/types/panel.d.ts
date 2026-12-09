@@ -23,6 +23,8 @@ export interface PanelPlugin {
     /** The version installed locally, if any. */
     localVersion?: string;
     state: PluginState;
+    /** Its icon as an image data URL: the platform's read of the package, else what DSH read from the installed one. */
+    icon?: string;
 }
 /** A team skill installed on this computer (src/team-skills.ts): every session here can use it. */
 export interface PanelSkill {
@@ -34,6 +36,8 @@ export interface PanelSkill {
     skill: string;
     description: string;
     version: number;
+    /** The icon its folder declares, as the platform read it: an image data URL. */
+    icon?: string;
 }
 /** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
 export interface PanelLocalPlugin {
@@ -44,6 +48,10 @@ export interface PanelLocalPlugin {
     shareable: boolean;
     /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
     fromTeamwork: boolean;
+    /** Enabled in DSH, so its contributions load. */
+    enabled: boolean;
+    /** Its icon as DSH reads it from the package, an image data URL. */
+    icon?: string;
 }
 /** What signing out removes and keeps here (src/package-archives.ts); `archives` is null when the plugin list is unreadable. */
 export interface PanelSignOutPreview {
@@ -124,13 +132,89 @@ export interface PanelPresetShareInput {
     configId?: string;
     baseVersion: number;
 }
+/** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
+/**
+ * A server configured in DSH's own MCP settings on this computer (src/team-mcp.ts), as the MCP page lists it. A remote
+ * one carries its address and headers as DSH holds them, a secret included: the page takes every secret out before
+ * anything is shared, as it does for a pasted configuration, and keeps it for this DSH's own credential alone.
+ */
+export interface PanelLocalMcp {
+    name: string;
+    transport: 'stdio' | 'streamable-http';
+    url: string;
+    headers: Record<string, string>;
+    /** A local (stdio) server's command and arguments; a team server is remote, so this one is never shared. */
+    command: string;
+    state: 'connected' | 'connecting' | 'waiting-credentials' | 'disabled' | 'failed' | 'closed';
+    /** The team a server installed here from a team came from: it is the team's already, so it is not shared again. */
+    team?: string;
+}
+export interface PanelLocalSkill {
+    id: string;
+    name: string;
+    description: string;
+    shareable: boolean;
+    problem?: string;
+    /** The team a skill installed here from a team came from: it is the team's already, so it is not shared again. */
+    team?: string;
+}
+/** A local skill packed (src/skill-archive.ts) and checked here before anything is uploaded. */
+export interface PanelSkillPreview {
+    previewId: string;
+    teamId: string;
+    /** From `SKILL.md`'s front matter, as the server reads it again. */
+    skillName: string;
+    description: string;
+    sha256: string;
+    size: number;
+    files: string[];
+    /** The member's own skill of that name in the team, which this would update; empty for a new one. */
+    targetId: string;
+    targets: PanelPresetTarget[];
+}
+export interface PanelSkillShareInput {
+    previewId: string;
+    teamId: string;
+    name: string;
+    configId?: string;
+    baseVersion: number;
+}
+/** A remote MCP server as a team template (platform ADR 0100): headers hold `${credential:REF}`, never a secret. */
+export interface PanelMcpTemplate {
+    serverName: string;
+    transport: 'streamable-http';
+    url: string;
+    headers: Record<string, string>;
+    credentials: {
+        ref: string;
+        label: string;
+        help?: string;
+    }[];
+    description: string;
+}
+/** One of the member's own MCP servers in a team, which sharing again publishes a new version of. */
+export interface PanelMcpTarget extends PanelPresetTarget {
+    data: PanelMcpTemplate;
+}
+export interface PanelMcpShareInput {
+    teamId: string;
+    name: string;
+    data: PanelMcpTemplate;
+    configId?: string;
+    baseVersion: number;
+}
 /** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
 export interface McpState {
+    /**
+     * Each credential the server names, and `use`: the headers that carry it as they are sent, the value itself written
+     * `{value}` and any other reference `<REF>`, so the member sees what the template adds around it (`Bearer `).
+     */
     credentials: Array<{
         ref: string;
         label: string;
         help: string;
         configured: boolean;
+        use: string[];
     }>;
     /** A version that sends the credentials somewhere new waits for the member: where they went, and where it would. */
     held?: {
@@ -156,6 +240,8 @@ export interface PanelCatalogItem {
     version: number;
     updatedAt?: string;
     avatar?: string;
+    /** A plugin's, skill's or MCP server's own icon, as the platform read it (platform ADR 0104): an image data URL. */
+    icon?: string;
     /** Who shares it; empty for the team's own. */
     author: string;
     /** Their identity and picture when they are still a member. */
@@ -166,10 +252,21 @@ export interface PanelCatalogItem {
     recommended: number;
     /** How this computer has it; absent while it is not installed here. */
     installed?: PanelKeep;
+    /** Shared by the signed-in member. */
+    mine: boolean;
+    /** A plugin's npm package and the version the team pins. */
+    package?: string;
+    packageVersion?: string;
+    /** A skill's name in DSH, as its SKILL.md gives it: what a local skill of the member's matches it by. */
+    skillName?: string;
+    /** An MCP server's name in DSH, its tools' namespace: what a server in the member's own DSH settings matches it by. */
+    serverName?: string;
     /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
     withdrawn: boolean;
     /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
     mcp?: McpState;
+    /** The version this DSH still runs while it syncs the one it is installed at (`installed`), when they differ. */
+    running?: number;
 }
 export interface PanelPreset {
     id: string;
@@ -190,7 +287,6 @@ export interface PanelPreset {
         required: boolean;
         state: ToolState;
     }>;
-    plugins: PanelPlugin[];
 }
 /**
  * The outbound link to the hosted mobile relay (`src/relay.ts`). `off`: not
@@ -576,6 +672,17 @@ export interface PanelOps {
     use(sessionId: string, id: string): Promise<string>;
     /** Installs a pinned plugin at exactly the version the member confirmed. */
     install(id: string, version: string): Promise<string>;
+    /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
+    replacePlugin(id: string, version: string): Promise<string>;
+    /**
+     * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
+     * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
+     */
+    uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
+    /** Withdraws a preset, plugin, skill or MCP server the member shared; anyone's install of it stays. Someone else's is refused. */
+    withdraw(teamId: string, id: string): Promise<string>;
+    /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
+    setPluginEnabled(name: string, enabled: boolean): Promise<string>;
     /** Readable plugins installed in this profile, without local paths. */
     localPlugins(): Promise<PanelLocalPlugin[]>;
     /** Pack and inspect one installed version; no bytes leave this computer. */
@@ -589,6 +696,19 @@ export interface PanelOps {
     preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
     sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
     discardPresetShare(previewId: string): Promise<void>;
+    /** The skills DSH reads from this computer's shared agents root; team skills live elsewhere and never appear. */
+    localSkills(): Promise<PanelLocalSkill[]>;
+    /** Packs and checks one local skill, by its folder's name; nothing leaves this computer until `shareSkill`. */
+    prepareSkillShare(teamId: string, localId: string): Promise<PanelSkillPreview>;
+    /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
+    shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
+    discardSkillShare(previewId: string): Promise<void>;
+    /** The servers configured in DSH's own MCP settings on this computer. */
+    localMcp(): Promise<PanelLocalMcp[]>;
+    /** The member's own MCP servers in a team, to publish a new version of one. */
+    mcpTargets(teamId: string): Promise<PanelMcpTarget[]>;
+    /** Publishes an MCP template in the member's name, then syncs; the server refuses one that holds a secret. */
+    shareMcp(input: PanelMcpShareInput): Promise<PanelShareResult>;
     /** The team's presets and plugins, each with how this computer has it. */
     catalog(teamId: string): Promise<PanelCatalogItem[]>;
     /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */

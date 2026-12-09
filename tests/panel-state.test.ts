@@ -6,18 +6,19 @@ import { join } from 'node:path';
 import { Bridge } from '../src/bridge.js';
 import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
+import { TeamworkClient } from '../src/client.js';
 import { recordDownload } from '../src/package-archives.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
-test('a panel request reads one inventory for every preset and sees changes on the next request', async () => {
+test('a panel request reads the plugin inventory once and sees changes on the next request', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-panel-'));
   const cachePath = join(dir, 'cache.json');
   const teamworkArchive = `file:${join(dir, 'teamwork-packages', `${'a'.repeat(64)}.tgz`)}`;
   const configs = [
     { id: 'plugin', kind: 'plugin', name: 'Plugin', version: 1, data: { package: 'fixture', version: '1.0.0' } },
     ...Array.from({ length: 8 }, (_, i) => ({ id: `preset-${i}`, kind: 'preset', name: `Preset ${i}`, version: 1,
-      data: { provider: 'fixture', model: 'model', pluginDependencies: [{ pluginConfigId: 'plugin', version: '1.0.0' }] } })),
+      data: { provider: 'fixture', model: 'model' } })),
   ];
   const snapshot = { teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] };
   await writeFile(cachePath, JSON.stringify(snapshot));
@@ -36,6 +37,9 @@ test('a panel request reads one inventory for every preset and sees changes on t
       ] },
     ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
+    removeBundle: vi.fn(async (_name: string) => ({ application: 'applied' })),
+    setBundleEnabled: vi.fn(async (_name: string, _enabled: boolean) => ({ application: 'applied' })),
+    installBundle: vi.fn(async (_target: string) => ({ application: 'applied' })),
   };
   const routes = new Map<string, FetchRoute>();
   const cleanup: Array<() => unknown> = [];
@@ -98,13 +102,57 @@ test('a panel request reads one inventory for every preset and sees changes on t
     expect((await setWorkspace({ teamId: 'other', path: started })).status).toBe(400);
     expect((await setWorkspace({ teamId: 'team', path: started })).status).toBe(200);
     expect(first.presets).toHaveLength(8);
-    expect(first.presets.every(p => p.plugins[0].state === 'ready')).toBe(true);
+    expect(first.presets.every(p => !('plugins' in p))).toBe(true);
+    expect(first.plugins.map(p => p.state)).toEqual(['ready']);
     expect(manager.listBundles).toHaveBeenCalledTimes(1);
     expect(manager.listPlugins).toHaveBeenCalledTimes(1);
     enabled = false;
-    expect((await read()).presets.every(p => p.plugins[0].state === 'disabled')).toBe(true);
+    expect((await read()).plugins.map(p => p.state)).toEqual(['disabled']);
     expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
+    // Uninstalling removes only a third-party bundle of this profile, and a team plugin only by its own package.
+    const uninstall = (body: unknown) => routes.get('/api/teamwork/uninstall-plugin')!.fetch(new Request('http://localhost/api/teamwork/uninstall-plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    for (const body of [{ teamId: null, id: null, name: '@dsh-teamwork/dsh-teamwork' }, { teamId: null, id: null, name: 'not-installed' }, { teamId: 'team', id: 'plugin', name: 'team-installed' }])
+      expect((await uninstall(body)).status).toBe(400);
+    expect(manager.removeBundle).not.toHaveBeenCalled();
+    const removed = await uninstall({ teamId: null, id: null, name: 'team-installed' });
+    expect(removed.status).toBe(200);
+    expect((await removed.json()).message).toBe('Uninstalled from this DSH.');
+    manager.listBundles.mockClear();
+    expect(manager.removeBundle.mock.calls).toEqual([['team-installed']]);
+    // Turning a bundle on or off reaches only a third-party bundle of this profile.
+    const toggle = (body: unknown) => routes.get('/api/teamwork/plugin-enabled')!.fetch(new Request('http://localhost/api/teamwork/plugin-enabled', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    for (const body of [{ name: '@dsh-teamwork/dsh-teamwork', enabled: false }, { name: 'not-installed', enabled: false }, { name: 'fixture', enabled: 'no' }])
+      expect((await toggle(body)).status).toBe(400);
+    expect(manager.setBundleEnabled).not.toHaveBeenCalled();
+    expect(await (await toggle({ name: 'fixture', enabled: false })).json()).toEqual({ message: 'Disabled.' });
+    expect(manager.setBundleEnabled.mock.calls).toEqual([['fixture', false]]);
+    manager.listBundles.mockClear();
+    // Installing never touches a bundle of the same package; replacing, the member's confirmed choice, removes it first,
+    // and installs nothing over a bundle whose removal waits for a restart.
+    const post = (route: string, body: unknown) => routes.get(`/api/teamwork/${route}`)!.fetch(new Request(`http://localhost/api/teamwork/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    manager.removeBundle.mockClear();
+    const kept = await post('install', { id: 'plugin', version: '1.0.0' });
+    expect(kept.status).toBe(400);
+    expect(manager.removeBundle).not.toHaveBeenCalled();
+    const replaced = await post('replace-plugin', { id: 'plugin', version: '1.0.0' });
+    expect(replaced.status).toBe(400);
+    expect((await replaced.json()).error).toBe('The installed version is removed when DSH restarts. Restart DSH, then install the team version.');
+    expect(manager.removeBundle.mock.calls).toEqual([['fixture']]);
+    expect(manager.installBundle).not.toHaveBeenCalled();
+    manager.listBundles.mockClear();
+    // Withdrawing reaches the server only for what the member shared: the route would delete an admin's target.
+    const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);
+    const profile = vi.spyOn(TeamworkClient.prototype, 'profile').mockResolvedValue({ id: 'me' } as Awaited<ReturnType<TeamworkClient['profile']>>);
+    const catalog = vi.spyOn(TeamworkClient.prototype, 'catalog').mockResolvedValue({ configs: [
+      { id: 'mine', kind: 'skill', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'preset' }, { id: 'model', kind: 'model', assetOwnerId: 'me' },
+    ] } as unknown as Awaited<ReturnType<TeamworkClient['catalog']>>);
+    const withdrawing = (id: string) => routes.get('/api/teamwork/withdraw')!.fetch(new Request('http://localhost/api/teamwork/withdraw', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teamId: 'team', id }) }));
+    for (const id of ['theirs', 'team-owned', 'model', 'unknown']) expect((await withdrawing(id)).status).toBe(400);
+    expect(withdraw).not.toHaveBeenCalled();
+    expect((await withdrawing('mine')).status).toBe(200);
+    expect(withdraw.mock.calls).toEqual([['team', 'mine']]);
+    for (const spy of [withdraw, profile, catalog]) spy.mockRestore();
     const closeChannels = vi.spyOn(PhoneSecurity.prototype, 'reset');
     const dropStreams = vi.spyOn(Bridge.prototype, 'dropAll');
     try {
@@ -138,15 +186,15 @@ test('a panel request reads one inventory for every preset and sees changes on t
     expect((await readdir(archives)).filter(name => name !== '.profiles').sort()).toEqual([`${'a'.repeat(64)}.tgz`, 'notes.txt']);
     expect((await read()).plugins).toEqual([]);
     // The preview and signing out each read the bundles once more, to learn which archive is still installed.
-    expect(manager.listBundles).toHaveBeenCalledTimes(4);
+    expect(manager.listBundles).toHaveBeenCalledTimes(2);
     expect(manager.listPlugins).toHaveBeenCalledTimes(2);
     const local = await routes.get('/api/teamwork/local-plugins')!.fetch(new Request('http://localhost/api/teamwork/local-plugins', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     }));
     expect(local.status).toBe(200);
     expect(await local.json()).toEqual([
-      { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false },
-      { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true },
+      { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false, enabled },
+      { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true, enabled },
     ]);
     const localPresets = await routes.get('/api/teamwork/local-presets')!.fetch(new Request('http://localhost/api/teamwork/local-presets', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',

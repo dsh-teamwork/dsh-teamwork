@@ -102,6 +102,21 @@ describe('team skills on this computer', () => {
     expect(await readdir(join(root, 'teamwork-skills'))).toEqual([]);
   });
 
+  it('lists a skill the configuration installs as soon as it arrives, while it is still downloading', async () => {
+    const archive = await packSkill(await folder());
+    let release!: () => void;
+    const downloaded = new Promise<void>((resolve) => { release = resolve; });
+    const skills = new TeamSkills(join(root, 'teamwork-skills'), async () => { await downloaded; return archive; }, (m) => { throw new Error(m); });
+    const done = skills.apply({ teams: [{ teamId: 'team1', teamName: 'Team', role: 'member', configs: [{ id: 'skill1', kind: 'skill', name: 'Release notes', version: 1,
+      data: { archiveId: 'arch1', sha256: sha(archive), name: 'release-notes', description: 'Write release notes.', files: [] } }] }] });
+    // Named by team and entry: the panel is never handed the folder it is unpacked into.
+    expect(skills.local()).toEqual([{ id: 'team:team1/skill1', name: 'release-notes', description: 'Write release notes.', team: 'team1' }]);
+    release();
+    await done;
+    await skills.apply(undefined);
+    expect(skills.local()).toEqual([]);
+  });
+
   it('registers one skill of a name, and says why the other is not installed', async () => {
     const archive = await packSkill(await folder());
     const skill = (id: string) => ({ id, kind: 'skill' as const, name: id, version: 1,

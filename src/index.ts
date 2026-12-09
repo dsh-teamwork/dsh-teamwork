@@ -1,7 +1,9 @@
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
+import { createHash } from 'node:crypto';
 import { SidebarPreferencesStore, sidebarPath } from './sidebar.js';
-import { readFile, rm } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { readdir, readFile, rm } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { basename, join as joinPath } from 'node:path';
 import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
@@ -12,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
-import { allConfigs, findConfig, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { allConfigs, findConfig, itemIcon, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
 import { teamIconAddress } from './team-icon.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
@@ -20,14 +22,14 @@ import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { PresetContext } from './preset-context.js';
-import { PresetStamps, presetStampPath, sameRevision, startingSandbox, toolReport, assertBlank } from './preset-session.js';
+import { PresetStamps, presetStampPath, sameRevision, startingSandbox, modeChosen, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
+import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -35,7 +37,8 @@ import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
 import { knowledgeGuide } from './preset-context.js';
-import { registerBundledSkills } from './bundled-skills.js';
+import { parseSkill, registerBundledSkills } from './bundled-skills.js';
+import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
 import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
 import { teamworkSearch } from './web-search.js';
@@ -173,7 +176,6 @@ export async function apply(ctx: Context, config: Config) {
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
       builtin: item.builtin, description: item.data.description ?? '', instructions: item.data.instructions ?? '', outputDescription: item.data.outputDescription ?? '',
-      pluginDependencies: item.data.pluginDependencies ?? [],
       requiredTools: item.data.requiredTools ?? [], optionalTools: item.data.optionalTools ?? [], systemPrompt: item.data.systemPrompt,
       ...(item.data.sandbox ? { sandbox: item.data.sandbox } : {}),
       teamId: team.teamId, id: item.id, name: item.name, version: item.version,
@@ -216,6 +218,8 @@ export async function apply(ctx: Context, config: Config) {
           description: localText(bundle.meta?.description, locale) || bundle.description || '',
           shareable: !fromTeamwork && !bundle.error && !!bundle.version && pkg?.version === bundle.version,
           fromTeamwork,
+          enabled: bundle.enabled,
+          ...(bundle.meta?.icon ? { icon: bundle.meta.icon } : {}),
           directory: pkg?.dir,
         };
       })
@@ -245,25 +249,18 @@ export async function apply(ctx: Context, config: Config) {
       return { id: row.id, name: row.name ?? row.id, description: row.description ?? '', shareable: !problem, ...(problem ? { problem } : {}) };
     });
   };
-  const plugins = async (preset?: PresetContext, readInventory = readPluginInventory) => {
-    const snapshot = client.current();
-    const dependencies = preset ? preset.pluginDependencies ?? [] : allConfigs(snapshot).filter(c=>c.kind==='plugin').map(c=>({pluginConfigId:c.id,version:c.data.version}));
-    if (!dependencies.length) return [];
+  /** The teams' pinned plugins and how each stands on this DSH. A preset depends on none (platform ADR 0105). */
+  const plugins = async (readInventory = readPluginInventory) => {
+    const pinned = allConfigs(client.current()).filter((c): c is Extract<TeamConfig,{kind:'plugin'}> => c.kind==='plugin');
+    if (!pinned.length) return [];
     const { manager, bundles, entries } = await readInventory();
-    return dependencies.map(dependency=>{
-      const item = pinnedPlugin(snapshot,dependency.pluginConfigId,dependency.version);
-      // A preset's pin counts only in the preset's own team.
-      const valid = (!preset || teamOf(snapshot, dependency.pluginConfigId)?.teamId===preset.teamId) && item?.kind==='plugin' && item.data.version===dependency.version;
-      const bundle = item?.kind==='plugin' ? bundles.find(b=>b.name===item.data.package) : undefined;
-      const state: PluginState = !valid ? 'catalog-changed' : !manager ? 'unknown' : pluginState(dependency.version,bundle,entries,restartRequired.has(`${item.data.package}@${dependency.version}`));
-      return {id:dependency.pluginConfigId,name:item?.name ?? dependency.pluginConfigId,package:item?.kind==='plugin' ? item.data.package : undefined,
-        version:dependency.version,description:item?.kind==='plugin' ? item.data.description : '',localVersion:bundle?.version,state,
-        text:`${item?.name ?? dependency.pluginConfigId} @${dependency.version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork install ${dependency.pluginConfigId}@${dependency.version}` : ''}`};
+    return pinned.map(item=>{
+      const version = item.data.version, bundle = bundles.find(b=>b.name===item.data.package);
+      const state: PluginState = !manager ? 'unknown' : pluginState(version,bundle,entries,restartRequired.has(`${item.data.package}@${version}`));
+      return {id:item.id,name:item.name,package:item.data.package,version,description:item.data.description,localVersion:bundle?.version,state,
+        ...(item.data.icon || bundle?.meta?.icon ? {icon:item.data.icon || bundle?.meta?.icon} : {}),
+        text:`${item.name} @${version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork install ${item.id}@${version}` : ''}`};
     });
-  };
-  const checkPlugins = async (preset: PresetContext) => {
-    const missing = (await plugins(preset)).filter(p=>p.state!=='ready');
-    if (missing.length) throw new PhoneSessionError('missing_plugins', missing.map(p=>p.text).join('\n'));
   };
   // A stamp that fails to save is retaken on the session's next request; the session itself is unaffected.
   const keep = (write: Promise<void>) => { write.catch(error => ctx.logger.warn('Could not save the team preset version record: %s', (error as Error).message)); };
@@ -272,7 +269,8 @@ export async function apply(ctx: Context, config: Config) {
     // `sandbox/mode` event as DSH's /permission records one (dsh-sandbox-policy's setSandboxMode); the member may relax it.
     try {
       const session = agent.session as unknown as { snapshotEvents(): readonly { type: string }[]; append(type: string, data: unknown): unknown };
-      const mode = startingSandbox(stamps.get(String(agent.id)), preset, session.snapshotEvents().some(event => event.type === 'sandbox/mode'));
+      const chosen = modeChosen(session.snapshotEvents(), ctx.agents.turnBoundaryOf(agent.session).lastTurn);
+      const mode = startingSandbox(stamps.get(String(agent.id)), preset, chosen);
       if (mode) session.append('sandbox/mode', { mode });
     } catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
     keep(stamps.set(String(agent.id), preset));
@@ -310,7 +308,6 @@ export async function apply(ctx: Context, config: Config) {
     if (limit) throw new Error(limit);
     const preset = activePreset(agent);
     if (preset) {
-      if (preset.pluginDependencies?.length) await checkPlugins(preset);
       const saved = stamps.get(String(agent.id));
       if (saved && !sameRevision(saved,preset)) throw new Error('The team preset changed version since this session started. Start a new session.');
       const missing = requirements(agent,preset).filter(t=>t.required && ['missing','unknown'].includes(t.state));
@@ -369,7 +366,6 @@ export async function apply(ctx: Context, config: Config) {
     if(preset) {
       const saved=stamps.get(String(agent.id));
       if(saved && !sameRevision(saved,preset)) throw new PhoneSessionError('preset_changed', 'The resumed session’s preset version differs. Run /teamwork new <presetId>.');
-      if(preset.pluginDependencies?.length) await checkPlugins(preset);
       const missing=requirements(agent,preset).filter(t=>t.required && ['missing','unknown'].includes(t.state));
       if(missing.length) throw new PhoneSessionError('missing_tools', `Required tools are missing: ${missing.map(t=>t.name).join(', ')}; run /teamwork info for install guidance.`);
     }
@@ -476,20 +472,12 @@ export async function apply(ctx: Context, config: Config) {
           return { selected: agent.model.current() };
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
       },
-      // A computer's settings page installs here as the panel does; any refusal from the server reads as one.
+      // A computer's settings page reads what is installed here; installing stays in the panel (ADR 0103).
       // The team's server refusing this member (not in the team, removed) is not a computer out of reach.
       catalogue: teamId => panel.catalog(teamId).catch((error: unknown) => {
         if (!client.authenticated()) throw new PhoneSessionError('not_authenticated');
         const message = (error as Error).message;
         throw new PhoneSessionError(/\((403|404)\)/.test(message) ? 'not_found' : 'unavailable', message);
-      }),
-      // The value is never in an error: a refusal names only which item or reference.
-      credential: (teamId, configId, ref, value) => teamMcp.setCredential(teamId, configId, ref, value).catch((error: unknown) => {
-        throw new PhoneSessionError((error as Error).message === 'not_found' ? 'not_found' : 'unavailable');
-      }),
-      confirmMcp: (teamId, configId) => teamMcp.confirm(teamId, configId).catch(() => { throw new PhoneSessionError('not_found'); }),
-      place: (teamId, configId, keep) => panel.here(teamId, configId, keep).catch((error: unknown) => {
-        throw client.authenticated() ? new PhoneSessionError('install_refused', (error as Error).message) : new PhoneSessionError('not_authenticated');
       }),
       async selectPermission(request) {
         const agent = sessionAgent(request.sessionId);
@@ -726,7 +714,6 @@ export async function apply(ctx: Context, config: Config) {
     if (limit) throw new Error(limit);
     if (item.kind === 'preset') {
       assertBlank(ctx.agents.turnBoundaryOf(agent.session));
-      if (item.data.pluginDependencies?.length) await checkPlugins({teamId:team.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext);
       const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []};
       const unavailable = requirements(agent, candidate as PresetContext).filter(t=>t.required && ['missing','unknown'].includes(t.state));
       if (unavailable.length) throw new Error(say('use.missingTools', { tools: unavailable.map(t=>t.name).join(', ') }));
@@ -737,13 +724,23 @@ export async function apply(ctx: Context, config: Config) {
     return { preset: item.kind === 'preset', text: say('use.done', { name: item.name }) };
   };
   /** Installs a pinned plugin disabled, enables it only when it adds configuration and overrides nothing. Callers confirm first. */
-  const installPlugin = async (item: Extract<TeamConfig, { kind: 'plugin' }>, agent?: Agent) => {
+  // `replace` is the member's confirmed choice to take out the bundle of the same name this profile has (one package,
+  // one bundle in DSH) for the team's version; without it that bundle is never touched.
+  const installPlugin = async (item: Extract<TeamConfig, { kind: 'plugin' }>, agent?: Agent, replace = false) => {
     const spec = `${item.data.package}@${item.data.version}`;
     const epoch=client.sessionRevision(),signature=JSON.stringify(item);
     const manager = ctx.get('pluginManager');
     if (!manager) throw new Error(say('install.noManager'));
     const existing = (await manager.listBundles()).find(bundle => bundle.name === item.data.package);
-    if (existing && (existing.installed || existing.enabled || existing.availability === 'installation')) throw new Error(say('install.exists'));
+    if (existing && (existing.installed || existing.enabled || existing.availability === 'installation')) {
+      if (!replace || existing.availability !== 'profile') throw new Error(say('install.exists'));
+      const removed = await manager.removeBundle(item.data.package);
+      if (removed.error || ['failed', 'cancelled', 'overridden'].includes(removed.application)) throw new Error(installFailureMessage(removed));
+      for (const spec of [...restartRequired]) if (spec.startsWith(`${item.data.package}@`)) restartRequired.delete(spec);
+      // A removal DSH finishes only on restart leaves the old bundle in place: installing over it would fail half-way.
+      const left = (await manager.listBundles()).find(bundle => bundle.name === item.data.package);
+      if (left && (left.installed || left.enabled)) throw new Error(say('replace.restart'));
+    }
     const teamId=teamOf(client.current(),item.id)?.teamId;
     const target=item.data.packageId ? await client.downloadPackage(teamId!,item.data.packageId,item.data.sha256!) : spec;
     if(epoch!==client.sessionRevision() || JSON.stringify(pinnedPlugin(client.current(),item.id,item.data.version))!==signature)throw new Error(say('install.changed'));
@@ -765,6 +762,32 @@ export async function apply(ctx: Context, config: Config) {
   const sessionAgent = (sessionId: string | undefined) => sessionId ? ctx.agents.get(sessionId as SessionId) : undefined;
   const panelPreviews = new Map<string, { plugin: PreparedPlugin; epoch: number; teamId: string }>();
   const panelPresetPreviews = new Map<string, { config: ReturnType<typeof nativePresetDraft>; epoch: number; teamId: string; localId: string }>();
+  // A packed skill is at most 5 MiB; a few are kept while the member reads what they would share.
+  const panelSkillPreviews = new Map<string, { archive: Buffer; epoch: number; teamId: string }>();
+  // DSH's own skills folder: `skills/` in the agents root other agent tools share ($DSH_AGENTS_HOME, else ~/.agents),
+  // as @deepseek-ai/dsh-home-paths resolves it. A skill is named by its folder there, so the panel never sends a path.
+  const localSkillsDir = () => {
+    const configured = process.env.DSH_AGENTS_HOME?.trim();
+    const root = !configured ? joinPath(homedir(), '.agents') : configured === '~' || /^~[/\\]/.test(configured) ? joinPath(homedir(), configured.slice(1)) : configured;
+    return joinPath(root, 'skills');
+  };
+  const readLocalSkills = async (): Promise<PanelLocalSkill[]> => {
+    let entries: Dirent[];
+    try { entries = await readdir(localSkillsDir(), { withFileTypes: true }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
+    const skills = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async (entry): Promise<PanelLocalSkill | undefined> => {
+      let text: string;
+      try { text = await readFile(joinPath(localSkillsDir(), entry.name, 'SKILL.md'), 'utf8'); } catch { return undefined; }
+      try { const front = parseSkill(text); return { id: entry.name, name: front.name, description: front.description, shareable: true }; }
+      catch (error) { return { id: entry.name, name: entry.name, description: '', shareable: false, problem: (error as Error).message }; }
+    }));
+    // A skill the `skills` CLI installed from a public source (vercel-labs' find-skills, say) is recorded in its lock
+    // file beside the folder; it is somebody else's, so it is neither listed nor shared.
+    const lock = await readFile(joinPath(localSkillsDir(), '..', '.skill-lock.json'), 'utf8').then(text => JSON.parse(text) as { skills?: Record<string, unknown> }, () => ({ skills: {} }));
+    const fetched = new Set(Object.keys(lock.skills ?? {}));
+    const own = skills.filter((skill): skill is PanelLocalSkill => !!skill && !fetched.has(skill.id)).sort((a, b) => a.name.localeCompare(b.name));
+    return [...own, ...teamSkills.local().map(skill => ({ ...skill, shareable: false }))];
+  };
   const discardPanelPreview = async (id: string) => {
     const saved = panelPreviews.get(id);
     if (!saved) return;
@@ -780,8 +803,10 @@ export async function apply(ctx: Context, config: Config) {
     summary: teamId => client.summary(teamId),
     teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
-      const { configs, catalogue, members } = await client.catalog(teamId);
+      const [{ configs, catalogue, members }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
       const text = (value: unknown) => (typeof value === 'string' ? value : '');
+      // The version this DSH runs of each item, from its last sync, which the catalogue just read may be ahead of.
+      const here = new Map((client.current()?.teams.find(team => team.teamId === teamId)?.configs ?? []).map(c => [c.id, c.version]));
       const items = [...configs, ...catalogue.archived]
         .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && !c.builtin)
         .map((c): PanelCatalogItem => {
@@ -792,17 +817,28 @@ export async function apply(ctx: Context, config: Config) {
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
+            ...((c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: catalogue.users[c.id] ?? 0,
             recommended: c.recommendedVersion ?? 0,
             withdrawn: !!c.assetArchived,
+            mine: !!c.assetOwnerId && c.assetOwnerId === profile.id,
+            ...(c.kind === 'plugin' ? { package: text(c.data.package), packageVersion: text(c.data.version) } : {}),
+            ...(c.kind === 'skill' ? { skillName: text(c.data.name) } : {}),
+            ...(c.kind === 'mcp' ? { serverName: text(c.data.serverName) } : {}),
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
+            // A preset, skill or MCP server installed here whose version this DSH has not synced yet; a plugin waits
+            // for its own confirmation instead.
+            ...(install && c.kind !== 'plugin' && here.has(c.id) && here.get(c.id) !== (install.mode === 'pinned' && install.version ? install.version : c.version)
+              ? { running: here.get(c.id)! } : {}),
           };
         })
-        // A withdrawn item is listed only where this computer still has it.
-        .filter(item => !item.withdrawn || item.installed)
+        // A withdrawn item is listed only to its author and where this computer still has it.
+        .filter(item => !item.withdrawn || item.installed || item.mine)
         .sort((a, b) => Number(b.recommended > 0) - Number(a.recommended > 0) || b.users - a.users || a.name.localeCompare(b.name));
+      // What is behind here syncs now rather than at the next interval; the panel reads the catalogue again after it.
+      if (items.some(item => item.running !== undefined)) configSync.sync().catch(error => ctx.logger.warn('Could not sync the team configuration: %s', (error as Error).message));
       // A team MCP server installed here says what it needs on this computer; nothing of it reaches the server.
       return Promise.all(items.map(async item => {
         const state = item.kind === 'mcp' && item.installed ? await teamMcp.state(teamId, item.id) : undefined;
@@ -907,6 +943,70 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
+    localSkills: readLocalSkills,
+    localMcp: async () => teamMcp.local(),
+    async prepareSkillShare(teamId, localId) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
+      const local = (await readLocalSkills()).find(skill => skill.id === localId);
+      if (!local?.shareable) throw new Error(local?.problem ?? say('skill.localUnavailable'));
+      const dir = joinPath(localSkillsDir(), local.id);
+      const epoch = client.sessionRevision();
+      let archive: Buffer, entries: ReturnType<typeof readSkillArchive>, front: ReturnType<typeof parseSkill>;
+      try {
+        archive = await packSkill(dir);
+        entries = readSkillArchive(archive);
+        front = parseSkill(entries.find(e => e.path === 'SKILL.md')?.bytes?.toString('utf8') ?? '');
+      } catch (error) { throw new Error(say('skill.unpackable', { reason: (error as Error).message })); }
+      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      if (epoch !== client.sessionRevision()) throw new Error(say('auth.changed'));
+      const text = (value: unknown) => typeof value === 'string' ? value : '';
+      const targets: PanelPresetTarget[] = catalog.configs
+        .filter(item => item.kind === 'skill' && item.assetOwnerId === profile.id)
+        .map(item => ({ id: item.id, name: item.name, version: item.version, description: text(item.data.description) }));
+      const target = catalog.configs.find(item => item.kind === 'skill' && item.assetOwnerId === profile.id && item.data.name === front.name);
+      while (panelSkillPreviews.size >= 4) panelSkillPreviews.delete(panelSkillPreviews.keys().next().value as string);
+      const previewId = crypto.randomUUID();
+      panelSkillPreviews.set(previewId, { archive, epoch, teamId });
+      return {
+        previewId, teamId, skillName: front.name, description: front.description, size: archive.length,
+        sha256: createHash('sha256').update(archive).digest('hex'), files: entries.filter(e => e.bytes).map(e => e.path),
+        targetId: target?.id ?? '', targets,
+      } satisfies PanelSkillPreview;
+    },
+    async shareSkill(input) {
+      const saved = panelSkillPreviews.get(input.previewId);
+      if (!saved || saved.teamId !== input.teamId || saved.epoch !== client.sessionRevision()) throw new Error(say('skill.previewUnavailable'));
+      const signal = new AbortController().signal;
+      const uploaded = await client.uploadSkill(input.teamId, saved.archive, signal);
+      const config = { kind: 'skill', name: input.name, memberAsset: true,
+        data: { archiveId: uploaded.id, sha256: uploaded.sha256, name: uploaded.name, description: uploaded.description } };
+      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
+        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, signal);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
+      panelSkillPreviews.delete(input.previewId);
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      // Sharing installs nothing, here or anywhere: the member installs it like any other team skill.
+      return { configId: published.id, configVersion: published.version, selected: false, synced };
+    },
+    discardSkillShare: async previewId => { panelSkillPreviews.delete(previewId); },
+    async mcpTargets(teamId) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
+      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      return catalog.configs
+        .filter(item => item.kind === 'mcp' && item.assetOwnerId === profile.id && !item.assetArchived)
+        .map(item => ({ id: item.id, name: item.name, version: item.version, description: typeof item.data.description === 'string' ? item.data.description : '', data: item.data as unknown as PanelMcpTemplate }) satisfies PanelMcpTarget);
+    },
+    async shareMcp(input) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === input.teamId)) throw new Error(say('summary.team'));
+      const config = { kind: 'mcp', name: input.name, memberAsset: true, data: input.data };
+      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
+        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      return { configId: published.id, configVersion: published.version, selected: false, synced };
+    },
     async here(teamId, id, keep) {
       await client.setHere(teamId, id, keep);
       await configSync.sync();
@@ -927,7 +1027,6 @@ export async function apply(ctx: Context, config: Config) {
           id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, updatedAt: item.updatedAt, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
           assistant: item.builtin === 'team-assistant',
           tools: agent ? requirements(agent, candidate) : toolReport(candidate, () => 'unknown'),
-          plugins: item.data.pluginDependencies?.length ? await plugins({teamId:team.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext, readInventory) : [],
         });
       }
       const selection = agent?.model.current(), active = agent && activePreset(agent), boundary = agent && ctx.agents.turnBoundaryOf(agent.session);
@@ -961,12 +1060,12 @@ export async function apply(ctx: Context, config: Config) {
             contextWindow: c.data.contextWindow, maxTokens: c.data.maxTokens, vision: c.data.vision, reasoningEfforts: c.data.reasoningEfforts,
             contextWindowMissing: !!unsizedModel(c), modelOffline: !!offlineModel(c),
           }] : [])),
-        plugins: (await plugins(undefined, readInventory)).map(plugin => {
+        plugins: (await plugins(readInventory)).map(plugin => {
           const team = teamOf(snapshot, plugin.id);
           return { ...plugin, teamId: team?.teamId, teamName: team?.teamName };
         }),
         skills: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'skill'
-          ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version }] : [])),
+          ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version, ...(c.data.icon ? { icon: c.data.icon } : {}) }] : [])),
       };
     },
     async setWorkspace(teamId, path) {
@@ -1091,12 +1190,56 @@ export async function apply(ctx: Context, config: Config) {
       if (!agent) throw new Error(say('use.notLoaded'));
       return (await useConfig(agent, id)).text;
     },
+    async setPluginEnabled(name, enabled) {
+      if (!(await readLocalPlugins()).some(plugin => plugin.name === name)) throw new Error(say('uninstall.pick'));
+      const manager = ctx.get('pluginManager');
+      if (!manager) throw new Error(say('install.noManager'));
+      const result = await manager.setBundleEnabled(name, enabled);
+      if (result.error || ['failed', 'cancelled', 'overridden'].includes(result.application)) throw new Error(installFailureMessage(result));
+      return say(result.application === 'restart-required' ? 'enabled.restart' : enabled ? 'enabled.on' : 'enabled.off');
+    },
+    async withdraw(teamId, id) {
+      const [{ configs }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      const item = configs.find(c => c.id === id && (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp'));
+      // The route also deletes for an admin; the panel only ever withdraws what the member shared.
+      if (!item || !item.assetOwnerId || item.assetOwnerId !== profile.id) throw new Error(say('withdraw.notMine'));
+      await client.withdraw(teamId, id);
+      try { await configSync.sync(); } catch (error) { ctx.logger.warn('Could not sync after withdrawing %s: %s', id, (error as Error).message); }
+      return say('withdraw.done');
+    },
+    async uninstallPlugin(teamId, id, name) {
+      const local = (await readLocalPlugins()).find(plugin => plugin.name === name);
+      const team = teamId && id ? client.current()?.teams.find(t => t.teamId === teamId) : undefined;
+      const item = team?.configs.find(c => c.id === id && c.kind === 'plugin');
+      // A team plugin's record goes only with its own package; anything else must be a bundle in this profile.
+      if (teamId && id && item?.kind === 'plugin' && item.data.package !== name) throw new Error(say('uninstall.pick'));
+      if (!local && !(teamId && id)) throw new Error(say('uninstall.pick'));
+      let restart = false;
+      if (local) {
+        const manager = ctx.get('pluginManager');
+        if (!manager) throw new Error(say('install.noManager'));
+        const removed = await manager.removeBundle(name);
+        if (removed.error || ['failed', 'cancelled', 'overridden'].includes(removed.application)) throw new Error(installFailureMessage(removed));
+        restart = removed.application === 'restart-required';
+        for (const spec of [...restartRequired]) if (spec.startsWith(`${name}@`)) restartRequired.delete(spec);
+      }
+      if (teamId && id && (item || !local)) await client.setHere(teamId, id, null);
+      // The bundle is gone either way; a sync that fails now is retried by the next one, not reported as this failing.
+      try { await configSync.sync(); } catch (error) { ctx.logger.warn('Could not sync after uninstalling %s: %s', name, (error as Error).message); }
+      return say(restart ? 'uninstall.restart' : 'uninstall.done');
+    },
     async install(id, version) {
       const item = pinnedPlugin(client.current(), id,version);
       if (!item || item.kind !== 'plugin') throw new Error(say('install.pick'));
       // The member confirmed this exact version; a sync since then may have changed the pin.
       if (item.data.version !== version) throw new Error(say('install.pinChanged'));
       return installPlugin(item);
+    },
+    async replacePlugin(id, version) {
+      const item = pinnedPlugin(client.current(), id, version);
+      if (!item || item.kind !== 'plugin') throw new Error(say('install.pick'));
+      if (item.data.version !== version) throw new Error(say('install.pinChanged'));
+      return installPlugin(item, undefined, true);
     },
   };
   // An artifact the panel shows, served by this DSH's web server (src/team-api.ts), where there is one.
@@ -1158,7 +1301,7 @@ export async function apply(ctx: Context, config: Config) {
     });
     child.effect(() => child.commands.register({
       name: 'teamwork', description: 'Team sign-in, configuration sync and model selection',
-      input: { hint: 'login | authorize <code> | pin reset | sync | status | session [check] | continue <instruction> | cancel | retry [confirm] | list | tools | plugins [presetId] | info [id] | new <id> | use <id> | install <id> confirm | logout' },
+      input: { hint: 'login | authorize <code> | pin reset | sync | status | session [check] | continue <instruction> | cancel | retry [confirm] | list | tools | plugins | info [id] | new <id> | use <id> | install <id> confirm | logout' },
       handler: async ({ agent, rawInput }) => {
         const [action, requestedId, confirmation] = rawInput.trim().split(/\s+/);
         const [id,pinVersion]=requestedId?.split('@') ?? [];
@@ -1209,16 +1352,12 @@ export async function apply(ctx: Context, config: Config) {
             });
             return {kind:'success',text:['Tools visible to this session (a declared source is not a verified runtime owner):',...rows,rows.length?'':'No tools visible'].filter(Boolean).join('\n')};
           }
-          if (action === 'plugins') {
-            if (id && item?.kind !== 'preset') throw new Error('Choose a team preset ID');
-            const preset = item?.kind==='preset' ? {teamId:team!.teamId,pluginDependencies:item.data.pluginDependencies} as PresetContext : undefined;
-            return {kind:'success',text:(await plugins(preset)).map(p=>p.text).join('\n') || 'No plugin dependencies.'};
-          }
+          if (action === 'plugins') return {kind:'success',text:(await plugins()).map(p=>p.text).join('\n') || 'No team plugins.'};
           if (action === 'info') {
-            if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) + '\n' + (await plugins(active)).map(p=>p.text).join('\n') : 'This session has no team preset. Run /teamwork info <presetId> for details.'}; }
+            if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) : 'This session has no team preset. Run /teamwork info <presetId> for details.'}; }
             if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
             const info: PresetContext = {teamId:team!.teamId,id:item.id,name:item.name,version:item.version,description:'',instructions:'',outputDescription:'',requiredTools:[],optionalTools:[],...item.data};
-            return {kind:'success',text:detail(agent,info,true) + '\n' + (await plugins(info)).map(p=>p.text).join('\n') + '\nTools are checked for the current session, again after switching and before every request.'};
+            return {kind:'success',text:detail(agent,info,true) + '\nTools are checked for the current session, again after switching and before every request.'};
           }
           if (action === 'new') {
             if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
@@ -1240,7 +1379,7 @@ export async function apply(ctx: Context, config: Config) {
             }
             if (pendingInstalls.get(String(agent.id)) !== `${client.sessionRevision()}:${JSON.stringify(item)}`) throw new Error('Read the install note for the current plugin version first, then confirm the install');
             pendingInstalls.delete(String(agent.id));
-            return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork plugins or /teamwork info to check dependencies and tools again.' };
+            return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork plugins or /teamwork info to check plugins and tools again.' };
           }
           return { kind: 'success', text: snapshot ? snapshot.teams.flatMap(t => t.configs.map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${t.teamName}`)).join('\n') || 'No team configuration' : 'Not synced yet. Run /teamwork login to start.' };
         } catch (error) { return { kind: 'error', text: (error as Error).message }; }

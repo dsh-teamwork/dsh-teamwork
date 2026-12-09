@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bundledSkills, parseSkill, registerBundledSkills, SKILLS_DIR } from '../src/bundled-skills.js';
+import { bundledSkills, frontMatterField, parseSkill, registerBundledSkills, SKILLS_DIR } from '../src/bundled-skills.js';
 
 // Each skill's check.mjs runs the checks block of the template the page runs, so the agent's check and the page's agree.
 const check = (skill: string, folder: string) => {
@@ -120,5 +120,24 @@ describe('teamwork-research', () => {
     ] });
     writeFileSync(join(dir, 'report.js'), 'window.REPORT = {');
     expect(check('teamwork-research', dir).issues[0]).toMatch(/^report\.js does not run/);
+  });
+});
+
+// The server reads the same forms (TestSkillFrontMatterForms in the platform's server/internal/team/skills_test.go).
+describe('a SKILL.md front matter written for another harness', () => {
+  const front = (description: string) => `name: notes\ndescription:${description}\nlicense: MIT`;
+  it.each([
+    ['plain', ' Write notes.', 'Write notes.'],
+    ['quoted', ' "Write: notes."', 'Write: notes.'],
+    ['run on', ' Write notes\n  from the merged\n  pull requests.', 'Write notes from the merged pull requests.'],
+    ['folded', ' >\n  Write notes\n  from pull requests.\n', 'Write notes from pull requests.'],
+    ['folded, stripped', ' >-\n  Write notes.\n\n  Then stop.', 'Write notes.\nThen stop.'],
+    ['literal', ' |\n  Write notes.\n  Then stop.', 'Write notes.\nThen stop.'],
+    ['an empty block', ' >', ''],
+  ])('reads a %s description', (_, description, want) => {
+    expect(frontMatterField(front(description), 'description')).toBe(want);
+  });
+  it('takes a folded description as the skill\'s', () => {
+    expect(parseSkill(`---\n${front(' >\n  Write notes.')}\n---\nBody`)).toMatchObject({ name: 'notes', description: 'Write notes.', content: 'Body' });
   });
 });

@@ -36,10 +36,10 @@ export function apply(ctx) {
       assert.equal(missing.result.kind,'error');assert.match(missing.result.text,/Required tools are missing/);
       assert.equal(ctx.agentPresets.serviceFor(fresh,'teamworkPreset').version,2,'Failed selection must leave existing preset intact');
       const tools=await execute('/teamwork tools');assert.equal(tools.result.kind,'success');assert.match(tools.result.text,/Tools visible to this session/);
-      preset.version=4;preset.data.requiredTools=[];preset.data.pluginDependencies=[{pluginConfigId:'fixture',version:'1.0.0'}];await save();
-      const dependencies=await execute('/teamwork plugins review');assert.equal(dependencies.result.kind,'success');assert.match(dependencies.result.text,/not installed/);assert.match(dependencies.result.text,/teamwork install fixture/);
-      const blockedDependency=await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal);assert.equal(blockedDependency.result.kind,'error');assert.match(blockedDependency.result.text,/not installed/);
-      snapshot.configs[1].data.version='2.0.0';await save();assert.match((await execute('/teamwork plugins review')).result.text,/missing from the catalog or its version changed/);
+      // A preset depends on no plugin (platform ADR 0105): the team's plugins are listed on their own, and none blocks a preset.
+      preset.version=4;preset.data.requiredTools=[];await save();
+      const teamPlugins=await execute('/teamwork plugins');assert.equal(teamPlugins.result.kind,'success');assert.match(teamPlugins.result.text,/not installed/);assert.match(teamPlugins.result.text,/teamwork install fixture/);
+      assert.equal((await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal)).result.kind,'success');
       // The session runs on a team model it chose itself; a preset never chose one for it.
       snapshot.configs.push({id:'m1',kind:'model',modelId:'m1', name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
       assert.equal((await execute('/teamwork use m1')).result.kind,'success');

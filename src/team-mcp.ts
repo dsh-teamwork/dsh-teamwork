@@ -8,18 +8,24 @@
  * A server's credentials are bound to where they go: the origin and the header names of the version they were
  * entered for, kept in `teamwork-mcp.json` beside the cache. A later version that changes either is held, and not
  * registered, until the member confirms it on this computer, so an author's new version cannot send every
- * follower's key to a new address.
+ * follower's key to a new address. The same record names every reference a server here has had, so its values leave
+ * DSH's store when it leaves this computer.
  */
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Snapshot, TeamConfig } from './client.js';
-import type { McpState } from './panel.js';
+import type { McpState, PanelLocalMcp } from './panel.js';
 
 export type McpServer = Extract<TeamConfig, { kind: 'mcp' }>;
 /** What the plugin uses of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`). */
 export interface McpManager {
   register(name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }): () => void;
   list(): Array<{ name: string; status?: unknown }>;
+  /**
+   * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
+   * current snapshot; registered ones are not among them.
+   */
+  config?: { servers?: { get(): Readonly<Record<string, { transport?: string; url?: string; headers?: Readonly<Record<string, string>>; command?: string; args?: readonly string[] }>> | undefined } };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
@@ -27,8 +33,11 @@ export interface Credentials {
   set(ref: string, value: string): Promise<void>;
   unset(ref: string): Promise<void>;
 }
-/** Where a server's credentials were entered for: its origin and the names of the headers that carry them. */
-interface Binding { origin: string; headers: string[] }
+/**
+ * Where a server's credentials were entered for: its origin and the names of the headers that carry them; and every
+ * reference it has had here, whose values are deleted when it is uninstalled (absent in a record from before).
+ */
+interface Binding { origin: string; headers: string[]; refs?: string[] }
 export const mcpBindingsFile = (cachePath: string) => join(dirname(cachePath), 'teamwork-mcp.json');
 const REFERENCE = /\$\{credential:([^}]*)\}/g;
 
@@ -51,7 +60,13 @@ export function namespacedHeaders(teamId: string, configId: string, headers: Rec
 /** Where a version sends its credentials: its origin and the headers that carry one, in order. */
 export function bindingOf(server: McpServer): Binding {
   const headers = Object.entries(server.data.headers).filter(([, value]) => value.match(REFERENCE)).map(([name]) => name.toLowerCase()).sort();
-  return { origin: new URL(server.data.url).origin, headers };
+  return { origin: new URL(server.data.url).origin, headers, refs: server.data.credentials.map((c) => c.ref) };
+}
+/** A server's runtime status from DSH's MCP manager, as the page words it; reconnecting reads as connecting. */
+function localState(status: unknown): PanelLocalMcp['state'] {
+  const state = (status as { state?: string } | undefined)?.state;
+  return state === 'connected' || state === 'disabled' || state === 'failed' || state === 'waiting-credentials' ? state
+    : state === 'connecting' || state === 'reconnecting' ? 'connecting' : 'closed';
 }
 const same = (a: Binding, b: Binding) => a.origin === b.origin && a.headers.join('\n') === b.headers.join('\n');
 const describeBinding = (b: Binding) => `${b.origin}${b.headers.length ? ` (${b.headers.join(', ')})` : ''}`;
@@ -83,6 +98,31 @@ export class TeamMcp {
     return this.background();
   }
 
+  /**
+   * The MCP servers on this computer, each with its state: those configured in DSH's own MCP settings, the member's
+   * own, then those installed here from a team, which name their team. A server another plugin registers is not
+   * among them. Nothing is read while DSH has no MCP manager.
+   */
+  local(): PanelLocalMcp[] {
+    const manager = this.manager;
+    if (!manager) return [];
+    const states = new Map(manager.list().map(view => [view.name, view.status]));
+    const own = Object.entries(manager.config?.servers?.get() ?? {}).map(([name, entry]): PanelLocalMcp => ({
+      name,
+      transport: entry.transport === 'stdio' ? 'stdio' : 'streamable-http',
+      url: entry.url ?? '',
+      headers: { ...entry.headers },
+      command: [entry.command ?? '', ...(entry.args ?? [])].filter(Boolean).join(' '),
+      state: localState(states.get(name)),
+    }));
+    // A team server registers only once its credentials are in and its address confirmed; until then it waits on them.
+    const team = [...this.servers].map(([key, { teamId, server }]): PanelLocalMcp => ({
+      name: server.data.serverName, transport: 'streamable-http', url: server.data.url, headers: {}, command: '',
+      state: this.registered.has(key) ? localState(states.get(server.data.serverName)) : 'waiting-credentials', team: teamId,
+    }));
+    return [...own, ...team];
+  }
+
   /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
   apply(snapshot: Snapshot | undefined) {
     this.servers.clear();
@@ -105,6 +145,8 @@ export class TeamMcp {
     const now = bindingOf(entry.server);
     const credentials = await Promise.all(entry.server.data.credentials.map(async (c) => ({
       ref: c.ref, label: c.label, help: c.help ?? '',
+      use: Object.entries(entry.server.data.headers).filter(([, value]) => value.includes(`\${credential:${c.ref}}`))
+        .map(([name, value]) => `${name}: ${value.replace(REFERENCE, (_, ref: string) => ref === c.ref ? '{value}' : `<${ref}>`)}`),
       configured: (await this.credentials?.describe(credentialName(teamId, configId, c.ref)).catch(() => undefined))?.configured ?? false,
     })));
     return {
@@ -150,8 +192,12 @@ export class TeamMcp {
     const wanted = new Map<string, McpServer>();
     // DSH knows a server by its name, so a second installed server of the same name, another team's, is not registered.
     const names = new Map<string, string>();
+    let changed = false;
     for (const [key, { teamId, server }] of this.servers) {
       const bound = bindings[key];
+      // Every reference a version here names is remembered, so uninstalling deletes its value whichever it was.
+      const refs = server.data.credentials.map((c) => c.ref).filter((ref) => !bound?.refs?.includes(ref));
+      if (bound && refs.length) { bound.refs = [...bound.refs ?? [], ...refs]; changed = true; }
       // The first version installed here binds where its credentials go; a later one that moves them waits.
       if (!bound) await this.bind(key, bindingOf(server));
       else if (!same(bound, bindingOf(server))) continue;
@@ -164,6 +210,19 @@ export class TeamMcp {
       wanted.set(key, server);
     }
     for (const [key, entry] of this.registered) if (wanted.get(key)?.version !== entry.version) { entry.dispose(); this.registered.delete(key); }
+    // A server no longer installed here, uninstalled, withdrawn or out of a team the member left, takes its values out
+    // of DSH's store and gives up its binding. Only a synced snapshot says so, and only with the store here to delete
+    // from: signed out, or before DSH's store arrives, everything stays.
+    if (this.synced && this.credentials) {
+      for (const [key, bound] of Object.entries(bindings)) {
+        if (this.servers.has(key)) continue;
+        const [teamId, configId] = key.split('/') as [string, string];
+        for (const ref of bound.refs ?? []) await this.credentials.unset(credentialName(teamId, configId, ref));
+        delete bindings[key];
+        changed = true;
+      }
+    }
+    if (changed) await this.save();
     if (!this.manager) return;
     for (const [key, server] of wanted) {
       if (this.registered.has(key)) continue;
@@ -175,11 +234,6 @@ export class TeamMcp {
         this.warn(`Could not register the team MCP server ${server.name}: ${(error as Error).message}`);
       }
     }
-    // A server no longer installed here gives up its binding; its stored values stay until the member deletes them.
-    if (!this.synced) return;
-    let changed = false;
-    for (const key of Object.keys(bindings)) if (!this.servers.has(key)) { delete bindings[key]; changed = true; }
-    if (changed) await this.save();
   }
 
   private async load() {

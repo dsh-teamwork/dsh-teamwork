@@ -211,12 +211,13 @@ export async function connect(p: Paths, server: string, teams: Team[], apply: bo
     await copyFile(configPath(p), backupPath(p));
   }
   // The manifest is written first, so a failure part-way leaves a record that lets disconnect undo it.
+  // What `skill install` and `mcp install` recorded before stays recorded, so uninstall and disconnect still find it.
   const next: Manifest = {
+    ...manifest,
     providers: [...new Set([...manifest.providers, ...teams.map((t) => providerKey(t.id))])],
-    // A file it makes is its own to delete again, whatever an earlier connect found.
-    created: before ? manifest.providers.length > 0 && manifest.created : true,
+    // A file it makes is its own to delete again, whatever an earlier connect found; so is one `mcp install` made.
+    created: before ? (manifest.providers.length > 0 || (manifest.mcp ?? []).length > 0) && manifest.created : true,
     skill: true,
-    skills: manifest.skills ?? [],
   };
   await writePrivate(manifestPath(p), JSON.stringify(next), p.home);
   if (configChanged) await writeConfig(p, config);
@@ -348,7 +349,10 @@ export async function installMcp(p: Paths, item: { configId: string; teamId: str
 /** Removes a team MCP server installed into OpenCode, by its key there or its configuration's id. */
 export async function uninstallMcp(p: Paths, which: string): Promise<Change> {
   const manifest = await readManifest(p);
-  const server = (manifest.mcp ?? []).find((m) => m.key === which || m.configId === which);
+  // By its key in opencode.json, its configuration id, or the server's own name, the key without `teamwork-<team>-`.
+  const matching = (manifest.mcp ?? []).filter((m) => m.key === which || m.configId === which || m.key === mcpKey(m.teamId, which));
+  if (matching.length > 1) throw new CliError(`Several installed team MCP servers are named ${which}; uninstall one by its key: ${matching.map((m) => m.key).join(', ')}.`);
+  const server = matching[0];
   if (!server) throw new CliError(`No team MCP server ${which} is installed into OpenCode.`);
   const config = await readConfig(p);
   if (config) {

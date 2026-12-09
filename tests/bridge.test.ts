@@ -56,7 +56,7 @@ describe('the phone bridge', () => {
       '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/confirmMcp', 'teamwork/credential', 'teamwork/install', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uninstall', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
@@ -218,37 +218,23 @@ describe('the phone bridge', () => {
     }
   });
 
-  it('lists, installs and removes a team item on this computer as the panel does, and refuses any other keep', async () => {
-    const placed: unknown[] = [];
+  it('lists a team\u2019s items as this computer has them, and installs, removes or sets a credential for none', async () => {
+    // A paired browser reads the catalogue; changing it, and an MCP server's credentials, stay in the panel (ADR 0103).
     const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
-    const { b, sent } = bridge({ session: { ...base, catalogue: async teamId => [{ id: `${teamId}-item` } as never], place: async (...args) => { placed.push(args); } } });
+    const { b, sent } = bridge({ session: { ...base, catalogue: async teamId => [{ id: `${teamId}-item` } as never] } });
     const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });
     call('list', 'teamwork/catalogue', { teamId: 't' });
-    call('install', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'pinned', version: 2 } });
+    call('install', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'latest' } });
     call('remove', 'teamwork/uninstall', { teamId: 't', configId: 'c' });
-    call('bad', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'removed' } });
+    call('set', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'DOCS_TOKEN', value: 'secret-value' });
+    call('confirm', 'teamwork/confirmMcp', { teamId: 't', configId: 'c' });
     for (let i = 0; i < 8; i++) await tick();
     expect(sent.find(f => f.id === 'list').body).toEqual({ result: { ok: true, value: [{ id: 't-item' }] } });
-    expect(placed).toEqual([['t', 'c', { mode: 'pinned', version: 2 }], ['t', 'c', null]]);
-    expect(sent.find(f => f.id === 'bad').body).toEqual({ result: { ok: false, error: { code: 'teamwork/invalid_request' } } });
+    for (const id of ['install', 'remove', 'set', 'confirm']) expect(sent.find(f => f.id === id).body).not.toMatchObject({ result: { ok: true } });
     const old = bridge({ session: base });
     old.b.handle({ t: 'call', pairingId: 'p', id: 'list', method: 'teamwork/catalogue', body: { args: { request: { teamId: 't' } } } });
     for (let i = 0; i < 8; i++) await tick();
     expect(old.sent.find(f => f.id === 'list').status).toBe(503);
-  });
-
-  it('stores a team MCP server’s credential on this computer and never answers with its value', async () => {
-    const stored: unknown[] = [];
-    const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
-    const { b, sent } = bridge({ session: { ...base, credential: async (...args) => { stored.push(args); }, confirmMcp: async (...args) => { stored.push(['confirm', ...args]); } } });
-    const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });
-    call('set', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'DOCS_TOKEN', value: 'secret-value' });
-    call('confirm', 'teamwork/confirmMcp', { teamId: 't', configId: 'c' });
-    call('bad', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'not a ref', value: 'secret-value' });
-    for (let i = 0; i < 8; i++) await tick();
-    expect(stored).toEqual([['t', 'c', 'DOCS_TOKEN', 'secret-value'], ['confirm', 't', 'c']]);
-    expect(sent.find(f => f.id === 'set').body).toEqual({ result: { ok: true, value: null } });
-    expect(JSON.stringify(sent)).not.toContain('secret-value');
   });
 
   it('checks desktop admission before invoking session configuration operations', async () => {

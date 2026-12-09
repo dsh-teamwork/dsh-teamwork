@@ -42,6 +42,9 @@ gitignored `.dsh-home/` (as `DSH_HOME`, so `~/.dsh` is untouched), watch-builds 
 with `dsh-hmr` reloading it, and boots `dsh web`; arguments after `pnpm dev` reach
 `dsh web`. Put local overrides such as `apiEndpoint` in the gitignored
 `cordis.local.patch.yml`, which outranks the generated `.dsh-home/cordis.patch.yml`.
+That host keeps its cache beside the home (`.dsh-home/teamwork-cache.json`), so
+`pnpm dev` links `.dsh-home/dsh-teamwork/cache.sock` to its socket, and the
+Teamwork CLI's `teamwork dsh` reaches it with `DSH_HOME` set to `.dsh-home`.
 `DSH_CLI` selects a specific host. `pnpm dev:reset` deletes the dev home, including
 its sign-in cache. On exit the browser bundle is rebuilt without source maps.
 

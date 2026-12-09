@@ -8,6 +8,110 @@
   restored or deleted for good from **Archived** or from the item itself;
   nothing expires after 30 days any more. Loops are archived the same way.
   Needs a server with platform ADR 0102.
+- **Row-shaped team cards.** Every resource page shows the team's entries as
+  compact cards: name and tags, two lines of description, one line of facts,
+  the one action that matters now and a **…** menu with the rest.
+- **Your local resources are a table.** Local presets, plugins, skills and MCP
+  servers list one row each: name, identifier or address, status, actions.
+- **Sharing is one confirmation.** Sharing a skill, plugin or MCP server no
+  longer asks which entry to update or for a name, description, headers or
+  credential labels: one you shared before is updated as it is, and a new one
+  takes its own.
+- **What you install shows at once under this DSH's own.** A team skill or MCP
+  server you install appears in **Your local skills** or **Local MCP servers**
+  straight away, marked **From the team**.
+- **MCP servers share from this DSH only.** The **Share an MCP server** paste
+  box is gone; share one of your own from its row in **Local MCP servers**.
+- **Fetched skills stay out of the local list.** A skill the `skills` CLI
+  installed from a public source, such as `find-skills`, is no longer listed
+  for sharing.
+- **The MCP servers page lists this DSH's own servers.** **Local MCP
+  servers** shows each server in DSH's MCP settings, whether it is connected
+  and whether you shared it, and shares or updates a remote one from its row
+  without pasting its configuration; its secrets are taken out first, as
+  before. A local (stdio) server is listed but cannot be shared.
+- **`teamwork mcp uninstall` takes the server's own name** (`team-docs`), as
+  well as its key in `opencode.json` or its id; `teamwork mcp list` shows it first.
+- **MCP credentials are easier to get right.** The **Credentials** dialog
+  shows each credential once, says which header it is sent in (so you enter
+  the token without `Bearer `), and keeps its buttons on one line. Sharing a
+  server from a pasted configuration saves the token you pasted on this DSH,
+  and uninstalling a server deletes the credentials you entered for it here.
+- **Cards stay where they are.** Installing or uninstalling no longer moves a
+  card while the page is open, and a card whose new version this DSH has not
+  synced yet says so (`v1, updating to v2`) and syncs at once.
+- A local preset that cannot be shared now says why in your language.
+- **Skills written for other harnesses share as they are.** A `SKILL.md`
+  whose `description` is a folded (`>`) or literal (`|`) block, or runs on
+  over indented lines, is read whole, where the panel used to show only `>`
+  and the server refused it.
+- **Stay on a version.** A card installed here offers **Stay on vN**, which
+  holds this DSH at that version until you choose **Follow latest**.
+- **Sharing says what it installed.** Sharing something new says it is now on
+  this DSH, following its latest version; it no longer claims installing
+  still waits for a confirmation.
+- **A read-only team preset now starts its session read-only in DSH Web.** DSH
+  Web records the composer's sandbox mode as it creates every session, and the
+  plugin took that for the member's own choice, so a session from a read-only
+  preset such as Team knowledge Q&A ran with workspace write. Only a mode in a
+  session that has already had a turn, a fork, is now kept.
+- **`teamwork connect` no longer forgets team MCP servers installed before
+  it.** `teamwork mcp list` and `mcp uninstall` lost them after a `connect`, and
+  `disconnect` left their entries in `opencode.json`.
+
+- **The Plugins page shows the whole team and everything on this DSH.** **Team
+  plugins** is a grid of cards of every plugin the team shares, recommended
+  first, marked **On this DSH** where this profile has it, with **Install
+  here** (one confirmation now records and installs it) and **Uninstall**,
+  which now removes the package from this DSH profile; it used to drop only
+  the install record and leave the plugin running. **Use team version**
+  replaces another local version of a colleague's plugin with the team's,
+  after you confirm. A plugin you shared says **Shared by you** and can be
+  **withdrawn** from the panel. **Local plugins** lists every plugin in this
+  profile and whether it is in the team, with a switch to turn it on or off,
+  **Share to team**, **Update in team** when your local version is newer,
+  **Share again** after a withdrawal, and **Uninstall**. A plugin you shared
+  is no longer offered for sharing again, and the per-row "Managed in DSH's
+  plugin manager" note is gone.
+- **Presets, skills and MCP servers share the plugin page's layout.** Each
+  page is a grid of cards of everything the team shares of that kind, yours
+  included and marked **Shared by you** with **Withdraw**, recommended first,
+  each saying at its foot what this DSH has: **Install here**, **Follow
+  latest** and **Uninstall** on every card, **Start a session** and
+  **Details** on a preset, and **Credentials** on an MCP server, which opens
+  its credentials and a held version's confirmation. Your local presets and
+  skills say whether you shared one of their name and offer **Update in
+  team** or **Share again** where you did. The separate "More from the team"
+  list is gone, and the team assistant is the presets grid's first card
+  instead of a banner with example questions above it.
+- **Search is in the page header.** The presets, plugins, skills and MCP
+  server pages search from the header, as shared pages do.
+
+- **A team preset depends on no plugin, skill or MCP server** (platform ADR
+  0105): it is a prompt and the tools it asks for, over your own DSH. A preset
+  no longer waits on a plugin, its details list none, the phone's preset list
+  no longer sends `dependencies` or the `missing_plugins` block, and
+  `/teamwork plugins` takes no preset: it lists the team's plugins on this DSH.
+  Install plugins, skills and MCP servers on their own pages.
+
+- The panel gives **Presets**, **Plugins**, **Skills** and **MCP servers** a
+  page each, in that order, in place of one page with tabs. Nothing but the
+  team assistant reaches this DSH until you install it here. Share a skill
+  from DSH's skills folder (`~/.agents/skills`) or a remote MCP server pasted
+  from another agent's configuration from their pages; a secret in a pasted
+  header is taken out in the panel and never sent. The **MCP servers** entry
+  shows a dot while an installed server waits for a credential or a
+  confirmation. `teamwork_share_preset` no longer returns a console link: the
+  web console's Workspace catalogue is gone, and admins manage the catalogue
+  on its four Team management pages. A computer's settings in My DSH only read
+  what it has installed: the relay no longer accepts installing, removing,
+  or setting or confirming an MCP server's credential from a browser or a
+  phone.
+
+- Plugins, skills and MCP servers show their own icons in the panel, as the
+  server read them from their source: a plugin's package (else the icon DSH
+  read from the installed one), a skill's folder, an MCP server's own answer
+  or its site.
 
 - **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
   `teamwork dsh`, in the Teamwork CLI. Install it with

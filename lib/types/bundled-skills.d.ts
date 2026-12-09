@@ -19,5 +19,11 @@ export declare function parseSkill(text: string): {
     description: string;
     content: string;
 };
+/**
+ * A value in a SKILL.md's front matter, as the server reads it (`frontMatterField` in the platform's
+ * `server/internal/team/skills.go`): a plain or quoted scalar, which may run on over indented lines, or a folded (`>`)
+ * or literal (`|`) block, the forms skills written for other harnesses use.
+ */
+export declare function frontMatterField(front: string, key: string): string;
 export declare function registerBundledSkills(ctx: Context): void;
 //# sourceMappingURL=bundled-skills.d.ts.map

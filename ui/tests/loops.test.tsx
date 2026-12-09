@@ -13,7 +13,7 @@ vi.mock('../../src/web/api.js', () => ({ api: { team: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const me = { id: 'me', name: 'Ada', handle: 'ada', image: null };
 const kim = { id: 'kim', name: 'Kim', handle: 'kim', image: null };
-const summary: Summary = { id: 'l1', audience: 'members', kind: 'ask', title: 'Check the proposal', state: 'pending', owner: kim, role: 'responder', myState: 'pending', progress: { replied: 0, total: 1 }, updatedAt: '2026-12-08T10:00:00Z', snoozedUntil: null, dueAt: null, brief: null };
+const summary: Summary = { id: 'l1', audience: 'members', kind: 'ask', title: 'Check the proposal', state: 'pending', owner: kim, role: 'responder', myState: 'pending', progress: { replied: 0, total: 1 }, updatedAt: '2026-12-08T10:00:00Z', snoozedUntil: null, dueAt: null };
 const state = { server: 'https://example.com', authRevision: 1, teams: [{ id: 'a', role: 'admin' }] } as PanelState;
 let detail: Record<string, unknown>;
 let root: ReturnType<typeof createRoot>;
@@ -50,7 +50,7 @@ test('uses full tab counts including zero and shows the searchable people rail',
   await mount();
   expect(document.querySelector('#loop-actions button')?.textContent).toBe('New loop');
   expect(document.querySelector('.twlp button')?.textContent).not.toBe('New loop');
-  expect([...document.querySelectorAll('[role=tab]')].map(x => x.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'All in the team104', 'Archived']);
+  expect([...document.querySelectorAll('[role=tab]')].map(x => x.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'Archived']);
   await input('Find by name or @handle', '@kim');
   expect(document.querySelector('[aria-label="Start a loop with Kim"]')).toBeTruthy();
   await click('Opened by me0');
@@ -93,7 +93,7 @@ test('opens the thread in place and requires review and explicit confirmation be
 });
 test('keeps separate reply and decline buffers and preserves text on failure', async () => {
   await mount(); await click('Check the proposal');
-  await input('Reply', 'My reply draft'); await click('Hand over or decline'); await click('Decline'); await input('Decline', 'Cannot take this on'); await click('Reply');
+  await input('Reply', 'My reply draft'); await click('Decline'); await input('Decline', 'Cannot take this on'); await click('Reply');
   expect(document.querySelector<HTMLTextAreaElement>('textarea')?.value).toBe('My reply draft');
   const original = vi.mocked(api.team).getMockImplementation()!;
   vi.mocked(api.team).mockImplementation(async (...args) => { if (args[0] === 'POST') throw new Error('Unavailable'); return original(...args); });
@@ -137,15 +137,20 @@ test('new loop stays unsent until its preview is explicitly confirmed', async ()
   await mount(); await click('New loop'); await input('Describe your request', 'Please review this.');
   await click('To: Who is this for?');
   const checkbox = [...document.querySelectorAll<HTMLInputElement>('[role=dialog] input[type=checkbox]')][1];
-  await act(async () => checkbox.click()); await click('Done'); await click('Preview request');
+  await act(async () => checkbox.click()); await click('Done'); await click('Edit request details'); await click('Preview sending');
   expect(api.team).not.toHaveBeenCalledWith('POST', 'teams/a/loops', expect.anything());
   await click('Confirm and send');
   expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/loops', { body: { kind: 'ask', title: 'Please review this.', body: 'Please review this.', to: ['kim'], everyone: false, dueAt: null } });
 });
 
+/** Opens a home row by its title, which follows its owner's avatar. */
+async function openRow(title: string) {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.twlp-home-title')].find(b => b.textContent?.includes(title));
+  expect(button, title).toBeTruthy(); await act(async () => button!.click());
+}
 async function mountHome(onOpen = vi.fn(), assistant?: (prompt?: string) => void) {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-  await act(async () => root.render(<Words.Provider value={words('en')}><HomeCollaboration team="a" onOpen={onOpen} assistant={assistant} /></Words.Provider>));
+  await act(async () => root.render(<Words.Provider value={words('en')}><HomeCollaboration team="a" server="https://teamwork.example" onOpen={onOpen} assistant={assistant} /></Words.Provider>));
   return onOpen;
 }
 test('home reads only personal mine, waiting and draft routes, including for an ordinary member', async () => {
@@ -158,7 +163,7 @@ test('home reads only personal mine, waiting and draft routes, including for an 
   expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(document.querySelector('tbody tr')?.textContent).toContain('My loops');
   expect(document.querySelector('tbody tr')?.textContent).toContain('Loops to finish');
-  await click('Check the proposal'); expect(onOpen).toHaveBeenCalledWith({ kind: 'loop', id: 'l1' });
+  await openRow('Check the proposal'); expect(onOpen).toHaveBeenCalledWith({ kind: 'loop', id: 'l1' });
 });
 test('home merges reply drafts into their request row and opens the private draft directly', async () => {
   const original = vi.mocked(api.team).getMockImplementation()!;
@@ -166,7 +171,7 @@ test('home merges reply drafts into their request row and opens the private draf
   const onOpen = await mountHome();
   expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
   expect(document.querySelector('tbody tr')?.textContent).toContain('Drafted by your agent');
-  await click('Check the proposal'); expect(onOpen).toHaveBeenCalledWith({ kind: 'draft', id: 'reply1' });
+  await openRow('Check the proposal'); expect(onOpen).toHaveBeenCalledWith({ kind: 'draft', id: 'reply1' });
 });
 test('home uses the web ordering and a combined ten-row limit without separate counters', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path, options) => {

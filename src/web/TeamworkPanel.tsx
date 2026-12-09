@@ -1,37 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import {
-  Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel, ProviderMark,
-  EntityRow, DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, SectionTitle, StepMark, UIRoot, type IconName, type Tone,
-} from '@dsh-teamwork/ui';
+import { Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, DetailHeader, DetailSection, Disclosure, EmptyState, EntityRow, ErrorState, Field, Icon, type IconName, Input, Item, ItemBody, NavItem, NavSubItem, Notice, PageHeader, Panel, ProviderMark, SectionTitle, Select, SettingRow, Shell, Skeleton, StatusNotice, StepMark, Switch, Table, TableRow, Tabs, Toast, type Tone, Tooltip, UIRoot } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
-import { Agent, ago, Byline, open, personName, useRead, type AgentEntry } from './common.js';
+import { ActionMenu, Agent, ago, Byline, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { SidebarSettings } from './SidebarSettings.js';
+import { credentialsFor, serverName, withoutSecrets } from './mcp-template.js';
 
+/** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
+const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, { id: 'plugins', icon: 'plugin' }, { id: 'skills', icon: 'skill' }, { id: 'mcp', icon: 'mcp' }];
+const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
-type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
+type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices' | 'sidebar';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
 const REFRESH_MS = 5000;
 const SUMMARY_MS = 30000;
 // Restore browsing context when DSH unmounts the panel to show a conversation.
-const views = new Map<string, { team: string; tab: Tab; query: string; page: Page; section: Section; knowledgeView: KnowledgeView; artifactView: ArtifactView }>();
+const views = new Map<string, { team: string; query: string; page: Page; section: Section; knowledgeView: KnowledgeView; artifactView: ArtifactView }>();
 
 const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   ready: ['plugin.ready', 'success'],
@@ -41,7 +42,6 @@ const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   failed: ['plugin.failed', 'danger'],
   pending: ['plugin.pending', 'warning'],
   unknown: ['plugin.unknown', 'neutral'],
-  'catalog-changed': ['plugin.catalogChanged', 'warning'],
 };
 const toolText: Record<ToolState, [PanelMessage, Tone]> = {
   available: ['tool.available', 'success'],
@@ -52,7 +52,6 @@ const toolText: Record<ToolState, [PanelMessage, Tone]> = {
 
 const host = (server: string) => server.replace(/^https?:\/\//, '');
 const missingTools = (preset: PanelPreset) => preset.tools.filter((t) => t.required && (t.state === 'missing' || t.state === 'unknown'));
-const pluginsNotReady = (preset: PanelPreset) => preset.plugins.filter((p) => p.state !== 'ready');
 const role = (t: Translate, value: 'admin' | 'member') => t(value === 'admin' ? 'common.admin' : 'common.member');
 
 /** An error's words for the member: the host words its own; a request that never reached it is worded here. */
@@ -236,7 +235,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   };
   const [creatingSpace, setCreatingSpace] = useState<{ team: string; server: string }>();
   const [knowledgeRevision, setKnowledgeRevision] = useState(0);
-  const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
   const [loopActions, setLoopActions] = useState<HTMLDivElement | null>(null);
   const [loopEntry, setLoopEntry] = useState<{ team: string; view: LoopView }>();
@@ -253,6 +251,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
   const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
     .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
+  // An installed team MCP server waiting on the member here, for a credential or to confirm where a version sends it:
+  // the one thing in the catalogue that needs the member to act, so its page's entry carries the amber dot.
+  const [catalog] = useRead(() => team ? api.catalog(team) : Promise.resolve([]), [team, state?.server, state?.authRevision, state?.sync.running]);
+  const mcpWaiting = Array.isArray(catalog) && catalog.some(i => i.kind === 'mcp' && i.installed && (i.mcp?.held || i.mcp?.credentials.some(c => !c.configured)));
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -260,8 +262,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const identity = useRef<string>();
   const restoringKnowledge = useRef<{ team: string; view: KnowledgeView }>();
   const touched = useRef(false);
-  const browsing = useRef({ team, tab, query });
-  browsing.current = { team, tab, query };
+  const browsing = useRef({ team, query });
+  browsing.current = { team, query };
   const latest = useRef(state);
   latest.current = state;
 
@@ -287,7 +289,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         return;
       }
       const view = views.get(key);
-      setTab(view?.tab ?? 'presets'); setQuery(view?.query ?? '');
+      setQuery(view?.query ?? '');
       let saved: string | null = null;
       try { saved = localStorage.getItem(key); } catch { /* Storage may be unavailable in embedded clients. */ }
       saved ??= view?.team ?? null;
@@ -305,8 +307,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   }, [authenticated, server, profileAttempt]);
 
   useEffect(() => {
-    if (profile && identity.current) views.set(identity.current, { team, tab, query, page, section, knowledgeView, artifactView });
-  }, [profile, team, tab, query, page, section, knowledgeView, artifactView]);
+    if (profile && identity.current) views.set(identity.current, { team, query, page, section, knowledgeView, artifactView });
+  }, [profile, team, query, page, section, knowledgeView, artifactView]);
 
   const navigate = (next: Page) => {
     touched.current = true;
@@ -384,7 +386,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const choosing = page === 'choose' && state.teams.length > 1;
   const shown: Page = choosing ? 'choose' : page === 'choose' ? 'home' : page;
   const pending = state.phones.filter(p => p.status === 'pending').length;
-  const manage = (next: Tab = 'presets') => { setTab(next); navigate('resources'); };
   const noTeam = <Onboarding title={t('noTeam.title')} subtitle={t('noTeam.body')}>
     <div className="twui-onboarding-start">
       <Button variant="primary" size="lg" block trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('noTeam.open')}</Button>
@@ -397,30 +398,35 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const knowledgeHere = shown === 'knowledge';
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
   const title: Record<Page, string> = {
-    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
+    presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), mcp: t('tabs.mcp'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         actions={shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
-        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
+        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} />
+          : isTab(shown) && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.label')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
-        // The web console's Workspace group, in its order: Home, Loops, Artifacts, Knowledge, Presets and plugins, My usage.
+        // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a
+        // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon="refresh" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
+          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
             signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
-          <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
+          {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
+          <hr className="twui-nav-divider" />
+          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
           onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
@@ -451,7 +457,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
-          : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
+          : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
@@ -461,7 +467,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeCollaboration assistant={askTeamAssistant} assistantAvatar={assistantPreset && <PresetAvatar avatar={assistantPreset.avatar} name={assistantPreset.name} />} assistantUnavailable={assistantUnavailable} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
+                <Agent.Provider value={agent}><HomeCollaboration server={state.server} assistant={askTeamAssistant} assistantAvatar={assistantPreset && <PresetAvatar avatar={assistantPreset.avatar} name={assistantPreset.name} />} assistantUnavailable={assistantUnavailable} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
                 <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
                 <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} open={openKnowledge} />
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
@@ -608,41 +614,20 @@ function HomeFooter({ state, budget, spent, run, openConnection }: {
 }
 
 /**
- * The browsed team's presets and plugins: those synced here, more from the team, and this computer's own to share. A
- * settings section that takes everything it shows as props, so a host's own settings page can hold it as it is.
+ * One kind of the browsed team's catalogue, as its own page: what is installed here, more from the team to install
+ * here, and this computer's own to share (plugins have their own layout, `PluginsPage`). Nothing reaches this DSH until the member installs it here; the team
+ * assistant is the one item already on it. It takes everything it shows as props, so a host's own settings page can
+ * hold it as it is.
  */
-function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: setQuery }: {
-  state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; onTab(tab: Tab): void; query: string; onQuery(query: string): void;
+function Resources({ state, team, dsh, run, tab, query }: {
+  state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; query: string;
 }) {
-  const t = useT();
-  const browsed = state.teams.find(x => x.id === team);
-  const inTeam = (item: { teamId?: string }) => item.teamId === team;
-  const matches = (item: { name: string; description?: string }) => `${item.name} ${item.description ?? ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase());
-  const presets = state.presets.filter(inTeam), plugins = state.plugins.filter(inTeam), skills = state.skills.filter(inTeam);
-  // The assistant leads the presets as its own card while nothing is searched; a search lists it with the rest.
-  const assistants = query ? [] : presets.filter(p => p.assistant);
-  const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'plugins' ? plugins : tab === 'skills' ? skills : []).filter(matches);
-  const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length },
-    { id: 'skills' as const, label: t('tabs.skills'), count: skills.length }, { id: 'mcp' as const, label: t('tabs.mcp') }];
+  const teamName = state.teams.find(x => x.id === team)?.name ?? team;
   return <>
-    <div className="twui-resource-toolbar">
-      <SegmentedTabs<Tab> label={t('tabs.label')} items={tabs} value={tab} onChange={setTab} />
-      <div className="twui-resource-toolbar-actions">
-        <Input type="search" icon="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={query} onChange={e => setQuery(e.target.value)} />
-      </div>
-    </div>
-    {tab === 'presets' && assistants.map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
-    <div className="twui-resource-list" key={`${team}:${tab}`}>
-      {tab === 'presets' && (listed as PanelPreset[]).map(p => <PresetItem key={p.id} preset={p} state={state} dsh={dsh} run={run} onInstall={() => setTab('plugins')} />)}
-      {tab === 'plugins' && (listed as PanelPlugin[]).map(p => <PluginItem key={p.id} plugin={p} run={run} />)}
-      {tab === 'skills' && (listed as PanelSkill[]).map(s => <SkillItem key={s.id} skill={s} run={run} />)}
-      {tab === 'mcp' && <McpServers key={`mcp:${team}`} team={team} query={query} run={run} />}
-      {tab !== 'mcp' && !listed.length && !(tab === 'presets' && assistants.length) && <EmptyState icon="layers" title={query ? t('empty.noMatch') : t('empty.none')}>{query ? t('empty.noMatchBody') : t('empty.noneBody')}</EmptyState>}
-    </div>
-    <MoreFromTeam key={`more:${team}:${tab}`} team={team} server={state.server} kind={tab === 'presets' ? 'preset' : tab === 'plugins' ? 'plugin' : tab === 'skills' ? 'skill' : 'mcp'} query={query} run={run}
-      synced={[...presets, ...plugins, ...skills].map(p => p.id).sort().join(',')} />
-    {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
-    {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
+    {tab === 'presets' && <PresetsPage key={`presets:${team}`} state={state} team={team} teamName={teamName} dsh={dsh} query={query} run={run} />}
+    {tab === 'plugins' && <PluginsPage key={`plugins:${team}`} team={team} teamName={teamName} server={state.server} plugins={state.plugins.filter(p => p.teamId === team)} query={query} run={run} />}
+    {tab === 'skills' && <SkillsPage key={`skills:${team}`} state={state} team={team} teamName={teamName} query={query} run={run} />}
+    {tab === 'mcp' && <McpPage key={`mcp:${team}`} team={team} teamName={teamName} server={state.server} query={query} run={run} />}
   </>;
 }
 
@@ -662,7 +647,7 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
     {recent && !recent.length && <p className="twui-muted">{t('home.updatesEmpty')}</p>}
     {!!recent?.length && <ul className="twui-home-table">
       {recent.map(config => <li key={config.id}><EntityRow
-        icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : config.kind === 'skill' ? 'fileText' : 'server'}
+        icon={config.kind === 'plugin' ? 'plugin' : config.kind === 'preset' ? 'preset' : config.kind === 'skill' ? 'skill' : 'mcp'}
         title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name} <span className="twui-subtle">v{config.version}</span></span>}
         time={ago(t, config.updatedAt)} /></li>)}
     </ul>}
@@ -1277,12 +1262,9 @@ function Budget({ budget, spent }: { budget: PanelSummary['budget']; spent: stri
 /** What stops a preset from starting a session. */
 function presetState(t: Translate, preset: PanelPreset, state: PanelState) {
   const missing = missingTools(preset);
-  const plugins = pluginsNotReady(preset);
   const list = (names: string[]) => names.join(t('list.separator'));
-  const blocked = plugins.length ? t('preset.pluginsNotReady', { plugins: list(plugins.map((p) => p.name)) })
-    : missing.length && state.session ? t('preset.toolsMissing', { tools: list(missing.map((x) => x.name)) })
-    : undefined;
-  return { missing, plugins, blocked };
+  const blocked = missing.length && state.session ? t('preset.toolsMissing', { tools: list(missing.map((x) => x.name)) }) : undefined;
+  return { missing, blocked };
 }
 
 /**
@@ -1313,11 +1295,20 @@ function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t
   const ready = !!state && !!preset && !presetState(t, preset, state).blocked;
   return useMemo<AgentEntry>(() => ({
     start: ready ? (prompt?: string) => startSession(dsh, preset!, state!, prompt) : undefined,
+    startDraft: state && team ? (prompt) => {
+      const entry = state.teams.find(entry => entry.id === team);
+      const workspace = workspaceAt(dsh, entry?.workspace);
+      dsh.uiWorkspace.startSession(workspace?.workspaceId, {
+        ...(ready ? { agentPreset: `team:${team}:${preset!.id}` } : {}),
+        prompt: `${t('loopPage.handoff.team', { name: entry?.name ?? team, id: team })}\n\n${prompt}`,
+        whenDraftExists: 'replace',
+      });
+    } : undefined,
     session(id) {
       const title = id ? sessions.get(id) : undefined;
       return title === undefined ? undefined : { title, open: () => dsh.uiWorkspace.openSession(id) };
     },
-  }), [dsh, preset, state, ready, sessions]);
+  }), [dsh, preset, state, team, ready, sessions, t]);
 }
 
 /** Every model the team provides, each row opening a session with it selected. */
@@ -1373,81 +1364,6 @@ function HomePresetCard({ preset, state, dsh }: { preset: PanelPreset; state: Pa
  * The team's assistant, ahead of the other presets: what it is for, what to ask it, and how to start; an example
  * question opens a session with it typed in.
  */
-function AssistantItem({ preset, state, dsh }: { preset: PanelPreset; state: PanelState; dsh: Host }) {
-  const t = useT();
-  const { blocked } = presetState(t, preset, state);
-  return (
-    <div className="twui-featured">
-      <Item
-        media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
-        title={<>{preset.name}<Badge>v{preset.version}</Badge></>}
-        description={t('assistant.body')}
-        tags={(['assistant.example1', 'assistant.example2', 'assistant.example3'] as const).map(key => (
-          <Button key={key} size="sm" disabled={!!blocked} onClick={() => startSession(dsh, preset, state, t(key))}>{t(key)}</Button>
-        ))}
-        actions={<Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>}
-        notice={blocked ? <Notice tone="warning">{blocked}</Notice> : undefined}
-      />
-    </div>
-  );
-}
-
-function PresetItem({ preset, state, dsh, run, onInstall }: { preset: PanelPreset; state: PanelState; dsh: Host; run: Run; onInstall(): void }) {
-  const t = useT();
-  const [expanded, setExpanded] = useState(false);
-  const { missing, plugins, blocked } = presetState(t, preset, state);
-  return (
-    <Item
-      media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
-      title={preset.name}
-      description={preset.description || undefined}
-      tags={
-        <>
-          <span className="twui-subtle">{preset.teamName} · v{preset.version}</span>
-          {!blocked ? <Badge tone={!state.session && missing.length ? 'neutral' : 'success'} dot>{!state.session && missing.length ? t('preset.checkOnStart') : t('preset.ready')}</Badge> : <Badge tone="warning" dot>{t('preset.notReady')}</Badge>}
-        </>
-      }
-      actions={
-        <>
-          <Button variant="ghost" size="sm" trailingIcon={expanded ? 'chevronUp' : 'chevronDown'} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t('preset.details')}</Button>
-          <Button size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('preset.newSession')}</Button>
-          {preset.updatedAt && <span className="twui-subtle">{ago(t, preset.updatedAt)}</span>}
-        </>
-      }
-      notice={blocked ? (
-        <div className="twui-row" style={{ gap: 6 }}>
-          <Notice tone="warning">{blocked}</Notice>
-          {plugins.length > 0 && <button type="button" className="twui-link" style={{ fontSize: 12 }} onClick={onInstall}>{t('preset.goInstall')}</button>}
-        </div>
-      ) : undefined}
-    >
-      {expanded && (
-        <ItemBody>
-          <DefinitionList items={[
-            [t('preset.tools'), preset.tools.length ? (
-              <span className="twui-row" style={{ gap: 6 }}>{preset.tools.map((x) => (
-                <Badge key={x.name} tone={toolText[x.state][1]} title={x.required ? t('preset.required') : t('preset.optional')}>
-                  <span className="twui-mono">{x.name}</span>{x.required ? '' : ` · ${t('preset.optional')}`} · {t(toolText[x.state][0])}
-                </Badge>
-              ))}</span>
-            ) : t('preset.noTools')],
-            [t('preset.plugins'), preset.plugins.length ? (
-              <span className="twui-row" style={{ gap: 6 }}>{preset.plugins.map((p) => <Badge key={p.id} tone={pluginText[p.state][1]}>{p.name} @{p.version} · {t(pluginText[p.state][0])}</Badge>)}</span>
-            ) : t('preset.noPlugins')],
-            [t('preset.version'), t('preset.versionValue', { version: preset.version })],
-          ]} />
-          <p className="twui-subtle">{t('preset.toolsNote')}</p>
-          {!preset.assistant && (
-            <div>
-              <Button variant="ghost" size="sm" onClick={() => run(() => api.here(preset.teamId, preset.id, null), t('here.removed'))}>{t('here.remove')}</Button>
-            </div>
-          )}
-        </ItemBody>
-      )}
-    </Item>
-  );
-}
-
 /**
  * A team model always opens a session on it: DSH reuses an unsent blank session in the workspace or creates one,
  * the model is chosen there before it is shown, and the session already open keeps its own model. The workspace
@@ -1463,181 +1379,566 @@ async function startModelSession(t: Translate, dsh: Host, model: PanelState['mod
   dsh.uiWorkspace.openSession(sessionId);
 }
 
-/** A team skill on this computer: DSH offers it to every session here; removing it takes it off this computer alone. */
-function SkillItem({ skill, run }: { skill: PanelSkill; run: Run }) {
+/**
+ * An item's own icon where the platform read one from its source (platform ADR 0104), drawn as an image so an SVG
+ * runs nothing; else its kind's mark.
+ */
+/** A local list as a table under its section title, with the same columns on every page. */
+function LocalTable({ label, children }: { label: string; children: ReactNode }) {
+  const t = useT();
+  return <Table label={label} columns={[t('local.column.name'), t('local.column.detail'), t('local.column.status')]}>{children}</Table>;
+}
+
+const ownIcon = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
+
+/**
+ * The team's catalogue for a resource page, read again whenever what syncs here changes and after every action the
+ * page runs, since each one changes what the server or this DSH holds.
+ */
+function useCatalog(team: string, synced: string, run: Run) {
+  const [items, setItems] = useState<PanelCatalogItem[] | null>();
+  const [epoch, setEpoch] = useState(0);
+  // Each entry keeps the place it was first shown in while the page is open: installing one changes how many use it,
+  // which orders the catalogue, and a card that moved would leave another's button under the pointer.
+  const order = useRef<{ team: string; ids: string[] }>({ team, ids: [] });
+  // How many times this page has read the catalogue again for an entry still syncing: a few, never a loop.
+  const rereads = useRef(0);
+  useEffect(() => {
+    let active = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
+    api.catalog(team).then(next => {
+      if (!active) return;
+      if (order.current.team !== team) order.current = { team, ids: [] };
+      const ids = order.current.ids;
+      for (const item of next) if (!ids.includes(item.id)) ids.push(item.id);
+      setItems([...next].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)));
+      // An entry this DSH is still syncing to its version is read again once that sync has had time to land.
+      if (next.some(item => item.running !== undefined) && rereads.current++ < 3) later = setTimeout(() => setEpoch(e => e + 1), 3000);
+    }, () => { if (active) setItems(null); });
+    return () => { active = false; clearTimeout(later); };
+  }, [team, synced, epoch]);
+  const act: Run = (action, done) => run(action, done).finally(() => setEpoch(e => e + 1));
+  return [items, act, epoch] as const;
+}
+
+/** An entry's version, or, while this DSH still runs another, the one it runs and the one it is syncing to. */
+const versionOf = (t: Translate, item: PanelCatalogItem) => item.running === undefined ? `v${item.version}`
+  : t('more.updating', { from: item.running, to: item.installed?.mode === 'pinned' ? item.installed.version : item.version });
+
+/** Whether a search finds an entry by any of these words. */
+const found = (query: string, ...texts: (string | undefined)[]) => texts.join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase());
+
+/**
+ * A kind's team entries: the catalogue's, and what syncs here that the catalogue did not list (it is unreadable, or
+ * not read yet), so what this DSH has is never missing from its page.
+ */
+function teamEntries(catalog: PanelCatalogItem[] | null, kind: PanelCatalogItem['kind'], synced: Array<Pick<PanelCatalogItem, 'id' | 'name' | 'description' | 'version'> & Partial<PanelCatalogItem>>): PanelCatalogItem[] {
+  const listed = (catalog ?? []).filter(item => item.kind === kind);
+  return [...listed, ...synced.filter(s => !listed.some(item => item.id === s.id))
+    .map(s => ({ author: '', users: 0, recommended: 0, withdrawn: false, mine: false, installed: { mode: 'latest' as const }, ...s, kind }))];
+}
+
+/** A card's mark: the entry's own icon where it has one (drawn as an image, so an SVG runs nothing), else its kind's. */
+const cardTile = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon
+  ? <span className="twui-tile twui-tile-media"><img src={icon} alt="" /></span>
+  : <span className="twui-tile"><Icon name={mark} size={18} /></span>;
+
+/**
+ * One team entry as a compact row-shaped card, the same for every kind: its mark, then its name with the admin's
+ * recommendation and whose it is, two lines of description, and one line of what this DSH has of it, its version, who
+ * shared it and how many use it; at the end the one action that matters now and a "…" menu with the rest. A kind
+ * brings its own status, actions and dialogs.
+ */
+function TeamCard({ item, server, media, subtitle, status, primary, menu, children }: {
+  item: PanelCatalogItem; server: string; media: ReactNode; subtitle: string; status?: ReactNode; primary?: ReactNode; menu: MenuAction[]; children?: ReactNode;
+}) {
   const t = useT();
   return (
-    <Item
-      icon="fileText"
-      title={skill.name}
-      description={skill.description}
-      tags={<>
-        <span className="twui-subtle twui-mono">{skill.skill}</span>
-        <span className="twui-subtle">v{skill.version}</span>
-        <Badge tone="success" dot>{t('skill.ready')}</Badge>
-      </>}
-      actions={<Button variant="ghost" size="sm" onClick={() => run(() => api.here(skill.teamId, skill.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
-    />
+    <article className="twui-team-card">
+      {media}
+      <div className="twui-team-card-body">
+        <div className="twui-team-card-title">
+          <h4 className="twui-item-title" title={item.name}>{item.name}</h4>
+          {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
+          {item.mine && <Badge tone="brand">{t('catalog.byMe')}</Badge>}
+          {item.withdrawn && <Badge tone="warning">{t('catalog.withdrawn')}</Badge>}
+        </div>
+        {item.description && <p className="twui-team-card-desc" title={item.description}>{item.description}</p>}
+        <div className="twui-team-card-meta">
+          {status}
+          {subtitle !== item.description && <span title={subtitle}>{subtitle}</span>}
+          {!item.mine && <span className="twui-byline">
+            {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={14} />}
+            {item.author || t('more.team')}
+          </span>}
+          <span>{t('more.users', { count: item.users })}</span>
+          {item.installed?.mode === 'pinned' && <span>{t('more.pinned', { version: item.installed.version })}</span>}
+        </div>
+      </div>
+      <div className="twui-team-card-actions">
+        {primary}
+        <ActionMenu label={t('catalog.more', { name: item.name })} items={menu} />
+      </div>
+      {children}
+    </article>
   );
 }
 
 /**
- * The team MCP servers on this computer, read with the catalogue: each with the credentials it needs, entered here
- * into DSH's own store and never sent to the team (src/team-mcp.ts), and a version that moves them held until the
- * member confirms it.
+ * What a member does with a team entry this DSH has or they shared, beyond installing it: following its latest version
+ * again when this DSH holds an older one, holding it at this version, and withdrawing their own, which asks first.
+ * Returns following apart, for a card to make its action when it has none more pressing, the menu's other choices,
+ * and the dialog withdrawing opens.
  */
-function McpServers({ team, query, run }: { team: string; query: string; run: Run }) {
+function useSharedActions(item: PanelCatalogItem, team: string, teamName: string, run: Run): { follow?: MenuAction; menu: MenuAction[]; dialog: ReactNode } {
   const t = useT();
-  const [items, setItems] = useState<PanelCatalogItem[] | null>();
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api.catalog(team).then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
-    return () => { active = false; };
-  }, [team, revision]);
-  if (items === undefined) return <RowsSkeleton count={2} />;
-  if (items === null) return <Notice tone="warning">{t('more.failed')}</Notice>;
-  const shown = items.filter(i => i.kind === 'mcp' && i.installed && `${i.name} ${i.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  const act: Run = async (action, done) => { const ok = await run(action, done); setRevision(r => r + 1); return ok; };
-  if (!shown.length) return <EmptyState icon="server" title={query ? t('empty.noMatch') : t('mcp.none')}>{query ? t('empty.noMatchBody') : t('mcp.noneBody')}</EmptyState>;
-  return <>{shown.map(item => <McpItem key={item.id} team={team} item={item} run={act} />)}</>;
-}
-
-function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; run: Run }) {
-  const t = useT();
-  const [values, setValues] = useState<Record<string, string>>({});
-  const state = item.mcp;
-  const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
-  return (
-    <Item
-      icon="server"
-      title={item.name}
-      description={item.description || undefined}
-      tags={<>
-        <span className="twui-subtle">v{item.version}</span>
-        {state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
-          : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
-            : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>}
-      </>}
-      actions={<Button variant="ghost" size="sm" onClick={() => run(() => api.here(team, item.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
-    >
-      {state?.held && (
-        <Notice tone="warning">
-          {t('mcp.heldBody', { from: state.held.from, to: state.held.to })}{' '}
-          <Button size="sm" onClick={() => run(() => api.confirmMcp(team, item.id), t('mcp.confirmed'))}>{t('mcp.confirm')}</Button>
-        </Notice>
-      )}
-      {state?.credentials.map(c => (
-        <form key={c.ref} className="twui-resource-toolbar" onSubmit={e => {
-          e.preventDefault();
-          const value = values[c.ref] ?? '';
-          if (!value) return;
-          // The value leaves the field once it is stored; nothing here shows it again.
-          void run(() => api.credential(team, item.id, c.ref, value), t('mcp.saved')).then(() => setValues(v => ({ ...v, [c.ref]: '' })));
-        }}>
-          <span className="twui-subtle" title={c.help || undefined}>{c.label} <span className="twui-mono">{c.ref}</span> · {t(c.configured ? 'mcp.set' : 'mcp.unset')}</span>
-          <Input type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
-          <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
-          {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
-        </form>
-      ))}
-    </Item>
-  );
-}
-
-function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
-  const t = useT();
-  const [confirming, setConfirming] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [label, tone] = pluginText[plugin.state];
-  const spec = `${plugin.package ?? plugin.name}@${plugin.version}`;
-  return (
-    <Item
-      icon="puzzle"
-      title={plugin.name}
-      description={plugin.description || undefined}
-      tags={<>
-        <span className="twui-subtle twui-mono">{spec}</span>
-        <Badge tone={tone} dot>{t(label)}</Badge>
-        {plugin.localVersion && plugin.localVersion !== plugin.version && <Badge>{t('plugin.local', { version: plugin.localVersion })}</Badge>}
-      </>}
-      actions={<>
-        {plugin.state === 'missing'
-          ? !confirming && <Button size="sm" onClick={() => setConfirming(true)}>{t('plugin.install')}</Button>
-          : <span className="twui-subtle">{t('plugin.managed')}</span>}
-        {plugin.teamId && !confirming && <Button variant="ghost" size="sm" onClick={() => run(() => api.here(plugin.teamId!, plugin.id, null), t('here.removed'))}>{t('here.remove')}</Button>}
-      </>}
-    >
-      {confirming && (
-        <Confirm
-          title={t('plugin.confirmTitle', { spec })}
-          description={t('plugin.confirmBody')}
-          confirmLabel={t('plugin.confirm')}
-          cancelLabel={t('common.cancel')}
-          busy={busy}
-          onCancel={() => setConfirming(false)}
-          onConfirm={async () => {
-            setBusy(true);
-            await run(() => api.install(plugin.id, plugin.version), (r) => r.message.split('\n')[0]);
-            setBusy(false);
-            setConfirming(false);
-          }}
-        />
-      )}
-    </Item>
-  );
+  const behind = item.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
+  const menu: MenuAction[] = [];
+  if (item.installed?.mode === 'latest' && !item.withdrawn) menu.push({ label: t('more.pin', { version: item.version }),
+    onSelect: () => void run(() => api.here(team, item.id, { mode: 'pinned', version: item.version }), t('more.pinnedHere', { version: item.version })) });
+  if (item.mine && !item.withdrawn) menu.push({ label: t('catalog.withdraw'), danger: true, onSelect: () => setWithdrawing(true) });
+  return {
+    ...behind ? { follow: { label: t('more.follow'), onSelect: () => void run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following')) } } : {},
+    menu,
+    dialog: withdrawing && <Confirm
+      title={t('catalog.withdrawTitle', { name: item.name, team: teamName })}
+      description={t('catalog.withdrawBody')}
+      confirmLabel={t('catalog.withdraw')}
+      cancelLabel={t('common.cancel')}
+      confirmDanger
+      busy={busy}
+      onCancel={() => setWithdrawing(false)}
+      onConfirm={async () => { setBusy(true); await run(() => api.withdraw(team, item.id), result => result.message); setBusy(false); setWithdrawing(false); }}
+    />,
+  };
 }
 
 /**
- * The team's presets or plugins this DSH lacks, or keeps pinned below their latest version, read from the server
- * whenever what syncs here changes. Installing one puts it on this DSH alone, following its latest version
- * (`PUT …/installs/{id}`, the server's ADR 0098), and syncs; a plugin then waits above for its member to confirm running
- * its code, as every plugin does.
+ * Installing a preset, skill or MCP server on this DSH, following its latest version (`PUT …/installs/{id}`, the
+ * server's ADR 0098), the card's action; or uninstalling it from this DSH alone, from its menu. It runs no code of its
+ * own, so neither asks first.
  */
-function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string; server: string; kind: PanelCatalogItem['kind']; query: string; synced: string; run: Run }) {
+/** A menu choice as a card's one visible action. */
+const actionButton = (action: MenuAction | undefined) => action && <Button size="sm" onClick={action.onSelect}>{action.label}</Button>;
+
+function hereActions(t: Translate, item: PanelCatalogItem, team: string, run: Run): { primary?: ReactNode; menu: MenuAction[] } {
+  if (item.installed) return { menu: [{ label: t('catalog.uninstall'), danger: true, onSelect: () => void run(() => api.here(team, item.id, null), t('here.removed')) }] };
+  return { menu: [], primary: !item.withdrawn && <Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.installed'))}>{t('more.install')}</Button> };
+}
+
+/** A page's grid of team entries, or why it has none. */
+function TeamGrid({ id, kind, catalog, cards, query, children }: {
+  id: string; kind: 'presets' | 'plugins' | 'skills' | 'mcp'; catalog: PanelCatalogItem[] | null; cards: number; query: string; children: ReactNode;
+}) {
   const t = useT();
-  const [items, setItems] = useState<PanelCatalogItem[] | null>();
-  useEffect(() => {
-    let active = true;
-    setItems(undefined);
-    api.catalog(team).then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
-    return () => { active = false; };
-  }, [team, synced]);
-  if (items === undefined) return <RowsSkeleton count={2} />;
-  if (items === null) return <Notice tone="warning">{t('more.failed')}</Notice>;
-  const behind = (item: PanelCatalogItem) => item.installed?.mode === 'pinned' && item.installed.version < item.version && !item.withdrawn;
-  const shown = items.filter(i => i.kind === kind && (!i.installed && !i.withdrawn || behind(i))
-    && `${i.name} ${i.description} ${i.author}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-  if (!shown.length) return null;
   return (
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-more">
-      <SectionTitle id="teamwork-more" title={t(kind === 'preset' ? 'more.presets' : kind === 'plugin' ? 'more.plugins' : kind === 'skill' ? 'more.skills' : 'more.mcp')}>{t('more.hint')}</SectionTitle>
-      {shown.map(item => (
-        <Item
-          key={item.id}
-          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: item.kind === 'skill' ? 'fileText' as const : item.kind === 'mcp' ? 'server' as const : 'puzzle' as const })}
-          title={item.name}
-          description={item.description || undefined}
-          tags={<>
-            <span className="twui-subtle">
-              {item.authorPerson && <PersonAvatar id={item.authorPerson.id} name={item.authorPerson.name} image={accountImage(item.authorPerson.image, server)} size={16} />}
-              {' '}{item.author || t('more.team')} · v{item.version} · {t('more.users', { count: item.users })}
-            </span>
-            {item.recommended > 0 && <Badge tone="brand">{t('more.recommended', { version: item.recommended })}</Badge>}
-            {item.installed?.mode === 'pinned' && <Badge>{t('more.pinned', { version: item.installed.version })}</Badge>}
-          </>}
-          actions={<>{item.installed
-            ? <Button size="sm" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t('more.following'))}>{t('more.follow')}</Button>
-            : <Button size="sm" icon="plus" onClick={() => run(() => api.here(team, item.id, { mode: 'latest' }), t(item.kind === 'plugin' ? 'more.pluginAdded' : 'more.installed'))}>{t('more.install')}</Button>}
-            {item.updatedAt && <span className="twui-subtle">{ago(t, item.updatedAt)}</span>}</>}
-        />
-      ))}
+    <section className="twui-resource-list twui-resource-group" aria-labelledby={id}>
+      <SectionTitle id={id} title={t(`catalog.${kind}.title`)}>{t(`catalog.${kind}.hint`)}</SectionTitle>
+      {catalog === null && <Notice tone="warning">{t('more.failed')}</Notice>}
+      {cards ? <div className="twui-team-grid">{children}</div>
+        : catalog !== null && <p className="twui-status-line">{t(query ? 'empty.noMatch' : `catalog.${kind}.empty`)}</p>}
     </section>
   );
 }
 
-/** User-authored native presets with the same row, preview and confirmation pattern as local plugins. */
-function LocalPresets({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
+/**
+ * The presets page: every preset the team shares as a card, the team assistant first, then the member's own native
+ * presets. A preset on this DSH starts a session and shows its tools; one elsewhere installs here.
+ */
+function PresetsPage({ state, team, teamName, dsh, query, run }: { state: PanelState; team: string; teamName: string; dsh: Host; query: string; run: Run }) {
+  const synced = state.presets.filter(p => p.teamId === team);
+  const [catalog, act] = useCatalog(team, synced.map(p => `${p.id}:${p.version}`).sort().join(','), run);
+  if (catalog === undefined) return <RowsSkeleton count={3} />;
+  // The team assistant, which the catalogue leaves out since every DSH has it, leads the grid.
+  const assistant = (item: PanelCatalogItem) => Number(!!synced.find(p => p.id === item.id)?.assistant);
+  const cards = teamEntries(catalog, 'preset', synced).filter(item => found(query, item.name, item.description, item.author))
+    .sort((a, b) => assistant(b) - assistant(a));
+  return <>
+    <TeamGrid id="teamwork-team-presets" kind="presets" catalog={catalog} cards={cards.length} query={query}>
+      {cards.map(item => <PresetCard key={item.id} item={item} preset={synced.find(p => p.id === item.id)} state={state} dsh={dsh} team={team} teamName={teamName} run={act} />)}
+    </TeamGrid>
+    <LocalPresets team={team} teamName={teamName} query={query} run={act} entries={(catalog ?? []).filter(item => item.kind === 'preset' && item.mine)} />
+  </>;
+}
+
+function PresetCard({ item, preset, state, dsh, team, teamName, run }: {
+  item: PanelCatalogItem; preset?: PanelPreset; state: PanelState; dsh: Host; team: string; teamName: string; run: Run;
+}) {
+  const t = useT();
+  const [details, setDetails] = useState(false);
+  const blocked = preset && presetState(t, preset, state).blocked;
+  // The team assistant reaches every DSH by itself, so it is neither installed, pinned nor removed here.
+  const assistant = !!preset?.assistant;
+  const shared = useSharedActions(item, team, teamName, run);
+  const here = hereActions(t, item, team, run);
+  return (
+    <TeamCard item={assistant ? { ...item, description: t('assistant.body') } : item} server={state.server} subtitle={versionOf(t, item)}
+      media={<span className="twui-tile twui-tile-media"><PresetAvatar avatar={item.avatar ?? preset?.avatar} name={item.name} /></span>}
+      status={item.installed && (blocked ? <Badge tone="warning" dot title={blocked}>{t('preset.notReady')}</Badge> : <Badge tone="success" dot>{t('catalog.installed')}</Badge>)}
+      primary={preset
+        ? <Button variant={assistant ? 'primary' : undefined} size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t(assistant ? 'assistant.ask' : 'preset.newSession')}</Button>
+        : actionButton(shared.follow) || here.primary}
+      // The team assistant reaches every DSH by itself, so it is neither installed, pinned nor removed here.
+      menu={[
+        ...preset ? [{ label: t('preset.details'), onSelect: () => setDetails(true) }] : [],
+        ...assistant ? [] : [...preset && shared.follow ? [shared.follow] : [], ...shared.menu, ...here.menu],
+      ]}
+    >
+      {!assistant && shared.dialog}
+      {details && preset && <Confirm title={preset.name} cancelLabel={t('common.close')} onCancel={() => setDetails(false)} wide>
+        <div className="twui-stack">
+          {blocked && <Notice tone="warning">{blocked}</Notice>}
+          <DefinitionList items={[
+            [t('preset.tools'), preset.tools.length ? (
+              <span className="twui-row" style={{ gap: 6 }}>{preset.tools.map((x) => (
+                <Badge key={x.name} tone={toolText[x.state][1]} title={x.required ? t('preset.required') : t('preset.optional')}>
+                  <span className="twui-mono">{x.name}</span>{x.required ? '' : ` · ${t('preset.optional')}`} · {t(toolText[x.state][0])}
+                </Badge>
+              ))}</span>
+            ) : t('preset.noTools')],
+            [t('preset.version'), t('preset.versionValue', { version: preset.version })],
+          ]} />
+          <p className="twui-subtle">{t('preset.toolsNote')}</p>
+        </div>
+      </Confirm>}
+    </TeamCard>
+  );
+}
+
+/** The skills page: every skill the team shares as a card, then the skills in this computer's DSH skills folder. */
+function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; team: string; teamName: string; query: string; run: Run }) {
+  const t = useT();
+  const synced = state.skills.filter(s => s.teamId === team);
+  const syncedKey = synced.map(s => `${s.id}:${s.version}`).sort().join(',');
+  const [catalog, act, epoch] = useCatalog(team, syncedKey, run);
+  if (catalog === undefined) return <RowsSkeleton count={3} />;
+  const cards = teamEntries(catalog, 'skill', synced.map(s => ({ id: s.id, name: s.name, description: s.description, version: s.version, skillName: s.skill, ...(s.icon ? { icon: s.icon } : {}) })))
+    .filter(item => found(query, item.name, item.description, item.author, item.skillName));
+  return <>
+    <TeamGrid id="teamwork-team-skills" kind="skills" catalog={catalog} cards={cards.length} query={query}>
+      {cards.map(item => <SkillCard key={item.id} item={item} server={state.server} team={team} teamName={teamName} run={act} />)}
+    </TeamGrid>
+    <LocalSkills team={team} teamName={teamName} query={query} run={act} refresh={`${epoch}|${syncedKey}`} entries={(catalog ?? []).filter(item => item.kind === 'skill' && item.mine)} />
+  </>;
+}
+
+function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogItem; server: string; team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const shared = useSharedActions(item, team, teamName, run);
+  const here = hereActions(t, item, team, run);
+  return (
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'skill')} subtitle={item.skillName ? `${item.skillName} · ${versionOf(t, item)}` : versionOf(t, item)}
+      status={item.installed && <Badge tone="success" dot>{t('catalog.installed')}</Badge>}
+      primary={actionButton(shared.follow) || here.primary} menu={[...shared.menu, ...here.menu]}>
+      {shared.dialog}
+    </TeamCard>
+  );
+}
+
+/**
+ * The MCP servers page: every server the team shares as a card, its credentials entered here into DSH's own store and
+ * never sent to the team (src/team-mcp.ts), a version that moves them held until the member confirms it; then the
+ * servers on this computer, where one of the member's own is shared.
+ */
+function McpPage({ team, teamName, server, query, run }: { team: string; teamName: string; server: string; query: string; run: Run }) {
+  const [catalog, act, epoch] = useCatalog(team, '', run);
+  if (catalog === undefined) return <RowsSkeleton count={3} />;
+  const cards = teamEntries(catalog, 'mcp', []).filter(item => found(query, item.name, item.description, item.author));
+  return <>
+    <TeamGrid id="teamwork-team-mcp" kind="mcp" catalog={catalog} cards={cards.length} query={query}>
+      {cards.map(item => <McpCard key={item.id} item={item} team={team} teamName={teamName} server={server} run={act} />)}
+    </TeamGrid>
+    <LocalMcpServers epoch={epoch} query={query} team={team} teamName={teamName} run={act} entries={(catalog ?? []).filter(item => item.kind === 'mcp')} />
+  </>;
+}
+
+/**
+ * The MCP servers on this computer, each with its state: those in DSH's own MCP settings, saying how each stands in
+ * the team (shared by the member, matched by server name, in the team as someone else's, or not), then those installed
+ * here from a team, which appear as soon as a card installs them. A remote one of the member's own is shared through a
+ * preview that takes its secrets out first; a local (stdio) one runs a command on this computer, so it is never shared.
+ */
+function LocalMcpServers({ epoch, query, team, teamName, run, entries }: {
+  epoch: number; query: string; team: string; teamName: string; run: Run; entries: PanelCatalogItem[];
+}) {
+  const t = useT();
+  const [items, setItems] = useState<PanelLocalMcp[] | null>();
+  const [sharing, setSharing] = useState<{ server: PanelLocalMcp; target: string }>();
+  useEffect(() => {
+    let active = true;
+    api.localMcp().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, [epoch]);
+  if (items === undefined) return <RowsSkeleton count={2} />;
+  const shown = (items ?? []).filter(item => found(query, item.name, item.url, item.command));
+  return (
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
+      <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
+      {items === null ? <Notice tone="warning">{t('mcpLocal.failed')}</Notice>
+        : !shown.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
+        : <LocalTable label={t('mcpLocal.title')}>{shown.map(local => {
+          const named = entries.filter(item => item.serverName === serverName(local.name));
+          const mine = named.find(item => item.mine);
+          const standing = localStanding(t, mine);
+          const remote = local.transport === 'streamable-http';
+          const shareable = remote && !local.team && (mine || !named.length);
+          return <TableRow key={`${local.team ?? ''}/${local.name}`} icon="mcp" title={local.name}
+            detail={<span title={remote ? local.url : local.command}>{remote ? local.url : local.command}</span>}
+            status={<>
+              <Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>
+              {local.team ? <Badge tone="brand">{t('catalog.fromTeam')}</Badge>
+                : !remote ? <Badge>{t('mcpLocal.stdio')}</Badge> : shareable ? standing.badge : <Badge tone="success">{t('plugins.inTeam')}</Badge>}
+            </>}
+            actions={shareable && <Button size="sm" icon="plus" onClick={() => setSharing({ server: local, target: mine && !mine.withdrawn ? mine.id : '' })}>{standing.action}</Button>} />;
+        })}</LocalTable>}
+      {sharing && <McpSharePreview key={sharing.server.name} server={sharing.server} target={sharing.target} team={team} teamName={teamName} run={run} onClose={() => setSharing(undefined)} />}
+    </section>
+  );
+}
+
+const mcpLocalTone: Record<PanelLocalMcp['state'], 'success' | 'warning' | 'danger' | 'neutral'> = {
+  connected: 'success', connecting: 'neutral', 'waiting-credentials': 'warning', disabled: 'neutral', failed: 'danger', closed: 'neutral',
+};
+
+function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem; team: string; teamName: string; server: string; run: Run }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const state = item.mcp;
+  const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
+  const shared = useSharedActions(item, team, teamName, run);
+  const here = hereActions(t, item, team, run);
+  // Credentials are the action while they are wanted (missing, or a held version to confirm), else a menu choice.
+  const credentials: MenuAction | undefined = item.installed && (state?.held || !!state?.credentials.length) ? { label: t('mcp.credentials'), onSelect: () => setOpen(true) } : undefined;
+  const pressing = credentials && (state?.held || missing > 0);
+  return (
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'mcp')} subtitle={versionOf(t, item)}
+      status={item.installed && (state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
+        : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
+        : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>)}
+      primary={pressing ? actionButton(credentials) : actionButton(shared.follow) || here.primary}
+      menu={[...!pressing && credentials ? [credentials] : [], ...pressing && shared.follow ? [shared.follow] : [], ...shared.menu, ...here.menu]}
+    >
+      {shared.dialog}
+      {open && state && <Confirm title={t('mcp.credentialsTitle', { name: item.name })} cancelLabel={t('common.close')} onCancel={() => setOpen(false)} wide>
+        <div className="twui-stack">
+          {state.held && (
+            <Notice tone="warning">
+              {t('mcp.heldBody', { from: state.held.from, to: state.held.to })}{' '}
+              <Button size="sm" onClick={() => run(() => api.confirmMcp(team, item.id), t('mcp.confirmed'))}>{t('mcp.confirm')}</Button>
+            </Notice>
+          )}
+          {state.credentials.map(c => (
+            <form key={c.ref} className="twui-stack" style={{ gap: 6 }} onSubmit={e => {
+              e.preventDefault();
+              const value = values[c.ref] ?? '';
+              if (!value) return;
+              // The value leaves the field once it is stored; nothing here shows it again.
+              void run(() => api.credential(team, item.id, c.ref, value), t('mcp.saved')).then(() => setValues(v => ({ ...v, [c.ref]: '' })));
+            }}>
+              {/* The reference shows beside its label only when it says something the label does not. */}
+              <span className="twui-subtle" title={c.help || undefined}>
+                {c.label}{c.label.toLowerCase() !== c.ref.toLowerCase() && <> <span className="twui-mono">{c.ref}</span></>} · {t(c.configured ? 'mcp.set' : 'mcp.unset')}
+              </span>
+              {!!c.use.length && <span className="twui-subtle">{t('mcp.sentAs', { header: c.use.map(h => h.replaceAll('{value}', t('mcp.yourValue'))).join('; ') })}</span>}
+              <div className="twui-row" style={{ flexWrap: 'nowrap' }}>
+                <Input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
+                <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
+                {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
+              </div>
+            </form>
+          ))}
+        </div>
+      </Confirm>}
+    </TeamCard>
+  );
+}
+
+/** How a local preset or skill stands against the member's own team entry of it, and the share action that fits. */
+function localStanding(t: Translate, entry: PanelCatalogItem | undefined) {
+  return {
+    badge: entry ? <Badge tone={entry.withdrawn ? 'warning' : 'success'}>{t(entry.withdrawn ? 'catalog.withdrawn' : 'catalog.shared', { version: entry.version })}</Badge> : <Badge>{t('catalog.unshared')}</Badge>,
+    action: t(!entry ? 'catalog.upload' : entry.withdrawn ? 'catalog.reshare' : 'catalog.update'),
+  };
+}
+
+/**
+ * The plugins page: every plugin the team shares, the member's own included, as cards marked with what this DSH has
+ * installed; then every plugin in this DSH profile as a row, saying whether it is in the team. A card is a team entry:
+ * installing records it on this DSH and installs the pinned version once the member confirms running its code. A row
+ * is a local bundle: turned on or off, shared, updated in the team or uninstalled from the profile.
+ */
+function PluginsPage({ team, teamName, server, plugins, query, run }: {
+  team: string; teamName: string; server: string; plugins: PanelPlugin[]; query: string; run: Run;
+}) {
+  const t = useT();
+  const [locals, setLocals] = useState<PanelLocalPlugin[] | null>();
+  const synced = plugins.map(p => `${p.id}:${p.state}:${p.localVersion ?? ''}`).sort().join(',');
+  const [catalog, act, epoch] = useCatalog(team, synced, run);
+  useEffect(() => {
+    let active = true;
+    api.localPlugins().then(next => { if (active) setLocals(next); }, () => { if (active) setLocals(null); });
+    return () => { active = false; };
+  }, [synced, epoch]);
+  if (catalog === undefined || locals === undefined) return <RowsSkeleton count={3} />;
+  const cards = teamEntries(catalog, 'plugin', []).filter(item => found(query, item.name, item.description, item.author, item.package));
+  const rows = (locals ?? []).filter(local => found(query, local.title, local.description, local.name));
+  // A local bundle's team entry: the member's own when they shared that package, else anyone's.
+  const entryOf = (name: string) => {
+    const entries = (catalog ?? []).filter(item => item.package === name);
+    return entries.find(item => item.mine) ?? entries[0];
+  };
+  return <>
+    <TeamGrid id="teamwork-team-plugins" kind="plugins" catalog={catalog} cards={cards.length} query={query}>
+      {cards.map(item => <PluginCard key={item.id} item={item} local={locals?.find(l => l.name === item.package)} team={team} teamName={teamName} server={server} run={act} />)}
+    </TeamGrid>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-plugins">
+      <SectionTitle id="teamwork-local-plugins" title={t('plugins.local.title')}>{t('plugins.local.hint')}</SectionTitle>
+      {locals === null ? <Notice tone="warning">{t('local.failed')}</Notice>
+        : !rows.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'plugins.local.empty')}</p>
+        : <LocalTable label={t('plugins.local.title')}>{rows.map(local => {
+          const item = entryOf(local.name);
+          return <LocalPluginRow key={local.name} local={local} item={item} state={item && plugins.find(p => p.id === item.id)}
+            team={team} teamName={teamName} run={act} />;
+        })}</LocalTable>}
+    </section>
+  </>;
+}
+
+/** Uninstalls a plugin's package from this DSH profile, and a team entry's install record with it, once confirmed. */
+function UninstallPlugin({ name, version, item, team, run, onDone }: {
+  name: string; version: string; item?: PanelCatalogItem; team: string; run: Run; onDone(): void;
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  return <Confirm
+    title={t('plugins.uninstallTitle', { spec: `${name}@${version}` })}
+    description={t('plugins.uninstallBody')}
+    confirmLabel={t('catalog.uninstall')}
+    cancelLabel={t('common.cancel')}
+    confirmDanger
+    busy={busy}
+    onCancel={onDone}
+    onConfirm={async () => { setBusy(true); await run(() => api.uninstallPlugin(item ? team : null, item?.id ?? null, name), result => result.message); setBusy(false); onDone(); }}
+  />;
+}
+
+/** One team plugin: whether this DSH has it (on or off is the local row's), and installing, replacing or uninstalling it. */
+function PluginCard({ item, local, team, teamName, server, run }: {
+  item: PanelCatalogItem; local?: PanelLocalPlugin; team: string; teamName: string; server: string; run: Run;
+}) {
+  const t = useT();
+  const [step, setStep] = useState<'install' | 'replace' | 'uninstall' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const name = item.package ?? '';
+  // This profile has another version of the package: one package is one bundle in DSH, so the team's replaces it.
+  // The author's own differing version is their work in progress, which their local row offers to share instead.
+  const replaceable = !!local && !!item.packageVersion && local.version !== item.packageVersion && !item.withdrawn && !item.mine;
+  const spec = `${name}@${item.packageVersion ?? ''}`;
+  const shared = useSharedActions(item, team, teamName, run);
+  const confirm = async (action: () => Promise<{ message: string }>) => {
+    setBusy(true);
+    await run(action, result => result.message.split('\n')[0]);
+    setBusy(false);
+    setStep(null);
+  };
+  return (
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'plugin')} subtitle={spec}
+      status={local
+        ? item.packageVersion && local.version !== item.packageVersion
+          ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
+          : <Badge tone="success" dot>{t('catalog.installed')}</Badge>
+        : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
+      primary={!local && !item.withdrawn ? <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>
+        : replaceable ? <Button size="sm" onClick={() => setStep('replace')}>{t('plugins.replace')}</Button>
+        : actionButton(shared.follow)}
+      menu={[
+        ...(!local || replaceable) && shared.follow ? [shared.follow] : [],
+        ...shared.menu,
+        ...local || item.installed ? [{ label: t('catalog.uninstall'), danger: true, onSelect: () => setStep('uninstall') }] : [],
+      ]}
+    >
+      {shared.dialog}
+      {step === 'install' && <Confirm
+        title={t('plugin.confirmTitle', { spec })}
+        description={t('plugin.confirmBody')}
+        confirmLabel={t('plugin.confirm')}
+        cancelLabel={t('common.cancel')}
+        busy={busy}
+        onCancel={() => setStep(null)}
+        onConfirm={() => confirm(async () => {
+          // Recorded first, so the sync it runs brings the pinned version this install takes.
+          if (!item.installed) await api.here(team, item.id, { mode: 'latest' });
+          return api.install(item.id, item.packageVersion ?? '');
+        })}
+      />}
+      {step === 'replace' && <Confirm
+        title={t('plugins.replaceTitle', { team: item.packageVersion ?? '', local: local?.version ?? '' })}
+        description={t('plugins.replaceBody', { spec: `${name}@${local?.version ?? ''}` })}
+        confirmLabel={t('plugins.replace')}
+        cancelLabel={t('common.cancel')}
+        confirmDanger
+        busy={busy}
+        onCancel={() => setStep(null)}
+        onConfirm={() => confirm(async () => {
+          if (!item.installed) await api.here(team, item.id, { mode: 'latest' });
+          return api.replacePlugin(item.id, item.packageVersion ?? '');
+        })}
+      />}
+      {step === 'uninstall' && <UninstallPlugin name={name} version={local?.version ?? item.packageVersion ?? ''} item={item} team={team} run={run} onDone={() => setStep(null)} />}
+    </TeamCard>
+  );
+}
+
+/**
+ * One plugin in this DSH profile: whether it is in the team, and sharing it, sharing a newer version (or a withdrawn
+ * one again) over the member's own entry, or uninstalling it. A bundle installed from Teamwork's archives, or one
+ * someone else shared, is never offered for sharing.
+ */
+function LocalPluginRow({ local, item, state, team, teamName, run }: {
+  local: PanelLocalPlugin; item?: PanelCatalogItem; state?: PanelPlugin; team: string; teamName: string; run: Run;
+}) {
+  const t = useT();
+  const [step, setStep] = useState<'uninstall' | 'share' | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const shareable = !local.fromTeamwork && (!item || item.mine);
+  // Only a newer local version is offered as the entry's next one; an older one is the member's to update locally.
+  const newer = !!item && local.version.localeCompare(item.packageVersion ?? '', undefined, { numeric: true }) > 0;
+  const offer = !shareable ? null : !item ? 'catalog.upload' : item.withdrawn ? 'catalog.reshare' : newer ? 'catalog.update' : null;
+  return (
+    <TableRow
+      {...ownIcon(local.icon, 'plugin')}
+      title={local.title}
+      description={local.description || undefined}
+      detail={`${local.name}@${local.version}`}
+      status={<>
+        {item?.mine ? <Badge tone={item.withdrawn ? 'warning' : 'success'}>{t(item.withdrawn ? 'catalog.withdrawn' : 'catalog.shared', { version: item.version })}</Badge>
+          : item ? <Badge>{t('plugins.inTeam')}</Badge>
+          : local.fromTeamwork ? <Badge>{t('local.fromTeamwork')}</Badge>
+          : <Badge>{t('catalog.unshared')}</Badge>}
+        {state?.state === 'failed' && <Badge tone={pluginText.failed[1]}>{t(pluginText.failed[0])}</Badge>}
+        {offer && !local.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
+      </>}
+      actions={!step && <>
+        {offer && <Button size="sm" icon="plus" disabled={!local.shareable} onClick={() => setStep('share')}>{t(offer)}</Button>}
+        <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('catalog.uninstall')}</Button>
+        <Switch checked={local.enabled} label={t('plugins.enabled', { name: local.title })} disabled={toggling}
+          onChange={enabled => { setToggling(true); void run(() => api.setPluginEnabled(local.name, enabled), result => result.message).finally(() => setToggling(false)); }} />
+      </>}
+    >
+      {step === 'uninstall' && <UninstallPlugin name={local.name} version={local.version} item={item} team={team} run={run} onDone={() => setStep(null)} />}
+      {step === 'share' && <SharePlugin local={local} target={item?.id} team={team} teamName={teamName} run={run} onDone={() => setStep(null)} />}
+    </TableRow>
+  );
+}
+
+/**
+ * User-authored native presets with the same row, preview and confirmation pattern as local plugins, each saying
+ * whether the member shared it (their own team preset of its name) and offering to share, update or share it again.
+ */
+function LocalPresets({ team, teamName, query, run, entries }: { team: string; teamName: string; query: string; run: Run; entries: PanelCatalogItem[] }) {
   const t = useT();
   const [items, setItems] = useState<PanelLocalPreset[] | null>();
   useEffect(() => {
@@ -1653,13 +1954,14 @@ function LocalPresets({ team, teamName, query, run }: { team: string; teamName: 
       <SectionTitle id="teamwork-local-presets" title={t('localPreset.title')}>{t('localPreset.hint')}</SectionTitle>
       {!shown.length
         ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'localPreset.empty')}</p>
-        : shown.map(preset => <LocalPresetItem key={preset.id} preset={preset} team={team} teamName={teamName} run={run} />)}
+        : <LocalTable label={t('localPreset.title')}>{shown.map(preset => <LocalPresetItem key={preset.id} preset={preset} entry={entries.find(item => item.name === preset.name)} team={team} teamName={teamName} run={run} />)}</LocalTable>}
     </section>
   );
 }
 
-function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPreset; team: string; teamName: string; run: Run }) {
+function LocalPresetItem({ preset, entry, team, teamName, run }: { preset: PanelLocalPreset; entry?: PanelCatalogItem; team: string; teamName: string; run: Run }) {
   const t = useT();
+  const standing = localStanding(t, entry);
   const [preview, setPreview] = useState<PanelPresetPreview>();
   const [target, setTarget] = useState('');
   const [name, setName] = useState('');
@@ -1677,12 +1979,13 @@ function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPr
     setDescription(next?.description ?? String(preview?.config.data.description ?? preset.description));
   };
   return (
-    <Item
+    <TableRow
       media={<PresetAvatar name={preset.name} />}
       title={preset.name}
       description={preset.description || undefined}
-      tags={<>
-        <span className="twui-subtle twui-mono">{preset.id}</span>
+      detail={preset.id}
+      status={<>
+        {standing.badge}
         {!preset.shareable && <Badge tone="warning">{t('localPreset.unavailable')}</Badge>}
       </>}
       actions={!preview && <>
@@ -1692,7 +1995,7 @@ function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPr
             const next = await api.preparePresetShare(team, preset.id);
             setPreview(next); setTarget(next.targetId); setName(next.config.name); setDescription(String(next.config.data.description ?? ''));
           }).finally(() => setBusy(false));
-        }}>{t('share.action')}</Button>
+        }}>{standing.action}</Button>
       </>}
     >
       {preset.problem && !preview && <Notice tone="warning">{preset.problem}</Notice>}
@@ -1714,7 +2017,7 @@ function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPr
               });
               setPreview(undefined);
               return result;
-            }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+            }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
           }}
         >
           <div className="twui-stack">
@@ -1732,110 +2035,211 @@ function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPr
           </div>
         </Confirm>
       </>}
-    </Item>
+    </TableRow>
   );
 }
 
-/** Plugins installed in this profile, offered for sharing without entering an assistant session. */
-function LocalPlugins({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
+/**
+ * The skills on this computer: those in its DSH skills folder, each shared with the team in the member's name by its
+ * folder's name (packed and checked here, shown in full, and uploaded only on confirmation; sharing installs it
+ * nowhere), then those installed here from a team, which appear as soon as a card installs them. The list is read
+ * again after every action on the page (`refresh`) and every sync.
+ */
+function LocalSkills({ team, teamName, query, run, entries, refresh }: { team: string; teamName: string; query: string; run: Run; entries: PanelCatalogItem[]; refresh: string }) {
   const t = useT();
-  const [items, setItems] = useState<PanelLocalPlugin[] | null>();
+  const [items, setItems] = useState<PanelLocalSkill[] | null>();
   useEffect(() => {
     let active = true;
-    api.localPlugins().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    api.localSkills().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
     return () => { active = false; };
-  }, []);
+  }, [refresh]);
   if (items === undefined) return <RowsSkeleton count={2} />;
-  if (items === null) return <Notice tone="warning">{t('local.failed')}</Notice>;
-  const shown = items.filter(item => `${item.title} ${item.name} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  if (items === null) return <Notice tone="warning">{t('skillShare.failed')}</Notice>;
+  const shown = items.filter(item => `${item.name} ${item.id} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   return (
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-plugins">
-      <SectionTitle id="teamwork-local-plugins" title={t('local.title')}>{t('local.hint')}</SectionTitle>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-skills">
+      <SectionTitle id="teamwork-local-skills" title={t('skillShare.title')}>{t('skillShare.hint')}</SectionTitle>
       {!shown.length
-        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'local.empty')}</p>
-        : shown.map(plugin => <LocalPluginItem key={`${plugin.name}@${plugin.version}`} plugin={plugin} team={team} teamName={teamName} run={run} />)}
+        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'skillShare.empty')}</p>
+        : <LocalTable label={t('skillShare.title')}>{shown.map(skill => <LocalSkillItem key={skill.id} skill={skill} entry={skill.team ? undefined : entries.find(item => item.skillName === skill.name)} team={team} teamName={teamName} run={run} />)}</LocalTable>}
     </section>
   );
 }
 
-/** One local package: local preparation, exact preview, then one user-confirmed publication. */
-function LocalPluginItem({ plugin, team, teamName, run }: { plugin: PanelLocalPlugin; team: string; teamName: string; run: Run }) {
+function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLocalSkill; entry?: PanelCatalogItem; team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const standing = localStanding(t, entry);
+  const [preview, setPreview] = useState<PanelSkillPreview>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    const id = preview.previewId;
+    return () => { void api.discardSkillShare(id).catch(() => { /* The host bounds abandoned previews. */ }); };
+  }, [preview?.previewId]);
+  // Sharing asks nothing: the member's own entry of this skill's name, if any, takes the next version under its name.
+  const target = preview?.targets.find(item => item.id === preview.targetId);
+  return (
+    <TableRow
+      icon="skill"
+      title={skill.name}
+      description={skill.description || undefined}
+      detail={skill.team ? undefined : skill.id}
+      status={skill.team ? <Badge tone="brand">{t('catalog.fromTeam')}</Badge> : <>
+        {standing.badge}
+        {!skill.shareable && <Badge tone="warning">{t('skillShare.unavailable')}</Badge>}
+      </>}
+      actions={!preview && !skill.team && <Button size="sm" icon="plus" busy={busy} disabled={!skill.shareable} onClick={() => {
+        setBusy(true);
+        void run(async () => {
+          const next = await api.prepareSkillShare(team, skill.id);
+          setPreview(next);
+        }).finally(() => setBusy(false));
+      }}>{standing.action}</Button>}
+    >
+      {skill.problem && !preview && <Notice tone="warning">{skill.problem}</Notice>}
+      {preview && <Confirm
+        title={target ? t('share.updateTitle', { name: target.name, version: target.version + 1, team: teamName }) : t('skillShare.previewTitle', { name: preview.skillName, team: teamName })}
+        description={t('skillShare.previewBody')}
+        confirmLabel={t(target ? 'catalog.update' : 'share.confirm')}
+        cancelLabel={t('common.cancel')}
+        busy={busy}
+        onCancel={() => setPreview(undefined)}
+        onConfirm={() => {
+          setBusy(true);
+          void run(async () => {
+            const result = await api.shareSkill({ previewId: preview.previewId, teamId: team, name: target?.name ?? preview.skillName,
+              ...(target ? { configId: target.id, baseVersion: target.version } : { baseVersion: 0 }) });
+            setPreview(undefined);
+            return result;
+          }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
+        }}
+      >
+        <div className="twui-stack">
+          {preview.description && <p className="twui-share-summary" title={preview.description}>{preview.description}</p>}
+          <Disclosure title={t('skillShare.files', { count: preview.files.length })}>
+            <pre className="twui-mono twui-subtle" style={{ margin: 0, maxHeight: 180, overflow: 'auto' }}>{preview.files.join('\n')}</pre>
+          </Disclosure>
+        </div>
+      </Confirm>}
+    </TableRow>
+  );
+}
+
+/**
+ * Shares a remote MCP server from this DSH's own settings with the team in the member's name, asking only for a
+ * confirmation: a new entry, or the next version of the member's own the row chose (`target`), whose name,
+ * description and credential labels carry over. Its headers become `${credential:REF}` references, every literal secret
+ * taken out here before anything is sent; each member who installs it enters their own credentials on their own
+ * computer, and the sharer's, taken out here, are kept as this DSH's own once it is shared.
+ */
+function McpSharePreview({ server, target: chosen, team, teamName, run, onClose }: {
+  server: PanelLocalMcp; target: string; team: string; teamName: string; run: Run; onClose(): void;
+}) {
+  const t = useT();
+  const [{ headers, removed, values }] = useState(() => withoutSecrets(server.headers));
+  // The member's own entry this updates, once read; until then, and if it is gone, a new one.
+  const [target, setTarget] = useState<PanelMcpTarget>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (chosen) void api.mcpTargets(team).then(next => setTarget(next.find(item => item.id === chosen)), () => {});
+  }, []);
+  const credentials = credentialsFor(headers, target?.data.credentials);
+  const name = target?.name ?? serverName(server.name);
+  return (
+    <Confirm
+      title={target ? t('share.updateTitle', { name, version: target.version + 1, team: teamName }) : t('mcpShare.previewTitle', { name, team: teamName })}
+      description={t('mcpShare.previewBody')}
+      confirmLabel={t(target ? 'catalog.update' : 'share.confirm')}
+      cancelLabel={t('common.cancel')}
+      busy={busy}
+      onCancel={onClose}
+      onConfirm={() => {
+        setBusy(true);
+        void run(async () => {
+          const result = await api.shareMcp({ teamId: team, name, data: {
+            serverName: serverName(server.name), transport: 'streamable-http', url: server.url, headers, credentials, description: target?.description ?? '',
+          }, ...(target ? { configId: target.id, baseVersion: target.version } : { baseVersion: 0 }) });
+          // Each value the template now names is stored for it here, where it is installed; a failure leaves the card
+          // asking for it, as before.
+          let kept = 0;
+          if (result.synced) for (const c of credentials) {
+            const value = values[c.ref];
+            if (value) kept += await api.credential(team, result.configId, c.ref, value).then(() => 1, () => 0);
+          }
+          onClose();
+          return { ...result, kept };
+        }, result => [
+          t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion }),
+          ...result.kept ? [t('mcpShare.keptCredentials', { count: result.kept })] : [],
+        ].join(' ')).finally(() => setBusy(false));
+      }}
+    >
+      <div className="twui-stack">
+        <p className="twui-mono twui-subtle" style={{ margin: 0, overflowWrap: 'anywhere' }}>{server.url}</p>
+        {removed > 0 && <Notice tone="accent">{t('mcpShare.secretsRemoved', { count: removed, names: credentials.map(c => c.label).join(', ') })}</Notice>}
+      </div>
+    </Confirm>
+  );
+}
+
+/** Plugins installed in this profile, offered for sharing without entering an assistant session. */
+/** Pack and check one local version, then publish it as new or as the next version of the member's own entry once they confirm. */
+function SharePlugin({ local: plugin, target: chosen, team, teamName, run, onDone }: {
+  local: PanelLocalPlugin; target?: string; team: string; teamName: string; run: Run; onDone(): void;
+}) {
   const t = useT();
   const [preview, setPreview] = useState<PanelSharePreview>();
+  // Sharing asks nothing: the row chose the member's own entry it updates, or none, and its name and description
+  // carry over; a new entry takes the package's.
   const [target, setTarget] = useState('');
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
-  const spec = `${plugin.name}@${plugin.version}`;
   useEffect(() => {
     if (!preview) return;
     const id = preview.previewId;
     return () => { void api.discardShare(id).catch(() => { /* The host bounds and disposes abandoned previews. */ }); };
   }, [preview?.previewId]);
-  const chooseTarget = (id: string) => {
-    const next = preview?.targets.find(item => item.id === id);
-    setTarget(id);
-    setName(next?.name ?? preview?.name ?? plugin.title);
-    setDescription(next?.description ?? preview?.description ?? plugin.description);
-  };
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    void run(async () => {
+      const next = await api.prepareShare(team, plugin.name, plugin.version);
+      if (!active) { void api.discardShare(next.previewId).catch(() => {}); return; }
+      const id = chosen && next.targets.some(item => item.id === chosen) ? chosen : next.targetId;
+      setPreview(next); setTarget(id);
+    }).then(ok => { if (active) { setBusy(false); if (!ok) onDone(); } });
+    return () => { active = false; };
+  }, []);
+  if (!preview) return <RowsSkeleton count={1} />;
+  const selected = preview.targets.find(item => item.id === target);
   return (
-    <Item
-      icon="puzzle"
-      title={plugin.title}
-      description={plugin.description || undefined}
-      tags={<>
-        <span className="twui-subtle twui-mono">{spec}</span>
-        {plugin.fromTeamwork
-          ? <Badge>{t('local.fromTeamwork')}</Badge>
-          : !plugin.shareable && <Badge tone="warning">{t('local.unavailable')}</Badge>}
-      </>}
-      actions={!preview && !plugin.fromTeamwork && <Button size="sm" icon="plus" busy={busy} disabled={!plugin.shareable} onClick={() => {
+    <Confirm
+      title={selected ? t('share.updateTitle', { name: selected.name, version: selected.version + 1, team: teamName }) : t('share.previewTitle', { spec: `${preview.package}@${preview.version}`, team: teamName })}
+      description={t('share.previewBody')}
+      confirmLabel={t(selected ? 'catalog.update' : 'share.confirm')}
+      cancelLabel={t('common.cancel')}
+      busy={busy}
+      onCancel={() => { setPreview(undefined); onDone(); }}
+      onConfirm={() => {
         setBusy(true);
         void run(async () => {
-          const next = await api.prepareShare(team, plugin.name, plugin.version);
-          setPreview(next); setTarget(next.targetId); setName(next.name); setDescription(next.description);
-        }).finally(() => setBusy(false));
-      }}>{t('share.action')}</Button>}
+          const result = await api.sharePlugin({
+            previewId: preview.previewId, teamId: team, name: selected?.name ?? preview.name, description: selected?.description || preview.description,
+            ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }),
+          });
+          setPreview(undefined);
+          onDone();
+          return result;
+        }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
+      }}
     >
-      {preview && <>
-        <Confirm
-          title={t('share.previewTitle', { spec: `${preview.package}@${preview.version}`, team: teamName })}
-          description={t('share.previewBody')}
-          confirmLabel={t('share.confirm')}
-          cancelLabel={t('common.cancel')}
-          busy={busy}
-          onCancel={() => { setPreview(undefined); }}
-          onConfirm={() => {
-            setBusy(true);
-            void run(async () => {
-              const selected = preview.targets.find(item => item.id === target);
-              const result = await api.sharePlugin({
-                previewId: preview.previewId, teamId: team, name: name.trim(), description,
-                ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }),
-              });
-              setPreview(undefined);
-              return result;
-            }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
-          }}
-        >
-          <div className="twui-stack">
-            <DefinitionList items={[
-              [t('share.target'), <Select key="target" label={t('share.target')} value={target} onChange={chooseTarget} options={[
-                { value: '', label: t('share.new') },
-                ...preview.targets.map(item => ({ value: item.id, label: `${item.name} · v${item.version}` })),
-              ]} />],
-              [t('share.name'), <Input key="name" aria-label={t('share.name')} value={name} maxLength={120} disabled={!!target} onChange={event => setName(event.target.value)} />],
-              [t('share.description'), <Input key="description" aria-label={t('share.description')} value={description} maxLength={1000} onChange={event => setDescription(event.target.value)} />],
-            ]} />
-            <p className="twui-subtle" style={{ margin: 0 }}>{t('share.size', { size: (preview.size / 1048576).toFixed(2) })}</p>
-            <p className="twui-mono twui-subtle" style={{ margin: 0, overflowWrap: 'anywhere' }}>SHA-256 {preview.sha256}</p>
-            <Disclosure title={t('share.files', { count: preview.files.length })}>
-              <pre className="twui-mono twui-subtle" style={{ margin: 0, maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{preview.files.join('\n')}</pre>
-            </Disclosure>
-          </div>
-        </Confirm>
-      </>}
-    </Item>
+      <div className="twui-stack">
+        {(selected?.description || preview.description) && <p className="twui-share-summary" title={selected?.description || preview.description}>{selected?.description || preview.description}</p>}
+        <Disclosure title={t('share.files', { count: preview.files.length, size: (preview.size / 1048576).toFixed(2) })}>
+          <p className="twui-mono twui-subtle" style={{ margin: '0 0 6px', overflowWrap: 'anywhere' }}>SHA-256 {preview.sha256}</p>
+          <pre className="twui-mono twui-subtle" style={{ margin: 0, maxHeight: 180, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{preview.files.join('\n')}</pre>
+        </Disclosure>
+      </div>
+    </Confirm>
   );
 }
 
