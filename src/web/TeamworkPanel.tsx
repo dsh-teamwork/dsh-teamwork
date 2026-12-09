@@ -1386,6 +1386,8 @@ function useCatalog(team: string, synced: string, run: Run) {
   // Each entry keeps the place it was first shown in while the page is open: installing one changes how many use it,
   // which orders the catalogue, and a card that moved would leave another's button under the pointer.
   const order = useRef<{ team: string; ids: string[] }>({ team, ids: [] });
+  // How many times this page has read the catalogue again for an entry still syncing: a few, never a loop.
+  const rereads = useRef(0);
   useEffect(() => {
     let active = true;
     let later: ReturnType<typeof setTimeout> | undefined;
@@ -1396,7 +1398,7 @@ function useCatalog(team: string, synced: string, run: Run) {
       for (const item of next) if (!ids.includes(item.id)) ids.push(item.id);
       setItems([...next].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)));
       // An entry this DSH is still syncing to its version is read again once that sync has had time to land.
-      if (next.some(item => item.running !== undefined)) later = setTimeout(() => setEpoch(e => e + 1), 3000);
+      if (next.some(item => item.running !== undefined) && rereads.current++ < 3) later = setTimeout(() => setEpoch(e => e + 1), 3000);
     }, () => { if (active) setItems(null); });
     return () => { active = false; clearTimeout(later); };
   }, [team, synced, epoch]);
