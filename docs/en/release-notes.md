@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.30.0
 
 - **Archive instead of Recently deleted:** the agent's and the panel's delete
   now archives a shared page or a knowledge document. An archived item leaves
