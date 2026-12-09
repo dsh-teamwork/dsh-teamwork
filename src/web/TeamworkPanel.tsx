@@ -424,6 +424,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
+          {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
+          <hr className="twui-nav-divider" />
           {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
