@@ -14,9 +14,9 @@ import type { PresetContext } from './preset-context.js';
 declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     action: z.ZodLiteral<"list">;
     box: z.ZodDefault<z.ZodEnum<{
-        done: "done";
         mine: "mine";
         all: "all";
+        done: "done";
         waiting: "waiting";
     }>>;
     teamId: z.ZodOptional<z.ZodString>;

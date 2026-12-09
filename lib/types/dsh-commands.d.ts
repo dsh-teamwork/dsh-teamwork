@@ -10,6 +10,6 @@ type TerminalInput = NodeJS.ReadableStream & {
     isTTY?: boolean;
 };
 /** Runs one command against the DSH on socketPath, writing to out and err; returns the exit code. */
-export declare function run(args: string[], socketPath: string, out: (line: string) => void, err: (line: string) => void, input?: TerminalInput): Promise<0 | 1 | 2>;
+export declare function run(args: string[], socketPath: string, out: (line: string) => void, err: (line: string) => void, input?: TerminalInput): Promise<2 | 0 | 1>;
 export {};
 //# sourceMappingURL=dsh-commands.d.ts.map

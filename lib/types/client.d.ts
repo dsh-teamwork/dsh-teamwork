@@ -623,7 +623,7 @@ export declare class TeamworkClient {
             installs: {
                 configId: string;
                 hostId: string;
-                mode: "latest" | "pinned";
+                mode: "pinned" | "latest";
                 version?: number | undefined;
             }[];
             archived: {

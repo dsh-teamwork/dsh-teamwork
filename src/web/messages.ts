@@ -2037,10 +2037,10 @@ const zhCN: Record<PanelMessage, string> = {
   'teams.workspaceCopied': '已复制工作区路径',
   'teams.workspaceCopyUnavailable': '此页面无法使用剪贴板。工作区路径为 {path}',
 
-  'tabs.presets': '预设',
+  'tabs.presets': 'DSH 预设',
   'tabs.models': '模型',
-  'tabs.plugins': '插件',
-  'tabs.skills': '技能',
+  'tabs.plugins': 'DSH 插件',
+  'tabs.skills': 'Skill 技能',
   'search.label': '搜索本页',
   'search.placeholder': '搜索名称或用途',
   'empty.noMatch': '没有匹配的资源',
