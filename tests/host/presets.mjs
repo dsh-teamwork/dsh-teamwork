@@ -5,13 +5,13 @@ export const inject = ['dshTeamwork','agents','agentPresets','commands'];
 export function apply(ctx) {
   const timer = setTimeout(async()=>{
     try {
-      const snapshot = JSON.parse(await readFile(process.env.TEAMWORK_TEST_SNAPSHOT,'utf8'));
+      const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT,'utf8'));
       const preset = snapshot.configs[0];
       preset.data.description='Team code review'; preset.data.instructions='Provide a diff'; preset.data.requiredTools=[]; preset.data.optionalTools=['missing-optional-fixture'];
-      const save = async()=>{await writeFile(process.env.TEAMWORK_TEST_CACHE,JSON.stringify({ teams: [snapshot] }));await ctx.dshTeamwork.reload();};
+      const save = async()=>{await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE,JSON.stringify({ teams: [snapshot] }));await ctx.dshTeamwork.reload();};
       await save();
       const id=`preset-${process.pid}`, agentPreset='team:host-smoke:review';
-      await ctx.agents.create({sessionId:id,meta:{cwd:process.env.TEAMWORK_TEST_CWD,agentPreset},setup:async child=>{await ctx.agentPresets.mount(child,agentPreset);}});
+      await ctx.agents.create({sessionId:id,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset},setup:async child=>{await ctx.agentPresets.mount(child,agentPreset);}});
       const agent=ctx.agents.get(id);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
       let info=await execute('/teamwork info'); assert.equal(info.result.kind,'success');assert.match(info.result.text,/Team code review/);assert.match(info.result.text,/Optional tool missing-optional-fixture: missing/);
