@@ -158,7 +158,8 @@ one off this DSH alone. Whatever you shared says **Shared by you** and offers
 you share it again. Each computer keeps its own installs; on another
 computer, install in its panel; that computer's settings in **My DSH** on the
 web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
-asks for your own credentials behind its card's **Credentials**; the **MCP servers** entry shows a dot
+asks for your own credentials behind its card's **Credentials**, which shows the header each is sent in so
+you enter the value alone, and deletes them when you uninstall it; the **MCP servers** entry shows a dot
 while one waits for a credential or for you to confirm where a new version
 sends it.
 

@@ -1383,14 +1383,30 @@ const ownIcon = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => 
 function useCatalog(team: string, synced: string, run: Run) {
   const [items, setItems] = useState<PanelCatalogItem[] | null>();
   const [epoch, setEpoch] = useState(0);
+  // Each entry keeps the place it was first shown in while the page is open: installing one changes how many use it,
+  // which orders the catalogue, and a card that moved would leave another's button under the pointer.
+  const order = useRef<{ team: string; ids: string[] }>({ team, ids: [] });
   useEffect(() => {
     let active = true;
-    api.catalog(team).then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
-    return () => { active = false; };
+    let later: ReturnType<typeof setTimeout> | undefined;
+    api.catalog(team).then(next => {
+      if (!active) return;
+      if (order.current.team !== team) order.current = { team, ids: [] };
+      const ids = order.current.ids;
+      for (const item of next) if (!ids.includes(item.id)) ids.push(item.id);
+      setItems([...next].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)));
+      // An entry this DSH is still syncing to its version is read again once that sync has had time to land.
+      if (next.some(item => item.running !== undefined)) later = setTimeout(() => setEpoch(e => e + 1), 3000);
+    }, () => { if (active) setItems(null); });
+    return () => { active = false; clearTimeout(later); };
   }, [team, synced, epoch]);
   const act: Run = (action, done) => run(action, done).finally(() => setEpoch(e => e + 1));
   return [items, act, epoch] as const;
 }
+
+/** An entry's version, or, while this DSH still runs another, the one it runs and the one it is syncing to. */
+const versionOf = (t: Translate, item: PanelCatalogItem) => item.running === undefined ? `v${item.version}`
+  : t('more.updating', { from: item.running, to: item.installed?.mode === 'pinned' ? item.installed.version : item.version });
 
 /** Whether a search finds an entry by any of these words. */
 const found = (query: string, ...texts: (string | undefined)[]) => texts.join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -1534,7 +1550,7 @@ function PresetCard({ item, preset, state, dsh, team, teamName, run }: {
   // The team assistant reaches every DSH by itself, so it is neither installed, pinned nor removed here.
   const assistant = !!preset?.assistant;
   return (
-    <TeamCard item={assistant ? { ...item, description: t('assistant.body') } : item} server={state.server} subtitle={`v${item.version}`}
+    <TeamCard item={assistant ? { ...item, description: t('assistant.body') } : item} server={state.server} subtitle={versionOf(t, item)}
       media={<span className="twui-tile twui-tile-media"><PresetAvatar avatar={item.avatar ?? preset?.avatar} name={item.name} /></span>}
       status={item.installed && (blocked ? <Badge tone="warning" dot title={blocked}>{t('preset.notReady')}</Badge> : <Badge tone="success" dot>{t('catalog.installed')}</Badge>)}
       actions={<>
@@ -1575,7 +1591,7 @@ function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; 
   return <>
     <TeamGrid id="teamwork-team-skills" kind="skills" catalog={catalog} cards={cards.length} query={query}>
       {cards.map(item => (
-        <TeamCard key={item.id} item={item} server={state.server} media={cardTile(item.icon, 'skill')} subtitle={item.skillName ? `${item.skillName} · v${item.version}` : `v${item.version}`}
+        <TeamCard key={item.id} item={item} server={state.server} media={cardTile(item.icon, 'skill')} subtitle={item.skillName ? `${item.skillName} · ${versionOf(t, item)}` : versionOf(t, item)}
           status={item.installed && <Badge tone="success" dot>{t('catalog.installed')}</Badge>}
           actions={<><SharedActions item={item} team={team} teamName={teamName} run={act} /><HereActions item={item} team={team} run={act} /></>} />
       ))}
@@ -1608,7 +1624,7 @@ function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem
   const state = item.mcp;
   const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
   return (
-    <TeamCard item={item} server={server} media={cardTile(item.icon, 'mcp')} subtitle={`v${item.version}`}
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'mcp')} subtitle={versionOf(t, item)}
       status={item.installed && (state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
         : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
         : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>)}
@@ -1627,17 +1643,23 @@ function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem
             </Notice>
           )}
           {state.credentials.map(c => (
-            <form key={c.ref} className="twui-resource-toolbar" onSubmit={e => {
+            <form key={c.ref} className="twui-stack" style={{ gap: 6 }} onSubmit={e => {
               e.preventDefault();
               const value = values[c.ref] ?? '';
               if (!value) return;
               // The value leaves the field once it is stored; nothing here shows it again.
               void run(() => api.credential(team, item.id, c.ref, value), t('mcp.saved')).then(() => setValues(v => ({ ...v, [c.ref]: '' })));
             }}>
-              <span className="twui-subtle" title={c.help || undefined}>{c.label} <span className="twui-mono">{c.ref}</span> · {t(c.configured ? 'mcp.set' : 'mcp.unset')}</span>
-              <Input type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
-              <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
-              {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
+              {/* The reference shows beside its label only when it says something the label does not. */}
+              <span className="twui-subtle" title={c.help || undefined}>
+                {c.label}{c.label.toLowerCase() !== c.ref.toLowerCase() && <> <span className="twui-mono">{c.ref}</span></>} · {t(c.configured ? 'mcp.set' : 'mcp.unset')}
+              </span>
+              {!!c.use.length && <span className="twui-subtle">{t('mcp.sentAs', { header: c.use.map(h => h.replaceAll('{value}', t('mcp.yourValue'))).join('; ') })}</span>}
+              <div className="twui-row" style={{ flexWrap: 'nowrap' }}>
+                <Input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
+                <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
+                {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
+              </div>
             </form>
           ))}
         </div>
@@ -2034,19 +2056,23 @@ function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run
   const [target, setTarget] = useState('');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The values taken out of what was pasted or typed, by reference: once the server is shared, they become this DSH's
+  // own credentials for it, so the sharer need not enter them again. They go nowhere else.
+  const [secrets, setSecrets] = useState<Record<string, string>>({});
   const read = () => {
     const parsed = parsePasted(pasted);
     setFailed(!parsed);
     if (!parsed) return;
+    setSecrets(parsed.values);
     setDraft({ serverName: parsed.serverName, transport: 'streamable-http', url: parsed.url, headers: parsed.headers, credentials: credentialsFor(parsed.headers), description: '' });
     setLines(headerLines(parsed.headers)); setName(parsed.serverName); setRemoved(parsed.removed); setTarget('');
     void api.mcpTargets(team).then(setTargets, () => setTargets([]));
   };
   // Header lines are read again on every change, so a secret typed into one becomes a reference before it is sent.
   const readLines = (text: string) => {
-    const { headers, removed: taken } = withoutSecrets(parseHeaderLines(text));
+    const { headers, removed: taken, values } = withoutSecrets(parseHeaderLines(text));
     setLines(taken ? headerLines(headers) : text);
-    if (taken) setRemoved(n => n + taken);
+    if (taken) { setRemoved(n => n + taken); setSecrets(s => ({ ...s, ...values })); }
     setDraft(d => d && { ...d, headers, credentials: credentialsFor(headers, d.credentials) });
   };
   const chooseTarget = (id: string) => {
@@ -2071,17 +2097,28 @@ function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run
         confirmLabel={t('share.confirm')}
         cancelLabel={t('common.cancel')}
         busy={busy}
-        onCancel={() => { setDraft(undefined); setPasted(''); setRemoved(0); }}
+        onCancel={() => { setDraft(undefined); setPasted(''); setRemoved(0); setSecrets({}); }}
         onConfirm={() => {
           setBusy(true);
           void run(async () => {
             const { headers } = withoutSecrets(parseHeaderLines(lines));
             const selected = targets.find(item => item.id === target);
-            const result = await api.shareMcp({ teamId: team, name: name.trim(), data: { ...draft, headers, credentials: credentialsFor(headers, draft.credentials) },
+            const credentials = credentialsFor(headers, draft.credentials);
+            const result = await api.shareMcp({ teamId: team, name: name.trim(), data: { ...draft, headers, credentials },
               ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }) });
-            setDraft(undefined); setPasted(''); setRemoved(0);
-            return result;
-          }, result => t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion })).finally(() => setBusy(false));
+            // Each value still named by the shared template is stored for it here, where it is installed; a failure
+            // leaves the card asking for it, as before.
+            let kept = 0;
+            if (result.synced) for (const c of credentials) {
+              const value = secrets[c.ref];
+              if (value) kept += await api.credential(team, result.configId, c.ref, value).then(() => 1, () => 0);
+            }
+            setDraft(undefined); setPasted(''); setRemoved(0); setSecrets({});
+            return { ...result, kept };
+          }, result => [
+            t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion }),
+            ...result.kept ? [t('mcpShare.keptCredentials', { count: result.kept })] : [],
+          ].join(' ')).finally(() => setBusy(false));
         }}
       >
         <div className="twui-stack">

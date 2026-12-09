@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { preparePlugin, type PreparedPlugin } from './local-share.js';
 import { artifactTeam } from './artifact-tool.js';
 import { z } from 'zod';
+import { say } from './messages.js';
 
 /** Each read's query parameters, as the server names them (api/openapi.yaml in the platform repository). */
 const FILTERS = {
@@ -120,10 +121,10 @@ export function nativePresetDraft(local: NativePresetDefinition, host: NativePre
     return { ...plugin, config: Object.fromEntries(Object.entries(entry.config).filter(([key]) => key !== 'prefix')) };
   });
   if (!isDeepStrictEqual(comparable(local), comparable(host)))
-    throw Error('This preset changes plugins or their configuration. Only a preset that changes the host default persona can be converted without losing capabilities');
+    throw Error(say('preset.notPersonaOnly'));
   const persona = local.plugins.find(plugin => plugin && typeof plugin === 'object' && (plugin as { name?: unknown }).name === '@deepseek-ai/dsh-persona') as { config?: { prefix?: unknown } } | undefined;
   if (typeof persona?.config?.prefix !== 'string' || !persona.config.prefix.trim())
-    throw Error('This preset has no persona prefix to publish');
+    throw Error(say('preset.noPersona'));
   return {
     kind: 'preset' as const,
     name: local.name ?? local.id,

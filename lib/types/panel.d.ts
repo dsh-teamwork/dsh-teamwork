@@ -187,11 +187,16 @@ export interface PanelMcpShareInput {
 }
 /** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
 export interface McpState {
+    /**
+     * Each credential the server names, and `use`: the headers that carry it as they are sent, the value itself written
+     * `{value}` and any other reference `<REF>`, so the member sees what the template adds around it (`Bearer `).
+     */
     credentials: Array<{
         ref: string;
         label: string;
         help: string;
         configured: boolean;
+        use: string[];
     }>;
     /** A version that sends the credentials somewhere new waits for the member: where they went, and where it would. */
     held?: {
@@ -240,6 +245,8 @@ export interface PanelCatalogItem {
     withdrawn: boolean;
     /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
     mcp?: McpState;
+    /** The version this DSH still runs while it syncs the one it is installed at (`installed`), when they differ. */
+    running?: number;
 }
 export interface PanelPreset {
     id: string;

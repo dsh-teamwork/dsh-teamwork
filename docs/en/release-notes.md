@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **MCP credentials are easier to get right.** The **Credentials** dialog
+  shows each credential once, says which header it is sent in (so you enter
+  the token without `Bearer `), and keeps its buttons on one line. Sharing a
+  server from a pasted configuration saves the token you pasted on this DSH,
+  and uninstalling a server deletes the credentials you entered for it here.
+- **Cards stay where they are.** Installing or uninstalling no longer moves a
+  card while the page is open, and a card whose new version this DSH has not
+  synced yet says so (`v1, updating to v2`) and syncs at once.
+- A local preset that cannot be shared now says why in your language.
 - **Skills written for other harnesses share as they are.** A `SKILL.md`
   whose `description` is a folded (`>`) or literal (`|`) block, or runs on
   over indented lines, is read whole, where the panel used to show only `>`

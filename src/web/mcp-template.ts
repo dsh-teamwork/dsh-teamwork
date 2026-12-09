@@ -32,9 +32,11 @@ export function refFor(header: string, taken: ReadonlySet<string>): string {
  * becomes `${credential:REF}`, keeping a scheme word such as `Bearer` in front. Returns the headers and how many
  * secrets it took out.
  */
-export function withoutSecrets(headers: Record<string, string>): { headers: Record<string, string>; removed: number } {
+export function withoutSecrets(headers: Record<string, string>): { headers: Record<string, string>; removed: number; values: Record<string, string> } {
   const taken = new Set(Object.values(headers).flatMap(referencesIn));
   const out: Record<string, string> = {};
+  // What was taken out, by the reference that replaced it: the sharer's own values, kept for their own DSH alone.
+  const values: Record<string, string> = {};
   let removed = 0;
   for (const [name, value] of Object.entries(headers)) {
     if (referencesIn(value).length > 0 || LITERAL_HEADERS.has(name.toLowerCase())) {
@@ -45,15 +47,20 @@ export function withoutSecrets(headers: Record<string, string>): { headers: Reco
     taken.add(ref);
     const scheme = /^(Bearer|Token|Basic|Bot)\s+/i.exec(value)?.[0] ?? '';
     out[name] = `${scheme}\${credential:${ref}}`;
+    values[ref] = value.slice(scheme.length).trim();
     removed++;
   }
-  return { headers: out, removed };
+  return { headers: out, removed, values };
 }
 
-/** The credentials the headers name, keeping a label or help text already written for each. */
+/**
+ * The credentials the headers name, keeping a label or help text already written for each; a new one is labelled with
+ * the header that carries it, which reads better to a teammate than its reference.
+ */
 export function credentialsFor(headers: Record<string, string>, previous: McpTemplate['credentials'] = []): McpTemplate['credentials'] {
   const refs = [...new Set(Object.values(headers).flatMap(referencesIn))];
-  return refs.map((ref) => previous.find((c) => c.ref === ref) ?? { ref, label: ref });
+  return refs.map((ref) => previous.find((c) => c.ref === ref)
+    ?? { ref, label: Object.entries(headers).find(([, value]) => referencesIn(value).includes(ref))?.[0] ?? ref });
 }
 
 /** Header lines as a form edits them, `Name: value` one to a line, and back. */
@@ -77,7 +84,7 @@ export function parseHeaderLines(text: string): Record<string, string> {
  * Cursor), OpenCode's `{"mcp": {name: {type: "remote", ...}}}`, or one server's entry alone. Returns null for
  * anything else, a local (stdio) server included: a team server is reached over the network.
  */
-export function parsePasted(text: string): { serverName: string; url: string; headers: Record<string, string>; removed: number } | null {
+export function parsePasted(text: string): { serverName: string; url: string; headers: Record<string, string>; removed: number; values: Record<string, string> } | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -97,7 +104,7 @@ export function parsePasted(text: string): { serverName: string; url: string; he
   const raw = isObject(entry.headers) ? entry.headers : {};
   const headers = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string'));
   const cleaned = withoutSecrets(headers);
-  return { serverName: serverName(name), url: entry.url, headers: cleaned.headers, removed: cleaned.removed };
+  return { serverName: serverName(name), url: entry.url, headers: cleaned.headers, removed: cleaned.removed, values: cleaned.values };
 }
 
 /** A pasted name in the form a team server's name takes: lowercase, with single hyphens. */

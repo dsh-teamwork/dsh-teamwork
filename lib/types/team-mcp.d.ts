@@ -23,10 +23,14 @@ export interface Credentials {
     set(ref: string, value: string): Promise<void>;
     unset(ref: string): Promise<void>;
 }
-/** Where a server's credentials were entered for: its origin and the names of the headers that carry them. */
+/**
+ * Where a server's credentials were entered for: its origin and the names of the headers that carry them; and every
+ * reference it has had here, whose values are deleted when it is uninstalled (absent in a record from before).
+ */
 interface Binding {
     origin: string;
     headers: string[];
+    refs?: string[];
 }
 export declare const mcpBindingsFile: (cachePath: string) => string;
 /**

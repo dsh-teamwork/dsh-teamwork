@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkFilters, nativePresetDraft } from '../src/assistant-tools.js';
+import { speaking } from '../src/messages.js';
 
 describe('assistant read filters', () => {
   it('takes the names the server reads for a period of usage', () => {
@@ -34,10 +35,13 @@ describe('native preset conversion', () => {
   });
   it('refuses changed plugin configuration instead of silently losing it', () => {
     expect(() => nativePresetDraft({ ...host, plugins: [host.plugins[0], { id: 'files', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: true } }] }, host))
-      .toThrow(/changes plugins or their configuration/);
+      .toThrow(/changes plugins or their settings/);
+    // In the panel the refusal is in the member's language.
+    expect(() => speaking('zh-CN', () => nativePresetDraft({ ...host, plugins: [host.plugins[0], { id: 'files', name: '@deepseek-ai/dsh-tool-fs', config: { applyPatch: true } }] }, host)))
+      .toThrow(/改动了插件/);
   });
   it('refuses a missing or replaced persona', () => {
     expect(() => nativePresetDraft({ ...host, plugins: [host.plugins[1], host.plugins[0]] }, { ...host, plugins: [host.plugins[0]] })).toThrow(/changes plugins/);
-    expect(() => nativePresetDraft({ ...host, plugins: [{ id: 'persona', name: '@deepseek-ai/dsh-persona', config: {} }, host.plugins[1]] }, host)).toThrow(/no persona prefix/);
+    expect(() => nativePresetDraft({ ...host, plugins: [{ id: 'persona', name: '@deepseek-ai/dsh-persona', config: {} }, host.plugins[1]] }, host)).toThrow(/no persona prompt/);
   });
 });
