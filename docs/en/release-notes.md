@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.30.4
 
 - **Dots clear when you have dealt with them.** After you answer, close or
   claim a loop, send a draft, or decide or withdraw a proposal, the panel's
