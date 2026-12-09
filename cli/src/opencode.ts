@@ -44,6 +44,10 @@ export async function checkOpenCode(run = promisify(execFile)) {
 export interface TeamModel { id: string; name: string; contextWindow?: number; maxTokens?: number }
 export interface Team { id: string; name: string; models: TeamModel[] }
 
+/**
+ * A team MCP credential's variable in OpenCode's environment: DSH's store name under the `DSH_TEAMWORK_` prefix.
+ * The store keeps its own `TEAMWORK_…` name, so values members already entered in DSH stay where they are.
+ */
 function mcpVariable(teamId: string, configId: string, ref: string) {
   return `DSH_${credentialName(teamId, configId, ref)}`;
 }
