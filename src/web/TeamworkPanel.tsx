@@ -25,7 +25,7 @@ import { credentialsFor, headerLines, parseHeaderLines, parsePasted, serverName,
 
 /** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
-const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'layers' }, { id: 'plugins', icon: 'puzzle' }, { id: 'skills', icon: 'fileText' }, { id: 'mcp', icon: 'server' }];
+const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, { id: 'plugins', icon: 'plugin' }, { id: 'skills', icon: 'skill' }, { id: 'mcp', icon: 'mcp' }];
 const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
@@ -416,7 +416,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon="refresh" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
+          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
             signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
@@ -647,7 +647,7 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
     {recent && !recent.length && <p className="twui-muted">{t('home.updatesEmpty')}</p>}
     {!!recent?.length && <ul className="twui-home-table">
       {recent.map(config => <li key={config.id}><EntityRow
-        icon={config.kind === 'plugin' ? 'puzzle' : config.kind === 'preset' ? 'layers' : config.kind === 'skill' ? 'fileText' : 'server'}
+        icon={config.kind === 'plugin' ? 'plugin' : config.kind === 'preset' ? 'preset' : config.kind === 'skill' ? 'skill' : 'mcp'}
         title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name} <span className="twui-subtle">v{config.version}</span></span>}
         time={ago(t, config.updatedAt)} /></li>)}
     </ul>}
@@ -1374,7 +1374,7 @@ async function startModelSession(t: Translate, dsh: Host, model: PanelState['mod
  * An item's own icon where the platform read one from its source (platform ADR 0103), drawn as an image so an SVG
  * runs nothing; else its kind's mark.
  */
-const ownIcon = (icon: string | undefined, mark: 'puzzle' | 'fileText' | 'server') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
+const ownIcon = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
 
 /**
  * The team's catalogue for a resource page, read again whenever what syncs here changes and after every action the
@@ -1406,7 +1406,7 @@ function teamEntries(catalog: PanelCatalogItem[] | null, kind: PanelCatalogItem[
 }
 
 /** A card's mark: the entry's own icon where it has one (drawn as an image, so an SVG runs nothing), else its kind's. */
-const cardTile = (icon: string | undefined, mark: 'puzzle' | 'fileText' | 'server') => icon
+const cardTile = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon
   ? <span className="twui-tile twui-tile-media"><img src={icon} alt="" /></span>
   : <span className="twui-tile"><Icon name={mark} size={18} /></span>;
 
@@ -1575,7 +1575,7 @@ function SkillsPage({ state, team, teamName, query, run }: { state: PanelState; 
   return <>
     <TeamGrid id="teamwork-team-skills" kind="skills" catalog={catalog} cards={cards.length} query={query}>
       {cards.map(item => (
-        <TeamCard key={item.id} item={item} server={state.server} media={cardTile(item.icon, 'fileText')} subtitle={item.skillName ? `${item.skillName} · v${item.version}` : `v${item.version}`}
+        <TeamCard key={item.id} item={item} server={state.server} media={cardTile(item.icon, 'skill')} subtitle={item.skillName ? `${item.skillName} · v${item.version}` : `v${item.version}`}
           status={item.installed && <Badge tone="success" dot>{t('catalog.installed')}</Badge>}
           actions={<><SharedActions item={item} team={team} teamName={teamName} run={act} /><HereActions item={item} team={team} run={act} /></>} />
       ))}
@@ -1608,7 +1608,7 @@ function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem
   const state = item.mcp;
   const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
   return (
-    <TeamCard item={item} server={server} media={cardTile(item.icon, 'server')} subtitle={`v${item.version}`}
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'mcp')} subtitle={`v${item.version}`}
       status={item.installed && (state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
         : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
         : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>)}
@@ -1734,7 +1734,7 @@ function PluginCard({ item, local, team, teamName, server, run }: {
     setStep(null);
   };
   return (
-    <TeamCard item={item} server={server} media={cardTile(item.icon, 'puzzle')} subtitle={spec}
+    <TeamCard item={item} server={server} media={cardTile(item.icon, 'plugin')} subtitle={spec}
       status={local
         ? item.packageVersion && local.version !== item.packageVersion
           ? <Badge tone="warning" dot>{t('plugins.localVersion', { version: local.version })}</Badge>
@@ -1795,7 +1795,7 @@ function LocalPluginRow({ local, item, state, team, teamName, run }: {
   const offer = !shareable ? null : !item ? 'catalog.upload' : item.withdrawn ? 'catalog.reshare' : newer ? 'catalog.update' : null;
   return (
     <Item
-      {...ownIcon(local.icon, 'puzzle')}
+      {...ownIcon(local.icon, 'plugin')}
       title={local.title}
       description={local.description || undefined}
       tags={<>
@@ -1965,7 +1965,7 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
   const chooseTarget = (id: string) => { setTarget(id); setName(preview?.targets.find(item => item.id === id)?.name ?? preview?.skillName ?? skill.name); };
   return (
     <Item
-      icon="fileText"
+      icon="skill"
       title={skill.name}
       description={skill.description || undefined}
       tags={<>

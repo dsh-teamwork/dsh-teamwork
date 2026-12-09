@@ -6,19 +6,30 @@
  *   drawn as DSH draws its own: 16-unit outline artwork with a 1-unit stroke,
  *   copied from `@deepseek-ai/dsh-client-ui-primitives` (ICON_ARTWORK), MIT
  *   licence, Copyright (c) 2026 DeepSeek; `arrowRight` and `arrowLeft` are drawn here on that grid.
- * - Modules and features (home, artifacts, knowledge, presets, plugins,
- *   devices, sync and the rest) use the glyph the Teamwork web platform shows
+ * - Modules and features (home, artifacts, knowledge, devices, sync and
+ *   the rest) use the glyph the Teamwork web platform shows
  *   for the same thing, so a member sees one icon for one idea in both places.
  *   They are lucide's artwork (https://lucide.dev), ISC licence, Copyright (c)
  *   Lucide Contributors 2025 and, for portions, Cole Bemis 2013-2023 (Feather,
  *   MIT), on lucide's 24-unit grid with its round caps and joins; the stroke is
  *   scaled so both families draw the same line at any size.
+ * - Teamwork's own concepts that no library has (loops, presets, plugins,
+ *   skills and MCP servers) come from `concept-icons.ts`, a byte-for-byte copy
+ *   of the platform's `packages/shared/src/concept-icons.ts`: the same glyph
+ *   the web console and the phone app draw for each.
  *
  * All take the colour of the text around them. Add an icon here when a screen
- * needs it, not before. Every body is a constant in this file, never data, so
+ * needs it, not before. Every body is a constant here or in `concept-icons.ts`, never data, so
  * rendering it as markup is safe.
  */
+import { CONCEPT_ICONS } from './concept-icons.js';
+
 const ART = {
+  loops: CONCEPT_ICONS.loops,
+  preset: CONCEPT_ICONS.presets,
+  plugin: CONCEPT_ICONS.plugins,
+  skill: CONCEPT_ICONS.skills,
+  mcp: CONCEPT_ICONS.mcp,
   check: { viewBox: '0 0 16 16', body: '<path d="M2.25 8.5L5.49732 11.7473C5.90519 12.1552 6.57263 12.1344 6.95426 11.7018L13.75 4" stroke="currentColor"></path>' },
   alert: { viewBox: '0 0 16 16', body: '<g stroke-linecap="round" stroke-linejoin="round"><path d="M6.87 2.6a1.33 1.33 0 0 1 2.26 0l5.34 9.33A1.33 1.33 0 0 1 13.33 14H2.67a1.33 1.33 0 0 1-1.14-2.07Z" stroke="currentColor"></path><path d="M8 6v3m0 2.33h.01" stroke="currentColor"></path></g>' },
   info: { viewBox: '0 0 14 14', body: '<path d="M12.5757 7.00012C12.5757 3.92085 10.0794 1.42463 7.00012 1.42456C3.9208 1.42456 1.42456 3.9208 1.42456 7.00012C1.42463 10.0794 3.92085 12.5757 7.00012 12.5757C10.0793 12.5756 12.5756 10.0793 12.5757 7.00012ZM13.8002 7.00012C13.8001 10.7559 10.7559 13.8001 7.00012 13.8002C3.2443 13.8002 0.199291 10.7559 0.199219 7.00012C0.199219 3.24426 3.24426 0.199219 7.00012 0.199219C10.7559 0.199291 13.8002 3.2443 13.8002 7.00012Z" fill="currentColor"></path><path d="M7.6127 3.18921V4.55986H6.38735V3.18921H7.6127Z" fill="currentColor"></path><path d="M7.6127 5.68921V10.8109H6.38735V5.68921H7.6127Z" fill="currentColor"></path>' },
@@ -38,7 +49,6 @@ const ART = {
   chartColumn: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 3v16a2 2 0 0 0 2 2h16"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path>' },
   layers: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path>' },
   settings: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle>' },
-  puzzle: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"></path>' },
   atSign: { viewBox: '0 0 24 24', lucide: true, body: '<circle cx="12" cy="12" r="4"></circle><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"></path>' },
   pullRequest: { viewBox: '0 0 24 24', lucide: true, body: '<circle cx="5" cy="6" r="3"></circle><path d="M5 9v12"></path><circle cx="19" cy="18" r="3"></circle><path d="m15 9-3-3 3-3"></path><path d="M12 6h5a2 2 0 0 1 2 2v7"></path>' },
   fileText: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path>' },

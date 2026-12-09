@@ -86,7 +86,7 @@ export function HomeCollaboration({ team, onOpen, assistant, assistantAvatar, as
     </div> : <div className="twlp-home-table-wrap"><table className="twlp-home-table" aria-label={t('home.start')}>
       <thead><tr><th scope="col">{t('home.work.title')}</th><th scope="col">{t('home.work.category')}</th><th scope="col">{t('home.work.status')}</th><th scope="col">{t('home.work.updated')}</th></tr></thead>
       <tbody>{shown.map(row => <tr key={row.id}>
-        <td><button type="button" className="twlp-home-title" onClick={() => onOpen(row.view)}><Icon name={row.draft ? 'bot' : 'refresh'} size={16} /><span>{row.title}</span></button></td>
+        <td><button type="button" className="twlp-home-title" onClick={() => onOpen(row.view)}><Icon name={row.draft ? 'bot' : 'loops'} size={16} /><span>{row.title}</span></button></td>
         <td><span className="twlp-home-categories">{row.mine && <span>{t('home.work.mine')}</span>}{row.waiting && <span>{t('home.work.waiting')}</span>}</span></td>
         <td>{row.status}</td><td><time dateTime={row.updatedAt}>{ago(t, row.updatedAt)}</time></td>
       </tr>)}

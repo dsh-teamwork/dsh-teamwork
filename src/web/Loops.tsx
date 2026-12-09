@@ -168,7 +168,7 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
   const now = list?.loops ?? [];
   const waiting = now.filter(l => !l.snoozedUntil), put = now.filter(l => l.snoozedUntil);
   const mine = drafts ?? [];
-  const row = (l: Summary) => <Item key={l.id} icon="refresh" title={l.title}
+  const row = (l: Summary) => <Item key={l.id} icon="loops" title={l.title}
     subtitle={<>
       {l.brief && <span className="twui-muted">{l.brief}<br /></span>}
       <Byline person={{ ...l.owner, image: accountImage(l.owner.image, state.server) }}>{l.role === 'owner'
