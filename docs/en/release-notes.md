@@ -16,6 +16,16 @@
   **Share again** after a withdrawal, and **Uninstall**. A plugin you shared
   is no longer offered for sharing again, and the per-row "Managed in DSH's
   plugin manager" note is gone.
+- **Presets, skills and MCP servers share the plugin page's layout.** Each
+  page is a grid of cards of everything the team shares of that kind, yours
+  included and marked **Shared by you** with **Withdraw**, recommended first,
+  each saying at its foot what this DSH has: **Install here**, **Follow
+  latest** and **Uninstall** on every card, **Start a session** and
+  **Details** on a preset, and **Credentials** on an MCP server, which opens
+  its credentials and a held version's confirmation. Your local presets and
+  skills say whether you shared one of their name and offer **Update in
+  team** or **Share again** where you did. The separate "More from the team"
+  list is gone.
 - **Search is in the page header.** The presets, plugins, skills and MCP
   server pages search from the header, as shared pages do.
 

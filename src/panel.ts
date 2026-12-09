@@ -232,6 +232,8 @@ export interface PanelCatalogItem {
   /** A plugin's npm package and the version the team pins. */
   package?: string;
   packageVersion?: string;
+  /** A skill's name in DSH, as its SKILL.md gives it: what a local skill of the member's matches it by. */
+  skillName?: string;
   /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
   withdrawn: boolean;
   /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
@@ -510,8 +512,8 @@ export interface PanelOps {
    * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
    */
   uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
-  /** Withdraws a plugin the member shared from the team; anyone's install of it stays. Someone else's is refused. */
-  withdrawPlugin(teamId: string, id: string): Promise<string>;
+  /** Withdraws a preset, plugin, skill or MCP server the member shared; anyone's install of it stays. Someone else's is refused. */
+  withdraw(teamId: string, id: string): Promise<string>;
   /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
   setPluginEnabled(name: string, enabled: boolean): Promise<string>;
   /** Readable plugins installed in this profile, without local paths. */
@@ -759,7 +761,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       if (typeof body.enabled !== 'boolean') throw new Error(say('request.invalid'));
       return { message: await ops.setPluginEnabled(text(body.name, 'field.plugin'), body.enabled) };
     }),
-    post('withdraw-plugin', async (body) => ({ message: await ops.withdrawPlugin(text(body.teamId, 'field.team'), text(body.id, 'field.plugin')) })),
+    post('withdraw', async (body) => ({ message: await ops.withdraw(text(body.teamId, 'field.team'), text(body.id, 'field.config')) })),
     post('prepare-share', (body) => ops.preparePluginShare(text(body.teamId, 'field.team'), text(body.name, 'field.plugin'), text(body.version, 'field.version'))),
     post('share-plugin', (body) => {
       if (typeof body.description !== 'string' || [...body.description].length > 1000 || typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0)

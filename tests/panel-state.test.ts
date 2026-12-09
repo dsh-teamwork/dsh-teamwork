@@ -141,14 +141,14 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect(manager.removeBundle.mock.calls).toEqual([['fixture']]);
     expect(manager.installBundle).not.toHaveBeenCalled();
     manager.listBundles.mockClear();
-    // Withdrawing reaches the server only for a plugin the member shared: the route would delete an admin's target.
+    // Withdrawing reaches the server only for what the member shared: the route would delete an admin's target.
     const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);
     const profile = vi.spyOn(TeamworkClient.prototype, 'profile').mockResolvedValue({ id: 'me' } as Awaited<ReturnType<TeamworkClient['profile']>>);
     const catalog = vi.spyOn(TeamworkClient.prototype, 'catalog').mockResolvedValue({ configs: [
-      { id: 'mine', kind: 'plugin', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'plugin' },
+      { id: 'mine', kind: 'skill', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'preset' }, { id: 'model', kind: 'model', assetOwnerId: 'me' },
     ] } as unknown as Awaited<ReturnType<TeamworkClient['catalog']>>);
-    const withdrawing = (id: string) => routes.get('/api/teamwork/withdraw-plugin')!.fetch(new Request('http://localhost/api/teamwork/withdraw-plugin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teamId: 'team', id }) }));
-    for (const id of ['theirs', 'team-owned', 'unknown']) expect((await withdrawing(id)).status).toBe(400);
+    const withdrawing = (id: string) => routes.get('/api/teamwork/withdraw')!.fetch(new Request('http://localhost/api/teamwork/withdraw', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teamId: 'team', id }) }));
+    for (const id of ['theirs', 'team-owned', 'model', 'unknown']) expect((await withdrawing(id)).status).toBe(400);
     expect(withdraw).not.toHaveBeenCalled();
     expect((await withdrawing('mine')).status).toBe(200);
     expect(withdraw.mock.calls).toEqual([['team', 'mine']]);

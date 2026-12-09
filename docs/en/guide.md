@@ -146,22 +146,31 @@ names no model, as DSH's own presets do: choosing one keeps the session's model.
 ## Presets, plugins, skills and MCP servers
 
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
-and **MCP servers**, in that order. Each lists what is on this DSH, then
-**More from the team**, recommended items first, then your own to share.
-Nothing reaches this DSH until you install it here, the team assistant aside:
-**Install here** follows the latest version unless you pin one, and **Remove
-from this DSH** takes one off. Each computer keeps its own installs; on another
+and **MCP servers**, in that order. Each opens with a grid of cards of
+everything the team shares of that kind, yours included, recommended first:
+a card names who shared it and how many use it, carries the recommendation at
+its top, and says at its foot what this DSH has of it. Below the grid are your
+own, each saying whether you shared it. Nothing reaches this DSH until you
+install it here, the team assistant aside: **Install here** follows the latest
+version, **Follow latest** moves a pinned one onto it, and **Uninstall** takes
+one off this DSH alone. Whatever you shared says **Shared by you** and offers
+**Withdraw**: whoever installed it keeps it, and nobody can install it until
+you share it again. Each computer keeps its own installs; on another
 computer, install in its panel; that computer's settings in **My DSH** on the
 web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
-asks for your own credentials on its page; the **MCP servers** entry shows a dot
+asks for your own credentials behind its card's **Credentials**; the **MCP servers** entry shows a dot
 while one waits for a credential or for you to confirm where a new version
 sends it.
 
 Share your own from the page of its kind; what you share is published in your
 name, installs nowhere, and the team's admins may recommend it.
 
-- **Presets.** **Local presets** lists only user-authored native presets, never
-  DSH's built-in modes or synchronized `team:` presets. A preset whose only
+- **Presets.** The team assistant leads as its own card. A preset on this DSH
+  offers **Start a session**, held while a required tool is missing, and
+  **Details**, its tools and version. **Local presets** lists only
+  user-authored native presets, never DSH's built-in modes or synchronized
+  `team:` presets, each saying whether you shared one of its name, with
+  **Share to team**, **Update in team** or **Share again**. A preset whose only
   behavioral change from the host default is its persona can be shared after an
   exact preview; custom plugin compositions stay visible with their conversion
   diagnostic and cannot be uploaded.
@@ -172,9 +181,8 @@ name, installs nowhere, and the team's admins may recommend it.
   never from the team. Where this profile has another version of a
   colleague's plugin, **Use team version** uninstalls it and installs the
   team's, after you confirm; DSH holds one version of a package, so nothing
-  else ever replaces yours. A plugin you shared says **Shared by you** and offers
-  **Withdraw**: whoever installed it keeps it, and nobody can install it until
-  you share it again. **Local plugins** is every third-party bundle in this
+  else ever replaces yours. Whether a plugin is on or off is its local row's,
+  not its card's. **Local plugins** is every third-party bundle in this
   profile, excluding Teamwork itself, saying whether it is in the team, with
   a switch that turns it on or off, **Uninstall** and, for one you may share, **Share to team**, **Update in
   team** (a newer version than the one you shared) or **Share again** (one you
@@ -183,9 +191,12 @@ name, installs nowhere, and the team's admins may recommend it.
   Preparation runs npm's file selection in process, never runs scripts or a
   subprocess, and uploads nothing until the final preview is confirmed.
 - **Skills.** **Your local skills** lists the skills in DSH's skills folder
-  (`~/.agents/skills`, or `$DSH_AGENTS_HOME/skills`). Sharing one packs its
-  folder here, shows its files, and uploads only once you confirm.
-- **MCP servers.** Paste a remote server's configuration from DSH, Claude
+  (`~/.agents/skills`, or `$DSH_AGENTS_HOME/skills`), each saying whether you
+  shared a skill of its name. Sharing one packs its folder here, shows its
+  files, and uploads only once you confirm.
+- **MCP servers.** A card on this DSH says whether it is ready, waits for a
+  credential, or waits for you to confirm where a new version sends it;
+  **Credentials** opens both. Paste a remote server's configuration from DSH, Claude
   Code, Cursor or OpenCode. A literal secret in a header is taken out in the
   panel and becomes a credential each member fills in on their own computer;
   the server refuses a template that still holds one.
