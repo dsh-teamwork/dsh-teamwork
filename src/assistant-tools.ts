@@ -152,10 +152,6 @@ export function nativePresetDraft(local: NativePresetDefinition, host: NativePre
     },
   };
 }
-/** The published preset in the console, independent of the member's sync choices. */
-export function presetUrl(server: string, teamId: string, configId: string) {
-  return `${server}/teams/${encodeURIComponent(teamId)}/presets?item=${encodeURIComponent(configId)}`;
-}
 const query = z
   .object({
     filters: filters.optional(),
@@ -436,7 +432,7 @@ export function registerAssistantTools(
       try { await sync(); } catch { synced = false; }
       return {
         teamId, result, published: true, synced, ...(!data.configId ? { selected: true } : {}),
-        configId: published.id, configVersion: published.version, url: presetUrl(client.endpoint, teamId, published.id),
+        configId: published.id, configVersion: published.version,
       };
     },
     true,

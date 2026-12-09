@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, Disclosure, EmptyState, ErrorState, Field, Icon, Input, Item, ItemBody, NavItem, Notice, Panel, ProviderMark,
-  EntityRow, DetailHeader, DetailSection, NavSubItem, PageHeader, SegmentedTabs, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, SectionTitle, StepMark, UIRoot, type IconName, type Tone,
+  EntityRow, DetailHeader, DetailSection, NavSubItem, PageHeader, SettingRow, Shell, Skeleton, StatusNotice, Switch, Tabs, Toast, Tooltip, Select, SectionTitle, StepMark, UIRoot, type IconName, type Tone,
 } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
@@ -22,16 +22,19 @@ import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { SidebarSettings } from './SidebarSettings.js';
 
+/** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
+const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'layers' }, { id: 'plugins', icon: 'puzzle' }, { id: 'skills', icon: 'fileText' }, { id: 'mcp', icon: 'server' }];
+const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
-type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | 'resources' | 'usage' | 'settings' | 'choose';
+type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices' | 'sidebar';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
 const REFRESH_MS = 5000;
 const SUMMARY_MS = 30000;
 // Restore browsing context when DSH unmounts the panel to show a conversation.
-const views = new Map<string, { team: string; tab: Tab; query: string; page: Page; section: Section; knowledgeView: KnowledgeView; artifactView: ArtifactView }>();
+const views = new Map<string, { team: string; query: string; page: Page; section: Section; knowledgeView: KnowledgeView; artifactView: ArtifactView }>();
 
 const pluginText: Record<PluginState, [PanelMessage, Tone]> = {
   ready: ['plugin.ready', 'success'],
@@ -233,7 +236,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   };
   const [creatingSpace, setCreatingSpace] = useState<{ team: string; server: string }>();
   const [knowledgeRevision, setKnowledgeRevision] = useState(0);
-  const [tab, setTab] = useState<Tab>('presets');
   const [page, setPage] = useState<Page>('home');
   const [loopActions, setLoopActions] = useState<HTMLDivElement | null>(null);
   const [loopEntry, setLoopEntry] = useState<{ team: string; view: LoopView }>();
@@ -250,6 +252,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
   const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
     .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
+  // An installed team MCP server waiting on the member here, for a credential or to confirm where a version sends it:
+  // the one thing in the catalogue that needs the member to act, so its page's entry carries the amber dot.
+  const [catalog] = useRead(() => team ? api.catalog(team) : Promise.resolve([]), [team, state?.server, state?.authRevision, state?.sync.running]);
+  const mcpWaiting = Array.isArray(catalog) && catalog.some(i => i.kind === 'mcp' && i.installed && (i.mcp?.held || i.mcp?.credentials.some(c => !c.configured)));
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -257,8 +263,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const identity = useRef<string>();
   const restoringKnowledge = useRef<{ team: string; view: KnowledgeView }>();
   const touched = useRef(false);
-  const browsing = useRef({ team, tab, query });
-  browsing.current = { team, tab, query };
+  const browsing = useRef({ team, query });
+  browsing.current = { team, query };
   const latest = useRef(state);
   latest.current = state;
 
@@ -284,7 +290,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         return;
       }
       const view = views.get(key);
-      setTab(view?.tab ?? 'presets'); setQuery(view?.query ?? '');
+      setQuery(view?.query ?? '');
       let saved: string | null = null;
       try { saved = localStorage.getItem(key); } catch { /* Storage may be unavailable in embedded clients. */ }
       saved ??= view?.team ?? null;
@@ -302,8 +308,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   }, [authenticated, server, profileAttempt]);
 
   useEffect(() => {
-    if (profile && identity.current) views.set(identity.current, { team, tab, query, page, section, knowledgeView, artifactView });
-  }, [profile, team, tab, query, page, section, knowledgeView, artifactView]);
+    if (profile && identity.current) views.set(identity.current, { team, query, page, section, knowledgeView, artifactView });
+  }, [profile, team, query, page, section, knowledgeView, artifactView]);
 
   const navigate = (next: Page) => {
     touched.current = true;
@@ -381,7 +387,6 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const choosing = page === 'choose' && state.teams.length > 1;
   const shown: Page = choosing ? 'choose' : page === 'choose' ? 'home' : page;
   const pending = state.phones.filter(p => p.status === 'pending').length;
-  const manage = (next: Tab = 'presets') => { setTab(next); navigate('resources'); };
   const noTeam = <Onboarding title={t('noTeam.title')} subtitle={t('noTeam.body')}>
     <div className="twui-onboarding-start">
       <Button variant="primary" size="lg" block trailingIcon="external" onClick={() => open(`${state.server}/teams`)}>{t('noTeam.open')}</Button>
@@ -394,19 +399,21 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const knowledgeHere = shown === 'knowledge';
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
   const title: Record<Page, string> = {
-    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), resources: t('settings.resources'),
+    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
+    presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), mcp: t('tabs.mcp'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
       <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : shown === 'resources' ? t('settings.resourcesLead') : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         actions={shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
         </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-artifact-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
-        // The web console's Workspace group, in its order: Home, Loops, Artifacts, Knowledge, Presets and plugins, My usage.
+        // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), with the team
+        // catalogue's four kinds before My usage: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="refresh" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
@@ -416,7 +423,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
-          <NavItem icon="layers" label={t('settings.resources')} current={shown === 'resources'} onClick={() => manage(tab)} />
+          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
@@ -448,7 +455,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
         {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
-          : shown === 'resources' ? <Resources state={state} team={team} dsh={dsh} run={run} tab={tab} onTab={setTab} query={query} onQuery={setQuery} />
+          : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} onTab={navigate} query={query} onQuery={setQuery} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
@@ -605,8 +612,10 @@ function HomeFooter({ state, budget, spent, run, openConnection }: {
 }
 
 /**
- * The browsed team's presets and plugins: those synced here, more from the team, and this computer's own to share. A
- * settings section that takes everything it shows as props, so a host's own settings page can hold it as it is.
+ * One kind of the browsed team's catalogue, as its own page: what is installed here, more from the team to install
+ * here, and this computer's own to share. Nothing reaches this DSH until the member installs it here; the team
+ * assistant is the one item already on it. It takes everything it shows as props, so a host's own settings page can
+ * hold it as it is.
  */
 function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: setQuery }: {
   state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; onTab(tab: Tab): void; query: string; onQuery(query: string): void;
@@ -619,11 +628,8 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
   // The assistant leads the presets as its own card while nothing is searched; a search lists it with the rest.
   const assistants = query ? [] : presets.filter(p => p.assistant);
   const listed = (tab === 'presets' ? presets.filter(p => !assistants.includes(p)) : tab === 'plugins' ? plugins : tab === 'skills' ? skills : []).filter(matches);
-  const tabs = [{ id: 'presets' as const, label: t('tabs.presets'), count: presets.length }, { id: 'plugins' as const, label: t('tabs.plugins'), count: plugins.length },
-    { id: 'skills' as const, label: t('tabs.skills'), count: skills.length }, { id: 'mcp' as const, label: t('tabs.mcp') }];
   return <>
     <div className="twui-resource-toolbar">
-      <SegmentedTabs<Tab> label={t('tabs.label')} items={tabs} value={tab} onChange={setTab} />
       <div className="twui-resource-toolbar-actions">
         <Input type="search" icon="search" aria-label={t('search.label')} placeholder={t('search.placeholder')} value={query} onChange={e => setQuery(e.target.value)} />
       </div>

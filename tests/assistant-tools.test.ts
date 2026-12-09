@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFilters, nativePresetDraft, presetUrl } from '../src/assistant-tools.js';
+import { checkFilters, nativePresetDraft } from '../src/assistant-tools.js';
 
 describe('assistant read filters', () => {
   it('takes the names the server reads for a period of usage', () => {
@@ -39,8 +39,5 @@ describe('native preset conversion', () => {
   it('refuses a missing or replaced persona', () => {
     expect(() => nativePresetDraft({ ...host, plugins: [host.plugins[1], host.plugins[0]] }, { ...host, plugins: [host.plugins[0]] })).toThrow(/changes plugins/);
     expect(() => nativePresetDraft({ ...host, plugins: [{ id: 'persona', name: '@deepseek-ai/dsh-persona', config: {} }, host.plugins[1]] }, host)).toThrow(/no persona prefix/);
-  });
-  it('links to the exact preset in the console', () => {
-    expect(presetUrl('https://team.example', 'team one', 'preset/one')).toBe('https://team.example/teams/team%20one/presets?item=preset%2Fone');
   });
 });
