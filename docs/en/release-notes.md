@@ -43,7 +43,8 @@
   its credentials and a held version's confirmation. Your local presets and
   skills say whether you shared one of their name and offer **Update in
   team** or **Share again** where you did. The separate "More from the team"
-  list is gone.
+  list is gone, and the team assistant is the presets grid's first card
+  instead of a banner with example questions above it.
 - **Search is in the page header.** The presets, plugins, skills and MCP
   server pages search from the header, as shared pages do.
 

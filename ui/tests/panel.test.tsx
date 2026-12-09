@@ -703,7 +703,7 @@ test('words a request that never reached the host in the panel’s language', as
   expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
-test('finds the selected team assistant from home and keeps its examples in resources', async () => {
+test('finds the selected team assistant from home and leads the preset grid with it', async () => {
   const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [assistant, ...state.presets] });
   await mount(); await click('Choose');
@@ -714,12 +714,14 @@ test('finds the selected team assistant from home and keeps its examples in reso
   await act(async () => featured.click());
   // Team a's default folder is a DSH workspace, so the session opens there.
   expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
-  // The resources page keeps the assistant's example questions.
+  // On the presets page the assistant is the grid's first card, with nothing to install or remove.
   await navTo('Presets');
-  await click('What did I spend this month?');
-  expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: 'What did I spend this month?', whenDraftExists: 'replace' });
+  const cards = [...document.querySelectorAll('.twui-team-card')];
+  expect(cards[0]?.querySelector('h4')?.textContent).toBe('Alpha assistant');
+  expect([...cards[0]!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Details', 'Ask the assistant']);
+  expect(document.querySelector('.twui-featured')).toBeNull();
   // The team's other presets follow as cards: what syncs here shows even before the catalogue lists it.
-  const card = [...document.querySelectorAll('.twui-team-card')].find(c => c.querySelector('h4')?.textContent === 'Preset a');
+  const card = cards.find(c => c.querySelector('h4')?.textContent === 'Preset a');
   expect(card?.querySelector('.twui-item-subtitle')?.textContent).toBe('v1');
   expect(card?.textContent).toContain('On this DSH');
 });

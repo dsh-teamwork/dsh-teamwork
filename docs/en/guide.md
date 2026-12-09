@@ -88,9 +88,8 @@ assigned by guessing. The page can refresh and retry.
 
 Create or join teams in the web console. New teams receive a built-in assistant;
 existing teams are unchanged. Team renaming does not automatically rename the
-assistant. It leads the panel's presets: **Ask the assistant** starts a session
-with it, and clicking one of its example questions starts one with that question
-already typed in, ready to edit and send. Give it a working model and ask it to inspect real state.
+assistant. It is the first card in the panel's team presets, on every DSH
+without installing: **Ask the assistant** starts a session with it. Give it a working model and ask it to inspect real state.
 
 ### Without a browser
 
@@ -166,7 +165,7 @@ sends it.
 Share your own from the page of its kind; what you share is published in your
 name, installs nowhere, and the team's admins may recommend it.
 
-- **Presets.** The team assistant leads as its own card. A preset on this DSH
+- **Presets.** The team assistant is the grid's first card. A preset on this DSH
   offers **Start a session**, held while a required tool is missing, and
   **Details**, its tools and version. **Local presets** lists only
   user-authored native presets, never DSH's built-in modes or synchronized

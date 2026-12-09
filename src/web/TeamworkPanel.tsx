@@ -623,10 +623,7 @@ function Resources({ state, team, dsh, run, tab, query }: {
   state: PanelState; team: string; dsh: Host; run: Run; tab: Tab; query: string;
 }) {
   const teamName = state.teams.find(x => x.id === team)?.name ?? team;
-  // The assistant leads the presets as its own card, while a search finds it.
-  const assistants = state.presets.filter(p => p.teamId === team && p.assistant && found(query, p.name, p.description));
   return <>
-    {tab === 'presets' && assistants.map(p => <AssistantItem key={p.id} preset={p} state={state} dsh={dsh} />)}
     {tab === 'presets' && <PresetsPage key={`presets:${team}`} state={state} team={team} teamName={teamName} dsh={dsh} query={query} run={run} />}
     {tab === 'plugins' && <PluginsPage key={`plugins:${team}`} team={team} teamName={teamName} server={state.server} plugins={state.plugins.filter(p => p.teamId === team)} query={query} run={run} />}
     {tab === 'skills' && <SkillsPage key={`skills:${team}`} state={state} team={team} teamName={teamName} query={query} run={run} />}
@@ -1358,25 +1355,6 @@ function HomePresetCard({ preset, state, dsh }: { preset: PanelPreset; state: Pa
  * The team's assistant, ahead of the other presets: what it is for, what to ask it, and how to start; an example
  * question opens a session with it typed in.
  */
-function AssistantItem({ preset, state, dsh }: { preset: PanelPreset; state: PanelState; dsh: Host }) {
-  const t = useT();
-  const { blocked } = presetState(t, preset, state);
-  return (
-    <div className="twui-featured">
-      <Item
-        media={<PresetAvatar avatar={preset.avatar} name={preset.name} />}
-        title={<>{preset.name}<Badge>v{preset.version}</Badge></>}
-        description={t('assistant.body')}
-        tags={(['assistant.example1', 'assistant.example2', 'assistant.example3'] as const).map(key => (
-          <Button key={key} size="sm" disabled={!!blocked} onClick={() => startSession(dsh, preset, state, t(key))}>{t(key)}</Button>
-        ))}
-        actions={<Button variant="primary" size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('assistant.ask')}</Button>}
-        notice={blocked ? <Notice tone="warning">{blocked}</Notice> : undefined}
-      />
-    </div>
-  );
-}
-
 /**
  * A team model always opens a session on it: DSH reuses an unsent blank session in the workspace or creates one,
  * the model is chosen there before it is shown, and the session already open keeps its own model. The workspace
@@ -1528,14 +1506,17 @@ function TeamGrid({ id, kind, catalog, cards, query, children }: {
 }
 
 /**
- * The presets page below the assistant: every preset the team shares as a card, then the member's own native presets.
- * A preset on this DSH starts a session and shows its tools; one elsewhere installs here.
+ * The presets page: every preset the team shares as a card, the team assistant first, then the member's own native
+ * presets. A preset on this DSH starts a session and shows its tools; one elsewhere installs here.
  */
 function PresetsPage({ state, team, teamName, dsh, query, run }: { state: PanelState; team: string; teamName: string; dsh: Host; query: string; run: Run }) {
-  const synced = state.presets.filter(p => p.teamId === team && !p.assistant);
+  const synced = state.presets.filter(p => p.teamId === team);
   const [catalog, act] = useCatalog(team, synced.map(p => `${p.id}:${p.version}`).sort().join(','), run);
   if (catalog === undefined) return <RowsSkeleton count={3} />;
-  const cards = teamEntries(catalog, 'preset', synced).filter(item => found(query, item.name, item.description, item.author));
+  // The team assistant, which the catalogue leaves out since every DSH has it, leads the grid.
+  const assistant = (item: PanelCatalogItem) => Number(!!synced.find(p => p.id === item.id)?.assistant);
+  const cards = teamEntries(catalog, 'preset', synced).filter(item => found(query, item.name, item.description, item.author))
+    .sort((a, b) => assistant(b) - assistant(a));
   return <>
     <TeamGrid id="teamwork-team-presets" kind="presets" catalog={catalog} cards={cards.length} query={query}>
       {cards.map(item => <PresetCard key={item.id} item={item} preset={synced.find(p => p.id === item.id)} state={state} dsh={dsh} team={team} teamName={teamName} run={act} />)}
@@ -1550,15 +1531,17 @@ function PresetCard({ item, preset, state, dsh, team, teamName, run }: {
   const t = useT();
   const [details, setDetails] = useState(false);
   const blocked = preset && presetState(t, preset, state).blocked;
+  // The team assistant reaches every DSH by itself, so it is neither installed, pinned nor removed here.
+  const assistant = !!preset?.assistant;
   return (
-    <TeamCard item={item} server={state.server} subtitle={`v${item.version}`}
+    <TeamCard item={assistant ? { ...item, description: t('assistant.body') } : item} server={state.server} subtitle={`v${item.version}`}
       media={<span className="twui-tile twui-tile-media"><PresetAvatar avatar={item.avatar ?? preset?.avatar} name={item.name} /></span>}
       status={item.installed && (blocked ? <Badge tone="warning" dot title={blocked}>{t('preset.notReady')}</Badge> : <Badge tone="success" dot>{t('catalog.installed')}</Badge>)}
       actions={<>
-        <SharedActions item={item} team={team} teamName={teamName} run={run} />
+        {!assistant && <SharedActions item={item} team={team} teamName={teamName} run={run} />}
         {preset && <Button variant="ghost" size="sm" onClick={() => setDetails(true)}>{t('preset.details')}</Button>}
-        <HereActions item={item} team={team} run={run} />
-        {preset && <Button size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t('preset.newSession')}</Button>}
+        {!assistant && <HereActions item={item} team={team} run={run} />}
+        {preset && <Button variant={assistant ? 'primary' : undefined} size="sm" icon="plus" disabled={!!blocked} onClick={() => startSession(dsh, preset, state)}>{t(assistant ? 'assistant.ask' : 'preset.newSession')}</Button>}
       </>}
     >
       {details && preset && <Confirm title={preset.name} cancelLabel={t('common.close')} onCancel={() => setDetails(false)} wide>

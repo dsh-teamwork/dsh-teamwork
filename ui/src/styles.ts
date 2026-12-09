@@ -1254,12 +1254,8 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-knowledge-summary { display: grid; gap: 4px; }
 .twui-knowledge-summary > strong { font-size: 14px; line-height: 22px; font-weight: 500; }
 .twui-knowledge-summary > span, .twui-knowledge-summary > p { margin: 0; font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
-.twui-featured .twui-item { box-shadow: inset 3px 0 0 var(--twui-brand); }
-.twui-featured .twui-item-main { padding: 14px 16px 14px 19px; }
-.twui-featured .twui-tile { background: var(--twui-brand); color: var(--twui-brand-fg); }
 .twui-tile.twui-tile-media { background: none; overflow: hidden; }
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
-.twui-featured .twui-item-desc { max-width: 68ch; }
 .twui-loading-identity, .twui-loading-nav-items { pointer-events: none; }
 .twui-loading-identity :is(.twui-nav-collapse, .twui-nav-profile), .twui-loading-nav-items .twui-nav-item { cursor: default; }
 .twui-loading-identity :is(strong, small) { display: flex; align-items: center; min-height: 1.3em; }
