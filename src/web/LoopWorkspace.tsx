@@ -59,17 +59,20 @@ export function HomeCollaboration({ team, onOpen, assistant, assistantAvatar, as
     window.addEventListener('focus', again); document.addEventListener('visibilitychange', again);
     return () => { clearInterval(timer); window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
   }, []);
-  type Row = { id: string; title: string; view: LoopView; status: string; updatedAt: string; mine: boolean; waiting: boolean; draft: boolean };
+  type Row = { id: string; title: string; view: LoopView; status: ReactNode; updatedAt: string; mine: boolean; waiting: boolean; draft: boolean };
   const rows = new Map<string, Row>();
   for (const box of ['mine', 'waiting'] as const) {
     for (const l of (box === 'mine' ? mine : waiting)?.loops ?? []) {
       const id = `loop-${l.id}`, old = rows.get(id);
-      rows.set(id, { id, title: l.title, view: { kind: 'loop', id: l.id }, status: t(`loopPage.state.${l.state}` as PanelMessage), updatedAt: l.updatedAt, mine: box === 'mine' || !!old?.mine, waiting: box === 'waiting' || !!old?.waiting, draft: false });
+      const active = l.state === 'in_progress';
+      const status = <Badge tone={active ? 'accent' : l.state === 'done' ? 'success' : 'neutral'} dot>{t(`loopPage.state.${l.state}` as PanelMessage)}</Badge>;
+      rows.set(id, { id, title: l.title, view: { kind: 'loop', id: l.id }, status, updatedAt: l.updatedAt, mine: box === 'mine' || !!old?.mine, waiting: box === 'waiting' || !!old?.waiting, draft: false });
     }
   }
   for (const d of drafts?.drafts ?? []) {
     const id = d.loop ? `loop-${d.loop.id}` : `draft-${d.id}`, old = rows.get(id);
-    rows.set(id, { id, title: d.loop?.title || d.title, view: { kind: 'draft', id: d.id }, status: t(d.actor === 'agent' ? 'loopPage.draft.byAgent' : 'loopPage.draft.byYou'), updatedAt: d.updatedAt, mine: !!old?.mine, waiting: true, draft: true });
+    const status = <Badge outline>{t(d.actor === 'agent' ? 'loopPage.draft.byAgent' : 'loopPage.draft.byYou')}</Badge>;
+    rows.set(id, { id, title: d.loop?.title || d.title, view: { kind: 'draft', id: d.id }, status, updatedAt: d.updatedAt, mine: !!old?.mine, waiting: true, draft: true });
   }
   const shown = [...rows.values()].sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.draft) - Number(a.draft) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10);
   return <section className="twui-stack" aria-labelledby="teamwork-home-collaboration">
