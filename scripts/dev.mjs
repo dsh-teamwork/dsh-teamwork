@@ -12,7 +12,7 @@
 // (yours, gitignored; e.g. `- id: dsh-teamwork\n  config:\n    apiEndpoint: http://localhost:3000`).
 // Set DSH_CLI to a specific @deepseek-ai/dsh `lib/bin.js` to use that host instead of `dsh` on PATH.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -74,6 +74,13 @@ function setup() {
     `    cachePath: ${JSON.stringify(join(home, 'teamwork-cache.json'))}`,
     '',
   ].join('\n'));
+  // The Teamwork CLI's `teamwork dsh` finds a DSH at the default cachePath's socket, $DSH_HOME/dsh-teamwork/cache.sock;
+  // this host keeps its cache beside the home instead, so a link there reaches it with DSH_HOME set to this home.
+  const link = join(home, 'dsh-teamwork', 'cache.sock');
+  if (!windows && !lstatSync(link, { throwIfNoEntry: false })) {
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join('..', 'teamwork-cache.sock'), link);
+  }
 }
 
 function run(cmd, args) {

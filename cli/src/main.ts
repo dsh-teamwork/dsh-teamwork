@@ -389,7 +389,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       }
       if (sub === 'list' && !flags.team) {
         const installed = await opencode.installedMcp({ home, dir: opencode.openCodeDir() });
-        return out({ installed }, () => installed.length ? installed.map((m) => `${m.key}  v${m.version}  (team ${m.teamId}, ${m.configId})`) : ['No team MCP server is installed into OpenCode. Add --team <id> to list a team\'s.']);
+        return out({ installed }, () => installed.length ? installed.map((m) => `${m.key.slice(`teamwork-${m.teamId}-`.length)}  v${m.version}  (${m.key}, team ${m.teamId})`) : ['No team MCP server is installed into OpenCode. Add --team <id> to list a team\'s.']);
       }
       const account = await signedIn(home);
       const team = need(flags, 'team');

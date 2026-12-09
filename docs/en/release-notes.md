@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`teamwork mcp uninstall` takes the server's own name** (`team-docs`), as
+  well as its key in `opencode.json` or its id; `teamwork mcp list` shows it first.
 - **MCP credentials are easier to get right.** The **Credentials** dialog
   shows each credential once, says which header it is sent in (so you enter
   the token without `Bearer `), and keeps its buttons on one line. Sharing a
