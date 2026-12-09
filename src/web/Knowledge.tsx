@@ -17,7 +17,7 @@ import { useResourceRefresh } from './common.js';
 
 import { RowsSkeleton, DocumentSkeleton } from './Loading.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, Portal, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
 import {
   findDocument, folderPaths, headingSlug, isAttachmentName, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
   type FolderNode, type KnowledgeDocumentSummary, type KnowledgeSpace, type KnowledgeTree,
@@ -59,6 +59,7 @@ type Activity = Origin & {
 type Member = { userId: string; name?: string; handle: string; image: string | null };
 
 export type KnowledgeView = View;
+export type KnowledgePlace = { team: string; server: string; spaceId: string; loading: boolean; spacePage?: KnowledgeSpace };
 type View = (
   | { kind: 'home' }
   | { kind: 'space'; id: string }
@@ -104,9 +105,10 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
  * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
  * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
  */
-export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace, sync, onNewSpace, revision = 0 }: {
+export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace, headerActionsTarget, sync, onNewSpace, revision = 0 }: {
   state: PanelState; team: string; local: ReactNode; notify: Notify;
-  view?: View; onView?(view: View): void; onPlace?(place: { spaceId: string; canCreateSpace: boolean }): void;
+  view?: View; onView?(view: View): void; onPlace?(place: KnowledgePlace | undefined): void;
+  headerActionsTarget: Element | null;
   sync(): Promise<unknown>;
   onNewSpace(): void;
   revision?: number;
@@ -132,11 +134,17 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
     : currentView.kind === 'deleted' ? currentView.spaceId ?? '' : openDocument?.space.id ?? '';
   const go = (next: View) => { setView(next); document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 }); };
-  const canCreateSpace = !!tree?.canCreateSpace;
-  useEffect(() => { onPlace?.({ spaceId, canCreateSpace }); }, [spaceId, canCreateSpace]);
+  const spacePage = currentView.kind === 'space' ? tree?.spaces.find(s => s.id === spaceId) : undefined;
+  const loading = tree === undefined;
+  useEffect(() => { onPlace?.({ team, server: state.server, spaceId, loading, spacePage }); }, [onPlace, team, state.server, spaceId, loading, spacePage]);
+  useEffect(() => () => onPlace?.(undefined), [onPlace]);
 
   // Without the server, the copy on this computer is still what agents read, so it stays on the page.
-  if (tree === undefined) return <div className="twui-stack"><div className="twui-loading-space"><Skeleton width="35%" height={24} /><Skeleton width="60%" height={14} /><RowsSkeleton count={4} /></div>{local}</div>;
+  if (tree === undefined) return <div className="twui-stack">
+    {view.kind === 'home' || view.kind === 'space' ? <SpaceSkeleton />
+      : <div className="twui-loading-space"><Skeleton width="35%" height={24} /><Skeleton width="60%" height={14} /><RowsSkeleton count={4} /></div>}
+    {local}
+  </div>;
   if (tree === null) {
     return <div className="twui-stack">
       <p className="twui-muted" role="alert">{t('kb.failed')} <Button size="sm" variant="ghost" onClick={reloadTree}>{t('common.retry')}</Button></p>
@@ -147,14 +155,14 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: reloadWaiting, sync, mentions: mentions?.documents ?? [], reloadMentions };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
-    : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} />
+    : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} headerActionsTarget={headerActionsTarget} />
     : currentView.kind === 'spaceSettings' ? <SpaceSettingsPage key={currentView.id} ctx={ctx} id={currentView.id} />
     : currentView.kind === 'document' ? <DocumentPage key={currentView.id} ctx={ctx} view={currentView} />
     : currentView.kind === 'proposals' ? <Proposals key={currentView.id ?? ''} ctx={ctx} id={currentView.id} />
     : currentView.kind === 'mentions' ? <Mentions ctx={ctx} />
     : <DeletedList ctx={ctx} spaceId={currentView.kind === 'deleted' ? currentView.spaceId : undefined} />;
   return <>
-    <div className="twui-kb"><div className="twui-kb-grid" data-home={currentView.kind === 'home' ? '' : undefined}>
+    <div className="twui-kb"><div className="twui-kb-grid" data-home={currentView.kind === 'home' || currentView.kind === 'space' ? '' : undefined}>
       <div className="twui-kb-page">{page}</div>
     </div></div>
 
@@ -340,11 +348,33 @@ function Home({ ctx }: { ctx: Ctx }) {
   </section>;
 }
 
-/** Who reads a space: the whole team, or chosen members. */
-function Reading({ space }: { space: KnowledgeSpace }) {
+/** Match the search, document list and waiting card without repeating the shell heading. */
+function SpaceSkeleton() {
+  return <div className="twui-kb twui-kb-space-skeleton twui-stack">
+    <Skeleton height={32} />
+    <div className="twui-kb-home">
+      <div className="twui-stack">
+        <div className="twui-kb-head" aria-hidden="true"><Skeleton width={80} height={16} /><Skeleton width={24} height={24} /></div>
+        <RowsSkeleton count={4} />
+      </div>
+      <div className="twui-kb-card" aria-hidden="true">
+        <Skeleton width={72} height={16} />
+        <Skeleton width="70%" height={14} />
+      </div>
+    </div>
+  </div>;
+}
+
+/** The space's permissions and contents, shown beside its name in the shell. */
+export function SpaceHeaderMeta({ space }: { space: KnowledgeSpace }) {
   const t = useT();
-  return <span className="twui-kb-reading twui-subtle"><Icon name={space.reading === 'members' ? 'lock' : 'users'} size={12} />
-    {t(space.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}</span>;
+  return <span className="twui-kb-space-meta">
+    <span className="twui-kb-reading"><Icon name={space.reading === 'members' ? 'lock' : 'users'} size={12} />
+      {t(space.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}</span>
+    <span>{t('kb.holds', { documents: space.documents.length, folders: space.folders.length })}</span>
+    {space.edits === 'review' && <Badge outline title={t('kb.reviewsHint')}>{t('kb.reviews')}</Badge>}
+    {!space.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}
+  </span>;
 }
 
 /** How long a change an agent made directly stays among what waits on the space's owner. */
@@ -483,7 +513,7 @@ function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; 
 }
 
 /** A space's own page: who reads it, how it is edited, and its documents, the most recently changed first. */
-function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
+function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; headerActionsTarget: Element | null }) {
   const t = useT();
   const kui = useKnowledge();
   const space = ctx.tree.spaces.find(s => s.id === id);
@@ -507,21 +537,11 @@ function SpacePage({ ctx, id }: { ctx: Ctx; id: string }) {
     ctx.go({ kind: 'document', id: first });
   });
   return <section className="twui-stack" aria-label={space.name}>
-    <div className="twui-kb-head">
-      <div>
-        <h2>{space.name}</h2>
-        <p className="twui-kb-meta"><Reading space={space} /><span className="twui-subtle">{t('kb.holds', { documents: space.documents.length, folders: space.folders.length })}</span>
-          {space.edits === 'review' && <Badge outline title={t('kb.reviewsHint')}>{t('kb.reviews')}</Badge>}
-          {!space.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}</p>
-      </div>
-      <div className="twui-kb-editbar-actions">
-        {space.canEdit && <>
-          <Button size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
-          <Button size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
-          <Button size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}>{t('kb.manage.settings')}</Button>
-        </>}
-      </div>
-    </div>
+    {space.canEdit && <Portal into={headerActionsTarget}>
+      <Button size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
+      <Button size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
+      <Button size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}>{t('kb.manage.settings')}</Button>
+    </Portal>}
     {!!recent.length && <Input type="search" icon="search" value={query} onChange={event => setQuery(event.target.value)}
       placeholder={t('kb.searchSpace', { space: space.name })} aria-label={t('kb.searchSpace', { space: space.name })} />}
     {!recent.length ? (space.canEdit

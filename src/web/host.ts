@@ -40,14 +40,6 @@ export interface Host {
 
 export interface Workspace { workspaceId: string; path: string; title: string; sessionIds?: readonly string[] }
 
-/**
- * Renders another plugin's Component Factory, as DSH hands it to a slot's occupant. The panel uses
- * `workspace.picker` (`@deepseek-ai/dsh-client-ui-workspace`): DSH's workspace menu with "Add workspace…".
- */
-export type RenderFactorySlot = (name: 'workspace.picker', props: {
-  open: boolean; anchorRef?: { current: HTMLElement | null }; selectedId?: string; onPick(workspaceId: string): void; onClose(): void;
-}) => unknown;
-
 /** The DSH workspace at exactly this folder, if the folder is one. */
 export const workspaceAt = (dsh: Pick<Host, 'workspaces'>, path: string | null | undefined) =>
   path ? dsh.workspaces.list.getSnapshot().items.find(workspace => workspace.path === path) : undefined;

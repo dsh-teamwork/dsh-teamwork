@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, DetailHeader, DetailSection, Disclosure, EmptyState, EntityRow, ErrorState, Field, Icon, type IconName, Input, Item, ItemBody, NavItem, NavSubItem, Notice, PageHeader, Panel, ProviderMark, SectionTitle, Select, SettingRow, Shell, Skeleton, StatusNotice, StepMark, Switch, Table, TableRow, Tabs, Toast, type Tone, Tooltip, UIRoot } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
@@ -9,12 +9,13 @@ import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
-import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
+import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
+import { fitWorkspacePath } from './workspace-path.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { ActionMenu, Agent, ago, Byline, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
-import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowledge.js';
+import { HomeKnowledge, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { SidebarSettings } from './SidebarSettings.js';
@@ -223,7 +224,7 @@ function useProfile(authenticated: boolean | undefined, server: string | undefin
 }
 
 /** The Teamwork screen in DSH's main column: sign-in, or a navigation column and the browsed team's pages. */
-export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: { host: Host; renderFactorySlot: RenderFactorySlot; initialTeamId?: string }) {
+export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initialTeamId?: string }) {
   const { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const inWindow = useSyncExternalStore(settingsWindow.subscribe, settingsWindow.getSnapshot);
   const [navCollapsed, setNavCollapsed] = useState<boolean | undefined>(() => {
@@ -242,6 +243,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   const [knowledgeView, setKnowledgeView] = useState<KnowledgeView>({ kind: 'home' });
   const [artifactView, setArtifactView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
   const [artifactQuery, setArtifactQuery] = useState('');
+  const [artifactLayoutTarget, setArtifactLayoutTarget] = useState<HTMLDivElement | null>(null);
   const [usageRevision, setUsageRevision] = useState(0);
   const [selectedTeam, setTeam] = useState(initialTeamId ?? '');
   const browsed = state?.authenticated
@@ -315,7 +317,8 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
     setPage(next);
   };
   // The knowledge page's own page, which the side navigation opens; another team starts at its home.
-  const [place, setPlace] = useState({ spaceId: '', canCreateSpace: false });
+  const [knowledgePlace, setPlace] = useState<KnowledgePlace>();
+  const [spaceActions, setSpaceActions] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const restore = restoringKnowledge.current;
     if (restore?.team === team) {
@@ -396,6 +399,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   // The console's Knowledge, with its spaces under it: the one open is marked, and a new one is a click away.
   const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
   const knowledgeHere = shown === 'knowledge';
+  const place = knowledgePlace?.team === team && knowledgePlace.server === state.server ? knowledgePlace : undefined;
+  const spaceLanding = knowledgeHere && (knowledgeView.kind === 'home' || knowledgeView.kind === 'space');
+  const spacePage = spaceLanding && (knowledgeView.kind !== 'space' || knowledgeView.id === place?.spacePage?.id) ? place?.spacePage : undefined;
+  const loadingSpace = spaceLanding && !!team && (place?.loading ?? true);
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
   const title: Record<Page, string> = {
     loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
@@ -404,12 +411,14 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (shown === 'knowledge' && !!state.teams.length && (knowledgeView.kind !== 'home' || !!place.spaceId))}
-        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : shown === 'knowledge' ? t('knowledge.lead') : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
-        actions={shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
+      <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={loadingSpace ? <><span className="twui-sr-only">{title[shown]}</span><Skeleton width={112} height={18} /></> : spacePage?.name ?? title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (knowledgeHere && !!state.teams.length && !spaceLanding)}
+        meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : knowledgeHere ? (loadingSpace ? <span className="twui-kb-space-meta" aria-hidden="true"><Skeleton width={68} height={12} /><Skeleton width={104} height={12} /></span> : spacePage ? <SpaceHeaderMeta space={spacePage} /> : t('knowledge.lead')) : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
+        actions={spaceLanding ? (loadingSpace ? <div className="twui-row twui-kb-space-actions" aria-hidden="true">
+          <Skeleton width={84} height={32} /><Skeleton width={96} height={32} /><Skeleton width={56} height={32} />
+        </div> : spacePage?.canEdit ? <div className="twui-row twui-kb-space-actions" ref={setSpaceActions} /> : undefined) : shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
-        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} />
+        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <><Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /><div ref={setArtifactLayoutTarget} /></>
           : isTab(shown) && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.label')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
         // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a
@@ -418,10 +427,10 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
           <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} onClick={() => openLoops()} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} onClick={() => navigate('artifacts')} />
-          <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place.spaceId}
+          <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place?.spaceId}
             signal={!!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
-          {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place.spaceId === space.id}
+          {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
@@ -460,9 +469,9 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
-            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
+            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
           : shown === 'loops' ? <Agent.Provider value={agent}><LoopWorkspace initialView={loopEntry?.team === team ? loopEntry.view : undefined} actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} /></Agent.Provider>
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
@@ -473,7 +482,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
               </div>
               <div>
-                {browsed && <TeamHomeSettings key={team} state={state} team={browsed} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} />}
+                {browsed && <TeamHomeSettings key={team} state={state} team={browsed} run={run} />}
                 <section className="twui-stack" aria-labelledby="teamwork-home-mobile">
                   <SectionTitle id="teamwork-home-mobile" title={t('home.mobileTitle')} />
                   <Card><div className="twui-stack">
@@ -504,7 +513,7 @@ export function TeamworkPanel({ host: dsh, renderFactorySlot, initialTeamId }: {
  * Teamwork's page in DSH's own settings window: the account and its server, the teams with what syncs here, and the
  * devices that reach this DSH. It reads the host's state itself; `close` leaves the window.
  */
-export function TeamworkSettings({ host: dsh, close }: { host: Host; renderFactorySlot: RenderFactorySlot; close(): void }) {
+export function TeamworkSettings({ host: dsh, close }: { host: Host; close(): void }) {
   const { state, loadError, t, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const [section, setSection] = useState<Section>(settingsWindow.section);
   useEffect(() => settingsWindow.onSection(setSection), []);
@@ -759,14 +768,14 @@ function AccountSync({ state, run }: { state: PanelState; run: Run }) {
   </DetailSection>;
 }
 
-function TeamHomeSettings({ state, team, dsh, renderFactorySlot, run }: {
-  state: PanelState; team: PanelState['teams'][number]; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run;
+function TeamHomeSettings({ state, team, run }: {
+  state: PanelState; team: PanelState['teams'][number]; run: Run;
 }) {
   const t = useT();
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
     <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
-      {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace team={team} dsh={dsh} renderFactorySlot={renderFactorySlot} run={run} /></DetailSection>}
+      {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace path={team.workspace} run={run} /></DetailSection>}
       <DetailSection title={t('knowledge.spacesTitle')}><KnowledgeSpaces state={state} team={team.id} run={run} /></DetailSection>
     </div></Card>
   </section>;
@@ -783,7 +792,7 @@ function LocalPathCopy({ path, label, run, workspace = false }: { path?: string;
   }} />;
 }
 
-/** The team's knowledge spaces: name, its real folder in the local copy, and the switch at the end of one row. */
+/** The space name and local copy path are stacked beside the sync switch. */
 function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string; run: Run }) {
   const t = useT();
   const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
@@ -792,11 +801,13 @@ function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string
     {!spaces.length ? <p className="twui-muted">{state.knowledge.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
       : <ul className="twui-home-space-rows" aria-label={t('knowledge.spacesTitle')}>
           {spaces.map(space => <li key={space.id} className="twui-home-space-row">
-            <div className="twui-home-space-name">
-              <span title={space.name}>{space.name}</span>
+            <div className="twui-home-space-details">
+              <div className="twui-home-space-name"><span title={space.name}>{space.name}</span></div>
+              <div className="twui-home-space-path-line">
+                {space.path ? <LocalDirectoryPath path={space.path} /> : <span className="twui-home-local-path">{t('knowledge.pathPending')}</span>}
+                <LocalPathCopy path={space.path} label={t('knowledge.copyPath', { space: space.name })} run={run} />
+              </div>
             </div>
-            <code className="twui-home-local-path" title={space.path}>{space.path ?? t('knowledge.pathPending')}</code>
-            <LocalPathCopy path={space.path} label={t('knowledge.copyPath', { space: space.name })} run={run} />
             <Switch checked={space.synced} label={t('knowledge.syncSpace', { space: space.name })}
               onChange={on => void run(() => api.chooseKnowledgeSpace(space.id, on), t(on ? 'knowledge.spaceOn' : 'knowledge.spaceOffDone', { space: space.name }))} />
           </li>)}
@@ -804,33 +815,44 @@ function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string
   </>;
 }
 
-/**
- * A team's default workspace: where a session for this team opens, from a preset here, a phone or the web console,
- * unless its member picks another folder there. Until one is picked it is where DSH was started; the choice is DSH's
- * own workspace menu, whose "Add workspace…" registers any folder as a workspace first.
- */
-function TeamWorkspace({ team, dsh, renderFactorySlot, run }: { team: PanelState['teams'][number]; dsh: Host; renderFactorySlot: RenderFactorySlot; run: Run }) {
+/** Fit a local directory path to the space available without splitting directory names. */
+function LocalDirectoryPath({ path }: { path: string }) {
+  const pathRef = useRef<HTMLElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [shownPath, setShownPath] = useState(path);
+  useLayoutEffect(() => {
+    const label = pathRef.current;
+    const measure = measureRef.current;
+    if (!label || !measure) return;
+    const update = () => {
+      const width = label.getBoundingClientRect().width;
+      setShownPath(width > 0 ? fitWorkspacePath(path, text => {
+        measure.textContent = text;
+        return measure.getBoundingClientRect().width <= width;
+      }) : path);
+      measure.textContent = '';
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [path]);
+  return <code className="twui-home-local-path" title={path} dir="ltr" ref={pathRef}>
+    <span aria-hidden={shownPath !== path || undefined}>{shownPath}</span>
+    {shownPath !== path && <span className="twui-sr-only">{path}</span>}
+    <span ref={measureRef} className="twui-home-path-measure" aria-hidden="true" />
+  </code>;
+}
+
+/** A read-only directory for this team's new sessions. */
+function TeamWorkspace({ path, run }: { path: string; run: Run }) {
   const t = useT();
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const current = useSyncExternalStore(listener => dsh.workspaces.list.subscribe(listener), () => workspaceAt(dsh, team.workspace));
-  if (!team.workspace) return null;
-  const pick = async (workspaceId: string) => {
-    setOpen(false);
-    const path = await workspacePath(dsh, workspaceId);
-    if (path) await run(() => api.setWorkspace(team.id, path), t('teams.workspaceSaved', { team: team.name }));
-  };
   return (
     <div className="twui-stack" style={{ gap: 8 }}>
       <div className="twui-home-workspace-line">
-        <div className="twui-home-workspace-choice">
-          <Button ref={anchor} size="sm" className="twui-home-workspace-button" trailingIcon="chevronsUpDown" aria-haspopup="menu" aria-expanded={open} title={team.workspace} onClick={() => setOpen(value => !value)}>
-            {current?.title ?? team.workspace.split(/[\\/]/).filter(Boolean).pop() ?? team.workspace}
-          </Button>
-          {renderFactorySlot('workspace.picker', { open, anchorRef: anchor, selectedId: current?.workspaceId, onPick: id => void pick(id), onClose: () => setOpen(false) }) as ReactNode}
-        </div>
-        <code className="twui-home-local-path" title={team.workspace}>{team.workspace}</code>
-        <LocalPathCopy path={team.workspace} label={t('teams.workspaceCopy')} run={run} workspace />
+        <LocalDirectoryPath path={path} />
+        <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace />
       </div>
       <p className="twui-muted">{t('teams.workspaceHint')}</p>
     </div>
@@ -956,15 +978,6 @@ function UsageDaily({ usage }: { usage: PanelTeamUsage }) {
       <div className="twui-usage-ticks">{ticks.map(i => <span key={i}>{label(days[i]!.day)}</span>)}</div>
     </>}
   </div></Card>;
-}
-
-/** A picked workspace's folder. One just added reaches DSH's list a moment after the menu reports it, so wait a little. */
-function workspacePath(dsh: Host, workspaceId: string) {
-  const find = () => dsh.workspaces.list.getSnapshot().items.find(workspace => workspace.workspaceId === workspaceId)?.path;
-  return find() ?? new Promise<string | undefined>(resolve => {
-    const stop = dsh.workspaces.list.subscribe(() => { const path = find(); if (path) { stop(); clearTimeout(timer); resolve(path); } });
-    const timer = setTimeout(() => { stop(); resolve(undefined); }, 5000);
-  });
 }
 
 function TeamChooser({ state, select }: { state: PanelState; select(id: string): void }) {
