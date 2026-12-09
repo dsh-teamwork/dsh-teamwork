@@ -88,6 +88,18 @@ describe('ArtifactViews', () => {
     expect(got.headers.get('etag')).toBe('"e1"');
   });
 
+  it('admits the desktop app as the frame parent, and no other non-web page', async () => {
+    const { views } = setup();
+    const desktop = await views.open('t1', 'a1', 1, 'dsh-app://app/teams/t1/artifacts/a1');
+    const framed = await views.serve(new Request(`http://127.0.0.1:4000${desktop.path}`));
+    expect(framed.headers.get('content-security-policy')).toMatch(/frame-ancestors 'self' dsh-app:\/\/app$/);
+    for (const parent of ['dsh-app://shell/', 'other-app://app/', 'file:///app/index.html']) {
+      const { path } = await views.open('t1', 'a1', 1, parent);
+      const got = await views.serve(new Request(`http://127.0.0.1:4000${path}`));
+      expect(got.headers.get('content-security-policy')).toMatch(/frame-ancestors 'self'$/);
+    }
+  });
+
   it('sends the bare key to its slash, and an unknown or expired key to a 404', async () => {
     const { views, now } = setup();
     const { path } = await views.open('t1', 'a1', 1, 'file:///app/index.html');
