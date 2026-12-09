@@ -201,8 +201,8 @@ version under your name; the agent finds one with the tool's `list` action
 (yours, shared with you, or as an administrator the team's every one).
 Your agent also looks after an artifact as you could in the console: it
 renames one you own, restores an earlier version, makes one private, shares it
-with chosen members (by their handles) or the whole team, and deletes one to
-**Recently deleted**. Sharing with anyone and deleting wait for you to approve
+with chosen members (by their handles) or the whole team, and archives one
+(it stays readable to its readers, read-only, until restored). Sharing with anyone and deleting wait for you to approve
 them in DSH, so nothing the agent reads can get an artifact shared or removed by
 itself. Every change records that your agent made it, on this computer, in
 which session (platform ADR 0090).
@@ -210,7 +210,7 @@ Artifacts run sandboxed: an artifact cannot act as the person viewing it.
 
 The panel's **Artifacts** page is laid out as the console's: your artifacts,
 those shared with you and, for an administrator, the whole team's, each tab
-with its count, filtered by title, then **Recently deleted**. An artifact opens
+with its count, filtered by title, then **Archived**. An artifact opens
 in the panel: its version runs in a sandboxed frame this DSH serves, two
 versions can be set side by side, and below it are who made each version (a
 person or their agent, on which computer), every version, who can read it and
@@ -286,7 +286,7 @@ way: made at once, where the owner can undo it, or proposed for an editor to
 accept. When you ask it to, the same tool also comments on a document (on
 words of its text, or in reply to a thread), renames or moves it, restores an
 earlier version as the next one, which undoes a change and keeps every version,
-or deletes it to Recently deleted, where it can also bring one back; deleting
+or archives it, where it can also bring one back; deleting
 waits for your approval in DSH. It resolves or reopens a comment thread, and
 accepts a proposal or declines it with a reason, as an editor of the space can.
 In a space it makes, renames and deletes empty folders, and changes who reads
@@ -308,7 +308,7 @@ empty one offers its editors a starter: a first document of a chosen shape and
 a guide to the space. A new document can start from one of the space's
 templates. A space opens with
 its folders and documents in a tree beside the page, under the space's name,
-its proposals (a dot while some wait on you), mentions, **Recently deleted**,
+its proposals (a dot while some wait on you), mentions, **Archived**,
 **Settings** and **New document**; each folder's **…** opens it as a table,
 makes a document or folder in it, renames or deletes it. A document is drawn
 with the console's own editor and its parts: a bar across the top leads back
@@ -326,7 +326,7 @@ on this computer holds opens from it at once, marked **From this computer**,
 and from the server when it answers; its images and files come from the copy
 too. A note over a document says when suggested changes to it wait. The panel
 also lists proposals with what each would change, in the text or by line,
-beside who suggested it and why; your mentions; and **Recently deleted**.
+beside who suggested it and why; your mentions; and **Archived**.
 
 You change it there as yourself, from this computer, as in the console. In a
 space you edit, the document opens ready to change, as in the console: its
@@ -341,7 +341,7 @@ words to comment on them; threads are answered, resolved and deleted beside
 the text, and words selected while editing are commented on from the format
 bar. An editor renames, moves and deletes a document, restores a version
 from **History**, accepts or declines a proposal, restores or deletes for good
-what is in **Recently deleted**, makes documents and folders in a space, renames
+what is in **Archived** (an archived document also offers both in its **…**), makes documents and folders in a space, renames
 and deletes folders, and in a space's **Settings** changes its name, owner,
 whether an editor's agent changes it directly or proposes, and who reads and
 edits it. A team administrator makes new spaces. The editor loads the first time you open a document, and a diagram's

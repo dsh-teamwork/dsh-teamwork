@@ -4,7 +4,7 @@ import { useResourceRefresh } from './common.js';
  * apps/web/src/pages/team/knowledge): with a space, landing directly on the first one's search, recent documents and
  * waiting work; its documents in a tree beside the page; without one, a home that explains how to start; a document read as
  * the console draws it, with the platform's own editor (@dsh-teamwork/knowledge-ui, loaded as a chunk of its own),
- * its history and what each version changed; the proposals, the member's mentions and Recently deleted.
+ * its history and what each version changed; the proposals, the member's mentions and the archive.
  *
  * The member changes it here too, as themself (./KnowledgeEdit.tsx): a document edited or a change proposed, its comments,
  * its place, its versions restored; proposals decided; what was deleted restored; spaces and folders made and set up.
@@ -39,7 +39,7 @@ type Actor = 'person' | 'agent';
 type Origin = { actor: Actor; client: string; computer: string; sessionId: string };
 type Version = Origin & { number: number; author: Person; note: string; createdAt: string };
 type Doc = KnowledgeDocumentSummary & {
-  archived?: boolean; revision?: string;
+  archived?: boolean; revision?: string; canRestore?: boolean;
   spaceId: string; canEdit: boolean; version: number; text: string; updatedBy: Person;
   versions: Version[]; attachments: { name: string; contentType: string; size: number }[]; backlinks: { id: string; title: string; spaceId: string }[];
 };
@@ -353,7 +353,7 @@ const TOLD_FOR = 14 * 86_400_000;
 /**
  * What waits on the member, as the console's card: proposals to decide; what another member's agent did directly in
  * a space they own (platform ADR 0090), a saved change undone by restoring the version before it while it is still
- * current, a deleted document restored while it is in Recently deleted; then the documents mentioning them.
+ * current, an archived document restored; then the documents mentioning them.
  */
 function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId = '' }: {
   ctx: Ctx; pending: Proposal[]; changes: Change[]; activity: Activity[]; deleted: Deleted[]; onChanged(): void; spaceId?: string;
@@ -698,6 +698,11 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
           }); } }) },
       { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc?.revision}) },
     ] : []),
+    // Archived, it is read-only: an editor of its space may only bring it back or delete it for good.
+    ...(doc?.archived && doc.canRestore ? [
+      { label: t('artifacts.deleted.restore'), onSelect: () => void act('restore', () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(view.id)}/restore`, { body: {} }), t('kb.manage.restored', { title })).then(ok => { if (ok) { reload(); ctx.reloadTree(); } }) },
+      { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc.revision}) },
+    ] : []),
   ];
   const rail = commentsOpen && latestShown || (kui && kui.hasOutline(body));
   // A heading read, as the console's: a link to it to copy, beside it while the pointer is over it.
@@ -990,7 +995,7 @@ function Mentions({ ctx }: { ctx: Ctx }) {
   </section>;
 }
 
-/** Recently deleted: what was deleted in the last 30 days from the spaces the member edits. */
+/** The archive: what was archived in the spaces the member edits, newest first. */
 function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
   const t = useT();
   const [data, reload] = useRead(() => api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`), [ctx.base]);

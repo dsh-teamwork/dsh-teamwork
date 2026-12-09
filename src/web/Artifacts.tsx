@@ -133,7 +133,7 @@ function ArtifactList({ state, team, view, setView, query, person, notify, onCha
 }) {
   const t = useT();
   const admin = state.teams.find(x => x.id === team)?.role === 'admin';
-  // Recently deleted keeps the tabs' counts of the list it was opened from.
+  // The archive keeps the tabs' counts of the list it was opened from.
   const [list, setList] = useState<PanelArtifactListName>(view.kind === 'list' ? view.list : 'mine');
   const listed = useArtifactList(team, list);
   const [layout, setLayout] = useState<ArtifactLayout>(() => {
@@ -336,7 +336,7 @@ function sampleArtifact(t: Translate) {
   </style></head><body><main><header><h1>${s('title')}</h1><p>${s('subtitle')}</p></header><div class="metrics">${metric('newTeams', '128')}${metric('retention', '41%')}${metric('conversion', '6.2%')}</div><section class="card"><h2>${s('highlights')}</h2><ul><li>${s('note1')}</li><li>${s('note2')}</li><li>${s('note3')}</li></ul></section><footer>${s('source')}</footer></main></body></html>`;
 }
 
-/** Recently deleted: what the member owns, or deleted as the team's admin, in the last 30 days. */
+/** The archive: what the member owns, or (the team's admin) the team's, newest first. */
 function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; person(p: Person): PanelPerson; notify: Notify; onChanged(): void }) {
   const t = useT();
   const base = `${teamPath(team)}/artifacts/deleted`;
@@ -568,13 +568,15 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         </section>
         <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
         {artifact.access !== 'reader' && <div className="twui-artifact-delete-row">
-          <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(async () => {
+          {artifact.archived
+            ? <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(() => api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`))}>{t('artifacts.deleted.restore')}</Button>
+            : <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(async () => {
             await api.team('POST', `${base}/archive`);
             notify(t('artifacts.deletedTab'), 'neutral', async () => {
               await api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`);
               onChanged(false);
             });
-          }, true)}>{t('resource.archive')}</Button>
+          }, true)}>{t('resource.archive')}</Button>}
           <Button size="sm" variant="ghost" className="twui-artifact-delete" icon="trash" disabled={acting} onClick={() => setDeleting({revision: artifact.revision})}>{t('artifacts.deleted.purge')}</Button>
         </div>}
       </aside>}
