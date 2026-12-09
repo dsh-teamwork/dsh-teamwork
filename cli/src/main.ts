@@ -166,7 +166,7 @@ function artifactForm(meta: Record<string, unknown>, files: { path: string; byte
  */
 async function login(home: string, flags: Record<string, string>, notice: (line: string) => void) {
   const previous = await readAccount(home);
-  const server = serverAddress(flags.server ?? process.env.TEAMWORK_SERVER ?? previous?.server ?? DEFAULT_SERVER);
+  const server = serverAddress(flags.server ?? process.env.DSH_TEAMWORK_SERVER ?? previous?.server ?? DEFAULT_SERVER);
   const { verifier, challenge } = pkce();
   let finish!: (token: string) => void, fail!: (error: Error) => void;
   const done = new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; });

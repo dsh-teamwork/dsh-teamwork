@@ -39,7 +39,7 @@ describe('the OpenCode target', () => {
     expect(merged.provider['teamwork-Alpha-1']).toEqual({
       npm: '@ai-sdk/openai-compatible',
       name: 'Teamwork · Alpha',
-      options: { baseURL: `${SERVER}/api/llm/teams/Alpha-1`, apiKey: '{env:TEAMWORK_ALPHA_1_KEY}' },
+      options: { baseURL: `${SERVER}/api/llm/teams/Alpha-1`, apiKey: '{env:DSH_TEAMWORK_ALPHA_1_KEY}' },
       models: { 'deepseek-chat': { name: 'DeepSeek', limit: { context: 128000, output: 8192 } }, bare: { name: 'Bare' } },
     });
     expect(await readFile(skillFile(), 'utf8')).toBe(SKILL);
@@ -108,7 +108,7 @@ describe('the OpenCode target', () => {
   });
 
   it('names a team\'s key as the console does', () => {
-    expect(keyVariable('aB3_x-Y')).toBe('TEAMWORK_AB3_X_Y_KEY');
+    expect(keyVariable('aB3_x-Y')).toBe('DSH_TEAMWORK_AB3_X_Y_KEY');
   });
 });
 
@@ -122,11 +122,11 @@ describe('team MCP servers in OpenCode', () => {
     await mkdir(p.dir, { recursive: true });
     await writeFile(join(p.dir, 'opencode.json'), JSON.stringify({ mcp: { mine: { type: 'local', command: ['x'] } } }));
     const { variables } = await installMcp(p, { configId: 'c1', teamId: 'Alpha-1', version: 2 }, docs);
-    expect(variables).toEqual(['TEAMWORK_ALPHA_1_MCP_C1_KEY']);
+    expect(variables).toEqual(['DSH_TEAMWORK_ALPHA_1_MCP_C1_KEY']);
     expect(variables).not.toContain(keyVariable('Alpha-1'));
     expect((await config()).mcp).toEqual({
       mine: { type: 'local', command: ['x'] },
-      'teamwork-Alpha-1-team-docs': { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:TEAMWORK_ALPHA_1_MCP_C1_KEY}', Accept: 'application/json' }, oauth: false, enabled: true },
+      'teamwork-Alpha-1-team-docs': { type: 'remote', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer {env:DSH_TEAMWORK_ALPHA_1_MCP_C1_KEY}', Accept: 'application/json' }, oauth: false, enabled: true },
     });
     expect(await installedMcp(p)).toEqual([{ configId: 'c1', teamId: 'Alpha-1', version: 2, key: 'teamwork-Alpha-1-team-docs' }]);
 
@@ -191,7 +191,7 @@ describe('loops from the CLI', () => {
   let sent: { method: string; url: string; body: unknown }[];
   beforeEach(async () => {
     sent = [];
-    process.env.TEAMWORK_HOME = p.home;
+    process.env.DSH_TEAMWORK_HOME = p.home;
     await mkdir(p.home, { recursive: true });
     await writeFile(join(p.home, 'account.json'), JSON.stringify({ server: SERVER, token: 'tok' }));
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -200,7 +200,7 @@ describe('loops from the CLI', () => {
       return new Response(JSON.stringify(json), { status: init.method === 'POST' ? 201 : 200 });
     });
   });
-  afterEach(() => { vi.unstubAllGlobals(); delete process.env.TEAMWORK_HOME; });
+  afterEach(() => { vi.unstubAllGlobals(); delete process.env.DSH_TEAMWORK_HOME; });
 
   it('keeps a draft its member sends, naming members by handle, and changes it with --draft', async () => {
     const { run } = await import('../cli/src/main.js');
