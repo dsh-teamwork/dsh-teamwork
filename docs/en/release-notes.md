@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Archive instead of Recently deleted:** the agent's and the panel's delete
+  now archives a shared page or a knowledge document. An archived item leaves
+  the lists but stays readable, read-only, to whoever could read it, and is
+  restored or deleted for good from **Archived** or from the item itself;
+  nothing expires after 30 days any more. Loops are archived the same way.
+  Needs a server with platform ADR 0102.
+
 - **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
   `teamwork dsh`, in the Teamwork CLI. Install it with
   `npm install -g @dsh-teamwork/cli` (the plugin's package no longer installs

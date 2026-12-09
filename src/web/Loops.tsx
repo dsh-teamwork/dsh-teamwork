@@ -23,6 +23,7 @@ import { useT, type PanelMessage, type Translate } from './messages.js';
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
 export type Person = { id: string; name: string | null; handle: string; image: string | null };
 export type Summary = {
+  archived?: boolean; revision?: string;
   id: string; audience: 'members' | 'everyone'; kind: 'ask' | 'do' | 'review' | 'handoff'; title: string; state: string; owner: Person;
   role: 'owner' | 'responder' | 'watcher' | null; myState: string | null; progress: { replied: number; total: number }; updatedAt: string;
   snoozedUntil: string | null; dueAt: string | null; brief: string | null;

@@ -50,7 +50,7 @@ test('uses full tab counts including zero and shows the searchable people rail',
   await mount();
   expect(document.querySelector('#loop-actions button')?.textContent).toBe('New loop');
   expect(document.querySelector('.twlp button')?.textContent).not.toBe('New loop');
-  expect([...document.querySelectorAll('[role=tab]')].map(x => x.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'All in the team104']);
+  expect([...document.querySelectorAll('[role=tab]')].map(x => x.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'All in the team104', 'Archived']);
   await input('Find by name or @handle', '@kim');
   expect(document.querySelector('[aria-label="Start a loop with Kim"]')).toBeTruthy();
   await click('Opened by me0');
@@ -75,7 +75,7 @@ test('invitation puts its label above a full-width link and adjacent copy action
 });
 
 test('never offers the admin-only tab to a member', async () => {
-  role = 'member'; await mount(); expect(document.querySelectorAll('[role=tab]')).toHaveLength(3);
+  role = 'member'; await mount(); expect([...document.querySelectorAll('[role=tab]')].map(tab => tab.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'Archived']);
 });
 test('groups overdue and due-soon loops ahead of ordinary loops, with snoozed loops folded', () => {
   const now = Date.parse('2026-12-08T10:00:00Z');

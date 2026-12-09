@@ -145,7 +145,7 @@ function useTeamworkHost(dsh: Host) {
   const request = useRef<Promise<void>>();
   const context = useRef(sessionId);
   context.current = sessionId;
-  const [toast, setToast] = useState<{ message: string; tone: 'neutral' | 'danger' }>();
+  const [toast, setToast] = useState<{ message: string; tone: 'neutral' | 'danger'; undo?: () => Promise<void> }>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const subscribeDshLocale = useCallback((listener: () => void) => dsh.locale?.subscribe(listener) ?? (() => {}), [dsh.locale]);
   const dshLanguage = useSyncExternalStore(subscribeDshLocale, () => dsh.locale?.getSnapshot().active);
@@ -175,10 +175,10 @@ function useTeamworkHost(dsh: Host) {
     return () => { disposed = true; clearTimeout(timer); };
   }, [refresh, sessionId]);
 
-  const notify = useCallback((message: string, tone: 'neutral' | 'danger' = 'neutral') => {
+  const notify = useCallback((message: string, tone: 'neutral' | 'danger' = 'neutral', undo?: () => Promise<void>) => {
     clearTimeout(toastTimer.current);
-    setToast({ message, tone });
-    toastTimer.current = setTimeout(() => setToast(undefined), tone === 'danger' ? 6000 : 3000);
+    setToast({ message, tone, undo });
+    toastTimer.current = setTimeout(() => setToast(undefined), undo ? 8000 : tone === 'danger' ? 6000 : 3000);
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
@@ -198,7 +198,10 @@ function useTeamworkHost(dsh: Host) {
     }
   }, [notify, refresh, t]);
 
-  const toastNode = toast && <Toast tone={toast.tone}>{toast.message}</Toast>;
+  const toastNode = toast && <Toast tone={toast.tone}>{toast.message}{toast.undo && <Button size="sm" onClick={() => {
+    setToast(undefined);
+    void toast.undo?.().catch(error => notify(describe(t, error), 'danger'));
+  }}>{t('resource.undo')}</Button>}</Toast>;
   // As DSH's lists: an outlined Retry, small beside a notice and full size on a page that failed.
   const retry = <Button size="sm" onClick={() => void refresh()}>{t('common.retry')}</Button>;
   const retryPage = <Button onClick={() => void refresh()}>{t('common.retry')}</Button>;
