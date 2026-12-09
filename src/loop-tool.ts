@@ -19,7 +19,7 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const ref = z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$/, 'document:<id> or artifact:<id>');
 const handle = z.string().trim().min(1).max(64).transform(v => v.replace(/^@/, ''));
 const kinds = ['ask', 'do', 'review', 'handoff'] as const;
-const boxes = ['waiting', 'mine', 'done', 'all'] as const;
+const boxes = ['waiting', 'mine', 'done'] as const;
 
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list'), box: z.enum(boxes).default('waiting'), teamId: z.string().min(1).optional() }).strict(),

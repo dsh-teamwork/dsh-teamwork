@@ -24,7 +24,7 @@ beforeEach(() => {
   detail = { ...summary, assist: false, digest: null, unreadable: [], participants: [{ person: kim, role: 'owner', state: 'pending' }, { person: me, role: 'responder', state: 'pending' }], events: [{ id: 'e1', type: 'opened', by: kim, body: 'Please check the proposal.', to: null, actor: 'person', createdAt: summary.updatedAt, computer: '', sessionId: '' }] };
   vi.mocked(api.team).mockImplementation(async (method, path) => {
     if (path === 'teams/a') return { members: [me, kim].map(p => ({ ...p, userId: p.id })) };
-    if (path === 'teams/a/loops' && method === 'GET') return { loops: [summary], assist: false, counts: { waiting: 101, mine: 0, done: 0, ...(role === 'admin' ? { all: 104 } : {}) } };
+    if (path === 'teams/a/loops' && method === 'GET') return { loops: [summary], assist: false, counts: { waiting: 101, mine: 0, done: 0 } };
     if (path === 'teams/a/loop-drafts') return { drafts: [] };
     if (path === 'teams/a/loops/l1') return detail;
     if (method === 'POST') return { ...detail, id: 'l1' };

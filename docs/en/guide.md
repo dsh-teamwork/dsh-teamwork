@@ -246,7 +246,7 @@ from a folder in the session's workspace; at most 255 files and 16 MiB a
 version. An artifact shared with you can be opened into
 your own session's workspace by your agent, changed, and published as a new
 version under your name; the agent finds one with the tool's `list` action
-(yours, shared with you, or as an administrator the team's every one).
+(yours or shared with you, for an administrator too).
 Your agent also looks after an artifact as you could in the console: it
 renames one you own, restores an earlier version, makes one private, shares it
 with chosen members (by their handles) or the whole team, and archives one
@@ -256,8 +256,8 @@ itself. Every change records that your agent made it, on this computer, in
 which session (platform ADR 0090).
 Artifacts run sandboxed: an artifact cannot act as the person viewing it.
 
-The panel's **Artifacts** page is laid out as the console's: your artifacts,
-those shared with you and, for an administrator, the whole team's, each tab
+The panel's **Artifacts** page is laid out as the console's: your artifacts and
+those shared with you, for an administrator too, each tab
 with its count, filtered by title, then **Archived**. An artifact opens
 in the panel: its version runs in a sandboxed frame this DSH serves, two
 versions can be set side by side, and below it are who made each version (a
@@ -288,8 +288,8 @@ assistant. Review and send a draft, hand over, decline, follow up or close
 from its thread. Putting a request off keeps it under **Later** until its
 time arrives or another person takes a step. The sidebar’s **Loops** page keeps the
 whole thread in the panel, including replies, handovers and follow-ups. Its
-Waiting for me, Opened by me and Closed tabs show full counts; admins also
-see All in the team. Due-soon work comes first and snoozed work stays folded.
+Waiting for me, Opened by me and Closed tabs show full counts, for admins
+too: no tab lists the whole team. Due-soon work comes first and snoozed work stays folded.
 A searchable teammate rail starts a new loop. New requests and actions use
 one bounded editor: review, then explicitly confirm. AI suggestions never
 send anything. With no teammates yet, the introduction offers an invitation

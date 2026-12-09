@@ -41,7 +41,6 @@ declare const input: z.ZodObject<{
     list: z.ZodOptional<z.ZodEnum<{
         mine: "mine";
         shared: "shared";
-        all: "all";
     }>>;
     before: z.ZodOptional<z.ZodString>;
     artifactId: z.ZodOptional<z.ZodString>;
