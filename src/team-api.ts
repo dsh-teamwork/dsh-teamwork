@@ -2,9 +2,9 @@
  * What the panel may ask of the platform as the member themself, and how it shows an artifact here.
  *
  * The panel's `team-api` route forwards a request to the platform with the token this host holds, which never reaches
- * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call
- * pass (`teamApiAllowed`), each by its method; anything else, and the artifact view address, is refused before it
- * leaves this computer.
+ * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call,
+ * and what waits on the member with their seen marks, pass (`teamApiAllowed`), each by its method; anything else, and
+ * the artifact view address, is refused before it leaves this computer.
  *
  * An artifact is shown the way the console shows it, in a sandboxed frame, but from this DSH's own web server: the
  * platform admits only the console as a frame's parent. `ArtifactViews` mints the platform's view address for a
@@ -20,6 +20,9 @@ export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const segment = '(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]{1,100}';
 const team = `teams/${segment}`;
 const allowed: Array<[TeamApiMethod[], RegExp]> = [
+  // What waits on the member in every team, and the mark that says they looked (the amber dots, platform ADR 0107).
+  [['GET'], /^attention$/],
+  [['POST'], new RegExp(`^${team}/seen$`)],
   [['GET'], new RegExp(`^${team}$`)],
   // The home's Recent team updates read the same published configuration as the console.
   [['GET'], new RegExp(`^${team}/configs$`)],
@@ -52,6 +55,15 @@ const allowed: Array<[TeamApiMethod[], RegExp]> = [
 export function teamApiAllowed(method: string, path: string): method is TeamApiMethod {
   if (/\/attachments(?:\/|$)/.test(path)) return false;
   return allowed.some(([methods, pattern]) => (methods as string[]).includes(method) && pattern.test(path));
+}
+
+/**
+ * The team an admitted path acts in, whose membership the host checks before it is sent; null for the one path that
+ * reads every team of the member at once (`attention`), which needs only their sign-in.
+ */
+export function teamApiTeam(path: string): string | null {
+  if (path === 'attention') return null;
+  return decodeURIComponent(path.split('/')[1] ?? '');
 }
 
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */

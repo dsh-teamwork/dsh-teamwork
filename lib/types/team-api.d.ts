@@ -2,9 +2,9 @@
  * What the panel may ask of the platform as the member themself, and how it shows an artifact here.
  *
  * The panel's `team-api` route forwards a request to the platform with the token this host holds, which never reaches
- * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call
- * pass (`teamApiAllowed`), each by its method; anything else, and the artifact view address, is refused before it
- * leaves this computer.
+ * the browser. Only the knowledge, artifact, loop and read-only team-configuration routes the console's own screens call,
+ * and what waits on the member with their seen marks, pass (`teamApiAllowed`), each by its method; anything else, and
+ * the artifact view address, is refused before it leaves this computer.
  *
  * An artifact is shown the way the console shows it, in a sandboxed frame, but from this DSH's own web server: the
  * platform admits only the console as a frame's parent. `ArtifactViews` mints the platform's view address for a
@@ -15,6 +15,11 @@
 export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Whether the panel may send `method` to `path` (relative to `/api/`, without its query). */
 export declare function teamApiAllowed(method: string, path: string): method is TeamApiMethod;
+/**
+ * The team an admitted path acts in, whose membership the host checks before it is sent; null for the one path that
+ * reads every team of the member at once (`attention`), which needs only their sign-in.
+ */
+export declare function teamApiTeam(path: string): string | null;
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress {
     url: string;
