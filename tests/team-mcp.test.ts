@@ -158,10 +158,11 @@ describe('team MCP servers on this computer', () => {
     const configured: McpManager = {
       ...manager,
       list: () => [{ name: 'notes', status: { state: 'reconnecting' } }, { name: 'files', status: { state: 'disabled' } }, { name: 'team-docs', status: { state: 'connected' } }],
-      config: { servers: {
+      // DSH holds them behind a cordis Volatile: the record is its `get()`, never the object itself.
+      config: { servers: { get: () => ({
         notes: { transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' } },
         files: { transport: 'stdio', command: 'npx', args: ['files-mcp', '--root', '.'] },
-      } },
+      }) } },
     };
     await mcp.attach(configured, credentials);
     expect(mcp.local()).toEqual([

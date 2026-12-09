@@ -21,8 +21,11 @@ export type McpServer = Extract<TeamConfig, { kind: 'mcp' }>;
 export interface McpManager {
   register(name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }): () => void;
   list(): Array<{ name: string; status?: unknown }>;
-  /** The servers configured in DSH's own MCP settings, by name; registered ones are not among them. */
-  config?: { servers?: Record<string, { transport?: string; url?: string; headers?: Record<string, string>; command?: string; args?: string[] }> };
+  /**
+   * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
+   * current snapshot; registered ones are not among them.
+   */
+  config?: { servers?: { get(): Readonly<Record<string, { transport?: string; url?: string; headers?: Readonly<Record<string, string>>; command?: string; args?: readonly string[] }>> | undefined } };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
@@ -103,11 +106,11 @@ export class TeamMcp {
     const manager = this.manager;
     if (!manager) return [];
     const states = new Map(manager.list().map(view => [view.name, view.status]));
-    return Object.entries(manager.config?.servers ?? {}).map(([name, entry]) => ({
+    return Object.entries(manager.config?.servers?.get() ?? {}).map(([name, entry]) => ({
       name,
       transport: entry.transport === 'stdio' ? 'stdio' : 'streamable-http',
       url: entry.url ?? '',
-      headers: entry.headers ?? {},
+      headers: { ...entry.headers },
       command: [entry.command ?? '', ...(entry.args ?? [])].filter(Boolean).join(' '),
       state: localState(states.get(name)),
     }));

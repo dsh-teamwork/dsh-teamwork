@@ -14,15 +14,20 @@ export interface McpManager {
         name: string;
         status?: unknown;
     }>;
-    /** The servers configured in DSH's own MCP settings, by name; registered ones are not among them. */
+    /**
+     * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
+     * current snapshot; registered ones are not among them.
+     */
     config?: {
-        servers?: Record<string, {
-            transport?: string;
-            url?: string;
-            headers?: Record<string, string>;
-            command?: string;
-            args?: string[];
-        }>;
+        servers?: {
+            get(): Readonly<Record<string, {
+                transport?: string;
+                url?: string;
+                headers?: Readonly<Record<string, string>>;
+                command?: string;
+                args?: readonly string[];
+            }>> | undefined;
+        };
     };
 }
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
