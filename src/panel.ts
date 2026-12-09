@@ -26,6 +26,8 @@ export interface PanelPlugin {
   /** The version installed locally, if any. */
   localVersion?: string;
   state: PluginState;
+  /** Its icon as an image data URL: the platform's read of the package, else what DSH read from the installed one. */
+  icon?: string;
 }
 
 /** A team skill installed on this computer (src/team-skills.ts): every session here can use it. */
@@ -49,6 +51,8 @@ export interface PanelLocalPlugin {
   shareable: boolean;
   /** Installed from Teamwork's own verified archive cache; do not offer publication back to it. */
   fromTeamwork: boolean;
+  /** Its icon as DSH reads it from the package, an image data URL. */
+  icon?: string;
 }
 
 /** What signing out removes and keeps here (src/package-archives.ts); `archives` is null when the plugin list is unreadable. */
@@ -207,6 +211,8 @@ export interface PanelCatalogItem {
   version: number;
   updatedAt?: string;
   avatar?: string;
+  /** A plugin's icon, as the platform read it from the package: an image data URL. */
+  icon?: string;
   /** Who shares it; empty for the team's own. */
   author: string;
   /** Their identity and picture when they are still a member. */

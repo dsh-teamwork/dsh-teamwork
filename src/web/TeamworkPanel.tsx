@@ -1553,6 +1553,9 @@ function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; ru
   );
 }
 
+/** A plugin's own icon where the package has one (platform ADR 0103), drawn as an image so an SVG runs nothing; else the plugin mark. */
+const pluginMedia = (icon?: string) => icon ? { media: <img src={icon} alt="" /> } : { icon: 'puzzle' as const };
+
 function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
@@ -1561,7 +1564,7 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const spec = `${plugin.package ?? plugin.name}@${plugin.version}`;
   return (
     <Item
-      icon="puzzle"
+      {...pluginMedia(plugin.icon)}
       title={plugin.name}
       description={plugin.description || undefined}
       tags={<>
@@ -1623,7 +1626,7 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
       {shown.map(item => (
         <Item
           key={item.id}
-          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : { icon: item.kind === 'skill' ? 'fileText' as const : item.kind === 'mcp' ? 'server' as const : 'puzzle' as const })}
+          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : item.kind === 'plugin' ? pluginMedia(item.icon) : { icon: item.kind === 'skill' ? 'fileText' as const : 'server' as const })}
           title={item.name}
           description={item.description || undefined}
           tags={<>
@@ -1971,7 +1974,7 @@ function LocalPluginItem({ plugin, team, teamName, run }: { plugin: PanelLocalPl
   };
   return (
     <Item
-      icon="puzzle"
+      {...pluginMedia(plugin.icon)}
       title={plugin.title}
       description={plugin.description || undefined}
       tags={<>

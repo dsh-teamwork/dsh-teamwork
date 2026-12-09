@@ -14,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
-import { allConfigs, findConfig, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { allConfigs, findConfig, pluginIcon, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
 import { teamIconAddress } from './team-icon.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
@@ -219,6 +219,7 @@ export async function apply(ctx: Context, config: Config) {
           description: localText(bundle.meta?.description, locale) || bundle.description || '',
           shareable: !fromTeamwork && !bundle.error && !!bundle.version && pkg?.version === bundle.version,
           fromTeamwork,
+          ...(bundle.meta?.icon ? { icon: bundle.meta.icon } : {}),
           directory: pkg?.dir,
         };
       })
@@ -261,6 +262,7 @@ export async function apply(ctx: Context, config: Config) {
       const state: PluginState = !valid ? 'catalog-changed' : !manager ? 'unknown' : pluginState(dependency.version,bundle,entries,restartRequired.has(`${item.data.package}@${dependency.version}`));
       return {id:dependency.pluginConfigId,name:item?.name ?? dependency.pluginConfigId,package:item?.kind==='plugin' ? item.data.package : undefined,
         version:dependency.version,description:item?.kind==='plugin' ? item.data.description : '',localVersion:bundle?.version,state,
+        ...((item?.kind==='plugin' && item.data.icon) || bundle?.meta?.icon ? {icon:(item?.kind==='plugin' && item.data.icon) || bundle?.meta?.icon} : {}),
         text:`${item?.name ?? dependency.pluginConfigId} @${dependency.version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork install ${dependency.pluginConfigId}@${dependency.version}` : ''}`};
     });
   };
@@ -816,6 +818,7 @@ export async function apply(ctx: Context, config: Config) {
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
+            ...(c.kind === 'plugin' && pluginIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: catalogue.users[c.id] ?? 0,

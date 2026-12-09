@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
+/** A plugin's icon as the platform reads it from the package (platform ADR 0103): an image data URL, drawn as an image; anything else is dropped. */
+export declare const pluginIcon: RegExp;
 /**
  * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the
  * computer's name, as the server keeps it (control characters dropped, trimmed, at most 64 characters), or nothing
@@ -28,6 +30,7 @@ export declare const snapshotSchema: z.ZodObject<{
                 version: z.ZodString;
                 providesTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 description: z.ZodDefault<z.ZodString>;
+                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
         }, z.core.$strip>>>;
         configs: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
@@ -86,6 +89,7 @@ export declare const snapshotSchema: z.ZodObject<{
                 version: z.ZodString;
                 providesTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
                 description: z.ZodDefault<z.ZodString>;
+                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -180,6 +184,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         packageId?: string | undefined;
         sha256?: string | undefined;
         providesTools?: string[] | undefined;
+        icon?: string | undefined;
     };
     id: string;
     name: string;
@@ -291,6 +296,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             packageId?: string | undefined;
             sha256?: string | undefined;
             providesTools?: string[] | undefined;
+            icon?: string | undefined;
         };
         id: string;
         name: string;
@@ -342,6 +348,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             packageId?: string | undefined;
             sha256?: string | undefined;
             providesTools?: string[] | undefined;
+            icon?: string | undefined;
         };
     }[] | undefined;
 } | undefined;
@@ -706,6 +713,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -757,6 +765,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
             }[] | undefined;
         }[];
@@ -815,6 +824,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -866,6 +876,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
             }[] | undefined;
         }[];
@@ -936,6 +947,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -987,6 +999,7 @@ export declare class TeamworkClient {
                     packageId?: string | undefined;
                     sha256?: string | undefined;
                     providesTools?: string[] | undefined;
+                    icon?: string | undefined;
                 };
             }[] | undefined;
         }[];
