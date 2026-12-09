@@ -191,7 +191,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
       {members === null && error}
       {solo && !archived && <section className="twlp-guide twlp-solo"><h2>{t('solo.title')}</h2><p className="twui-muted">{t('solo.lead')}</p>{steps}<div className="twlp-note"><h3>{t('solo.start')}</h3><p>{t('solo.invite')}</p>{invite}</div></section>}
       {(!solo || archived || !!list?.loops.length || !!drafts?.length) && <div className="twlp-grid" data-solo={solo || archived || undefined}><div className="twlp-main">
-        <Tabs<Box> label={t('title')} value={box} onChange={setBox} items={LOOP_BOXES.map(id => ({ id, label: id === 'archived' ? common('artifacts.deletedTab') : t(`box.${id}`), count: counts?.[id] }))} />
+        <Tabs<Box> endAligned="archived" label={t('title')} value={box} onChange={setBox} items={LOOP_BOXES.map(id => ({ id, label: id === 'archived' ? <><Icon name="archive" size={14} />{common('artifacts.deletedTab')}</> : t(`box.${id}`), count: counts?.[id] }))} />
         {archived && <div className="twui-archive-toolbar"><Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={common('resource.search')} placeholder={common('resource.search')} /></div>}
         {(list === null || (box === 'waiting' && drafts === null)) && error}
         {(list === undefined || (box === 'waiting' && drafts === undefined)) && <RowsSkeleton count={3} />}

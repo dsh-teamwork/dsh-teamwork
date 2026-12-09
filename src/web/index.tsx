@@ -7,7 +7,7 @@
  * loads a client module: CommonJS inside `__ModuleLoader__.load`, with React
  * taken from the host.
  */
-import { PANEL_ID, currentSessionTracker, type Host, type RenderFactorySlot } from './host.js';
+import { PANEL_ID, currentSessionTracker, type Host } from './host.js';
 import { SidebarBrandIcon as TeamIcon } from './SidebarBrandIcon.js';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from './TeamworkPanel.js';
 import { TeamIcon as TeamLogo } from './TeamIcon.js';
@@ -50,8 +50,8 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
       if (teams.length) {
         teams.forEach((team, index) => {
           const id = `${PANEL_ID}:team:${encodeURIComponent(team.id)}`;
-          ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
-            <TeamworkPanel host={host} initialTeamId={team.id} renderFactorySlot={owner.renderFactorySlot} />
+          ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, () => (
+            <TeamworkPanel host={host} initialTeamId={team.id} />
           )));
           ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id, order: 60 + index / 1000, label: team.name }, (owner: { size?: number }) => <TeamLogo team={team} size={owner?.size || 16} />));
         });
@@ -66,8 +66,8 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
     void api.state(undefined).then(register, () => register());
     return () => { active = false; };
   });
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, (owner: { renderFactorySlot: RenderFactorySlot }) => (
-    <TeamworkPanel host={host} renderFactorySlot={owner.renderFactorySlot} />
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, () => (
+    <TeamworkPanel host={host} />
   )));
   // A Teamwork page in DSH's own settings window, beside its other sections. DSH asks for these only where it has
   // that window; until it does, the panel keeps the same settings on a page of its own.
@@ -83,8 +83,8 @@ export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => 
   };
   ctx.slots.inject('settings.section', () => {
     settingsWindow.declare(openSettings);
-    return ctx.slots.register({ name: 'settings.section', id: SETTINGS_ID, order: 80, label: 'Teamwork' }, (owner: { close(): void; renderFactorySlot?: RenderFactorySlot }) => (
-      <TeamworkSettings host={host} renderFactorySlot={owner.renderFactorySlot ?? (() => null)} close={owner.close} />
+    return ctx.slots.register({ name: 'settings.section', id: SETTINGS_ID, order: 80, label: 'Teamwork' }, (owner: { close(): void }) => (
+      <TeamworkSettings host={host} close={owner.close} />
     ));
   });
   ctx.slots.inject('settings.section.icon', () =>

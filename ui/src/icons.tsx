@@ -58,6 +58,7 @@ const ART = {
   refresh: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path>' },
   arrowLeft: { viewBox: '0 0 16 16', body: '<path d="M13.5 8h-11M7 3.5 2.5 8 7 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path>' },
   trash: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><path d="M10 11v6"></path><path d="M14 11v6"></path>' },
+  archive: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="20" height="5" x="2" y="3" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"></path>' },
   restore: { viewBox: '0 0 24 24', lucide: true, body: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path>' },
   columns: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path>' },
   layoutGrid: { viewBox: '0 0 24 24', lucide: true, body: '<rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect>' },

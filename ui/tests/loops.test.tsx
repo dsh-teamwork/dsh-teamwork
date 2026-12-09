@@ -51,6 +51,7 @@ test('uses full tab counts including zero and shows the searchable people rail',
   expect(document.querySelector('#loop-actions button')?.textContent).toBe('New loop');
   expect(document.querySelector('.twlp button')?.textContent).not.toBe('New loop');
   expect([...document.querySelectorAll('[role=tab]')].map(x => x.textContent)).toEqual(['Waiting for me101', 'Opened by me0', 'Closed0', 'Archived']);
+  expect(document.querySelector('[role=tab][data-align-end]')?.textContent).toBe('Archived');
   await input('Find by name or @handle', '@kim');
   expect(document.querySelector('[aria-label="Start a loop with Kim"]')).toBeTruthy();
   await click('Opened by me0');

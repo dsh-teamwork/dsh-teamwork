@@ -167,12 +167,14 @@ export interface TabItem<Id extends string> {
 }
 
 /** A row of tabs; the caller owns the selection and renders the selected content. */
-export function Tabs<Id extends string>({ items, value, onChange, label }: {
+export function Tabs<Id extends string>({ items, value, onChange, label, endAligned }: {
   items: ReadonlyArray<TabItem<Id>>;
   value: Id;
   onChange(id: Id): void;
   /** Accessible name of the tab list. */
   label: string;
+  /** A tab separated from preceding tabs by the available space. */
+  endAligned?: Id;
 }) {
   return (
     <div className="twui-tabs" role="tablist" aria-label={label}>
@@ -182,6 +184,7 @@ export function Tabs<Id extends string>({ items, value, onChange, label }: {
           type="button"
           role="tab"
           className="twui-tab"
+          data-align-end={item.id === endAligned || undefined}
           aria-selected={item.id === value}
           onClick={() => onChange(item.id)}
         >
