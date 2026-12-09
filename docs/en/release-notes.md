@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The panel gives **Presets**, **Plugins**, **Skills** and **MCP servers** a
+  page each, in that order, in place of one page with tabs. Nothing but the
+  team assistant reaches this DSH until you install it here. Share a skill
+  from DSH's skills folder (`~/.agents/skills`) or a remote MCP server pasted
+  from another agent's configuration from their pages; a secret in a pasted
+  header is taken out in the panel and never sent. The **MCP servers** entry
+  shows a dot while an installed server waits for a credential or a
+  confirmation. `teamwork_share_preset` no longer returns a console link: the
+  web console's Workspace catalogue is gone, and admins manage the catalogue
+  on its four Team management pages.
+
 - **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
   `teamwork dsh`, in the Teamwork CLI. Install it with
   `npm install -g @dsh-teamwork/cli` (the plugin's package no longer installs

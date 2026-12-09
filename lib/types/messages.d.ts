@@ -62,6 +62,9 @@ declare const en: {
     'share.previewUnavailable': string;
     'preset.localUnavailable': string;
     'preset.previewUnavailable': string;
+    'skill.previewUnavailable': string;
+    'skill.unpackable': string;
+    'skill.localUnavailable': string;
     'workspace.unknownTeam': string;
     'workspace.unknownDirectory': string;
 };

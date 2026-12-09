@@ -1,7 +1,9 @@
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
+import { createHash } from 'node:crypto';
 import { SidebarPreferencesStore, sidebarPath } from './sidebar.js';
-import { readFile, rm } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { readdir, readFile, rm } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { basename, join as joinPath } from 'node:path';
 import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
@@ -27,7 +29,7 @@ import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, teamApiAllowed, VIEW_PREFIX } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget } from './panel.js';
+import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -35,7 +37,8 @@ import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
 import { knowledgeGuide } from './preset-context.js';
-import { registerBundledSkills } from './bundled-skills.js';
+import { parseSkill, registerBundledSkills } from './bundled-skills.js';
+import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
 import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
 import { teamworkSearch } from './web-search.js';
@@ -765,6 +768,27 @@ export async function apply(ctx: Context, config: Config) {
   const sessionAgent = (sessionId: string | undefined) => sessionId ? ctx.agents.get(sessionId as SessionId) : undefined;
   const panelPreviews = new Map<string, { plugin: PreparedPlugin; epoch: number; teamId: string }>();
   const panelPresetPreviews = new Map<string, { config: ReturnType<typeof nativePresetDraft>; epoch: number; teamId: string; localId: string }>();
+  // A packed skill is at most 5 MiB; a few are kept while the member reads what they would share.
+  const panelSkillPreviews = new Map<string, { archive: Buffer; epoch: number; teamId: string }>();
+  // DSH's own skills folder: `skills/` in the agents root other agent tools share ($DSH_AGENTS_HOME, else ~/.agents),
+  // as @deepseek-ai/dsh-home-paths resolves it. A skill is named by its folder there, so the panel never sends a path.
+  const localSkillsDir = () => {
+    const configured = process.env.DSH_AGENTS_HOME?.trim();
+    const root = !configured ? joinPath(homedir(), '.agents') : configured === '~' || /^~[/\\]/.test(configured) ? joinPath(homedir(), configured.slice(1)) : configured;
+    return joinPath(root, 'skills');
+  };
+  const readLocalSkills = async (): Promise<PanelLocalSkill[]> => {
+    let entries: Dirent[];
+    try { entries = await readdir(localSkillsDir(), { withFileTypes: true }); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
+    const skills = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async (entry): Promise<PanelLocalSkill | undefined> => {
+      let text: string;
+      try { text = await readFile(joinPath(localSkillsDir(), entry.name, 'SKILL.md'), 'utf8'); } catch { return undefined; }
+      try { const front = parseSkill(text); return { id: entry.name, name: front.name, description: front.description, shareable: true }; }
+      catch (error) { return { id: entry.name, name: entry.name, description: '', shareable: false, problem: (error as Error).message }; }
+    }));
+    return skills.filter((skill): skill is PanelLocalSkill => !!skill).sort((a, b) => a.name.localeCompare(b.name));
+  };
   const discardPanelPreview = async (id: string) => {
     const saved = panelPreviews.get(id);
     if (!saved) return;
@@ -907,6 +931,69 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
+    localSkills: readLocalSkills,
+    async prepareSkillShare(teamId, localId) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
+      const local = (await readLocalSkills()).find(skill => skill.id === localId);
+      if (!local?.shareable) throw new Error(local?.problem ?? say('skill.localUnavailable'));
+      const dir = joinPath(localSkillsDir(), local.id);
+      const epoch = client.sessionRevision();
+      let archive: Buffer, entries: ReturnType<typeof readSkillArchive>, front: ReturnType<typeof parseSkill>;
+      try {
+        archive = await packSkill(dir);
+        entries = readSkillArchive(archive);
+        front = parseSkill(entries.find(e => e.path === 'SKILL.md')?.bytes?.toString('utf8') ?? '');
+      } catch (error) { throw new Error(say('skill.unpackable', { reason: (error as Error).message })); }
+      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      if (epoch !== client.sessionRevision()) throw new Error(say('auth.changed'));
+      const text = (value: unknown) => typeof value === 'string' ? value : '';
+      const targets: PanelPresetTarget[] = catalog.configs
+        .filter(item => item.kind === 'skill' && item.assetOwnerId === profile.id)
+        .map(item => ({ id: item.id, name: item.name, version: item.version, description: text(item.data.description) }));
+      const target = catalog.configs.find(item => item.kind === 'skill' && item.assetOwnerId === profile.id && item.data.name === front.name);
+      while (panelSkillPreviews.size >= 4) panelSkillPreviews.delete(panelSkillPreviews.keys().next().value as string);
+      const previewId = crypto.randomUUID();
+      panelSkillPreviews.set(previewId, { archive, epoch, teamId });
+      return {
+        previewId, teamId, skillName: front.name, description: front.description, size: archive.length,
+        sha256: createHash('sha256').update(archive).digest('hex'), files: entries.filter(e => e.bytes).map(e => e.path),
+        targetId: target?.id ?? '', targets,
+      } satisfies PanelSkillPreview;
+    },
+    async shareSkill(input) {
+      const saved = panelSkillPreviews.get(input.previewId);
+      if (!saved || saved.teamId !== input.teamId || saved.epoch !== client.sessionRevision()) throw new Error(say('skill.previewUnavailable'));
+      const signal = new AbortController().signal;
+      const uploaded = await client.uploadSkill(input.teamId, saved.archive, signal);
+      const config = { kind: 'skill', name: input.name, memberAsset: true,
+        data: { archiveId: uploaded.id, sha256: uploaded.sha256, name: uploaded.name, description: uploaded.description } };
+      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
+        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, signal);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
+      panelSkillPreviews.delete(input.previewId);
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      // Sharing installs nothing, here or anywhere: the member installs it like any other team skill.
+      return { configId: published.id, configVersion: published.version, selected: false, synced };
+    },
+    discardSkillShare: async previewId => { panelSkillPreviews.delete(previewId); },
+    async mcpTargets(teamId) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
+      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
+      return catalog.configs
+        .filter(item => item.kind === 'mcp' && item.assetOwnerId === profile.id && !item.assetArchived)
+        .map(item => ({ id: item.id, name: item.name, version: item.version, description: typeof item.data.description === 'string' ? item.data.description : '', data: item.data as unknown as PanelMcpTemplate }) satisfies PanelMcpTarget);
+    },
+    async shareMcp(input) {
+      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === input.teamId)) throw new Error(say('summary.team'));
+      const config = { kind: 'mcp', name: input.name, memberAsset: true, data: input.data };
+      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
+        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
+      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
+      let synced = true;
+      try { await configSync.sync(); } catch { synced = false; }
+      return { configId: published.id, configVersion: published.version, selected: false, synced };
+    },
     async here(teamId, id, keep) {
       await client.setHere(teamId, id, keep);
       await configSync.sync();

@@ -440,6 +440,16 @@ export declare class TeamworkClient {
     /** A team skill's archive, held to its published digest (src/team-skills.ts unpacks it). */
     downloadSkill(teamId: string, archiveId: string, digest: string): Promise<Buffer>;
     /**
+     * Uploads a packed skill (src/skill-archive.ts) as the member's archive, unpublished until a configuration names it;
+     * the server reads it again and answers with what it found, held here to the digest packed.
+     */
+    uploadSkill(teamId: string, bytes: Buffer, signal: AbortSignal): Promise<{
+        id: string;
+        name: string;
+        description: string;
+        sha256: string;
+    }>;
+    /**
      * Publishes an artifact (docs/tech/artifacts.md in the platform repository): a new one, or a version on top of
      * `baseVersion`. `files` are paths within the artifact and their bytes; the server holds every rule and limit, and says which broke.
      */
@@ -613,7 +623,7 @@ export declare class TeamworkClient {
             installs: {
                 configId: string;
                 hostId: string;
-                mode: "pinned" | "latest";
+                mode: "latest" | "pinned";
                 version?: number | undefined;
             }[];
             archived: {

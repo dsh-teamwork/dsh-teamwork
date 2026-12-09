@@ -39,7 +39,7 @@ export declare function sameRevision(stamp: PresetStamp, current: PresetContext)
  */
 export declare function startingSandbox(before: PresetStamp, preset: Pick<PresetContext, 'teamId' | 'id' | 'sandbox'>, modeSet: boolean): "read-only" | undefined;
 export declare function toolReport(preset: Pick<PresetContext, 'requiredTools' | 'optionalTools'>, lookup: (name: string) => 'available' | 'conditional' | 'missing' | 'unknown'): {
-    state: "missing" | "unknown" | "available" | "conditional";
+    state: "available" | "conditional" | "missing" | "unknown";
     name: string;
     required: boolean;
 }[];

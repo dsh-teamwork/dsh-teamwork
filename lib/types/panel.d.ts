@@ -124,6 +124,59 @@ export interface PanelPresetShareInput {
     configId?: string;
     baseVersion: number;
 }
+/** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
+export interface PanelLocalSkill {
+    id: string;
+    name: string;
+    description: string;
+    shareable: boolean;
+    problem?: string;
+}
+/** A local skill packed (src/skill-archive.ts) and checked here before anything is uploaded. */
+export interface PanelSkillPreview {
+    previewId: string;
+    teamId: string;
+    /** From `SKILL.md`'s front matter, as the server reads it again. */
+    skillName: string;
+    description: string;
+    sha256: string;
+    size: number;
+    files: string[];
+    /** The member's own skill of that name in the team, which this would update; empty for a new one. */
+    targetId: string;
+    targets: PanelPresetTarget[];
+}
+export interface PanelSkillShareInput {
+    previewId: string;
+    teamId: string;
+    name: string;
+    configId?: string;
+    baseVersion: number;
+}
+/** A remote MCP server as a team template (platform ADR 0100): headers hold `${credential:REF}`, never a secret. */
+export interface PanelMcpTemplate {
+    serverName: string;
+    transport: 'streamable-http';
+    url: string;
+    headers: Record<string, string>;
+    credentials: {
+        ref: string;
+        label: string;
+        help?: string;
+    }[];
+    description: string;
+}
+/** One of the member's own MCP servers in a team, which sharing again publishes a new version of. */
+export interface PanelMcpTarget extends PanelPresetTarget {
+    data: PanelMcpTemplate;
+}
+export interface PanelMcpShareInput {
+    teamId: string;
+    name: string;
+    data: PanelMcpTemplate;
+    configId?: string;
+    baseVersion: number;
+}
 /** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
 export interface McpState {
     credentials: Array<{
@@ -589,6 +642,17 @@ export interface PanelOps {
     preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
     sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
     discardPresetShare(previewId: string): Promise<void>;
+    /** The skills DSH reads from this computer's shared agents root; team skills live elsewhere and never appear. */
+    localSkills(): Promise<PanelLocalSkill[]>;
+    /** Packs and checks one local skill, by its folder's name; nothing leaves this computer until `shareSkill`. */
+    prepareSkillShare(teamId: string, localId: string): Promise<PanelSkillPreview>;
+    /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
+    shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
+    discardSkillShare(previewId: string): Promise<void>;
+    /** The member's own MCP servers in a team, to publish a new version of one. */
+    mcpTargets(teamId: string): Promise<PanelMcpTarget[]>;
+    /** Publishes an MCP template in the member's name, then syncs; the server refuses one that holds a secret. */
+    shareMcp(input: PanelMcpShareInput): Promise<PanelShareResult>;
     /** The team's presets and plugins, each with how this computer has it. */
     catalog(teamId: string): Promise<PanelCatalogItem[]>;
     /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */

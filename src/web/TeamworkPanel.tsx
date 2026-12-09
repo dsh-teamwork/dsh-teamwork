@@ -9,7 +9,7 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, HostUnreachable, setRequestLocale } from './api.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host, type RenderFactorySlot } from './host.js';
@@ -21,6 +21,7 @@ import { HomeKnowledge, TeamKnowledgeBrowser, type KnowledgeView } from './Knowl
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { SidebarSettings } from './SidebarSettings.js';
+import { credentialsFor, headerLines, parseHeaderLines, parsePasted, serverName, withoutSecrets, type McpTemplate } from './mcp-template.js';
 
 /** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
@@ -646,6 +647,8 @@ function Resources({ state, team, dsh, run, tab, onTab: setTab, query, onQuery: 
       synced={[...presets, ...plugins, ...skills].map(p => p.id).sort().join(',')} />
     {tab === 'plugins' && <LocalPlugins key={`local:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
     {tab === 'presets' && <LocalPresets key={`local-presets:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
+    {tab === 'skills' && <LocalSkills key={`local-skills:${team}`} team={team} teamName={browsed?.name ?? team} query={query} run={run} />}
+    {tab === 'mcp' && <ShareMcp key={`share-mcp:${team}`} team={team} teamName={browsed?.name ?? team} run={run} />}
   </>;
 }
 
@@ -1738,6 +1741,189 @@ function LocalPresetItem({ preset, team, teamName, run }: { preset: PanelLocalPr
     </Item>
   );
 }
+
+/**
+ * The skills in this computer's DSH skills folder, each shared with the team in the member's name by its folder's
+ * name: packed and checked here, shown in full, and uploaded only on confirmation. Sharing installs it nowhere.
+ */
+function LocalSkills({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {
+  const t = useT();
+  const [items, setItems] = useState<PanelLocalSkill[] | null>();
+  useEffect(() => {
+    let active = true;
+    api.localSkills().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
+    return () => { active = false; };
+  }, []);
+  if (items === undefined) return <RowsSkeleton count={2} />;
+  if (items === null) return <Notice tone="warning">{t('skillShare.failed')}</Notice>;
+  const shown = items.filter(item => `${item.name} ${item.id} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  return (
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-skills">
+      <SectionTitle id="teamwork-local-skills" title={t('skillShare.title')}>{t('skillShare.hint')}</SectionTitle>
+      {!shown.length
+        ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'skillShare.empty')}</p>
+        : shown.map(skill => <LocalSkillItem key={skill.id} skill={skill} team={team} teamName={teamName} run={run} />)}
+    </section>
+  );
+}
+
+function LocalSkillItem({ skill, team, teamName, run }: { skill: PanelLocalSkill; team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const [preview, setPreview] = useState<PanelSkillPreview>();
+  const [target, setTarget] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    const id = preview.previewId;
+    return () => { void api.discardSkillShare(id).catch(() => { /* The host bounds abandoned previews. */ }); };
+  }, [preview?.previewId]);
+  const chooseTarget = (id: string) => { setTarget(id); setName(preview?.targets.find(item => item.id === id)?.name ?? preview?.skillName ?? skill.name); };
+  return (
+    <Item
+      icon="fileText"
+      title={skill.name}
+      description={skill.description || undefined}
+      tags={<>
+        <span className="twui-subtle twui-mono">{skill.id}</span>
+        {!skill.shareable && <Badge tone="warning">{t('skillShare.unavailable')}</Badge>}
+      </>}
+      actions={!preview && <Button size="sm" icon="plus" busy={busy} disabled={!skill.shareable} onClick={() => {
+        setBusy(true);
+        void run(async () => {
+          const next = await api.prepareSkillShare(team, skill.id);
+          setPreview(next); setTarget(next.targetId); setName(next.targets.find(item => item.id === next.targetId)?.name ?? next.skillName);
+        }).finally(() => setBusy(false));
+      }}>{t('share.action')}</Button>}
+    >
+      {skill.problem && !preview && <Notice tone="warning">{skill.problem}</Notice>}
+      {preview && <Confirm
+        title={t('skillShare.previewTitle', { name: preview.skillName, team: teamName })}
+        description={t('skillShare.previewBody')}
+        confirmLabel={t('share.confirm')}
+        cancelLabel={t('common.cancel')}
+        busy={busy}
+        onCancel={() => setPreview(undefined)}
+        onConfirm={() => {
+          setBusy(true);
+          void run(async () => {
+            const selected = preview.targets.find(item => item.id === target);
+            const result = await api.shareSkill({ previewId: preview.previewId, teamId: team, name: name.trim(),
+              ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }) });
+            setPreview(undefined);
+            return result;
+          }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+        }}
+      >
+        <div className="twui-stack">
+          <DefinitionList items={[
+            [t('share.target'), <Select key="target" label={t('share.target')} value={target} onChange={chooseTarget} options={[
+              { value: '', label: t('skillShare.new') },
+              ...preview.targets.map(item => ({ value: item.id, label: `${item.name} · v${item.version}` })),
+            ]} />],
+            [t('share.name'), <Input key="name" aria-label={t('share.name')} value={name} maxLength={120} disabled={!!target} onChange={event => setName(event.target.value)} />],
+            [t('share.description'), preview.description],
+          ]} />
+          <Disclosure title={t('skillShare.files', { count: preview.files.length })}>
+            <pre className="twui-mono twui-subtle" style={{ margin: 0, maxHeight: 180, overflow: 'auto' }}>{preview.files.join('\n')}</pre>
+          </Disclosure>
+        </div>
+      </Confirm>}
+    </Item>
+  );
+}
+
+/**
+ * Shares a remote MCP server with the team in the member's name, from a pasted configuration: its first remote server
+ * becomes a template whose headers hold `${credential:REF}` references, any literal secret taken out here before
+ * anything is sent. Each member who installs it enters their own credentials on their own computer.
+ */
+function ShareMcp({ team, teamName, run }: { team: string; teamName: string; run: Run }) {
+  const t = useT();
+  const [pasted, setPasted] = useState('');
+  const [draft, setDraft] = useState<McpTemplate>();
+  const [lines, setLines] = useState('');
+  const [name, setName] = useState('');
+  const [removed, setRemoved] = useState(0);
+  const [targets, setTargets] = useState<PanelMcpTarget[]>([]);
+  const [target, setTarget] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const read = () => {
+    const parsed = parsePasted(pasted);
+    setFailed(!parsed);
+    if (!parsed) return;
+    setDraft({ serverName: parsed.serverName, transport: 'streamable-http', url: parsed.url, headers: parsed.headers, credentials: credentialsFor(parsed.headers), description: '' });
+    setLines(headerLines(parsed.headers)); setName(parsed.serverName); setRemoved(parsed.removed); setTarget('');
+    void api.mcpTargets(team).then(setTargets, () => setTargets([]));
+  };
+  // Header lines are read again on every change, so a secret typed into one becomes a reference before it is sent.
+  const readLines = (text: string) => {
+    const { headers, removed: taken } = withoutSecrets(parseHeaderLines(text));
+    setLines(taken ? headerLines(headers) : text);
+    if (taken) setRemoved(n => n + taken);
+    setDraft(d => d && { ...d, headers, credentials: credentialsFor(headers, d.credentials) });
+  };
+  const chooseTarget = (id: string) => {
+    setTarget(id);
+    const selected = targets.find(item => item.id === id);
+    if (selected) setName(selected.name);
+  };
+  if (!draft) return (
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-share-mcp">
+      <SectionTitle id="teamwork-share-mcp" title={t('mcpShare.title')}>{t('mcpShare.hint')}</SectionTitle>
+      <textarea className="twui-input twui-mono" rows={6} value={pasted} aria-label={t('mcpShare.paste')} placeholder={MCP_EXAMPLE} onChange={e => setPasted(e.target.value)} />
+      {failed && <Notice tone="warning">{t('mcpShare.unreadable')}</Notice>}
+      <div><Button size="sm" icon="search" disabled={!pasted.trim()} onClick={read}>{t('mcpShare.read')}</Button></div>
+    </section>
+  );
+  return (
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-share-mcp">
+      <SectionTitle id="teamwork-share-mcp" title={t('mcpShare.title')}>{t('mcpShare.hint')}</SectionTitle>
+      <Confirm
+        title={t('mcpShare.previewTitle', { name: draft.serverName || name, team: teamName })}
+        description={t('mcpShare.previewBody')}
+        confirmLabel={t('share.confirm')}
+        cancelLabel={t('common.cancel')}
+        busy={busy}
+        onCancel={() => { setDraft(undefined); setPasted(''); setRemoved(0); }}
+        onConfirm={() => {
+          setBusy(true);
+          void run(async () => {
+            const { headers } = withoutSecrets(parseHeaderLines(lines));
+            const selected = targets.find(item => item.id === target);
+            const result = await api.shareMcp({ teamId: team, name: name.trim(), data: { ...draft, headers, credentials: credentialsFor(headers, draft.credentials) },
+              ...(selected ? { configId: selected.id, baseVersion: selected.version } : { baseVersion: 0 }) });
+            setDraft(undefined); setPasted(''); setRemoved(0);
+            return result;
+          }, result => t(result.synced ? 'share.publishedSynced' : 'share.publishedNotSynced', { version: result.configVersion })).finally(() => setBusy(false));
+        }}
+      >
+        <div className="twui-stack">
+          {removed > 0 && <Notice tone="accent">{t('mcpShare.secretsRemoved', { count: removed })}</Notice>}
+          <DefinitionList items={[
+            [t('share.target'), <Select key="target" label={t('share.target')} value={target} onChange={chooseTarget} options={[
+              { value: '', label: t('mcpShare.new') },
+              ...targets.map(item => ({ value: item.id, label: `${item.name} · v${item.version}` })),
+            ]} />],
+            [t('share.name'), <Input key="name" aria-label={t('share.name')} value={name} maxLength={120} disabled={!!target} onChange={e => setName(e.target.value)} />],
+            [t('mcpShare.serverName'), <Input key="server" aria-label={t('mcpShare.serverName')} value={draft.serverName} maxLength={64} onChange={e => setDraft({ ...draft, serverName: serverName(e.target.value) })} />],
+            [t('mcpShare.url'), <Input key="url" aria-label={t('mcpShare.url')} value={draft.url} onChange={e => setDraft({ ...draft, url: e.target.value.trim() })} />],
+            [t('mcpShare.headers'), <textarea key="headers" className="twui-input twui-mono" rows={3} value={lines} aria-label={t('mcpShare.headers')} onChange={e => readLines(e.target.value)} />],
+            [t('share.description'), <Input key="description" aria-label={t('share.description')} value={draft.description} maxLength={1000} onChange={e => setDraft({ ...draft, description: e.target.value })} />],
+            ...draft.credentials.map(c => [
+              t('mcpShare.credential', { ref: c.ref }),
+              <Input key={c.ref} aria-label={t('mcpShare.credential', { ref: c.ref })} value={c.label} maxLength={120}
+                onChange={e => setDraft({ ...draft, credentials: draft.credentials.map(x => x.ref === c.ref ? { ...x, label: e.target.value } : x) })} />,
+            ] as [string, ReactNode]),
+          ]} />
+        </div>
+      </Confirm>
+    </section>
+  );
+}
+
+const MCP_EXAMPLE = '{"mcpServers": {"tracker": {"url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer …"}}}}';
 
 /** Plugins installed in this profile, offered for sharing without entering an assistant session. */
 function LocalPlugins({ team, teamName, query, run }: { team: string; teamName: string; query: string; run: Run }) {

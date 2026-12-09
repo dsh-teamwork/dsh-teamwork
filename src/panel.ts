@@ -131,6 +131,61 @@ export interface PanelPresetShareInput {
   baseVersion: number;
 }
 
+/** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
+export interface PanelLocalSkill {
+  id: string;
+  name: string;
+  description: string;
+  shareable: boolean;
+  problem?: string;
+}
+
+/** A local skill packed (src/skill-archive.ts) and checked here before anything is uploaded. */
+export interface PanelSkillPreview {
+  previewId: string;
+  teamId: string;
+  /** From `SKILL.md`'s front matter, as the server reads it again. */
+  skillName: string;
+  description: string;
+  sha256: string;
+  size: number;
+  files: string[];
+  /** The member's own skill of that name in the team, which this would update; empty for a new one. */
+  targetId: string;
+  targets: PanelPresetTarget[];
+}
+
+export interface PanelSkillShareInput {
+  previewId: string;
+  teamId: string;
+  name: string;
+  configId?: string;
+  baseVersion: number;
+}
+
+/** A remote MCP server as a team template (platform ADR 0100): headers hold `${credential:REF}`, never a secret. */
+export interface PanelMcpTemplate {
+  serverName: string;
+  transport: 'streamable-http';
+  url: string;
+  headers: Record<string, string>;
+  credentials: { ref: string; label: string; help?: string }[];
+  description: string;
+}
+
+/** One of the member's own MCP servers in a team, which sharing again publishes a new version of. */
+export interface PanelMcpTarget extends PanelPresetTarget {
+  data: PanelMcpTemplate;
+}
+
+export interface PanelMcpShareInput {
+  teamId: string;
+  name: string;
+  data: PanelMcpTemplate;
+  configId?: string;
+  baseVersion: number;
+}
+
 /** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
 export interface McpState {
   credentials: Array<{ ref: string; label: string; help: string; configured: boolean }>;
@@ -447,6 +502,17 @@ export interface PanelOps {
   preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
   sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
   discardPresetShare(previewId: string): Promise<void>;
+  /** The skills DSH reads from this computer's shared agents root; team skills live elsewhere and never appear. */
+  localSkills(): Promise<PanelLocalSkill[]>;
+  /** Packs and checks one local skill, by its folder's name; nothing leaves this computer until `shareSkill`. */
+  prepareSkillShare(teamId: string, localId: string): Promise<PanelSkillPreview>;
+  /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
+  shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
+  discardSkillShare(previewId: string): Promise<void>;
+  /** The member's own MCP servers in a team, to publish a new version of one. */
+  mcpTargets(teamId: string): Promise<PanelMcpTarget[]>;
+  /** Publishes an MCP template in the member's name, then syncs; the server refuses one that holds a secret. */
+  shareMcp(input: PanelMcpShareInput): Promise<PanelShareResult>;
   /** The team's presets and plugins, each with how this computer has it. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
   /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
@@ -527,6 +593,17 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
     if (keep?.mode === 'latest' && keep.version === undefined) return { mode: 'latest' };
     if (keep?.mode === 'pinned' && Number.isSafeInteger(keep.version) && (keep.version as number) >= 1) return { mode: 'pinned', version: keep.version as number };
     throw new Error(say('request.invalid'));
+  };
+  /** An MCP template as the panel sends it; its rules (an address, no literal secret) are the server's to check. */
+  const mcpTemplate = (value: unknown): PanelMcpTemplate => {
+    const data = value as Partial<PanelMcpTemplate> | undefined;
+    const strings = (record: unknown) => !!record && typeof record === 'object' && Object.values(record).every(v => typeof v === 'string');
+    if (!data || typeof data.serverName !== 'string' || data.transport !== 'streamable-http' || typeof data.url !== 'string' || typeof data.description !== 'string'
+      || !strings(data.headers) || !Array.isArray(data.credentials)
+      || !data.credentials.every(c => !!c && typeof c.ref === 'string' && typeof c.label === 'string' && (c.help === undefined || typeof c.help === 'string')))
+      throw new Error(say('request.invalid'));
+    return { serverName: data.serverName, transport: 'streamable-http', url: data.url, headers: data.headers as Record<string, string>,
+      credentials: data.credentials.map(c => ({ ref: c.ref, label: c.label, ...(c.help ? { help: c.help } : {}) })), description: data.description };
   };
   const post = (name: string, handle: (body: Record<string, unknown>) => unknown): FetchRoute => ({
     path: `${ROUTE_PREFIX}/${name}`,
@@ -674,6 +751,24 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       return ops.sharePreset(input);
     }),
     post('discard-preset-share', (body) => ops.discardPresetShare(text(body.previewId, 'field.config'))),
+    post('local-skills', () => ops.localSkills()),
+    post('prepare-skill-share', (body) => ops.prepareSkillShare(text(body.teamId, 'field.team'), text(body.localId, 'field.config'))),
+    post('share-skill', (body) => {
+      if (typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0) throw new Error(say('request.invalid'));
+      const input: PanelSkillShareInput = { previewId: text(body.previewId, 'field.config'), teamId: text(body.teamId, 'field.team'), name: text(body.name, 'field.config'), baseVersion: body.baseVersion };
+      if ([...input.name].length > 120) throw new Error(say('request.invalid'));
+      if (body.configId !== undefined) input.configId = text(body.configId, 'field.config');
+      return ops.shareSkill(input);
+    }),
+    post('discard-skill-share', (body) => ops.discardSkillShare(text(body.previewId, 'field.config'))),
+    post('mcp-targets', (body) => ops.mcpTargets(text(body.teamId, 'field.team'))),
+    post('share-mcp', (body) => {
+      if (typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0) throw new Error(say('request.invalid'));
+      const input: PanelMcpShareInput = { teamId: text(body.teamId, 'field.team'), name: text(body.name, 'field.config'), data: mcpTemplate(body.data), baseVersion: body.baseVersion };
+      if ([...input.name].length > 120) throw new Error(say('request.invalid'));
+      if (body.configId !== undefined) input.configId = text(body.configId, 'field.config');
+      return ops.shareMcp(input);
+    }),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
     post('here', (body) => ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), keepOf(body.keep))),
     post('credential', (body) => ops.setCredential(text(body.teamId, 'field.team'), text(body.id, 'field.config'), text(body.ref, 'field.config'), typeof body.value === 'string' ? body.value : '')),

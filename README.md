@@ -87,17 +87,20 @@ ends confirm.
   session when it was this computer's.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
   (start sessions with team presets, what waits for you, the open session),
-  Artifacts, Knowledge, Presets and plugins, and My usage; the account, teams and devices
+  Artifacts, Knowledge, Presets, Plugins, Skills, MCP servers and My usage; the account, teams and devices
   are a Teamwork page in DSH's own settings window.
 
 Publishing and recommendation happen inside the selected team. A publication
-becomes available to its members; it does not install code on their computers.
-The **Plugins** tab of the Teamwork panel's **Presets and plugins** page
-lists local plugins and offers **Share to Teamwork**. Preparation uses npm's package-file rules without running npm,
-lifecycle scripts or any subprocess. The final preview publishes and syncs only
-after confirmation. Any signed-in session can also publish a complete preset;
-persona-only native presets can be converted without dropping custom plugin
-behavior.
+becomes available to its members; it installs nothing on their computers, and
+nothing but the team assistant reaches a DSH until its member installs it there.
+Each of the panel's **Presets**, **Plugins**, **Skills** and **MCP servers**
+pages lists what this DSH has, more from the team, and your own to share: local
+presets, local plugins (prepared with npm's package-file rules without running
+npm, lifecycle scripts or any subprocess), the skills in DSH's skills folder,
+and a pasted remote MCP server with its secrets taken out in the panel. Each
+share publishes only after the final preview is confirmed. Any signed-in
+session can also publish a complete preset; persona-only native presets can be
+converted without dropping custom plugin behavior.
 
 ## Install
 
