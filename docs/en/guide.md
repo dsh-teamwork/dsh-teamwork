@@ -150,8 +150,8 @@ and **MCP servers**, in that order. Each lists what is on this DSH, then
 Nothing reaches this DSH until you install it here, the team assistant aside:
 **Install here** follows the latest version unless you pin one, and **Remove
 from this DSH** takes one off. Each computer keeps its own installs; on another
-computer, install there, or from that computer's settings in **My DSH** on the
-web. DSH asks you to confirm a plugin before installing it, and an MCP server
+computer, install in its panel; that computer's settings in **My DSH** on the
+web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
 asks for your own credentials on its page; the **MCP servers** entry shows a dot
 while one waits for a credential or for you to confirm where a new version
 sends it.
