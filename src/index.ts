@@ -481,20 +481,12 @@ export async function apply(ctx: Context, config: Config) {
           return { selected: agent.model.current() };
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
       },
-      // A computer's settings page installs here as the panel does; any refusal from the server reads as one.
+      // A computer's settings page reads what is installed here; installing stays in the panel (ADR 0102).
       // The team's server refusing this member (not in the team, removed) is not a computer out of reach.
       catalogue: teamId => panel.catalog(teamId).catch((error: unknown) => {
         if (!client.authenticated()) throw new PhoneSessionError('not_authenticated');
         const message = (error as Error).message;
         throw new PhoneSessionError(/\((403|404)\)/.test(message) ? 'not_found' : 'unavailable', message);
-      }),
-      // The value is never in an error: a refusal names only which item or reference.
-      credential: (teamId, configId, ref, value) => teamMcp.setCredential(teamId, configId, ref, value).catch((error: unknown) => {
-        throw new PhoneSessionError((error as Error).message === 'not_found' ? 'not_found' : 'unavailable');
-      }),
-      confirmMcp: (teamId, configId) => teamMcp.confirm(teamId, configId).catch(() => { throw new PhoneSessionError('not_found'); }),
-      place: (teamId, configId, keep) => panel.here(teamId, configId, keep).catch((error: unknown) => {
-        throw client.authenticated() ? new PhoneSessionError('install_refused', (error as Error).message) : new PhoneSessionError('not_authenticated');
       }),
       async selectPermission(request) {
         const agent = sessionAgent(request.sessionId);

@@ -11,7 +11,10 @@
   shows a dot while an installed server waits for a credential or a
   confirmation. `teamwork_share_preset` no longer returns a console link: the
   web console's Workspace catalogue is gone, and admins manage the catalogue
-  on its four Team management pages.
+  on its four Team management pages. A computer's settings in My DSH only read
+  what it has installed: the relay no longer accepts installing, removing,
+  or setting or confirming an MCP server's credential from a browser or a
+  phone.
 
 - A plugin shows its own icon in the panel, as in DSH's plugin list: the one
   the server read from its package, else the one DSH read from the installed
