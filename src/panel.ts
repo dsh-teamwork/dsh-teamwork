@@ -40,6 +40,8 @@ export interface PanelSkill {
   skill: string;
   description: string;
   version: number;
+  /** The icon its folder declares, as the platform read it: an image data URL. */
+  icon?: string;
 }
 
 /** A readable profile-installed bundle; its package name, never its directory, crosses to the browser. */
@@ -211,7 +213,7 @@ export interface PanelCatalogItem {
   version: number;
   updatedAt?: string;
   avatar?: string;
-  /** A plugin's icon, as the platform read it from the package: an image data URL. */
+  /** A plugin's, skill's or MCP server's own icon, as the platform read it (platform ADR 0103): an image data URL. */
   icon?: string;
   /** Who shares it; empty for the team's own. */
   author: string;

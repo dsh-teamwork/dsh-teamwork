@@ -14,7 +14,7 @@ import type {} from '@deepseek-ai/dsh-agent';
 import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-plugin-manager';
 import type {} from '@deepseek-ai/dsh-agent-preset-registry';
-import { allConfigs, findConfig, pluginIcon, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
+import { allConfigs, findConfig, itemIcon, ServerChoice, serverAddress, teamModel, teamOf, TeamOverlay, TeamworkClient } from './client.js';
 import { teamIconAddress } from './team-icon.js';
 import { ConfigSync } from './config-sync.js';
 import type {} from '@deepseek-ai/dsh-tools';
@@ -810,7 +810,7 @@ export async function apply(ctx: Context, config: Config) {
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
-            ...(c.kind === 'plugin' && pluginIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
+            ...((c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: catalogue.users[c.id] ?? 0,
@@ -1048,7 +1048,7 @@ export async function apply(ctx: Context, config: Config) {
           return { ...plugin, teamId: team?.teamId, teamName: team?.teamName };
         }),
         skills: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'skill'
-          ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version }] : [])),
+          ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version, ...(c.data.icon ? { icon: c.data.icon } : {}) }] : [])),
       };
     },
     async setWorkspace(teamId, path) {

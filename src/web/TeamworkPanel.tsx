@@ -1476,7 +1476,7 @@ function SkillItem({ skill, run }: { skill: PanelSkill; run: Run }) {
   const t = useT();
   return (
     <Item
-      icon="fileText"
+      {...ownIcon(skill.icon, 'fileText')}
       title={skill.name}
       description={skill.description}
       tags={<>
@@ -1518,7 +1518,7 @@ function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; ru
   const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
   return (
     <Item
-      icon="server"
+      {...ownIcon(item.icon, 'server')}
       title={item.name}
       description={item.description || undefined}
       tags={<>
@@ -1553,8 +1553,11 @@ function McpItem({ team, item, run }: { team: string; item: PanelCatalogItem; ru
   );
 }
 
-/** A plugin's own icon where the package has one (platform ADR 0103), drawn as an image so an SVG runs nothing; else the plugin mark. */
-const pluginMedia = (icon?: string) => icon ? { media: <img src={icon} alt="" /> } : { icon: 'puzzle' as const };
+/**
+ * An item's own icon where the platform read one from its source (platform ADR 0103), drawn as an image so an SVG
+ * runs nothing; else its kind's mark.
+ */
+const ownIcon = (icon: string | undefined, mark: 'puzzle' | 'fileText' | 'server') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
 
 function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const t = useT();
@@ -1564,7 +1567,7 @@ function PluginItem({ plugin, run }: { plugin: PanelPlugin; run: Run }) {
   const spec = `${plugin.package ?? plugin.name}@${plugin.version}`;
   return (
     <Item
-      {...pluginMedia(plugin.icon)}
+      {...ownIcon(plugin.icon, 'puzzle')}
       title={plugin.name}
       description={plugin.description || undefined}
       tags={<>
@@ -1626,7 +1629,7 @@ function MoreFromTeam({ team, server, kind, query, synced, run }: { team: string
       {shown.map(item => (
         <Item
           key={item.id}
-          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : item.kind === 'plugin' ? pluginMedia(item.icon) : { icon: item.kind === 'skill' ? 'fileText' as const : 'server' as const })}
+          {...(item.kind === 'preset' ? { media: <PresetAvatar avatar={item.avatar} name={item.name} /> } : ownIcon(item.icon, item.kind === 'plugin' ? 'puzzle' : item.kind === 'skill' ? 'fileText' : 'server'))}
           title={item.name}
           description={item.description || undefined}
           tags={<>
@@ -1974,7 +1977,7 @@ function LocalPluginItem({ plugin, team, teamName, run }: { plugin: PanelLocalPl
   };
   return (
     <Item
-      {...pluginMedia(plugin.icon)}
+      {...ownIcon(plugin.icon, 'puzzle')}
       title={plugin.title}
       description={plugin.description || undefined}
       tags={<>

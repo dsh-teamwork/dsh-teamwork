@@ -2,8 +2,11 @@ import { z } from 'zod';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
-/** A plugin's icon as the platform reads it from the package (platform ADR 0103): an image data URL, drawn as an image; anything else is dropped. */
-export declare const pluginIcon: RegExp;
+/**
+ * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0103): an image data
+ * URL, drawn as an image; anything else is dropped.
+ */
+export declare const itemIcon: RegExp;
 /**
  * What this sign-in runs on, for the account's devices page (platform `POST /api/auth/plugin/token`, `device`): the
  * computer's name, as the server keeps it (control characters dropped, trimmed, at most 64 characters), or nothing
@@ -104,6 +107,7 @@ export declare const snapshotSchema: z.ZodObject<{
                 name: z.ZodString;
                 description: z.ZodString;
                 files: z.ZodDefault<z.ZodArray<z.ZodString>>;
+                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -123,6 +127,7 @@ export declare const snapshotSchema: z.ZodObject<{
                     help: z.ZodOptional<z.ZodString>;
                 }, z.core.$strip>>>;
                 description: z.ZodDefault<z.ZodString>;
+                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
             builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
@@ -199,6 +204,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         name: string;
         description: string;
         files: string[];
+        icon?: string | undefined;
     };
     id: string;
     name: string;
@@ -218,6 +224,7 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
             help?: string | undefined;
         }[];
         description: string;
+        icon?: string | undefined;
     };
     id: string;
     name: string;
@@ -311,6 +318,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             name: string;
             description: string;
             files: string[];
+            icon?: string | undefined;
         };
         id: string;
         name: string;
@@ -330,6 +338,7 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
                 help?: string | undefined;
             }[];
             description: string;
+            icon?: string | undefined;
         };
         id: string;
         name: string;
@@ -728,6 +737,7 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -747,6 +757,7 @@ export declare class TeamworkClient {
                         help?: string | undefined;
                     }[];
                     description: string;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -839,6 +850,7 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -858,6 +870,7 @@ export declare class TeamworkClient {
                         help?: string | undefined;
                     }[];
                     description: string;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -962,6 +975,7 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;
@@ -981,6 +995,7 @@ export declare class TeamworkClient {
                         help?: string | undefined;
                     }[];
                     description: string;
+                    icon?: string | undefined;
                 };
                 id: string;
                 name: string;

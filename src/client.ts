@@ -11,9 +11,13 @@ import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
-/** A plugin's icon as the platform reads it from the package (platform ADR 0103): an image data URL, drawn as an image; anything else is dropped. */
-export const pluginIcon = /^data:image\/(?:svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default(''), icon: z.string().regex(pluginIcon).optional().catch(undefined) });
+/**
+ * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0103): an image data
+ * URL, drawn as an image; anything else is dropped.
+ */
+export const itemIcon = /^data:image\/(?:svg\+xml|png|jpeg|webp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/;
+const icon = z.string().regex(itemIcon).optional().catch(undefined);
+const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default(''), icon });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
 // so the cached snapshot draws each team as the web console does. Absent or null is the background its id picks.
 const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), pluginVersions:z.array(z.object({configId:z.string(),name:z.string(),data:pluginDataSchema})).optional(), configs: z.array(z.discriminatedUnion('kind', [
@@ -33,14 +37,14 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), t
   // A skill published from an uploaded archive (platform docs/tech/team-catalogue.md); src/team-skills.ts installs it.
   z.object({ ...common, kind: z.literal('skill'), data: z.object({
     archiveId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
-    name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64), description: z.string().min(1), files: z.array(z.string()).default([]),
+    name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64), description: z.string().min(1), files: z.array(z.string()).default([]), icon,
   }) }),
   // A remote MCP server as a template (platform ADR 0100): its headers name credentials; src/team-mcp.ts registers it.
   z.object({ ...common, kind: z.literal('mcp'), data: z.object({
     serverName: z.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), transport: z.literal('streamable-http'), url: z.string().url(),
     headers: z.record(z.string(), z.string()).default({}),
     credentials: z.array(z.object({ ref: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), label: z.string(), help: z.string().optional() })).default([]),
-    description: z.string().default(''),
+    description: z.string().default(''), icon,
   }) }),
 ])) });
 /**

@@ -16,9 +16,10 @@
   or setting or confirming an MCP server's credential from a browser or a
   phone.
 
-- A plugin shows its own icon in the panel, as in DSH's plugin list: the one
-  the server read from its package, else the one DSH read from the installed
-  package. Skills and MCP servers keep their mark.
+- Plugins, skills and MCP servers show their own icons in the panel, as the
+  server read them from their source: a plugin's package (else the icon DSH
+  read from the installed one), a skill's folder, an MCP server's own answer
+  or its site.
 
 - **Breaking for a DSH on a server:** the `dsh-teamwork` command is now
   `teamwork dsh`, in the Teamwork CLI. Install it with
