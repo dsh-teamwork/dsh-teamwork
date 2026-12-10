@@ -67,10 +67,13 @@ export declare function artifactNeedsApproval(raw: unknown): {
     sharing?: string;
     members?: string[];
 } | null;
-/** The words of the approval DSH shows the member, in English and Chinese. */
+/**
+ * The words of the approval DSH shows the member, in English and Chinese. DSH looks a localized text up by its own
+ * locale ids, and its Chinese is `zh`: a `zh-CN` key is never read, and the member would see the English.
+ */
 export declare function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApproval>>, title: string): {
     en: string;
-    'zh-CN': string;
+    zh: string;
 };
 /**
  * The team an artifact goes to: the session's team preset's, else the member's only team, else the one the agent

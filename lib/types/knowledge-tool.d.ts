@@ -42,12 +42,12 @@ export declare function knowledgeAccessApprovalText(space: string, change: {
     editors: string[];
 }): {
     en: string;
-    'zh-CN': string;
+    zh: string;
 };
-/** The words of the approval DSH shows the member, in English and Chinese. */
+/** The words of the approval DSH shows the member, in English and Chinese, keyed as approvalText's (artifact-tool.ts). */
 export declare function knowledgeApprovalText(title: string): {
     en: string;
-    'zh-CN': string;
+    zh: string;
 };
 /** The folder a path of names leads to from a space's root: its id, '' for the root; an unknown name is refused with the choices. */
 export declare function folderByNames(folders: {

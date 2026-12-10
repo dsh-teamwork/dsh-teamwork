@@ -147,7 +147,7 @@ test('sharing with anyone and deleting wait for the member; making it private an
   expect(artifactNeedsApproval({ action: 'share', artifactId: 'p', sharing: 'private' })).toBeNull();
   expect(artifactNeedsApproval({ action: 'rename', artifactId: 'p', title: 'x' })).toBeNull();
   expect(artifactNeedsApproval({ action: 'list' })).toBeNull();
-  expect(approvalText({ action: 'share', artifactId: 'p', sharing: 'members', members: ['@ada', '@bo'] }, 'Q4')['zh-CN']).toContain('@ada、@bo');
+  expect(approvalText({ action: 'share', artifactId: 'p', sharing: 'members', members: ['@ada', '@bo'] }, 'Q4').zh).toContain('@ada、@bo');
 
   const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Q4 report' } }));
   const allow = async () => ({ kind: 'allow' });

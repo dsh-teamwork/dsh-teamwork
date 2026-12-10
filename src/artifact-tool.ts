@@ -69,16 +69,19 @@ export function artifactNeedsApproval(raw: unknown): { action: 'share' | 'delete
   return null;
 }
 
-/** The words of the approval DSH shows the member, in English and Chinese. */
+/**
+ * The words of the approval DSH shows the member, in English and Chinese. DSH looks a localized text up by its own
+ * locale ids, and its Chinese is `zh`: a `zh-CN` key is never read, and the member would see the English.
+ */
 export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApproval>>, title: string) {
   if (ask.action === 'delete') return {
     en: `Let the agent delete the artifact "${title}"? It moves to the archive: its readers can still open it, read-only, and you can restore it any time.`,
-    'zh-CN': `允许智能体删除共享页面“${title}”？它会移到归档：读者仍可只读打开，你随时可以恢复。`,
+    zh: `允许智能体删除共享页面“${title}”？它会移到归档：读者仍可只读打开，你随时可以恢复。`,
   };
   const whom = ask.sharing === 'team' ? { en: 'everyone in the team', zh: '全队' } : { en: ask.members!.join(', '), zh: ask.members!.join('、') };
   return {
     en: `Let the agent share the artifact "${title}" with ${whom.en}? They can open it and have their agents add versions.`,
-    'zh-CN': `允许智能体把共享页面“${title}”共享给${whom.zh}？他们可以打开它，并能让自己的智能体加新版本。`,
+    zh: `允许智能体把共享页面“${title}”共享给${whom.zh}？他们可以打开它，并能让自己的智能体加新版本。`,
   };
 }
 
