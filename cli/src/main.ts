@@ -212,6 +212,20 @@ async function readText(flags: Record<string, string>) {
   }
 }
 
+/** The names from the space's root down to folder `id`, which a new document's proposal names its folder by. */
+async function folderPath(account: Account, team: string, spaceId: string, id: string): Promise<string[]> {
+  const tree = await call(account, 'GET', `teams/${path(team)}/knowledge`) as { spaces: { id: string; folders: { id: string; parentId: string; name: string }[] }[] };
+  const folders = tree.spaces.find((s) => s.id === spaceId)?.folders ?? [];
+  const names: string[] = [];
+  for (let at = id; at;) {
+    const folder = folders.find((f) => f.id === at);
+    if (!folder || names.length === folders.length) throw new CliError(`No folder ${id} in space ${spaceId}.`);
+    names.unshift(folder.name);
+    at = folder.parentId;
+  }
+  return names;
+}
+
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const LOOP_KINDS = ['ask', 'do', 'review', 'handoff'];
 const LOOP_BOXES = ['waiting', 'mine', 'done'];
@@ -277,7 +291,9 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         const team = need(flags, 'team');
         const tree = await call(account, 'GET', `teams/${path(team)}/knowledge`) as { spaces: { id: string; name: string; canEdit: boolean; edits: string }[] };
         const spaces = tree.spaces.map(({ id, name, canEdit, edits }) => ({ id, name, canEdit, edits }));
-        return out({ spaces }, () => spaces.map((s) => `${s.id}  ${s.name}${s.canEdit ? `  (you edit; an agent's change ${s.edits === 'review' ? 'is reviewed' : 'lands directly'})` : '  (read only)'}`));
+        // canEdit is the server's answer for this agent: true only where its change lands directly. Anywhere else
+        // it may still propose, and an editor of the space decides (platform ADR 0092).
+        return out({ spaces }, () => spaces.map((s) => `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})`));
       }
       if (sub === 'search') {
         if (!arg) throw new CliError('Say what to search for.');
@@ -312,10 +328,17 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         return out(proposal, () => [`Proposed (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
       }
       if (sub === 'add') {
+        const team = need(flags, 'team');
+        const spaceId = need(flags, 'space');
         const text = await readText(flags);
-        const doc = await call(account, 'POST', `teams/${path(need(flags, 'team'))}/knowledge/documents`,
-          { spaceId: need(flags, 'space'), folderId: flags.folder ?? '', title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; title: string };
-        return out(doc, () => [`Added ${doc.title} (document ${doc.id}).`]);
+        const folders = flags.folder ? await folderPath(account, team, spaceId, flags.folder) : [];
+        // A new document is proposed: the server makes it at once where this agent's change lands directly, and
+        // leaves it for an editor of the space everywhere else (platform ADR 0092).
+        const proposal = await call(account, 'POST', `teams/${path(team)}/knowledge/proposals`,
+          { spaceId, folders, title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; state: string; documentId: string; documentTitle: string };
+        return out(proposal, () => [proposal.state === 'accepted'
+          ? `Added ${proposal.documentTitle} (document ${proposal.documentId}).`
+          : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
       }
       throw new CliError('teamwork knowledge spaces | search | read | propose | add');
     }
