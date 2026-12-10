@@ -263,13 +263,17 @@ test('the English home title uses Teamwork Space', async () => {
 
 test.each([0, 1, 2])('completes first sign-in and lands correctly with %i teams', async count => {
   vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [], presets: [] });
-  vi.mocked(api.login).mockResolvedValue({ url: 'https://example.com/plugin', automatic: true });
+  vi.mocked(api.login).mockImplementation(async (manual) => ({ url: 'https://example.com/plugin', automatic: !manual }));
   vi.mocked(api.authorize).mockImplementation(async () => { vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, count), presets: [] }); });
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
     await mount(); await click('在浏览器中继续');
     expect(document.body.textContent).toContain('等待你在浏览器中确认');
     expect(document.querySelector('a')?.href).toBe('https://example.com/plugin');
+    // A loopback page shows no code: a browser elsewhere starts again without the return, and pastes the code.
+    expect(document.querySelector('#teamwork-code')).toBeNull();
+    await click('浏览器在另一台电脑上？改用授权码登录');
+    expect(api.login).toHaveBeenLastCalledWith(true);
     await input('#teamwork-code', 'code'); await click('完成授权');
     if (!count) expect(document.body.textContent).toContain('接下来加入团队');
     else if (count === 1) {

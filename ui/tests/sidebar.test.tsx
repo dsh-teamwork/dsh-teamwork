@@ -69,12 +69,14 @@ test('custom upload rejects invalid files, previews a valid logo and restores th
   read.mockRestore();
 });
 
-async function registered(state: Partial<PanelState>, disposeEarly = false) {
+async function registered(state: Partial<PanelState>, disposeEarly = false, sessions: { byId: Record<string, unknown>; scope?(id: string): unknown } = { byId: {} }) {
   vi.mocked(api.state).mockResolvedValue(state as PanelState);
   const rows: { options: Record<string, unknown>; render: (owner: any) => any }[] = [];
   const cleanup: (() => void)[] = [];
+  const listeners = new Map<string, (...args: any[]) => void>();
   const ctx = {
-    sessions: { list: { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} } },
+    on: (event: string, listener: (...args: any[]) => void) => { listeners.set(event, listener); return () => listeners.delete(event); },
+    sessions: { scope: sessions.scope, list: { getSnapshot: () => ({ byId: sessions.byId }), subscribe: () => () => {} } },
     uiWorkspace: {}, workspaces: {}, locale: { getSnapshot: () => ({ active: 'zh-CN' }) },
     slots: { inject: (_name: string, factory: () => unknown) => factory(), register: (options: Record<string, unknown>, render: (owner: any) => any) => { rows.push({ options, render }); } },
     effect: (callback: () => () => void) => { cleanup.push(callback()); },
@@ -82,8 +84,19 @@ async function registered(state: Partial<PanelState>, disposeEarly = false) {
   apply(ctx as never);
   if (disposeEarly) cleanup.forEach(fn => fn());
   await Promise.resolve(); await Promise.resolve();
-  return rows;
+  return Object.assign(rows, { emit: (event: string, ...args: unknown[]) => listeners.get(event)?.(...args) });
 }
+test('shows /teamwork\'s result as the input\'s notice where the session has no turn to show it in', async () => {
+  const notices: [string, string, string][] = [];
+  const scope = (id: string) => ({ get: (name: string) => name === 'conversation' ? { input: { for: () => ({ notify: (level: string, text: string) => notices.push([id, level, text]) }) } } : undefined });
+  const host = await registered({}, false, { byId: { fresh: { id: 'fresh', blank: true }, started: { id: 'started', blank: false } }, scope });
+  host.emit('command/executed', 'fresh', 'teamwork', { kind: 'success', text: 's1  Handbook' });
+  host.emit('command/executed', 'fresh', 'teamwork', { kind: 'error', text: 'Not signed in' });
+  // A started session shows it in the conversation already; another command's result is that command's own.
+  host.emit('command/executed', 'started', 'teamwork', { kind: 'success', text: 'twice' });
+  host.emit('command/executed', 'fresh', 'compact', { kind: 'success', text: 'not ours' });
+  expect(notices).toEqual([['fresh', 'info', 's1  Handbook'], ['fresh', 'error', 'Not signed in']]);
+});
 test('registers custom global entry, team identities and corresponding team-targeted panels', async () => {
   const custom = await registered({ sidebar: { mode: 'single', name: 'custom', customName: '工作台', logo: '' } });
   expect(custom.find(r => r.options.name === 'sidebar.panellist')?.options.label).toBe('工作台');

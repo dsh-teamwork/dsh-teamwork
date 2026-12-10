@@ -35,6 +35,7 @@ declare const en: {
     'nativeWeb.pin': string;
     'nativeWeb.noWeb': string;
     'auth.changed': string;
+    'slash.signIn': string;
     'summary.team': string;
     'summary.unavailable': string;
     'phone.notFound': string;

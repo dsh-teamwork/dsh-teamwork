@@ -185,9 +185,9 @@ export class TeamworkClient {
     const challenge = createHash('sha256').update(this.verifier).digest('base64url');
     return `${this.endpoint}/plugin?${new URLSearchParams({ challenge, ...(redirectUri ? { redirect_uri: redirectUri } : {}) })}`;
   }
-  /** Takes the code alone or the whole `/teamwork authorize <code>` line the sign-in page shows, so the panel accepts what was copied. */
+  /** Takes the code alone, or a whole `teamwork dsh authorize <code>` line (or an older page's `/teamwork authorize <code>`), as pasted. */
   completeLogin(pasted: string) {
-    const code = pasted.trim().replace(/^\/?teamwork\s+authorize\s+/i, '');
+    const code = pasted.trim().replace(/^\/?teamwork\s+(?:dsh\s+)?authorize\s+/i, '');
     const verifier = this.verifier, epoch = this.epoch;
     return this.enqueue(async () => {
       if (!verifier || epoch !== this.epoch) throw new Error('Begin login first');
@@ -283,11 +283,11 @@ export class TeamworkClient {
   }
   /** One web search through the signed-in server; only the query and the count leave this computer. */
   async webSearch(query:string,count:number|undefined,signal?:AbortSignal) {
-    if(!this.token)throw new Error('Teamwork search needs a Teamwork sign-in: run /teamwork login, or choose another search provider in DSH settings.');
+    if(!this.token)throw new Error('Teamwork search needs a Teamwork sign-in: sign in in the Teamwork panel, or choose another search provider in DSH settings.');
     const response=await this.request(`${this.endpoint}/api/web/search`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin},body:JSON.stringify({query,...(count?{count:Math.min(count,20)}:{})}),signal:signal??AbortSignal.timeout(30000),redirect:'error'});
     const body=await response.json().catch(()=>({})) as {error?:string};
     if(!response.ok)throw new Error(response.status===429?'Today’s Teamwork search allowance is used up; it renews at 00:00 UTC. Choose another search provider in DSH settings to keep searching.'
-      :response.status===401?'The Teamwork sign-in has lapsed: run /teamwork login, then search again.'
+      :response.status===401?'The Teamwork sign-in has lapsed: sign in again in the Teamwork panel, then search again.'
       :`Teamwork search failed (${response.status}${body.error?` ${body.error}`:''}); try again shortly.`);
     return z.object({sources:z.array(z.object({url:z.string(),title:z.string().optional(),snippet:z.string().optional(),summary:z.string().optional(),publishedAt:z.string().optional()}))}).parse(body).sources;
   }
@@ -428,12 +428,13 @@ export class TeamworkClient {
   /**
    * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
    * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
+   * A FormData body goes as multipart (an artifact's files, from `/teamwork artifact`); any other as JSON.
    */
   async teamApi(method:TeamApiMethod,path:string,query:string,body:unknown,acting:Acting,signal?:AbortSignal):Promise<{status:number;body:unknown}> {
     if(!this.token)throw new Error('Sign in to Teamwork first');
-    const epoch=this.epoch;
-    const response=await this.request(`${this.endpoint}/api/${path}${query?`?${query}`:''}`,{method,headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...(body===undefined?{}:{'Content-Type':'application/json'}),...actingHeaders(acting)},
-      body:body===undefined?undefined:JSON.stringify(body),signal:signal??AbortSignal.timeout(15000),redirect:'error'});
+    const epoch=this.epoch,form=body instanceof FormData;
+    const response=await this.request(`${this.endpoint}/api/${path}${query?`?${query}`:''}`,{method,headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...(body===undefined||form?{}:{'Content-Type':'application/json'}),...actingHeaders(acting)},
+      body:body===undefined?undefined:form?body:JSON.stringify(body),signal:signal??AbortSignal.timeout(15000),redirect:'error'});
     const text=await response.text();
     if(epoch!==this.epoch)throw new Error(say('auth.changed'));
     let parsed:unknown={};
