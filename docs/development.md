@@ -516,15 +516,15 @@ Update `package.json`, build and commit the matching `lib/`, and merge reviewed
 changes to main. A matching `v<version>` tag runs `.github/workflows/publish.yaml`:
 its package job builds, verifies committed output, tests and packs the plugin and
 the Teamwork CLI (`cli/`, `@dsh-teamwork/cli`, the one way a DSH on a server gets
-`teamwork dsh`); the protected stage job verifies each tarball's exact SHA-256 and
-uses trusted OIDC publishing with lifecycle scripts disabled, the plugin first. No
-npm token is stored in the repository.
+`teamwork dsh`); the protected publish job verifies each tarball's exact SHA-256 and
+publishes it through trusted OIDC publishing with lifecycle scripts disabled, the
+plugin first. No npm token is stored in the repository, and npm attaches provenance.
 
-A maintainer completes npm 2FA approval with `npm stage approve <stage-id>` after
-checking `npm stage list`. A staged package is not public. `PUBLISHING=off` pauses
-staging. Each package's npm Trusted Publisher points at this repository, workflow
-and `npm-release` environment; `@dsh-teamwork/cli` needs its own, and until it has
-one the CLI's staging step fails after the plugin's has staged. Run `npm pack --ignore-scripts --dry-run --json` to inspect the file list for
+Nobody approves a release: the tag publishes both packages, so whoever can push a
+tag on main can publish. `PUBLISHING=off` pauses publishing. Each package's npm
+Trusted Publisher points at this repository, workflow and `npm-release`
+environment, and must allow `npm publish` (npm's default for a new one is staging
+only); without that, the step fails with `E403 OIDC permission denied`. Run `npm pack --ignore-scripts --dry-run --json` to inspect the file list for
 both READMEs, guides and images.
 
 Keep `screenshots.json` to 1–8 relative GitHub-hosted images. Public catalog entries
