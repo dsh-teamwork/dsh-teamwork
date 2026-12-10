@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.30.7
 
 - **`teamwork members` lists a team's members.** Each with their handle,
   name, role and the mention a document names them by, `@[Name](id)`, so an
