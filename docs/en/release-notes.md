@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.30.9
+
+- **The agent's approval questions follow DSH's language.** In a Chinese DSH,
+  the questions an agent asks before changing team knowledge or publishing an
+  artifact are shown in Chinese; they were always in English.
+
 ## 0.30.8
 
 - **`/teamwork` works with the team's content, as the CLI does.**
