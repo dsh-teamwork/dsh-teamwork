@@ -6,7 +6,7 @@
  *                                            or, with --paste (a browser on another machine), is pasted here
  *   teamwork logout                          sign out, and revoke the sign-in
  *   teamwork status                          the server, the teams and their models, what is connected
- *   teamwork knowledge | artifact | loop …     the team's content, as src/team-commands.ts runs it for this CLI
+ *   teamwork members | knowledge | artifact | loop …  the team's content, as src/team-commands.ts runs it for this CLI
  *                                            and for DSH's /teamwork alike
  *   teamwork skill list [--team <id>]       a team's skills, or with no team those installed into OpenCode
  *   teamwork skill install <skill> --team <id> --target opencode

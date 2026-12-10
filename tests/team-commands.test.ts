@@ -32,10 +32,24 @@ describe('a /teamwork line, split as a shell would', () => {
 });
 
 describe('the team commands, for the CLI and /teamwork alike', () => {
+  it('lists members with their mentions, and proposes a new document under its folder names', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
+    await writeFile(join(dir, 'new.md'), 'Body');
+    const { api, sent } = calls(dir, {}, {
+      'GET teams/t1': { members: [{ userId: 'u1', name: 'Ada', handle: 'ada', role: 'admin' }, { userId: 'u2', name: null, handle: 'bo', role: 'member' }] },
+      'GET teams/t1/knowledge': { spaces: [{ id: 's1', folders: [{ id: 'f1', parentId: '', name: 'Ops' }, { id: 'f2', parentId: 'f1', name: 'On call' }] }] },
+      'POST teams/t1/knowledge/proposals': { id: 'p1', state: 'pending', documentId: '', documentTitle: 'Runbook' },
+    });
+    expect((await run(api, 'members --team t1')).lines).toEqual(['@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
+    const added = await run(api, 'knowledge add --team t1 --space s1 --folder f2 --title Runbook --file new.md --note Why');
+    expect(sent.at(-1)!.body).toEqual({ spaceId: 's1', folders: ['Ops', 'On call'], title: 'Runbook', text: 'Body', note: 'Why' });
+    expect(added.lines).toEqual(['Proposed Runbook (pending); an editor of the space decides. Proposal p1.']);
+  });
+
   it('takes the team the caller means when --team is left out, and asks for it when none is plain', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
     const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }, 'GET teams/other/knowledge': { spaces: [] } });
-    expect((await run(one.api, 'knowledge spaces')).lines).toEqual(["s1  Handbook  (you edit; an agent's change is reviewed)"]);
+    expect((await run(one.api, 'knowledge spaces')).lines).toEqual(['s1  Handbook  (your change lands directly)']);
     expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.']);
     expect(one.sent.map((r) => r.path)).toEqual(['teams/bound/knowledge', 'teams/other/knowledge']);
     await expect(run(calls(dir).api, 'knowledge read d1')).rejects.toThrow(/--team is required/);

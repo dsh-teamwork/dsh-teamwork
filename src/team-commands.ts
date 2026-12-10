@@ -30,9 +30,10 @@ export interface TeamCalls {
   cwd: string;
 }
 
-export const TEAM_COMMANDS = ['knowledge', 'artifact', 'loop'] as const;
+export const TEAM_COMMANDS = ['members', 'knowledge', 'artifact', 'loop'] as const;
 
-export const TEAM_USAGE = `  knowledge spaces [--team <id>]  The knowledge spaces you read
+export const TEAM_USAGE = `  members [--team <id>]           The team's members, and how a document mentions each
+  knowledge spaces [--team <id>]  The knowledge spaces you read
   knowledge search <query> [--team <id>]
   knowledge read <document> [--team <id>] [--at <version>]
   knowledge propose <document> [--team <id>] --base-version <n> --file <path> --note <why>
@@ -160,6 +161,20 @@ function draftLines(d: Draft, url: string) {
     `The member reads it, changes what they like and sends it in the console (${url}) or DSH's Teamwork panel; to change it, run the same command with --draft ${d.id}.${unreadableText(d.unreadable)}`];
 }
 
+/** The names from the space's root down to folder `id`, which a new document's proposal names its folder by. */
+async function folderPath(api: TeamCalls, team: string, spaceId: string, id: string): Promise<string[]> {
+  const tree = await api.call('GET', `teams/${path(team)}/knowledge`) as { spaces: { id: string; folders: { id: string; parentId: string; name: string }[] }[] };
+  const folders = tree.spaces.find((s) => s.id === spaceId)?.folders ?? [];
+  const names: string[] = [];
+  for (let at = id; at;) {
+    const folder = folders.find((f) => f.id === at);
+    if (!folder || names.length === folders.length) throw new CommandError(`No folder ${id} in space ${spaceId}.`);
+    names.unshift(folder.name);
+    at = folder.parentId;
+  }
+  return names;
+}
+
 /** Every team's answer that came, and the teams that could not be read, which do not hide the others'. */
 async function acrossTeams<T>(ids: string[], read: (teamId: string) => Promise<T>) {
   const settled = await Promise.allSettled(ids.map(read));
@@ -169,20 +184,31 @@ async function acrossTeams<T>(ids: string[], read: (teamId: string) => Promise<T
 }
 
 /**
- * Runs `knowledge`, `artifact` or `loop`: its result, for `--json`, and the lines it prints. `words` start with the
+ * Runs `members`, `knowledge`, `artifact` or `loop`: its result, for `--json`, and the lines it prints. `words` start with the
  * command's name.
  */
 export async function runTeamCommand(api: TeamCalls, words: string[], flags: Record<string, string>): Promise<{ result: unknown; lines: string[] }> {
   const [command, sub, arg] = words;
   const done = (result: unknown, lines: string[]) => ({ result, lines });
   switch (command) {
+    case 'members': {
+      const team = await api.call('GET', `teams/${path(await teamOf(api, flags))}`) as { members: { userId: string; name?: string | null; handle: string; role: string }[] };
+      // A document names a member as `@[Name](id)`, in its text or as its owner (platform docs/tech/knowledge.md).
+      const members = team.members.map((m) => {
+        const name = m.name || m.handle;
+        return { id: m.userId, name, handle: m.handle, role: m.role, mention: `@[${name}](${m.userId})` };
+      });
+      return done({ members }, members.map((m) => `@${m.handle}  ${m.name}  ${m.role}  ${m.mention}`));
+    }
     case 'knowledge': {
       if (sub === 'spaces') {
         const team = await teamOf(api, flags);
         const tree = await api.call('GET', `teams/${path(team)}/knowledge`) as { spaces: { id: string; name: string; canEdit: boolean; edits: string }[] };
         const spaces = tree.spaces.map(({ id, name, canEdit, edits }) => ({ id, name, canEdit, edits }));
+        // canEdit is the server's answer for this agent: true only where its change lands directly. Anywhere else
+        // it may still propose, and an editor of the space decides (platform ADR 0092).
         return done({ spaces }, spaces.length === 0 ? ['You read no knowledge space in this team.']
-          : spaces.map((s) => `${s.id}  ${s.name}${s.canEdit ? `  (you edit; an agent's change ${s.edits === 'review' ? 'is reviewed' : 'lands directly'})` : '  (read only)'}`));
+          : spaces.map((s) => `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})`));
       }
       if (sub === 'search') {
         const query = words.slice(2).join(' ');
@@ -217,10 +243,16 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       }
       if (sub === 'add') {
         const team = await teamOf(api, flags);
+        const spaceId = need(flags, 'space');
         const text = await readText(flags, api.cwd);
-        const doc = await api.call('POST', `teams/${path(team)}/knowledge/documents`,
-          { spaceId: need(flags, 'space'), folderId: flags.folder ?? '', title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; title: string };
-        return done(doc, [`Added ${doc.title} (document ${doc.id}).`]);
+        const folders = flags.folder ? await folderPath(api, team, spaceId, flags.folder) : [];
+        // A new document is proposed: the server makes it at once where this agent's change lands directly, and
+        // leaves it for an editor of the space everywhere else (platform ADR 0092).
+        const proposal = await api.call('POST', `teams/${path(team)}/knowledge/proposals`,
+          { spaceId, folders, title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; state: string; documentId: string; documentTitle: string };
+        return done(proposal, [proposal.state === 'accepted'
+          ? `Added ${proposal.documentTitle} (document ${proposal.documentId}).`
+          : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
       }
       throw new CommandError(`${api.name} knowledge spaces | search | read | propose | add`);
     }

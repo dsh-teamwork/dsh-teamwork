@@ -423,9 +423,10 @@ reads the same through `teamwork_query` (`knowledge`, `artifacts`).
 ## Commands
 
 `/teamwork` is for working with the team's content from DSH's command input, not
-your shell. Its `knowledge`, `artifact` and `loop` commands take the same words and
+your shell. Its `members`, `knowledge`, `artifact` and `loop` commands take the same words and
 options as the [Teamwork CLI](../../cli/README.md)'s, and act as an agent of this
-DSH session: a knowledge change is a proposal the space reviews, and a loop is
+DSH session: a knowledge change is proposed, landing at once only in a space that
+takes an agent's changes directly, and a loop is
 only drafted for you to send from the panel. `--team` may be left out when you
 are in one team, or when the session runs a team's preset; a relative `--file`
 or `--directory` is read from the session's folder. Configuration IDs come from
@@ -438,6 +439,7 @@ shell on this computer ([Without a browser](#without-a-browser)).
 
 | Command | Purpose |
 | --- | --- |
+| `/teamwork members` | List the team's members with the mention a document names each by, as `teamwork members`. |
 | `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
 | `/teamwork artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
 | `/teamwork loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |

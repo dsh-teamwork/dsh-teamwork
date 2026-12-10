@@ -108,7 +108,7 @@ function installedFromTeamwork(source: string | undefined, cachePath: string): b
  * team's presets, models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
  * and `teamwork dsh`'s in a shell.
  */
-const SLASH_HINT = 'knowledge … | artifact … | loop … | list | info [id] | new <id> | use <id> | install <id> confirm | plugins | tools | session | help';
+const SLASH_HINT = 'members | knowledge … | artifact … | loop … | list | info [id] | new <id> | use <id> | install <id> confirm | plugins | tools | session | help';
 const SLASH_USAGE = `Usage: /teamwork <command>, as the Teamwork CLI reads it
 
 ${TEAM_USAGE}

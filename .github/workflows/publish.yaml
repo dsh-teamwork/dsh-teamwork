@@ -1,9 +1,11 @@
-# A tag v<version> stages @dsh-teamwork/dsh-teamwork and the Teamwork CLI, @dsh-teamwork/cli (whose `teamwork dsh`
-# a DSH on a server needs), on npm, and a maintainer approves each with `npm stage approve <stage-id>` (2FA). Trusted publishing (OIDC): no npm token is stored anywhere.
+# A tag v<version> publishes @dsh-teamwork/dsh-teamwork and the Teamwork CLI, @dsh-teamwork/cli (whose `teamwork dsh`
+# a DSH on a server needs), on npm, with no person approving it: whoever can push a tag on main can publish.
+# Trusted publishing (OIDC): no npm token is stored anywhere, and npm attaches provenance by itself.
 #
-# `package` builds, tests and packs with no OIDC permission. `stage` holds the only `id-token: write`,
-# runs in the protected `npm-release` environment, re-checks the tarball it was handed and stages it
-# without running any package script. Set the repository variable PUBLISHING=off to stop staging.
+# `package` builds, tests and packs with no OIDC permission. `publish` holds the only `id-token: write`,
+# runs in the protected `npm-release` environment, re-checks the tarball it was handed and publishes it
+# without running any package script. Each package's trusted publisher on npmjs.com must allow `npm publish`
+# (npm's default for a new one is staging only). Set the repository variable PUBLISHING=off to stop publishing.
 # Setup and the release steps: README, "发布".
 name: Release
 
@@ -76,7 +78,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  stage:
+  publish:
     needs: package
     runs-on: ubuntu-latest
     environment: npm-release
@@ -93,7 +95,7 @@ jobs:
           artifact-ids: ${{ needs.package.outputs.artifact }}
           path: ${{ runner.temp }}/package
           merge-multiple: true
-      - name: Stage exactly the tarball that was packed, without lifecycle scripts
+      - name: Publish exactly the tarball that was packed, without lifecycle scripts
         env:
           NPM_CONFIG_IGNORE_SCRIPTS: 'true'
           EXPECTED: ${{ needs.package.outputs.sha256 }}
@@ -101,13 +103,13 @@ jobs:
           cd "$RUNNER_TEMP/package"
           test "$(ls | wc -l)" = 1
           echo "$EXPECTED  $(ls *.tgz)" | sha256sum --check
-          npm stage publish ./*.tgz
+          npm publish ./*.tgz --access public
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.package.outputs.cli-artifact }}
           path: ${{ runner.temp }}/cli-package
           merge-multiple: true
-      - name: Stage the CLI's tarball the same way
+      - name: Publish the CLI's tarball the same way
         env:
           NPM_CONFIG_IGNORE_SCRIPTS: 'true'
           EXPECTED: ${{ needs.package.outputs.cli-sha256 }}
@@ -115,4 +117,4 @@ jobs:
           cd "$RUNNER_TEMP/cli-package"
           test "$(ls | wc -l)" = 1
           echo "$EXPECTED  $(ls *.tgz)" | sha256sum --check
-          npm stage publish ./*.tgz
+          npm publish ./*.tgz --access public

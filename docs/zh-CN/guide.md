@@ -109,12 +109,13 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 ## 命令
 
-`/teamwork` 用于在 DSH 命令输入框（不是系统 shell）中处理团队内容。其中的 `knowledge`、`artifact` 和 `loop` 命令与 [Teamwork CLI](../../cli/README.md) 的写法和选项相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改是需要空间复查的修改建议，协作事项只保存为草稿，由你在面板中发出。只属于一个团队、或会话使用某个团队的预设时，可以省略 `--team`；相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork list` 查看；`/teamwork help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
+`/teamwork` 用于在 DSH 命令输入框（不是系统 shell）中处理团队内容。其中的 `members`、`knowledge`、`artifact` 和 `loop` 命令与 [Teamwork CLI](../../cli/README.md) 的写法和选项相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改以修改建议提交，只有在直接接受 agent 修改的空间里才立即生效；协作事项只保存为草稿，由你在面板中发出。只属于一个团队、或会话使用某个团队的预设时，可以省略 `--team`；相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork list` 查看；`/teamwork help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
 
 登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin`（见[没有浏览器时](#没有浏览器时)）。
 
 | 命令 | 用途 |
 | --- | --- |
+| `/teamwork members` | 列出团队成员及文档中提及他们的写法，同 `teamwork members`。 |
 | `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
 | `/teamwork artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
 | `/teamwork loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |

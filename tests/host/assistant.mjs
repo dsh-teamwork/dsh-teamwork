@@ -78,7 +78,7 @@ export function apply(ctx) {
       // `/teamwork` reads the team's content with the CLI's words, through the plugin's sign-in, as the agent.
       const spaces = await ctx.commands.execute(publisher, '/teamwork knowledge spaces', [], new AbortController().signal);
       assert.equal(spaces.result.kind, 'success', spaces.result.text);
-      assert.equal(spaces.result.text, "s1  Handbook  (you edit; an agent's change is reviewed)");
+      assert.equal(spaces.result.text, 's1  Handbook  (your change lands directly)');
       const unknown = await ctx.commands.execute(publisher, '/teamwork status', [], new AbortController().signal);
       assert.equal(unknown.result.kind, 'error');
       assert.match(unknown.result.text, /Unknown \/teamwork command: status/);
