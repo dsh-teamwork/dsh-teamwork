@@ -21,9 +21,8 @@ describe('the PIN store', () => {
     await pins.set('0012');
     const restarted = new PinStore(path);
     expect(await restarted.enabled()).toBe(true);
-    await restarted.resetPin();
-    expect(await restarted.has()).toBe(false);
-    expect(await new PinStore(path).enabled()).toBe(true);
+    await restarted.set('3456');
+    expect(await new PinStore(path).check('3456')).toEqual({ ok: true });
     await restarted.clear();
     expect(await new PinStore(path).enabled()).toBe(false);
   });

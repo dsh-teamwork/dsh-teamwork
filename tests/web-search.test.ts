@@ -71,7 +71,7 @@ describe('Teamwork search', () => {
     const { client } = await signedIn(() => Response.json({ error: 'x' }, { status }));
     await expect(client.webSearch('q', undefined)).rejects.toThrow(/allowance is used up/);
     status = 401;
-    await expect(client.webSearch('q', undefined)).rejects.toThrow(/teamwork login/);
+    await expect(client.webSearch('q', undefined)).rejects.toThrow(/Teamwork panel/);
     status = 502;
     await expect(client.webSearch('q', undefined)).rejects.toThrow(/Teamwork search failed \(502 x\)/);
   });

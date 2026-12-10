@@ -35,8 +35,9 @@ describe('the server a member signs in to', () => {
     const request = (async (_input: string | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body)).code); return Response.json({ token: 't' }); }) as typeof fetch;
     const client = new TeamworkClient('http://localhost:3800', join(dir, 'cache.json'), request);
     client.beginLogin(); await client.completeLogin('  /teamwork authorize eyJ.a.b\n');
+    client.beginLogin(); await client.completeLogin('teamwork dsh authorize eyJ.e.f');
     client.beginLogin(); await client.completeLogin('eyJ.c.d');
-    expect(sent).toEqual(['eyJ.a.b', 'eyJ.c.d']);
+    expect(sent).toEqual(['eyJ.a.b', 'eyJ.e.f', 'eyJ.c.d']);
   });
 
   it('remembers the choice beside the cache, and forgets an unreadable one', async () => {

@@ -49,7 +49,7 @@ export const stepProjection = {
 } satisfies ProjectionDefinition<'teamworkStep',StepState>;
 export function outcomeText(outcome:string) { return ({'not-started':'not started',running:'running',completed:'completed',aborted:'cancelled',blocked:'blocked',error:'failed',interrupted:'interrupted before a restart','max-tokens':'hit the output limit',forked:'inherited from a fork'} as Record<string,string>)[outcome] ?? 'unknown'; }
 export function recoveryHint(code:string|null, outcome:string) {
-  if (['AUTH','AUTHENTICATION','UNAUTHORIZED','MISSING_CREDENTIAL'].includes(code ?? '')) return 'Sign-in or credentials are invalid: for a team model run /teamwork login; for a local model check its credentials.';
+  if (['AUTH','AUTHENTICATION','UNAUTHORIZED','MISSING_CREDENTIAL'].includes(code ?? '')) return 'Sign-in or credentials are invalid: for a team model sign in again in the Teamwork panel; for a local model check its credentials.';
   if(code==='RATE_LIMIT') return 'The model is rate limited: continue explicitly later; the task is not repeated automatically.';
   if(code==='TOOL_ACTIVATION_FAILED') return 'A tool condition is not met: run /teamwork tools and /teamwork plugins to check.';
   if(['TRANSPORT','TIMEOUT','SERVER'].includes(code ?? '')) return 'The model connection or service failed: check the connection, then continue explicitly; the task may already have done part of its work.';

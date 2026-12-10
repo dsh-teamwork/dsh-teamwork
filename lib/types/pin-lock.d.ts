@@ -30,8 +30,6 @@ export declare class PinStore {
     check(pin: string): Promise<PinCheck>;
     /** Sets the PIN, from the panel on this computer. */
     set(pin: string): Promise<void>;
-    /** Clears the PIN and its lock but keeps the lock on: no device works until the owner sets a new one. */
-    resetPin(): Promise<void>;
     /** Turns the PIN lock off. */
     clear(): Promise<void>;
 }

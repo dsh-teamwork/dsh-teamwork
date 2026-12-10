@@ -29,8 +29,9 @@ export function serverAddress(input: string) {
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
-/** A failure to print as it is, without a stack. */
-export class CliError extends Error {}
+/** A failure to print as it is, without a stack: the team commands' own (src/team-commands.ts). */
+export { CommandError as CliError } from '../../src/team-commands.js';
+import { CommandError as CliError } from '../../src/team-commands.js';
 
 /** A refusal from the server: its status and code (`cli_forbidden`, `knowledge_stale`, …). */
 export class ServerError extends CliError {

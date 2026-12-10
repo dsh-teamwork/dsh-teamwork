@@ -542,14 +542,14 @@ export interface PanelKnowledgeCopy {
     version: number;
     text: string;
 }
-/** How the copy stands, for the panel and /teamwork status: `lastError` carries no credentials. */
+/** How the copy stands, for the panel and `teamwork dsh status`: `lastError` carries no credentials. */
 export interface KnowledgeStatus {
     documents: number;
     lastSuccess?: string;
     lastError?: string;
     spaces: KnowledgeSpace[];
 }
-/** The knowledge copy's lines in /teamwork status and `teamwork dsh status`. */
+/** The knowledge copy's lines in `teamwork dsh status`. */
 export declare function knowledgeLines(k: KnowledgeStatus): string[];
 /** Advisory own-member availability. The gateway remains the admission authority. */
 export interface PanelQuota {

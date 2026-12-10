@@ -1,5 +1,24 @@
 # Release notes
 
+## Unreleased
+
+- **`/teamwork` works with the team's content, as the CLI does.**
+  `/teamwork members`, `knowledge`, `artifact` and `loop` take the Teamwork CLI's words and
+  options, acting as an agent of the session: knowledge changes are proposed,
+  and loops are drafted for you to send from the panel. `--team` may be left out
+  in one team or a team preset's session; `/teamwork help` lists everything.
+- **Account commands left `/teamwork`.** `login`, `authorize`, `status`, `sync`,
+  `logout` and `pin reset` are gone: use the Teamwork panel, or `teamwork dsh …`
+  from a shell (`teamwork dsh pin set` replaces `pin reset`). The sign-in page
+  now shows the code alone, which the panel and `teamwork dsh authorize` take.
+- **The code is shown only where it is pasted.** When the page hands the code
+  back to this DSH or terminal by itself, it no longer shows it. With the
+  browser on another computer, choose **Browser on another computer? Sign in
+  with a code instead** in the panel (or `teamwork login --paste` for the CLI).
+- **`/teamwork` in a new session shows its result.** DSH Web kept a blank
+  session on its start screen, so the command seemed to do nothing; the result
+  now shows above the input.
+
 ## 0.30.7
 
 - **`teamwork members` lists a team's members.** Each with their handle,

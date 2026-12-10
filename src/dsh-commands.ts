@@ -238,7 +238,7 @@ export async function run(args: string[], socketPath: string, out: (line: string
     }
     case 'authorize':
       if (!action) { err(`${usage}\n(authorize needs the code the sign-in page shows)`); return 2; }
-      // The page shows a whole line, /teamwork authorize <code>; its last word is the code.
+      // The page shows the code; a whole pasted line, teamwork dsh authorize <code>, ends with it.
       await call(socketPath, 'authorize', { code: args.at(-1) });
       out('Signed in. The team configuration syncs now; teamwork dsh status shows it.');
       return 0;

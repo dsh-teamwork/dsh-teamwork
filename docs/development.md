@@ -402,8 +402,8 @@ unlock belongs to the pairing, not to the channel: a device whose channel was
 dropped and opened again within those fifteen minutes is told `unlocked` at
 once (`resume`), and `drop()`, which the relay socket reconnecting calls,
 keeps it where `reset()` (sign-out, a PIN change) forgets it. Five
-wrong PINs lock every device until `/teamwork pin reset` clears the PIN, which
-keeps the lock on until a new one is set. The PIN outlives a sign-out.
+wrong PINs lock every device until the owner sets a new PIN, in the panel or
+with `teamwork dsh pin set`, or turns the lock off. The PIN outlives a sign-out.
 
 Whatever the bridge sends back fits one 1 MiB message of the encrypted channel
 (`fitFrame`): long strings are cut short, a snapshot or a page keeps its newest

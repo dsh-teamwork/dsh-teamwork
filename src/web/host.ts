@@ -9,6 +9,8 @@ export interface SessionSummary {
   title?: string;
   displayTitle?: string;
   retainedBy?: Record<string, number | undefined>;
+  /** No turn yet: DSH keeps its start screen, which shows no command's result. */
+  blank?: boolean;
 }
 
 export interface Observable<T> {

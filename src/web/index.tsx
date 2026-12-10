@@ -29,7 +29,21 @@ interface SettingsShellEntry { store?: { create?(): { actions?: { openSection?(i
 
 export const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale', 'layout'];
 
-export function apply(ctx: Host & { slots: Slots; effect(callback: () => (() => void)): void }) {
+/** One session's input, as `@deepseek-ai/dsh-client-ui-conversation` gives it to a command's notice. */
+interface SessionScope { get(name: 'conversation'): { input: { for(scope: SessionScope): { notify(level: 'info' | 'error', text: string): void } } } | undefined }
+
+export function apply(ctx: Host & {
+  slots: Slots;
+  effect(callback: () => (() => void)): void;
+  on(event: 'command/executed', listener: (sessionId: string, name: string, result: { kind: string; text?: string }) => void): () => void;
+}) {
+  // DSH shows a command's result in the conversation, but a session with no turn yet keeps its start screen and shows
+  // none of it, so `/teamwork` there seemed to do nothing. There its result is the input's notice instead.
+  ctx.on('command/executed', (sessionId, name, result) => {
+    if (name !== 'teamwork' || !result.text || ctx.sessions.list.getSnapshot().byId[sessionId]?.blank === false) return;
+    const scope = (ctx.sessions as { scope?(id: string): SessionScope | undefined }).scope?.(sessionId);
+    scope?.get('conversation')?.input.for(scope).notify(result.kind === 'error' ? 'error' : 'info', result.text);
+  });
   const trackSession = currentSessionTracker(ctx.sessions.list);
   trackSession();
   ctx.effect(() => ctx.sessions.list.subscribe(() => { trackSession(); }));
