@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.30.5
+
+- **No change to the plugin or the CLI.** This release is the first published
+  straight from its tag through npm trusted publishing, with no staging step;
+  it behaves exactly like 0.30.4.
+
 ## 0.30.4
 
 - **Dots clear when you have dealt with them.** After you answer, close or
