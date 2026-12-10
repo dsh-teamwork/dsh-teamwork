@@ -545,7 +545,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         const synced = knowledge.find(args.documentId);
         if (!synced) {
           const skipped = knowledge.status().spaces.filter(space => !space.synced).map(space => space.name);
-          throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or run /teamwork sync` +
+          throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or sync in the Teamwork panel` +
             (skipped.length ? `. It may be in a space the member chose not to sync to this computer (${skipped.join(', ')}); they can turn it back on in the Teamwork panel, Settings › Teams` : ''));
         }
         const team = agent && preset?.(agent)?.teamId;

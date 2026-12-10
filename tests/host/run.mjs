@@ -83,6 +83,9 @@ if (assistantOnly) {
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
       json(200, { teams: [{ ...snapshot, configs: [...snapshot.configs, ...publications] }] }); return;
     }
+    if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {
+      json(200, { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }); return;
+    }
     if (req.method === 'POST' && req.url === '/api/teams/host-smoke/configs') {
       let raw = ''; for await (const chunk of req) raw += chunk;
       const body = JSON.parse(raw);

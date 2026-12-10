@@ -103,21 +103,21 @@ agent 的 `teamwork_loop` 工具可以列出你的事项、读取一个事项；
 
 agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或文件会一并上传为附件，每个最多 20 MiB）。在“直接修改”的空间里，如果你能编辑该空间，你的 agent 改完即保存为新版本，空间负责人会收到告知并可以撤回；其他情况下它提交的是修改建议，由该空间的编辑者在控制台接受或拒绝，此前文档保持不变。同一工具的 `create` 可在已有空间和文件夹中新建文档，规则相同：要么立即建成（负责人可撤回），要么作为修改建议等编辑者接受。在你要求时，同一工具还能评论文档（针对正文中的文字，或回复某个讨论）、重命名或移动文档、把早先的版本恢复为新版本（撤销改动且保留所有版本），或把文档归档，也能从归档恢复文档；删除需要你在 DSH 中批准。它还能解决或重新打开评论讨论，以及像空间编辑者那样接受修改建议、或附上理由拒绝。在空间里，它能新建、重命名和删除空文件夹，也能修改谁能读、谁能编辑：全队可读还是只有指定成员可读，并按 handle 加人或移除。让更多人进入空间需要你在 DSH 中批准，移除成员则不需要。在审核智能体修改的空间里，它只能提议。每项操作都记录为你的智能体所做，并带上电脑和会话。退出登录会删除副本。知识文档需要支持它的 Teamwork 服务端。
 
-面板的**知识**页显示正在查看的团队在这台电脑上的空间、上次同步时间，以及上次同步是否失败（失败时 agent 继续读已有的副本）。在 Teamwork 的**团队**设置里关掉某个空间的开关即停止同步它，本机副本会在下次同步时删除；新空间默认同步，直到你关掉它。页上的搜索框按标题和正文搜索本机副本中该团队的文档：**在新会话中使用**会用团队助理新建会话，并把文档引用填进输入框；**复制引用**复制 `knowledge:{documentId}@{version}`。关掉同步的空间还会到服务器上搜索，结果标为**未同步**，在控制台打开；agent 也能用该工具的 `search` 和 `read` 动作读到这些空间。`/teamwork status` 和 `teamwork dsh status` 也会显示副本状态。
+面板的**知识**页显示正在查看的团队在这台电脑上的空间、上次同步时间，以及上次同步是否失败（失败时 agent 继续读已有的副本）。在 Teamwork 的**团队**设置里关掉某个空间的开关即停止同步它，本机副本会在下次同步时删除；新空间默认同步，直到你关掉它。页上的搜索框按标题和正文搜索本机副本中该团队的文档：**在新会话中使用**会用团队助理新建会话，并把文档引用填进输入框；**复制引用**复制 `knowledge:{documentId}@{version}`。关掉同步的空间还会到服务器上搜索，结果标为**未同步**，在控制台打开；agent 也能用该工具的 `search` 和 `read` 动作读到这些空间。`teamwork dsh status` 也会显示副本状态。
 
 面板**首页**的**与你相关**每次显示团队时从服务器读取：提及你的文档、你提交的待审或 14 天内已处理的修改建议，以及其他成员和他们的 agent 最近的修改，均可在控制台打开。团队助理通过 `teamwork_query`（`knowledge`、`artifacts`）读取同样的内容。
 
 ## 命令
 
-在 DSH 命令输入框中运行，不是在系统 shell 中。ID 可通过 `/teamwork list` 查看。
+`/teamwork` 用于在 DSH 命令输入框（不是系统 shell）中处理团队内容。其中的 `knowledge`、`artifact` 和 `loop` 命令与 [Teamwork CLI](../../cli/README.md) 的写法和选项相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改是需要空间复查的修改建议，协作事项只保存为草稿，由你在面板中发出。只属于一个团队、或会话使用某个团队的预设时，可以省略 `--team`；相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork list` 查看；`/teamwork help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
+
+登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin`（见[没有浏览器时](#没有浏览器时)）。
 
 | 命令 | 用途 |
 | --- | --- |
-| `/teamwork login` | 打开浏览器授权。 |
-| `/teamwork authorize <code>` | 兑换备用授权码。 |
-| `/teamwork pin reset` | 清除你自己在这台计算机上的 PIN 和锁定，再从插件面板或用 `teamwork dsh pin set` 设置新的。 |
-| `/teamwork status` | 查看登录、同步和最近错误。 |
-| `/teamwork sync` | 刷新团队资源。 |
+| `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
+| `/teamwork artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
+| `/teamwork loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |
 | `/teamwork list` | 列出配置 ID。 |
 | `/teamwork info [id]` | 检查当前或可选预设的说明与就绪状态。 |
 | `/teamwork new <id>` | 从最新预设创建会话，不直接启动任务。 |
@@ -129,7 +129,6 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 | `/teamwork continue <instruction>` | 检查后发送后续指令。 |
 | `/teamwork cancel` | 请求原生取消，保留待处理输入与已产生的文件修改。 |
 | `/teamwork retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
-| `/teamwork logout` | 在服务端撤销登录，并删除保存的令牌、团队缓存、注册、知识文档副本，以及已安装插件不再用到的团队插件安装包。 |
 
 个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。
 
@@ -170,4 +169,4 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 ## 获取帮助
 
-查看 `/teamwork status`、本地插件管理器和团队服务控制台。向 [Issues](https://github.com/dsh-teamwork/dsh-teamwork/issues) 提供 DSH／插件版本、系统、profile 类型、包管理器版本和脱敏诊断。公开前移除令牌、授权行、配对码、供应商密钥及私有团队数据。构建、测试及协议见[开发参考](../development.md)。
+查看 Teamwork 面板或 `teamwork dsh status`、本地插件管理器和团队服务控制台。向 [Issues](https://github.com/dsh-teamwork/dsh-teamwork/issues) 提供 DSH／插件版本、系统、profile 类型、包管理器版本和脱敏诊断。公开前移除令牌、授权行、配对码、供应商密钥及私有团队数据。构建、测试及协议见[开发参考](../development.md)。

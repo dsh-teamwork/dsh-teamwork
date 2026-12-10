@@ -1,8 +1,8 @@
 /**
  * The PIN lock: a second lock on a device that already proved its key. The owner of this computer sets one four-digit
  * PIN in the Teamwork panel; a paired device gives it inside the encrypted channel, where it is checked only here, and
- * nothing is derived from it. Five wrong PINs lock every device until the owner clears the lock here
- * (`/teamwork pin reset`), and a forgotten PIN is cleared the same way. The file (`<cache>.pins.json`, mode
+ * nothing is derived from it. Five wrong PINs lock every device until the owner sets a new PIN here (the panel, or
+ * `teamwork dsh pin set`), which also ends a forgotten one, or turns the lock off. The file (`<cache>.pins.json`, mode
  * 0600) keeps the PIN as scrypt with its parameters and salt, and the failure count, so a restart neither forgets a
  * lock nor resets the count. It is keyed `owner`, the one entry it holds.
  */
@@ -92,11 +92,6 @@ export class PinStore {
   /** Sets the PIN, from the panel on this computer. */
   set(pin: string) {
     return this.change(async state => { state[OWNER] = await pinEntry(pin); });
-  }
-
-  /** Clears the PIN and its lock but keeps the lock on: no device works until the owner sets a new one. */
-  resetPin() {
-    return this.change(state => { if (state[OWNER]) state[OWNER] = { failures: 0 }; });
   }
 
   /** Turns the PIN lock off. */

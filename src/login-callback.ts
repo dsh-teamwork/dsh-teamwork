@@ -34,7 +34,7 @@ export async function listenForCode(redeem: (code: string) => Promise<void>, ttl
     queue = attempt.catch(() => {});
     attempt.then(
       () => { page(response, 200, 'Signed in to DSH Teamwork', `You can close this page and go back to ${where}.`); close(); },
-      (error: Error) => page(response, 400, 'Sign-in did not finish', `${error.message || 'Authorization failed'}. Go back to ${where} and sign in again, or paste the line shown on the website into ${where}.`),
+      (error: Error) => page(response, 400, 'Sign-in did not finish', `${error.message || 'Authorization failed'}. Go back to ${where} and sign in again, or paste the code shown on the website into ${where}.`),
     );
   });
   const close = () => {

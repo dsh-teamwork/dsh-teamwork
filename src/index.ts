@@ -27,9 +27,9 @@ import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamC
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX } from './team-api.js';
+import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { knowledgeLines, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
+import { panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -55,6 +55,7 @@ import { PinStore, pinsPath } from './pin-lock.js';
 import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
 import { panelLocale, say, speaking } from './messages.js';
+import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
 export const name = 'dsh-teamwork';
 export const inject = ['agentPresets', 'agents', 'llm', 'sessionProjections'];
@@ -101,6 +102,28 @@ function localText(value: string | Readonly<Record<string, string>> | undefined,
 function installedFromTeamwork(source: string | undefined, cachePath: string): boolean {
   return archiveOf(source, cachePath) !== undefined;
 }
+
+/**
+ * What `/teamwork` does: the team's content, with the Teamwork CLI's words and flags (src/team-commands.ts), and the
+ * team's presets, models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
+ * and `teamwork dsh`'s in a shell.
+ */
+const SLASH_HINT = 'knowledge … | artifact … | loop … | list | info [id] | new <id> | use <id> | install <id> confirm | plugins | tools | session | help';
+const SLASH_USAGE = `Usage: /teamwork <command>, as the Teamwork CLI reads it
+
+${TEAM_USAGE}
+
+  list                            The team's models, presets and plugins
+  info [id]                       This session's team preset, or another's, and its tools
+  new <id>                        A new session with a team preset
+  use <id>                        A team model or preset in this session
+  install <id> confirm            Install and enable a team plugin
+  plugins | tools                 The team's plugins here, and the tools this session sees
+  session [check] | continue <instruction> | cancel | retry [confirm]
+                                  This session's task, and recovering it
+
+Relative paths start in the session's folder. Sign in, sync and set the device PIN in the Teamwork panel,
+or with teamwork dsh on this computer.`;
 
 export interface Config { apiEndpoint: string; cachePath: string; autoSync?: boolean; syncIntervalMs?: number; tokenFile?: string; mcpServers?: Record<string, { command: string; args: string[] }>; }
 /** The hosted service. A member can pick another server in the panel; the profile's `apiEndpoint` sets the default. */
@@ -355,8 +378,8 @@ export async function apply(ctx: Context, config: Config) {
     if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork use <id>.');
     if(!isTeamProvider(selection.provider) && !await localCallable(selection)) throw new PhoneSessionError('model_unavailable', 'The session’s model is not available on this computer (it has no key here). Choose another model.');
     if(isTeamProvider(selection.provider)) {
-      if(!client.authenticated()) throw new PhoneSessionError('not_authenticated', 'Not signed in to the team model, or the sign-in expired. Run /teamwork login.');
-      if(fresh) { try {await configSync.sync();} catch {throw new PhoneSessionError('unavailable', 'Could not verify team access. Check the connection and /teamwork status, and sign in again if needed.');} }
+      if(!client.authenticated()) throw new PhoneSessionError('not_authenticated', 'Not signed in to the team model, or the sign-in expired. Sign in again in the Teamwork panel.');
+      if(fresh) { try {await configSync.sync();} catch {throw new PhoneSessionError('unavailable', 'Could not verify team access. Check the connection and the Teamwork panel, and sign in again if needed.');} }
       const item=selectedModel(selection);
       if(!item) throw new PhoneSessionError('model_unavailable', 'The team model was removed. Choose an available model.');
       const limit=modelLimitProblem(item);
@@ -1294,18 +1317,45 @@ export async function apply(ctx: Context, config: Config) {
       return () => { launchUrl = undefined; bridge.dropAll(); void nativeWeb.on().then(on => { if (on) relay.refresh(); }); };
     });
   });
+  /** The team commands (src/team-commands.ts) as this session runs them: the plugin's sign-in, from its folder. */
+  const slashCalls = (agent: Agent): TeamCalls => {
+    const ids = async () => (client.current()?.teams ?? []).map(t => t.teamId);
+    return {
+      name: '/teamwork', server: client.endpoint, cwd: agent.session.header.cwd ?? process.cwd(), teamIds: ids,
+      defaultTeam: async () => { const all = await ids(); return activePreset(agent)?.teamId ?? (all.length === 1 ? all[0] : undefined); },
+      call: async (method, path, body) => {
+        const [route, query = ''] = path.split(/\?(.*)/s, 2) as [string, string?];
+        const got = await client.teamApi(method as TeamApiMethod, route, query, body, { actor: 'agent', sessionId: String(agent.id), computer: hostname().slice(0, 64) }, AbortSignal.timeout(60000));
+        if (got.status === 401) throw new CommandError(say('slash.signIn'));
+        if (got.status >= 400) {
+          const refusal = got.body as { error?: unknown; issues?: { message?: unknown }[] };
+          const detail = Array.isArray(refusal.issues) ? refusal.issues.map(i => String(i.message ?? '')).filter(Boolean).join('; ') : '';
+          throw new CommandError(`The server refused (${got.status}${typeof refusal.error === 'string' && refusal.error ? ` ${refusal.error}` : ''})${detail ? `: ${detail}` : ''}`);
+        }
+        return got.body;
+      },
+    };
+  };
   ctx.inject(['commands'], (child) => {
     child.effect(() => {
       commandRegistry = child.commands as unknown as typeof commandRegistry;
       return () => { commandRegistry = undefined; };
     });
     child.effect(() => child.commands.register({
-      name: 'teamwork', description: 'Team sign-in, configuration sync and model selection',
-      input: { hint: 'login | authorize <code> | pin reset | sync | status | session [check] | continue <instruction> | cancel | retry [confirm] | list | tools | plugins | info [id] | new <id> | use <id> | install <id> confirm | logout' },
+      name: 'teamwork', description: 'Team knowledge, artifacts and loops, and the team\'s presets, models and plugins',
+      input: { hint: SLASH_HINT },
       handler: async ({ agent, rawInput }) => {
         const [action, requestedId, confirmation] = rawInput.trim().split(/\s+/);
         const [id,pinVersion]=requestedId?.split('@') ?? [];
         try {
+          if (!action || action === 'help') return { kind: 'success', text: SLASH_USAGE };
+          if ((TEAM_COMMANDS as readonly string[]).includes(action)) {
+            const { words, flags } = parse(splitWords(rawInput));
+            if (flags.json) throw new Error('/teamwork prints text; --json is the Teamwork CLI\'s.');
+            if (!client.authenticated()) throw new Error(say('slash.signIn'));
+            const ran = await runTeamCommand(slashCalls(agent), words, flags);
+            return { kind: 'success', text: ran.lines.join('\n') };
+          }
           if (action === 'session') {
             let ready='Local checks passed; team access is verified again before continuing.';
             try { await readiness(agent,id==='check'); if(id==='check') ready='Checks passed; the server still verifies access on the real request.'; } catch(error) {ready=(error as Error).message;}
@@ -1318,28 +1368,6 @@ export async function apply(ctx: Context, config: Config) {
             if(id!=='confirm') {actions.review(agent,taskState.stateOf(agent.session).outcome); return {kind:'success',text:'Retrying sends a follow-up asking the agent to check what is done and finish the task, which may still make new changes. It never replays the original tool calls or rolls files back. To confirm, run /teamwork retry confirm (valid for two minutes; confirm again after the session or configuration changes).'};}
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
-          if (action === 'login') {
-            const { url, automatic } = await beginLogin();
-            return { kind: 'success', text: automatic
-              ? `Sign in and authorize in the browser: ${url}\nThis finishes by itself once you confirm. If it does not, paste the line shown on the page here and run it.`
-              : `Sign in and authorize in the browser: ${url}\nThen paste the line shown on the page here and run it (/teamwork authorize <code>).` };
-          }
-          if (action === 'authorize') { await authorize(id ?? ''); return { kind: 'success', text: 'Authorized. Run /teamwork status to see the sync status.' }; }
-          if (action === 'sync') {
-            await configSync.sync();
-            const synced = client.current(), problems = [...new Set(allConfigs(synced).filter(c => c.kind === 'model').flatMap(c => modelLimitProblem(c) ?? []))];
-            return { kind: 'success', text: ['Team configuration synced; your local configuration is unchanged.', ...problems].join('\n') };
-          }
-          if (action === 'pin' && requestedId === 'reset') {
-            if (!await pins.enabled()) return { kind: 'success', text: 'Personal desktop PIN is off.' };
-            await pins.resetPin();
-            security.reset();
-            bridge.dropAll();
-            relay.refresh();
-            return { kind: 'success', text: 'Your phone PIN and its lock are cleared; set a new PIN in the Teamwork panel or with teamwork dsh pin set.' };
-          }
-          if (action === 'logout') { await logout(); return { kind: 'success', text: 'Signed out, and the team configuration removed.' }; }
-          if (action === 'status') { const status = configSync.status(); return { kind: 'success', text: [`Signed in: ${status.authenticated ? 'yes' : 'no (a cache is not a valid sign-in)'}`, `Auto sync: ${status.autoSync ? 'on' : 'off'}`, `Teams: ${status.teams.length ? status.teams.join(', ') : 'none'} · configurations: ${status.configCount}`, `Last successful sync: ${status.lastSuccess ?? 'not since this start'}`, status.syncing ? 'Syncing' : '', status.lastError ?? '', ...knowledgeLines(knowledge.status())].filter(Boolean).join('\n') }; }
           const snapshot = client.current();
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {
@@ -1381,7 +1409,8 @@ export async function apply(ctx: Context, config: Config) {
             pendingInstalls.delete(String(agent.id));
             return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork plugins or /teamwork info to check plugins and tools again.' };
           }
-          return { kind: 'success', text: snapshot ? snapshot.teams.flatMap(t => t.configs.map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${t.teamName}`)).join('\n') || 'No team configuration' : 'Not synced yet. Run /teamwork login to start.' };
+          if (action !== 'list') throw new Error(`Unknown /teamwork command: ${action}\n\n${SLASH_USAGE}`);
+          return { kind: 'success', text: snapshot ? snapshot.teams.flatMap(t => t.configs.map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${t.teamName}`)).join('\n') || 'No team configuration' : say('slash.signIn') };
         } catch (error) { return { kind: 'error', text: (error as Error).message }; }
       },
     }));

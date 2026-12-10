@@ -411,7 +411,7 @@ export declare class TeamworkClient {
     private revoke;
     /** The sign-in page's address; with `redirectUri`, the page sends the code there instead of showing it. */
     beginLogin(redirectUri?: string): string;
-    /** Takes the code alone or the whole `/teamwork authorize <code>` line the sign-in page shows, so the panel accepts what was copied. */
+    /** Takes the code alone, or a whole `teamwork dsh authorize <code>` line (or an older page's `/teamwork authorize <code>`), as pasted. */
     completeLogin(pasted: string): Promise<void>;
     private api;
     downloadPackage(teamId: string, id: string, digest: string): Promise<string>;
@@ -553,6 +553,7 @@ export declare class TeamworkClient {
     /**
      * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
      * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
+     * A FormData body goes as multipart (an artifact's files, from `/teamwork artifact`); any other as JSON.
      */
     teamApi(method: TeamApiMethod, path: string, query: string, body: unknown, acting: Acting, signal?: AbortSignal): Promise<{
         status: number;

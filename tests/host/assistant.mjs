@@ -5,6 +5,10 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
+// Signing out is the panel's and `teamwork dsh`'s, not `/teamwork`'s: the test reaches it as `teamwork dsh` does.
+const { call: socketCall } = await import(new URL('../../lib/dsh-commands.js', import.meta.url));
+const { controlSocketPath } = await import(new URL('../../lib/control-socket.js', import.meta.url));
+const signOut = () => socketCall(controlSocketPath(process.env.DSH_TEAMWORK_TEST_CACHE), 'logout', {});
 export const inject = [
   'agents',
   'agentPresets',
@@ -71,6 +75,13 @@ export function apply(ctx) {
       const tokenPath = process.env.DSH_TEAMWORK_TEST_CACHE.replace(/\.json$/, '.token.json');
       await writeFile(tokenPath, JSON.stringify({ server: process.env.DSH_TEAMWORK_TEST_SERVER, token: 'host-token' }), { mode: 0o600 });
       await ctx.dshTeamwork.reload();
+      // `/teamwork` reads the team's content with the CLI's words, through the plugin's sign-in, as the agent.
+      const spaces = await ctx.commands.execute(publisher, '/teamwork knowledge spaces', [], new AbortController().signal);
+      assert.equal(spaces.result.kind, 'success', spaces.result.text);
+      assert.equal(spaces.result.text, "s1  Handbook  (you edit; an agent's change is reviewed)");
+      const unknown = await ctx.commands.execute(publisher, '/teamwork status', [], new AbortController().signal);
+      assert.equal(unknown.result.kind, 'error');
+      assert.match(unknown.result.text, /Unknown \/teamwork command: status/);
       publisher.session.append('turn/start', { turn: 1 });
       publisher.session.append('approval/policy', { policy: 'ask' });
       const approveShare = ctx.on('approval/request', async (req, next) => req.toolName === 'teamwork_share_preset' ? 'allowed-once' : next(), { prepend: true });
@@ -96,8 +107,7 @@ export function apply(ctx) {
       } finally {
         approveShare(); nativeTools?.dispose();
       }
-      const signedOut = await ctx.commands.execute(publisher, '/teamwork logout', [], new AbortController().signal);
-      assert.equal(signedOut.result.kind, 'success', signedOut.result.text);
+      await signOut();
       await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
       await ctx.dshTeamwork.reload();
       const selection = await ctx.commands.execute(
@@ -169,7 +179,7 @@ export function apply(ctx) {
         async (req, next) => {
           if (req.toolName !== 'teamwork_new_session') return next();
           if (invalidate)
-            await ctx.commands.execute(agent, '/teamwork logout', [], new AbortController().signal);
+            await signOut();
           return 'allowed-once';
         },
         { prepend: true },

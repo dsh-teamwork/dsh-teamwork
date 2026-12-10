@@ -33,7 +33,7 @@ export class ConfigSync {
         await this.knowledge().catch(() => { /* reported by the knowledge sync */ });
       } catch (error) {
         // Do not expose arbitrary transport errors, which can contain credentials.
-        this.lastError = this.client.authenticated() ? 'Sync failed; the last synced configuration is kept. Try again later, or run /teamwork sync.' : 'Sign in again, then sync.';
+        this.lastError = this.client.authenticated() ? 'Sync failed; the last synced configuration is kept. Try again later, or sync in the Teamwork panel.' : 'Sign in again, then sync.';
         throw error;
       }
     })().finally(() => { this.flight = undefined; });

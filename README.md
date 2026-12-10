@@ -174,7 +174,7 @@ and the distinction between submitted, published, synced and installed.
   that server; prompts and model context pass through its model gateway.
 - The sign-in is kept beside the cache (`<cache>.token.json`, readable only by
   you), so restarting DSH keeps you signed in. It lapses after 30 days unused,
-  and `/teamwork logout` revokes it on the server too. Configuration caches do
+  and signing out in the Teamwork panel (or `teamwork dsh logout`) revokes it on the server too. Configuration caches do
   not authenticate a session.
 - The device relay requires an online web/desktop host, and on a phone the
   matching App. Pairing grants

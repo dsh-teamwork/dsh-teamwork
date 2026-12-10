@@ -1,0 +1,89 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CommandError, parse, runTeamCommand, splitWords, type TeamCalls } from '../src/team-commands.js';
+
+/** A caller that records each request and answers from `answers`, by method and path. */
+function calls(cwd: string, over: Partial<TeamCalls> = {}, answers: Record<string, unknown> = {}) {
+  const sent: { method: string; path: string; body: unknown }[] = [];
+  const api: TeamCalls = {
+    name: '/teamwork', server: 'https://teamwork.example', cwd,
+    teamIds: async () => ['t1', 't2'],
+    defaultTeam: async () => undefined,
+    call: async (method, path, body) => { sent.push({ method, path, body }); return answers[`${method} ${path}`] ?? {}; },
+    ...over,
+  };
+  return { api, sent };
+}
+const run = (api: TeamCalls, line: string) => { const { words, flags } = parse(splitWords(line)); return runTeamCommand(api, words, flags); };
+
+describe('a /teamwork line, split as a shell would', () => {
+  it('keeps quoted phrases together and drops the spaces between words', () => {
+    expect(splitWords(' knowledge  search "refund window" --team t1 ')).toEqual(['knowledge', 'search', 'refund window', '--team', 't1']);
+    expect(splitWords(`loop open --title 'Say "when"' --to @a,@b`)).toEqual(['loop', 'open', '--title', 'Say "when"', '--to', '@a,@b']);
+    expect(splitWords('--title "say \\"hi\\"" --note ""')).toEqual(['--title', 'say "hi"', '--note', '']);
+    expect(() => splitWords('knowledge search "open')).toThrow(CommandError);
+  });
+
+  it('reads the same words and flags as the CLI', () => {
+    expect(parse(splitWords('knowledge read d1 --team t --at 2'))).toEqual({ words: ['knowledge', 'read', 'd1'], flags: { team: 't', at: '2' } });
+  });
+});
+
+describe('the team commands, for the CLI and /teamwork alike', () => {
+  it('takes the team the caller means when --team is left out, and asks for it when none is plain', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
+    const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }, 'GET teams/other/knowledge': { spaces: [] } });
+    expect((await run(one.api, 'knowledge spaces')).lines).toEqual(["s1  Handbook  (you edit; an agent's change is reviewed)"]);
+    expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.']);
+    expect(one.sent.map((r) => r.path)).toEqual(['teams/bound/knowledge', 'teams/other/knowledge']);
+    await expect(run(calls(dir).api, 'knowledge read d1')).rejects.toThrow(/--team is required/);
+  });
+
+  it('searches every team with the whole query, and says which team it could not search', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
+    const { api, sent } = calls(dir, {
+      call: async (method, path) => {
+        sent.push({ method, path, body: undefined });
+        if (path.startsWith('teams/t2/')) throw new CommandError('The server refused (404 not_found)');
+        return { results: [{ id: 'd1', title: 'Refunds', version: 3, heading: 'Window', snippet: '30 days' }] };
+      },
+    });
+    const { lines } = await run(api, 'knowledge search refund window');
+    expect(sent.map((r) => r.path)).toEqual(['teams/t1/knowledge/search?q=refund+window', 'teams/t2/knowledge/search?q=refund+window']);
+    expect(lines).toEqual(['Refunds  (document d1, team t1, version 3)', '  Window: 30 days', 'Could not search team t2: The server refused (404 not_found)']);
+  });
+
+  it('reads --file and --directory from the caller\'s folder, and sends an artifact as multipart', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
+    await writeFile(join(dir, 'change.md'), '# Refunds\n\n45 days.\n');
+    await mkdir(join(dir, 'deck'));
+    await writeFile(join(dir, 'deck', 'index.html'), '<!doctype html><title>Deck</title>');
+    const { api, sent } = calls(dir, { defaultTeam: async () => 't1' }, {
+      'POST teams/t1/knowledge/documents/d1/proposals': { id: 'p1', state: 'pending' },
+      'POST teams/t1/artifacts': { id: 'a1', version: 1, title: 'Deck' },
+    });
+    expect((await run(api, 'knowledge propose d1 --base-version 3 --file change.md --note "Longer window"')).lines)
+      .toEqual(['Proposed (pending); an editor of the space decides. Proposal p1.']);
+    expect(sent[0]!.body).toEqual({ baseVersion: 3, text: '# Refunds\n\n45 days.\n', note: 'Longer window' });
+    await run(api, 'artifact create --title Deck --directory deck');
+    const form = sent[1]!.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(JSON.parse(String(form.get('meta')))).toEqual({ title: 'Deck', kind: 'html', note: '' });
+    expect(await (form.get('index.html') as Blob).text()).toBe('<!doctype html><title>Deck</title>');
+    await expect(run(api, 'knowledge add --space s1 --title T --file missing.md --note n')).rejects.toThrow(/Cannot read --file missing\.md: no such file/);
+  });
+
+  it('only keeps a loop\'s draft, and names the command it was run as in its usage', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
+    await writeFile(join(dir, 'ask.md'), 'Is it 30 days?');
+    const draft = { id: 'd9', loop: null, title: 'Refunds', to: [], everyone: true, unreadable: [] };
+    const { api, sent } = calls(dir, { defaultTeam: async () => 't1' }, { 'POST teams/t1/loop-drafts': draft });
+    const { lines } = await run(api, 'loop open --kind ask --title Refunds --file ask.md --everyone');
+    expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST teams/t1/loop-drafts']);
+    expect(lines[0]).toContain('Nothing was sent');
+    expect(lines[1]).toContain('https://teamwork.example/teams/t1/loops/drafts/d9');
+    await expect(run(api, 'loop close L1')).rejects.toThrow('/teamwork loop list | read | drafts | open | reply');
+  });
+});

@@ -410,7 +410,7 @@ Below the home, the page shows the shown team's spaces on this computer, when th
 last synced, and whether the last sync failed, which leaves agents reading the
 copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.
-Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `/teamwork status` and `teamwork dsh status` show the copy too.
+Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
 
 **For you**, on the panel's **Home**, is read from the server each time
 Home shows a team: documents that mention you, your own proposals that
@@ -420,15 +420,25 @@ reads the same through `teamwork_query` (`knowledge`, `artifacts`).
 
 ## Commands
 
-Run these in DSH's command input, not your shell. IDs come from `/teamwork list`.
+`/teamwork` is for working with the team's content from DSH's command input, not
+your shell. Its `knowledge`, `artifact` and `loop` commands take the same words and
+options as the [Teamwork CLI](../../cli/README.md)'s, and act as an agent of this
+DSH session: a knowledge change is a proposal the space reviews, and a loop is
+only drafted for you to send from the panel. `--team` may be left out when you
+are in one team, or when the session runs a team's preset; a relative `--file`
+or `--directory` is read from the session's folder. Configuration IDs come from
+`/teamwork list`; `/teamwork help` prints every command. In a session that has
+no turn yet, the result shows above the input.
+
+Signing in and out, sync, status and the PIN are not commands: use the Teamwork
+panel, or `teamwork dsh login | authorize | status | sync | logout | pin` from a
+shell on this computer ([Without a browser](#without-a-browser)).
 
 | Command | Purpose |
 | --- | --- |
-| `/teamwork login` | Open browser authorization. |
-| `/teamwork authorize <code>` | Redeem a fallback authorization code. |
-| `/teamwork pin reset` | Clear your own PIN and lock on this computer; set a new one from the Teamwork panel or with `teamwork dsh pin set`. |
-| `/teamwork status` | Show authentication, sync status and recent errors. |
-| `/teamwork sync` | Refresh the team's resources. |
+| `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
+| `/teamwork artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
+| `/teamwork loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
 | `/teamwork list` | List configuration IDs. |
 | `/teamwork info [id]` | Inspect active or available preset details and readiness. |
 | `/teamwork new <id>` | Create a session from the latest preset without starting a task. |
@@ -440,7 +450,6 @@ Run these in DSH's command input, not your shell. IDs come from `/teamwork list`
 | `/teamwork continue <instruction>` | Send follow-up input after readiness checks. |
 | `/teamwork cancel` | Request native cancellation; keep the inbox and existing file changes. |
 | `/teamwork retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
-| `/teamwork logout` | Revoke the sign-in on the server, and drop the kept token, team cache, team registrations, knowledge copy, and every team plugin archive that no installed plugin still uses. |
 
 Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel.
 
@@ -514,7 +523,7 @@ needs the computer's encrypted acknowledgement and may wait for reconnection.
 
 ## Getting help
 
-Use `/teamwork status`, the local plugin manager and your server's console.
+Use the Teamwork panel or `teamwork dsh status`, the local plugin manager and your server's console.
 Include DSH/plugin versions, OS, profile type, package-manager version and
 redacted diagnostics in an [issue](https://github.com/dsh-teamwork/dsh-teamwork/issues).
 Remove tokens, authorization lines, pairing codes, provider keys and private

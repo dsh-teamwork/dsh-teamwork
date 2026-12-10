@@ -3,6 +3,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+
+// Signing in and out are the panel's and `teamwork dsh`'s, not `/teamwork`'s: the tests reach them as `teamwork dsh` does.
+const { call: socketCall } = await import(new URL('../../lib/dsh-commands.js', import.meta.url));
+const { controlSocketPath } = await import(new URL('../../lib/control-socket.js', import.meta.url));
+const teamworkRoute = (route, body) => socketCall(controlSocketPath(process.env.DSH_TEAMWORK_TEST_CACHE), route, body);
 export const inject = ['dshTeamwork', 'agentPresets', 'agents', 'commands', 'pluginManager'];
 export function apply(ctx) {
  const timer = setTimeout(async () => {
@@ -66,11 +71,12 @@ export function apply(ctx) {
    assert(updated.some(p => p.id === 'local-review'));
    const use = await execute('/teamwork use review'); assert.equal(use.result.kind, 'success', use.result.text);
    assert.deepEqual(agent.model.current(), hostModel, 'Choosing a preset leaves the session model as it is');
-   const login = await execute('/teamwork login'); assert.equal(login.result.kind, 'success', login.result.text);
-   const callback = new URL(login.result.text.match(/https?:\/\/\S+/)[0]).searchParams.get('redirect_uri');
+   assert.equal((await execute('/teamwork login')).result.kind, 'error', '/teamwork no longer signs in');
+   const login = await teamworkRoute('login', {});
+   const callback = new URL(login.url).searchParams.get('redirect_uri');
    assert.match(callback ?? '', /^http:\/\/127\.0\.0\.1:\d+\/callback$/, 'Login must listen on loopback inside the real host');
    assert.equal((await fetch(`${callback}?code=not-a-code`)).status, 400, 'A wrong code must be refused by the listener');
-   const logout = await execute('/teamwork logout'); assert.equal(logout.result.kind, 'success');
+   await teamworkRoute('logout', {});
    const remaining = await ctx.agentPresets.list(); assert(!remaining.some(p => p.id.startsWith('team:host-smoke:')));
    for (const preset of originalRoster.filter(p => !p.id.startsWith('team:host-smoke:'))) assert(remaining.some(p => p.id === preset.id), `Lost local preset ${preset.id}`);
    assert((await ctx.pluginManager.listBundles()).some(b => b.name === '@teamwork-test/fixture'), 'Logout must not uninstall a user-approved plugin');

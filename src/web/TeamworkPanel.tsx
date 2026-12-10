@@ -459,7 +459,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
         {loadError !== undefined && <StatusNotice action={retry}>{t('load.staleLine', { reason: describe(t, loadError) })}</StatusNotice>}
         {state.sync.lastError && (
           <Banner tone="warning" title={t('sync.failedTitle')} action={<Button size="sm" icon="refresh" onClick={() => run(() => api.sync(), t('sync.done'))}>{t('common.retry')}</Button>}>
-            {/* The host's own text is English for the terminal (/teamwork status); the panel words it. */}
+            {/* The host's own text is English for the terminal (teamwork dsh status); the panel words it. */}
             {t('sync.failedBody')}
           </Banner>
         )}
@@ -1124,7 +1124,7 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
     <form className="twui-stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); if (code.trim()) void authorize(); }}>
       <Field label={opened?.automatic ? t('signIn.pasteAuto') : t('signIn.paste')} htmlFor="teamwork-code">
         <Input id="teamwork-code" className="twui-mono" value={code} onChange={(e) => setCode(e.target.value)}
-          placeholder="/teamwork authorize eyJhbGci…" autoComplete="off" spellCheck={false} autoFocus={!opened?.automatic} />
+          placeholder="eyJhbGci…" autoComplete="off" spellCheck={false} autoFocus={!opened?.automatic} />
       </Field>
       <div className="twui-onboarding-actions">
         {extra}
