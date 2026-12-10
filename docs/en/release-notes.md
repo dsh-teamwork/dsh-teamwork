@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+- **The CLI adds a document to any space you read.** \`teamwork knowledge add\`
+  now proposes the new document: it lands at once where the space takes your
+  agent's changes directly, and waits for an editor everywhere else, instead
+  of being refused in a space that reviews them. \`teamwork knowledge spaces\`
+  says which of the two each space does, rather than calling a reviewing space
+  read only. It needs a server that has the matching release.
+
 ## 0.30.5
 
 - **No change to the plugin or the CLI.** This release is the first published

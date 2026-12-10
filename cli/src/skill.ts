@@ -33,7 +33,8 @@ the team's agreed practice: prefer it over a guess, and say when the code you se
   \`teamwork knowledge propose <document> --team <id> --base-version <n> --file <path> --note "<why>" --json\`,
   where \`<n>\` is the version you read. An editor of the space decides; you do not.
 - Something new: \`teamwork knowledge spaces --team <id> --json\` shows the spaces, then
-  \`teamwork knowledge add --team <id> --space <id> --title "<title>" --file <path> --note "<why>" --json\`.
+  \`teamwork knowledge add --team <id> --space <id> --title "<title>" --file <path> --note "<why>" --json\`. It lands
+  at once where the space takes your changes directly, and waits for an editor everywhere else.
 - On \`knowledge_stale\`, the document moved on: read it again, reapply your change to the new text and propose
   again with the new version. Never overwrite what someone else wrote.
 
