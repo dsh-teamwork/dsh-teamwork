@@ -46,8 +46,7 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | d
   dependency-free file, `cli/dist/teamwork.js`, which is not committed. The
   platform's `server/e2e/opencode_test.go` runs it with OpenCode.
 
-It is versioned with the plugin and staged by the same release workflow
-(`.github/workflows/publish.yaml`), once `@dsh-teamwork/cli` has its npm
-trusted publisher.
+It is versioned with the plugin and published by the same release workflow
+(`.github/workflows/publish.yaml`).
 
 Set `DSH_TEAMWORK_SERVER` to choose the server for `teamwork login`. An explicit `--server` takes precedence.
