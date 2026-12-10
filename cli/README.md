@@ -13,6 +13,7 @@ opens the gateway, and `teamwork dsh login` signs the DSH here in. The design is
 ```
 teamwork login [--server <url>] [--paste]
 teamwork status
+teamwork members --team <id>
 teamwork knowledge spaces | search | read | propose | add
 teamwork artifact create | update
 teamwork connect --target opencode [--team <id>] [--yes]

@@ -6,6 +6,7 @@
  *                                            or, with --paste (a browser on another machine), is pasted here
  *   teamwork logout                          sign out, and revoke the sign-in
  *   teamwork status                          the server, the teams and their models, what is connected
+ *   teamwork members --team <id>             the team's members, with the mention a document names each by
  *   teamwork knowledge spaces --team <id>    the spaces the member reads, and how each takes an agent's change
  *   teamwork knowledge search <query> [--team <id>]
  *   teamwork knowledge read <document> --team <id> [--at <version>]
@@ -54,6 +55,7 @@ const USAGE = `Usage: teamwork <command> [options]
   login [--server <url>] [--paste]  Sign in through the browser; --paste when it runs on another machine
   logout                          Sign out and revoke this sign-in
   status                          The server, your teams and their models, what is connected
+  members --team <id>             The team's members, and how a document mentions each
   knowledge spaces --team <id>    The knowledge spaces you read
   knowledge search <query> [--team <id>]
   knowledge read <document> --team <id> [--at <version>]
@@ -284,6 +286,16 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         `Signed in to ${account.server}.`,
         ...list.flatMap((t) => [`${t.name} (${t.id})${linked.includes(t.id) ? ' — connected to OpenCode' : ''}`, ...t.models.map((m) => `  ${m.id}  ${m.name}`)]),
       ]);
+    }
+    case 'members': {
+      const account = await signedIn(home);
+      const team = await call(account, 'GET', `teams/${path(need(flags, 'team'))}`) as { members: { userId: string; name?: string | null; handle: string; role: string }[] };
+      // A document names a member as `@[Name](id)`, in its text or as its owner (platform docs/tech/knowledge.md).
+      const members = team.members.map((m) => {
+        const name = m.name || m.handle;
+        return { id: m.userId, name, handle: m.handle, role: m.role, mention: `@[${name}](${m.userId})` };
+      });
+      return out({ members }, () => members.map((m) => `@${m.handle}  ${m.name}  ${m.role}  ${m.mention}`));
     }
     case 'knowledge': {
       const account = await signedIn(home);

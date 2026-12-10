@@ -35,6 +35,8 @@ the team's agreed practice: prefer it over a guess, and say when the code you se
 - Something new: \`teamwork knowledge spaces --team <id> --json\` shows the spaces, then
   \`teamwork knowledge add --team <id> --space <id> --title "<title>" --file <path> --note "<why>" --json\`. It lands
   at once where the space takes your changes directly, and waits for an editor everywhere else.
+- To name a member, as a document's \`owner:\` or in its text, write the mention
+  \`teamwork members --team <id> --json\` gives for them, \`@[Name](id)\`, never a bare name.
 - On \`knowledge_stale\`, the document moved on: read it again, reapply your change to the new text and propose
   again with the new version. Never overwrite what someone else wrote.
 
