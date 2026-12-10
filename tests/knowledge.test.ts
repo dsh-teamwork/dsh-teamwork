@@ -837,7 +837,7 @@ describe('the agent manages a document as its member', () => {
     expect(knowledgeNeedsApproval({ action: 'delete', documentId: 'd1' })).toEqual({ action: 'delete', documentId: 'd1' });
     expect(knowledgeNeedsApproval({ action: 'rename', documentId: 'd1', title: 'x' })).toBeNull();
     expect(knowledgeNeedsApproval({ action: 'propose', documentId: 'd1' })).toBeNull();
-    expect(knowledgeApprovalText('Runbook')['zh-CN']).toContain('“Runbook”');
+    expect(knowledgeApprovalText('Runbook').zh).toContain('“Runbook”');
     const { gate, exec } = managing(() => ({ status: 200, body: doc }));
     const allow = async () => ({ kind: 'allow' });
     const asked = await gate()({ name: 'teamwork_knowledge', arguments: { action: 'delete', documentId: 'd1' }, ...exec }, allow);
@@ -894,7 +894,7 @@ describe('the agent manages a document as its member', () => {
     const asking = await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', readers: ['ada'] }, ...exec }, allow);
     expect(asking.kind).toBe('ask');
     expect(asking.displayReason.en).toBe('Let the agent open the knowledge space "Handbook" to more people? After this, @ada will read it.');
-    expect(knowledgeAccessApprovalText('Handbook', { team: true, readers: [], editors: ['bo'] })['zh-CN']).toBe('允许智能体扩大知识空间“Handbook”的访问范围？之后全队都能读；@bo 能编辑。');
+    expect(knowledgeAccessApprovalText('Handbook', { team: true, readers: [], editors: ['bo'] }).zh).toBe('允许智能体扩大知识空间“Handbook”的访问范围？之后全队都能读；@bo 能编辑。');
     expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', remove: ['ada'] }, ...exec }, allow)).toEqual({ kind: 'allow' });
   });
 
