@@ -37,9 +37,11 @@ Follow its reload/restart prompts. On the CLI, update with
 ## Sign in and select a team
 
 Open Teamwork and choose the browser sign-in action. The plugin starts a
-loopback callback for up to ten minutes. If the callback is inaccessible,
-copy the authorization line shown by the service into the panel or DSH command
-input. The one-use authorization code expires after two minutes.
+loopback callback for up to ten minutes, and the page hands the code back to it
+without showing it. When the browser is on another computer, which cannot reach
+that callback, choose **Browser on another computer? Sign in with a code
+instead**: the page then shows a one-use code to paste into the panel, which
+expires after two minutes.
 
 Authorization immediately syncs resources; by default the plugin refreshes
 every 60 seconds. Use the team selector to browse one team or all teams.

@@ -1086,7 +1086,8 @@ const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1);
 
 function SignIn({ state, run }: { state: PanelState; run: Run }) {
   const t = useT();
-  // `automatic`: the code comes back to this DSH by itself once the member confirms; pasting is the way round.
+  // `automatic`: the code comes back to this DSH by itself once the member confirms. The page then shows no code, so a
+  // browser on another computer, which cannot reach this DSH's loopback, starts again without it and pastes the code.
   const [opened, setOpened] = useState<{ automatic: boolean; url: string; expiresAt: number } | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'begin' | 'authorize' | null>(null);
@@ -1098,13 +1099,13 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
     const timer = setTimeout(() => setExpired(true), Math.max(0, opened.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [opened]);
-  const begin = async () => {
+  const begin = async (manual = false) => {
     if (locked.current) return;
     locked.current = true; setBusy('begin'); setError(undefined);
     try {
       await run(async () => {
         try {
-          const { url, automatic } = await api.login();
+          const { url, automatic } = await api.login(manual);
           setOpened({ automatic, url, expiresAt: Date.now() + 10 * 60 * 1000 }); setExpired(false); setCode('');
           open(url);
         } catch (failure) { setError(failure); throw failure; }
@@ -1122,13 +1123,13 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
   const restart = <Button busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.restart')}</Button>;
   const pasteForm = (extra?: ReactNode) => (
     <form className="twui-stack" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); if (code.trim()) void authorize(); }}>
-      <Field label={opened?.automatic ? t('signIn.pasteAuto') : t('signIn.paste')} htmlFor="teamwork-code">
+      <Field label={t('signIn.paste')} htmlFor="teamwork-code">
         <Input id="teamwork-code" className="twui-mono" value={code} onChange={(e) => setCode(e.target.value)}
-          placeholder="eyJhbGci…" autoComplete="off" spellCheck={false} autoFocus={!opened?.automatic} />
+          placeholder="eyJhbGci…" autoComplete="off" spellCheck={false} autoFocus />
       </Field>
       <div className="twui-onboarding-actions">
         {extra}
-        <Button type="submit" variant={opened?.automatic ? 'secondary' : 'primary'} busy={busy === 'authorize'} disabled={!code.trim() || expired}>{t('signIn.finish')}</Button>
+        <Button type="submit" variant="primary" busy={busy === 'authorize'} disabled={!code.trim() || expired}>{t('signIn.finish')}</Button>
       </div>
     </form>
   );
@@ -1156,7 +1157,7 @@ function SignIn({ state, run }: { state: PanelState; run: Run }) {
           {expired ? <div className="twui-onboarding-actions"><Button variant="primary" busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.restart')}</Button></div>
             : !opened ? <div className="twui-onboarding-actions"><Button variant="primary" trailingIcon="external" busy={busy === 'begin'} onClick={() => void begin()}>{t('signIn.start')}</Button></div>
             : opened.automatic ? <>
-              <Disclosure title={t('signIn.useCode')}>{pasteForm()}</Disclosure>
+              <button type="button" className="twui-link" style={{ alignSelf: 'flex-start' }} disabled={busy === 'begin'} onClick={() => void begin(true)}>{t('signIn.otherComputer')}</button>
               <div className="twui-onboarding-actions">{restart}<Button variant="primary" busy disabled>{t('signIn.waitingTitle')}</Button></div>
             </> : pasteForm(restart)}
         </section>

@@ -81,7 +81,8 @@ export const api = {
   teamUsage: (teamId: string, days = 30) => call<PanelTeamUsage>('team-usage', { teamId, days }),
   profile: () => call<PanelProfile>('profile'),
   state: (sessionId: string | undefined) => call<PanelState>('state', { sessionId }),
-  login: () => call<{ url: string; automatic: boolean }>('login'),
+  /** `manual`: no loopback return, so the page shows the code to paste, for a browser on another computer. */
+  login: (manual = false) => call<{ url: string; automatic: boolean }>('login', manual ? { manual: true } : {}),
   authorize: (code: string) => call('authorize', { code }),
   sync: () => call('sync'),
   syncKnowledge: () => call<void>('knowledge-sync'),

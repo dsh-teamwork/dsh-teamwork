@@ -138,8 +138,9 @@ follow their own build-script and installation policies. See
 ## Start with your team
 
 1. Open **Teamwork** in the DSH sidebar and choose the browser sign-in action.
-2. Sign in to the service and authorize this DSH. Use the displayed fallback
-   authorization line if the loopback callback cannot complete.
+2. Sign in to the service and authorize this DSH; the page hands the code back
+   by itself. With the browser on another computer, choose to sign in with a
+   code instead, and paste the code the page shows.
 3. Select a team and refresh its resources. Create or join a team in the web
    console if you have no membership yet.
 4. Select the team's assistant preset and create a new session. New teams receive

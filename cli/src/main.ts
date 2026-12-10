@@ -107,12 +107,15 @@ async function login(home: string, flags: Record<string, string>, notice: (line:
   const paste = flags.paste === 'true';
   const listener = paste ? undefined : await listenForCode(async (code) => finish(await redeem(server, code, verifier)), undefined, 'the terminal');
   notice(`Open this link to sign in to ${server}:\n\n  ${signInLink(server, challenge, listener?.uri)}\n`);
+  // A page that returns the code to the listener shows none, so there is nothing to paste: a browser on another
+  // machine, which cannot reach this one's loopback, needs --paste from the start.
+  if (!paste) notice('The page hands the code back here. If your browser is on another machine, run teamwork login --paste instead.\n');
   let prompt: ReturnType<typeof createInterface> | undefined;
-  if (paste || process.stdin.isTTY) {
+  if (paste) {
     prompt = createInterface({ input: process.stdin, output: process.stderr, terminal: process.stdin.isTTY });
-    prompt.question(paste ? 'Paste the code the page shows: ' : 'Or paste the code the page shows: ', (pasted) => {
+    prompt.question('Paste the code the page shows: ', (pasted) => {
       if (pasted.trim()) redeem(server, pasted, verifier).then(finish, fail);
-      else if (paste) fail(new CliError('No code pasted. Run teamwork login again.'));
+      else fail(new CliError('No code pasted. Run teamwork login --paste again.'));
     });
   }
   const timer = setTimeout(() => fail(new CliError('Sign-in timed out. Run teamwork login again.')), 10 * 60_000);
