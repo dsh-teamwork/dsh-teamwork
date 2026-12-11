@@ -4,8 +4,8 @@ import { say, speaking } from '../src/messages.js';
 
 const calls: Array<[string, unknown[]]> = [];
 const ops: PanelOps = {
-  readAccess: async () => ({ teams: [] }),
-  setAccess: async change => { calls.push(['set-access', [change]]); return { teams: [] }; },
+  readAccess: async () => ({ teams: [], remote: null }),
+  setAccess: async change => { calls.push(['set-access', [change]]); return { teams: [], remote: null }; },
   summary: async () => ({ points: '0', budget: { remaining: null, state: "unlimited", resetAt: null, tokenLimited: false, exhausted: false } }),
   profile: async () => ({ id: 'user', email: 'user@example.com', name: null, image: null, locale: 'en' }),
   updateProfile: async input => { calls.push(['profile', [input]]); return { id: 'user', email: 'user@example.com', image: null, ...input }; },
@@ -113,11 +113,14 @@ describe('panel routes', () => {
     expect((await send('access', {})).status).toBe(200);
     expect((await send('access', {}, 'https://example.org')).status).toBe(403);
     expect((await send('set-access', {teamId:'a', enabled:true}, undefined, 'https://example.org')).status).toBe(403);
-    for (const bad of [{enabled:true, mode:'all'}, {mode:'all', workspaceIds:['w']}, {mode:'selected',workspaceIds:['w','w']}, {mode:'selected',workspaceIds:[false]}]) {
-      expect((await send('set-access',{teamId:'a', ...bad})).status).toBe(400);
+    for (const bad of [null, [], {}, {teamId:'a'}, {enabled:true}, {teamId:'', enabled:false}, {teamId:'a',enabled:'yes'},
+      {teamId:'a',enabled:true, mode:'all'}, {teamId:'a',mode:'selected', workspaceIds:['w']}, {teamId:'a',enabled:false,extra:true},
+      {mode:'all',workspaceIds:[],extra:true}, {mode:'all'}, {mode:'other',workspaceIds:[]}, {mode:'team',workspaceIds:['w']},
+      {mode:'all',workspaceIds:['w']}, {mode:'selected',workspaceIds:['w','w']}, {mode:'selected',workspaceIds:[false]}]) {
+      expect((await send('set-access',bad)).status).toBe(400);
     }
     expect(calls).toHaveLength(0);
-    for (const change of [{teamId:'a',enabled:false}, {teamId:'b',mode:'selected',workspaceIds:['w']}]) {
+    for (const change of [{teamId:'a',enabled:false}, {mode:'team',workspaceIds:[]}, {mode:'selected',workspaceIds:['w']}, {mode:'all',workspaceIds:[]}]) {
       expect((await send('set-access',change)).status).toBe(200);
       expect(calls.at(-1)).toEqual(['set-access',[change]]);
     }

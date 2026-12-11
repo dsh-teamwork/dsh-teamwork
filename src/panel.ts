@@ -499,8 +499,12 @@ export interface PanelProfile {
 
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export type PanelAccessMode = 'team' | 'selected' | 'all';
-export interface PanelAccess { teams: { id: string; name: string; enabled: boolean; mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] }[] }
-export type PanelAccessChange = { teamId: string; enabled: boolean } | { teamId: string; mode: PanelAccessMode; workspaceIds: string[] };
+export interface PanelAccess {
+  teams: { id: string; name: string; enabled: boolean }[];
+  /** Only a verified personal account can configure remote workspaces on this computer. */
+  remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
+}
+export type PanelAccessChange = { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
   setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -754,13 +758,13 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('state', (body) => ops.state(session(body))),
     post('access', () => ops.readAccess()),
     post('set-access', body => {
-      const teamId = text(body.teamId, 'field.team');
-      if (typeof body.enabled === 'boolean' && Object.keys(body).length === 2) return ops.setAccess({ teamId, enabled: body.enabled });
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) throw new Error(say('request.invalid'));
+      if (typeof body.enabled === 'boolean' && 'teamId' in body) return ops.setAccess({ teamId: text(body.teamId, 'field.team'), enabled: body.enabled });
       const { mode, workspaceIds } = body;
-      if (Object.keys(body).length !== 3 || (mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
-        || workspaceIds.some(id => typeof id !== 'string' || !id.length || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
+      if ((mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
+        || workspaceIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
         || (mode !== 'selected' && workspaceIds.length)) throw new Error(say('request.invalid'));
-      return ops.setAccess({ teamId, mode, workspaceIds });
+      return ops.setAccess({ mode, workspaceIds });
     }),
     post('sidebar', body => { if (!ops.saveSidebar) throw new Error(say('request.failed')); return ops.saveSidebar(body.preferences); }),
     post('profile', () => ops.profile()),

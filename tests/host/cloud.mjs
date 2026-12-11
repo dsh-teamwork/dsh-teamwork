@@ -101,6 +101,7 @@ async function automationTasks(ctx,snapshot) {
   const paused=value(await call('schedule/edit',{id:created.id,action:'update',patch:{active:false},expectedUpdatedAt:created.updatedAt}));
   assert.equal(paused.status,'paused');
   assert.deepEqual(value(await call('schedule/history',{id:created.id,limit:10})).records,[]);
+  assert.equal((await panel('set-access',{mode:'all',workspaceIds:[]})).status,400,'a valid personal DSH scope cannot widen a managed computer');
   assert.equal((await panel('set-access',{teamId:'host-smoke',mode:'all',workspaceIds:[]})).status,400);
   await syncTeams(ctx,[],{computer:true});
   assert.equal((await call('session/state',{sessionId})).status,403);

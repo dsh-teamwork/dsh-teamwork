@@ -1,8 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- Web and mobile now share a single workspace setting on each personal computer, saved separately for each Teamwork service and account. Upgrading keeps the same effective remote access: disabled teams’ old choices are ignored; if any enabled team allowed all eligible workspaces, the new setting allows all, otherwise it keeps the combined selection. With no extra workspaces granted, only enabled teams’ workspaces are available. Disabled teams’ workspaces stay blocked, and a managed computer remains limited to its own team workspace.
+
 ## 0.31.0
 
-- In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+- In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. In this release the workspace choices were shown under each team. On a personal computer the web console and mobile app used their combined grants, not separate access lists for each team.
 
 ## 0.30.9
 

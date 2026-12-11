@@ -60,7 +60,7 @@ DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
-In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. In Teamwork settings you can also allow selected additional workspaces or all eligible workspaces. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
 When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
 

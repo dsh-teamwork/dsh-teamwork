@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile, mkdir, symlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TeamworkClient, type Snapshot } from '../src/client.js';
@@ -95,7 +96,7 @@ describe('local team access', () => {
     const own = access.workspacePath(client.rawCurrent(), 'a')!;
     const ws = [own, join(dir,'personal')].map((path,i) => ({id:String(i),title:'',path,sessionIds:[]}));
     expect([...access.policy(client.rawCurrent(), ws)!.allowed]).toEqual(['0']);
-    await expect(access.set(client.rawCurrent(),ws,{teamId:'a',mode:'all',workspaceIds:[]})).rejects.toThrow('verified');
+    await expect(access.set(client.rawCurrent(),ws,{mode:'all',workspaceIds:[]})).rejects.toThrow('verified');
     await client.restore(); expect([...access.policy(client.rawCurrent(), ws)!.allowed]).toEqual([]);
     reply = snap; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
     reply = {teams:[]}; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
@@ -200,15 +201,15 @@ describe('local team access', () => {
     const teams = join(home,'workspaces','teams'); await rm(teams,{recursive:true}); await symlink(outside,teams,'junction');
     expect(access.workspacePath(snap,'a')).toBeUndefined();
   });
-  it('excludes all team roots from extra grants; all disabled and missing snapshots deny remote workspaces', async () => {
+  it('excludes all team roots from extra grants; disabled teams never grant their directories and missing snapshots deny remote workspaces', async () => {
     const { access, client, login } = setup('one', 'one');
     await login();
     const s = client.rawCurrent();
     const ws = ['a', 'b', 'extra'].map(id => ({ id, title: id, path: id === 'extra' ? join(dir, id) : access.workspacePath(s, id), sessionIds: [] }));
     expect(access.policy(undefined, ws)?.allowed.size).toBe(0);
     expect([...access.policy(s, ws)!.allowed]).toEqual(['a', 'b']);
-    await expect(access.set(s, ws, { teamId: 'a', mode: 'selected', workspaceIds: ['b'] })).rejects.toThrow();
-    await access.set(s, ws, { teamId: 'a', mode: 'all', workspaceIds: [] });
+    await expect(access.set(s, ws, { mode: 'selected', workspaceIds: ['b'] })).rejects.toThrow();
+    await access.set(s, ws, { mode: 'all', workspaceIds: [] });
     await access.set(s, ws, { teamId: 'b', enabled: false });
     expect([...access.policy(s, ws)!.allowed]).toEqual(['a', 'extra']);
     const obsolete = { id: 'old', path: join(dir, 'workspaces', 'old-name'), title: 'old', sessionIds: [] };
@@ -223,10 +224,59 @@ describe('local team access', () => {
     const other = { teams: [...s!.teams] };
     access.bind(other, server, 'member:two');
     expect(access.workspacePath(other, 'a')).not.toBe(access.workspacePath(s, 'a'));
-    expect(access.read(other, ws).teams[0]?.workspaces.map(w => w.id)).toEqual(['extra']);
-    expect(access.read(s, ws).teams[0]?.workspaces.map(w => w.id)).toEqual(['extra']);
+    expect(access.read(other, ws).remote?.workspaces.map(w => w.id)).toEqual(['extra']);
+    expect(access.read(s, ws).remote?.workspaces.map(w => w.id)).toEqual(['extra']);
     await access.set(s, ws, { teamId: 'a', enabled: false });
-    expect(access.policy(s, ws)?.allowed.size).toBe(0);
+    expect([...access.policy(s, ws)!.allowed]).toEqual(['extra']);
     expect(await readFile(path.replace('.json', '.local-access.json'), 'utf8')).not.toContain('one');
   });
+  it('uses one choice for the device owner even with zero teams, never equating protected directories with native Web', async()=>{
+    const access=new LocalAccess(path), zero={teams:[]}, other={teams:[]}, remote={teams:[]};
+    access.bind(zero,server,'member:one'); access.bind(other,server,'member:two'); access.bind(remote,'https://other.example','member:one');
+    const ws=['p','q'].map(id=>({id,path:join(dir,id),title:id,sessionIds:[]}));
+    expect([...access.policy(zero,ws)!.allowed]).toEqual([]);
+    await access.set(zero,ws,{mode:'selected',workspaceIds:['q','q']});
+    expect([...access.policy(zero,ws)!.allowed]).toEqual(['q']);
+    expect(access.read(other,ws).remote!.mode).toBe('team'); expect(access.read(remote,ws).remote!.mode).toBe('team');
+    await access.set(zero,ws,{mode:'all',workspaceIds:[]}); expect(access.policy(zero,ws)).toBeUndefined();
+    expect([...access.policy(zero,[...ws,{...ws[0]!,id:'hidden',path:join(dir,'workspaces','hidden')}])!.allowed]).toEqual(['p','q']);
+    expect(access.read({teams:[]},ws).remote).toBeNull();
+    await expect(access.set({teams:[]},ws,{mode:'all',workspaceIds:[]})).rejects.toThrow('verified');
+  });
+  const oldKey = (account:string,id:string) => createHash('sha256').update(JSON.stringify([JSON.stringify([server,'member:'+account]),id])).digest('hex');
+  const oldRow = (enabled:boolean,mode:string,workspaceIds:string[]=[]) => ({enabled,mode,workspaceIds});
+  it.each([['all','all',[]],['selected','selected',['x','y']],['team','selected',['x']]] as const)('migrates actual 0.31.0 rows on first verified use, persists and rereads %s',async(mode,want,selected)=>{
+    const file=path.replace('.json','.local-access.json');
+    const old={ [oldKey('one','a')]:oldRow(true,'selected',['x','protected','absent']), [oldKey('one','b')]:oldRow(true,mode,['y']), [oldKey('one','off')]:oldRow(false,'all'), [oldKey('two','a')]:oldRow(true,'all') };
+    await writeFile(file,JSON.stringify(old)); const store=new LocalAccess(path); await store.load();
+    const s={teams:[...snap.teams,{...snap.teams[0]!,teamId:'off'}]};store.bind(s,server,'member:one');
+    const ws=['x','y','protected'].map(id=>({id,title:id,path:join(dir,...(id==='protected'?['workspaces',id]:[id])),sessionIds:[]}));
+    expect(store.read(s,ws).remote).toMatchObject({mode:want,workspaceIds:selected});
+    expect(store.filter(s).teams).toEqual(snap.teams); const saved=await readFile(file,'utf8');expect(saved).not.toBe(JSON.stringify(old));
+    const restart=new LocalAccess(path);await restart.load();restart.bind(s,server,'member:one');expect(restart.read(s,ws)).toEqual(store.read(s,ws));expect(await readFile(file,'utf8')).toBe(saved);
+    const others={teams:snap.teams};restart.bind(others,server,'member:two');expect(restart.read(others,ws).remote!.mode).toBe('all');expect(restart.read(s,ws).remote!.mode).toBe(want);
+    if(mode==='all'){const zero={teams:[]};restart.bind(zero,server,'member:one');expect([...restart.policy(zero,ws.slice(0,2))!.allowed]).toEqual(['x','y']);}
+  });
+  it('preserves selected IDs through an empty startup registry, never opening managed directories',async()=>{
+    const file=path.replace('.json','.local-access.json');await writeFile(file,JSON.stringify({[oldKey('one','a')]:oldRow(true,'selected',['late','protected'])}));
+    const store=new LocalAccess(path);await store.load();store.bind(snap,server,'member:one');expect([...store.policy(snap,[])!.allowed]).toEqual([]);
+    const restart=new LocalAccess(path);await restart.load();restart.bind(snap,server,'member:one');
+    const ws=['late','protected'].map(id=>({id,path:join(dir,...(id==='protected'?['workspaces',id]:[id])),title:id,sessionIds:[]}));
+    expect([...restart.policy(snap,ws)!.allowed]).toEqual(['late']);expect(restart.read(snap,ws).remote).toMatchObject({mode:'selected',workspaceIds:['late']});
+  });
+  it('upgrades an empty old file immediately without guessing an owner',async()=>{
+    const file=path.replace('.json','.local-access.json');await writeFile(file,'{}');await new LocalAccess(path).load();
+    expect(JSON.parse(await readFile(file,'utf8'))).toEqual({version:1,owners:{},teams:{},pending:{}});
+  });
+  it.each([true,false])('claims late memberships, but never expands an explicit owner decision (%s)',async(explicit)=>{
+    const file=path.replace('.json','.local-access.json');await writeFile(file,JSON.stringify({[oldKey('one','a')]:oldRow(true,'selected',['obsolete']),[oldKey('one','b')]:oldRow(true,'all')}));
+    const a=new LocalAccess(path);await a.load();const first={teams:[snap.teams[0]!]};a.bind(first,server,'member:one');
+    expect(a.read(first,[]).remote!.mode).toBe('selected');if(explicit)await a.set(first,[],{mode:'team',workspaceIds:[]});
+    const second=new LocalAccess(path);await second.load();second.bind(snap,server,'member:one');expect(second.read(snap,[]).remote!.mode).toBe(explicit?'team':'all');
+  });
+  it.each(['{',JSON.stringify({bad:oldRow(true,'all')}),JSON.stringify({version:1,teams:{},owners:{}})])('never replaces malformed persisted access on a subsequent request',async(raw)=>{
+    const file=path.replace('.json','.local-access.json');await writeFile(file,raw);const a=new LocalAccess(path);await expect(a.load()).rejects.toThrow();
+    a.bind(snap,server,'member:one');await expect(a.set(snap,[],{mode:'all',workspaceIds:[]})).rejects.toThrow();expect(a.policy(snap,[])?.allowed.size).toBe(0);expect(await readFile(file,'utf8')).toBe(raw);
+  });
+
 });

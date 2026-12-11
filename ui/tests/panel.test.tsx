@@ -1382,23 +1382,50 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
-test('team access saves the chosen workspace only on confirmation and disables a team independently', async () => {
-  const team = { id: 'a', name: 'Alpha', enabled: true, mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
-  vi.mocked(api.readAccess).mockResolvedValue({teams:[team]});
-  vi.mocked(api.setAccess).mockImplementation(async change => ({teams:[{...team,...change}]}));
+test('the device saves one workspace scope for both teams and their switches remain independent', async () => {
+  const teams = [{ id: 'a', name: 'Alpha', enabled: true }, { id: 'b', name: 'Beta', enabled: true }];
+  const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
+  let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
+  vi.mocked(api.readAccess).mockResolvedValue(data);
+  vi.mocked(api.setAccess).mockImplementation(async change => data = 'teamId' in change
+    ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
+    : {...data, remote:{...remote,...change}});
   await mount(); await settings('团队访问');
-  const scope = [...document.querySelectorAll('select')].find(s => s.labels?.[0]?.textContent?.includes('网页和手机可访问的工作区'))!;
-  await act(async () => { scope.value = 'selected'; scope.dispatchEvent(new Event('change', {bubbles:true})); });
-  const check = (text: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(i => i.labels?.[0]?.textContent?.includes(text))!;
-  await act(async () => check('Design').click());
+  const scope = () => [...document.querySelectorAll<HTMLSelectElement>('select[aria-label="网页和手机可访问的工作区"]')];
+  expect(scope()).toHaveLength(1);
+  expect([...scope()[0].options].map(o => o.value)).toEqual(['team','selected','all']);
+  expect(scope()[0].value).toBe('team');
+  const choose = async (mode:string) => act(async () => { scope()[0].value = mode; scope()[0].dispatchEvent(new Event('change', {bubbles:true})); });
+  await choose('selected');
+  const checks = (text: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].filter(i => i.labels?.[0]?.textContent?.includes(text));
+  await act(async () => checks('Design')[0].click());
   expect(api.setAccess).not.toHaveBeenCalled();
   await click('保存工作区范围');
-  expect(api.setAccess).toHaveBeenCalledWith({teamId:'a',mode:'selected',workspaceIds:['w']});
-  expect(check('Design').checked).toBe(true);
-  await act(async () => check('在这台 DSH 使用此团队').click());
+  expect(api.setAccess).toHaveBeenCalledWith({mode:'selected',workspaceIds:['w']});
+  await act(async () => checks('在这台 DSH 使用此团队')[0].click());
   expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled:false});
-  expect(check('在这台 DSH 使用此团队').checked).toBe(false);
-  expect(check('Design')).toBeUndefined();
+  expect(checks('在这台 DSH 使用此团队').map(i => i.checked)).toEqual([false,true]);
+  expect(checks('Design')[0].checked).toBe(true);
+  await choose('all'); await click('保存工作区范围');
+  expect(api.setAccess).toHaveBeenLastCalledWith({mode:'all',workspaceIds:[]});
+  expect(checks('Design')).toHaveLength(0);
+});
+test('no remote controls are offered without a verified personal account', async () => {
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a', name:'Alpha', enabled:true}], remote:null});
+  await mount(); await settings('团队访问');
+  expect(document.body.textContent).not.toContain('网页和手机可访问的工作区');
+  expect(document.body.textContent).not.toContain('保存工作区范围');
+  const teamSwitch = [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(i => i.labels?.[0]?.textContent?.includes('在这台 DSH 使用此团队'))!;
+  expect(teamSwitch.disabled).toBe(true);
+  await act(async () => teamSwitch.click());
+  expect(api.setAccess).not.toHaveBeenCalled();
+});
+test('a personal account with no teams can still configure its computer-wide scope', async () => {
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[], remote:{mode:'selected', workspaceIds:[], workspaces:[]}});
+  await mount(); await settings('团队访问');
+  expect(document.body.textContent).toContain('此账号尚未加入团队');
+  expect(document.body.textContent).toContain('没有其他可开放的工作区');
+  expect(document.querySelector('select[aria-label="网页和手机可访问的工作区"]')).not.toBeNull();
 });
 
 test('dismissing a knowledge recovery notice acknowledges only the displayed batch', async () => {

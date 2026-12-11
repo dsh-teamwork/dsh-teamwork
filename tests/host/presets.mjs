@@ -68,7 +68,11 @@ export function apply(ctx) {
       assert.equal(await use(personal,'m1'),'error'); assert.equal(await use(agent,'beta-model'),'error'); assert.equal(await use(betaAgent,'m1'),'error'); assert.equal(await use(betaAgent,'beta-model'),'success');
       const panel=await panelClient(ctx), edit=()=>panel('team-api',{method:'PATCH',path:'teams/host-smoke/knowledge/documents/example',body:{title:'Person edit'}});
       const editResponse=await edit(); assert.equal(editResponse.status,200); assert.equal((await editResponse.json()).status,200);
+      const widened=await panel('set-access',{mode:'all',workspaceIds:[]}); assert.equal(widened.status,200);
+      const before=await widened.json(); assert.equal(before.remote.mode,'all'); assert.equal(before.teams.length,2);
+      assert.ok(before.teams.every(t=>!('mode' in t)),'the remote scope is not repeated per team');
       const disabled=await panel('set-access',{teamId:'host-smoke',enabled:false});assert.equal(disabled.status,200);
+      const after=await disabled.json(); assert.equal(after.remote.mode,'all'); assert.equal(after.teams.find(t=>t.id==='host-smoke').enabled,false);
       assert.equal(await use(agent,'m1'),'error','old team session cannot reuse a disabled model'); assert.equal((await edit()).status,400,'person panel also obeys team switch'); assert.equal(await use(betaAgent,'beta-model'),'success');
       await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','old preset remains usable until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
     } catch(error) {await reportResult({passed:false,error:String(error),stack:error.stack});}

@@ -14,16 +14,18 @@ export declare class LocalAccess {
     private signals;
     private owners;
     private data;
-    private queue;
+    private damaged;
     private views;
     constructor(cachePath: string);
     private get path();
     load(): Promise<void>;
+    private persist;
     bind(snapshot: Snapshot, server: string, account: string, onlineComputer?: boolean): void;
     private key;
     signal(s: Snapshot, id: string): AbortSignal;
     invalidate(s: Snapshot): void;
-    private get;
+    private enabled;
+    private choice;
     filter(s: Snapshot): Snapshot;
     workspacePath(s: Snapshot | undefined, id: string): string | undefined;
     /** An unowned or legacy managed directory must never become an extra grant. */
@@ -33,7 +35,7 @@ export declare class LocalAccess {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];
     } | undefined;
-    read(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): PanelAccess;
+    read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess;
     set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<void>;
 }
 export {};

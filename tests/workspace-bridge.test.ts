@@ -11,7 +11,7 @@ describe('local workspace grants', () => {
   it('defaults to team workspaces and never grants a disabled team through all or selection', () => {
     expect([...base().allowed]).toEqual(['a']);
     for (const choice of [{ mode:'all' } as const, { mode:'selected', workspaceIds:['b','personal'] } as const]) {
-      expect([...remoteWorkspacePolicy(workspaces,[{...teams[0]!,choice},teams[1]!]).allowed]).toEqual(['a','personal']);
+      expect([...remoteWorkspacePolicy(workspaces,teams,choice).allowed]).toEqual(['a','personal']);
     }
     expect([...remoteWorkspacePolicy(workspaces,[]).allowed]).toEqual([]);
     expect(nativeWebAvailable(true,true)).toBe(false);

@@ -313,7 +313,7 @@ test('native Web is off by default, refused while it cannot work, kept across a 
     };
     await apply(ctx, { apiEndpoint: 'http://localhost:3800', cachePath, autoSync: false });
     const call = (route: string, body: unknown) => routes.get(`/api/teamwork/${route}`)!.fetch(new Request(`http://localhost/api/teamwork/${route}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost' }, body: JSON.stringify(body),
     }));
     const state = async (): Promise<PanelState> => (await call('state', {})).json();
     return { call, state, services, stop: async () => { for (const dispose of cleanup.reverse()) await dispose(); } };
@@ -327,6 +327,8 @@ test('native Web is off by default, refused while it cannot work, kept across a 
     await dsh.stop();
 
     dsh = await boot(true);
+    expect((await dsh.call('native-web', { enabled: true })).status).toBe(400);
+    expect((await dsh.call('set-access', { mode: 'all', workspaceIds: [] })).status).toBe(200);
     expect((await dsh.state()).nativeWeb).toEqual({ enabled: false, active: { tunnels: 0 } });
     expect((await dsh.call('native-web', { enabled: true })).status).toBe(200);
     expect((await dsh.state()).nativeWeb).toEqual({ enabled: true, active: { tunnels: 0 } });
