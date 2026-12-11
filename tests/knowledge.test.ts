@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
+import { KnowledgeWrites } from '../src/knowledge-storage.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePaths, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
 import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
 import { LocalAccess } from '../src/local-access.js';
@@ -272,6 +273,88 @@ test('local team closure stops downloads and revokes restored knowledge offline 
     expect(restart.count()).toBe(0); expect(restart.status().spaces).toEqual([]); expect(s.request.mock.calls.length).toBe(calls);
     await expect(stat(join(knowledge.root,'Other'))).rejects.toMatchObject({code:'ENOENT'}); expect(await readFile(personal,'utf8')).toBe('mine');
   } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('unbound upgrade holds documents and attachments outside the previously shared path until their current manifest is verified', async () => {
+  const s = server(() => manifest([{id:'d1',title:'Notes',version:1, attachments:[listed('a.txt','abc')]}]));
+  s.texts.set('d1',['old copy']); s.files.set('d1/a.txt','abc');
+  const {dir,client}=await signedIn(s.request,['t1']);
+  try {
+    const knowledge=new KnowledgeSync(client); await knowledge.restore(); await knowledge.sync();
+    const entry=knowledge.find('d1')!, doc=join(knowledge.root,entry.path), attachment=knowledge.attachment('d1','a.txt')!.path;
+    const personal=join(knowledge.root,'personal.md');await writeFile(personal,'mine');
+    const cache=join(dir,'cache.json'), verified=await readFile(cache,'utf8');
+    await writeFile(cache, JSON.stringify({teams:JSON.parse(verified).teams}));
+    const offline=new TeamworkClient(client.endpoint,cache,s.request,new LocalAccess(cache));await offline.restore();
+    const pending=new KnowledgeSync(offline);const calls=s.request.mock.calls.length;await pending.restore();await pending.sync();
+    expect(s.request.mock.calls.length).toBe(calls);expect(pending.status()).toEqual({documents:0,spaces:[]});
+    expect(pending.find('d1')).toBeUndefined();expect(pending.teams()).toEqual([]);expect(pending.attachment('d1','a.txt')).toBeUndefined();
+    expect(await pending.read('t1','d1')).toBeUndefined();expect(await pending.search('t1','old')).toEqual([]);
+    for(const path of [doc,attachment])await expect(stat(path)).rejects.toMatchObject({code:'ENOENT'});
+    const held=offline.knowledgeStatePath+'.unverified'; const contents=await Promise.all((await readdir(held)).map(name=>readFile(join(held,name),'utf8')));
+    expect(contents).toContain('abc'); expect(contents.some(x=>x.includes('old copy'))).toBe(true);expect(await readFile(personal,'utf8')).toBe('mine');
+    await writeFile(cache,verified); const online=new TeamworkClient(client.endpoint,cache,s.request,new LocalAccess(cache)); await online.restore();
+    const restored=new KnowledgeSync(online); await restored.restore(); expect(restored.teams()).toEqual([]);expect(restored.status().spaces).toEqual([]);
+    s.texts.set('d1',['authorized copy']); await restored.sync(); expect((await restored.read('t1','d1'))?.text).toBe('authorized copy');
+    await expect(stat(held)).rejects.toMatchObject({code:'ENOENT'});await online.logout();expect(await readFile(personal,'utf8')).toBe('mine');
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test('restarts after placement without state: cleans only the original staged inode, never a personal replacement or an unrelated temporary', async()=>{
+  const s=server(()=>manifest([{id:'d1',title:'Notes',version:1}]));s.texts.set('d1',['complete']);
+  const {dir,client}=await signedIn(s.request);
+  try{
+    const root=client.knowledgePath, writes=new KnowledgeWrites(root,client.knowledgeStatePath), target='Core/Handbook/Notes.md';
+    const stage=await writes.stage(target);await writeFile(stage,'partial');await writes.place(stage,target);
+    const other=await writes.stage('replaced.txt');await writeFile(other,'owned');await writes.place(other,'replaced.txt');
+    await rm(join(root,'replaced.txt'));await writeFile(join(root,'replaced.txt'),'personal replacement');
+    await writeFile(join(root,'.write-personal'),'personal temp');
+    const restart=new KnowledgeSync(client);await restart.restore();await restart.sync();expect((await restart.read('t1','d1'))?.text).toBe('complete');
+    await expect(stat(stage)).rejects.toMatchObject({code:'ENOENT'});await client.logout();
+    expect(await readFile(join(root,'replaced.txt'),'utf8')).toBe('personal replacement');expect(await readFile(join(root,'.write-personal'),'utf8')).toBe('personal temp');
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a committed offline document survives interruption between the index commit and temporary cleanup',async()=>{
+  const s=server(()=>manifest([{id:'d1',title:'Offline',version:1}]));s.texts.set('d1',['committed']);
+  const {dir,client}=await signedIn(s.request,['t1']);
+  try{const k=new KnowledgeSync(client);await k.restore(); const finish=KnowledgeWrites.prototype.finish;
+    const interrupted=vi.spyOn(KnowledgeWrites.prototype,'finish').mockImplementation(async function(this:KnowledgeWrites, rollback, ids){
+      if(rollback)await finish.call(this,rollback,ids);
+    });
+    try{await k.sync();}finally{interrupted.mockRestore();}
+    const calls=s.request.mock.calls.length;const offline=new KnowledgeSync(client);await offline.restore();
+    expect(await offline.read('t1','d1')).toEqual({version:1,text:'committed'});expect(s.request.mock.calls.length).toBe(calls);
+    await expect(stat(client.knowledgeStatePath+'.writes')).rejects.toMatchObject({code:'ENOENT'});
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a symlink replacing an indexed document or attachment never exposes the target through the copy',async()=>{
+  const s=server(()=>manifest([{id:'d1',title:'Notes',version:1, attachments:[listed('a.txt','abc')]}]));s.texts.set('d1',['hello']);s.files.set('d1/a.txt','abc');
+  const {dir,client}=await signedIn(s.request);
+  try{const k=new KnowledgeSync(client);await k.restore();await k.sync();const outside=join(dir,'outside');await writeFile(outside,withFrontMatter('d1',1,'private'));
+    const doc=join(k.root,k.find('d1')!.path),att=k.attachment('d1','a.txt')!.path;
+    await rm(att);await symlink(outside,att);expect(k.attachment('d1','a.txt')).toBeUndefined();
+    await rm(doc);await symlink(outside,doc);expect(k.find('d1')).toBeUndefined();expect(await k.search('t1','private')).toEqual([]);expect(await k.read('t1','d1')).toBeUndefined();
+    await client.logout();expect(await readFile(outside,'utf8')).toContain('private');
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('signing out during a fetch aborts it and removes only the recorded copy',async()=>{
+  let version=1;
+  const s=server(()=>manifest([{id:'d1',title:'Logout',version}]));s.texts.set('d1',['one','two']);
+  let start!:()=>void;const active=new Promise<void>(resolve=>{start=resolve;});
+  const transport:typeof fetch=async(input,init)=>{
+    const url=new URL(String(input));if(url.searchParams.get('version')==='2'){
+      start();return new Promise<Response>((_,reject)=>init!.signal!.addEventListener('abort',()=>reject(new Error('cancelled')),{once:true}));
+    }return s.request(url,init);
+  };
+  const {dir,client}=await signedIn(transport,['t1']);
+  try{const k=new KnowledgeSync(client);await k.restore();await k.sync();const doc=join(k.root,k.find('d1')!.path);
+    const personal=join(k.root,'personal-folder');await mkdir(personal);await writeFile(join(personal,'notes'),'mine');
+    version=2;const running=k.sync().catch(()=>{});await active;await client.logout();await running;
+    await expect(stat(doc)).rejects.toMatchObject({code:'ENOENT'});expect(await readFile(join(personal,'notes'),'utf8')).toBe('mine');
+  }finally{await rm(dir,{recursive:true,force:true});}
 });
 
 test('a manifest collision with a personal file never overwrites or deletes it', async () => {

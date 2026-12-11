@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
 import { api, setRequestLocale } from '../../src/web/api.js';
+import { AccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
 import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
@@ -35,6 +36,18 @@ let root: ReturnType<typeof createRoot>;
 let scenario = 0;
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
+test('only the local web panel edits access; the packaged desktop window explains its limitation without reading the API', async () => {
+  for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/']) expect(accessSurface(url)).toBe('hidden');
+  expect(accessSurface('http://[::1]:6000/')).toBe('local');
+  vi.stubGlobal('location', new URL('dsh-app://app/'));
+  try {
+    const elem = document.createElement('div'); root = createRoot(elem);
+    await act(async () => root.render(<AccessSettings run={vi.fn()} />));
+    expect(elem.textContent).toMatch(/desktop window|桌面窗口/i);
+    expect(elem.querySelector('button,input,select')).toBeNull();
+    expect(api.readAccess).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkPanel host={host} />); });

@@ -643,7 +643,7 @@ export class TeamworkClient {
         if (epoch !== this.epoch) throw Error('Session changed during synchronization');
         identity = {server,credential,account};
       }
-      this.localAccess.bind(next, server, identity.account);
+      this.localAccess.bind(next, server, identity.account, this.provided === this.token);
     }
     await mkdir(dirname(this.cachePath), { recursive: true, mode: 0o700 });
     const temporary = `${this.cachePath}.${randomBytes(8).toString('hex')}.tmp`;
@@ -765,8 +765,8 @@ export class TeamworkClient {
   async clear() {
     this.snapshot = undefined;
     await rm(this.cachePath, { force: true });
-    await rm(this.knowledgePath, { recursive: true, force: true });
-    await rm(this.knowledgeStatePath, { force: true });
+    const { clearKnowledgeCopy } = await import('./knowledge-sync.js');
+    await clearKnowledgeCopy(this.knowledgePath, this.knowledgeStatePath);
   }
   logout() { this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
   /** Forgets the token here and revokes it at the server that issued it, so a copy of it opens nothing either. */

@@ -1,3 +1,4 @@
+import { nativeWebAvailable } from './workspace-access.js';
 import { validTeamPreset, visibleProvider } from './session-access.js';
 import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
@@ -56,7 +57,7 @@ import { listenForCode, type LoginCallback } from './login-callback.js';
 import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
+import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
 import { panelLocale, say, speaking } from './messages.js';
 import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
@@ -428,8 +429,9 @@ export async function apply(ctx: Context, config: Config) {
   // The owner's native Web switch (src/web-relay.ts), and what keeps it from working while on.
   const nativeWeb = NativeWebSwitch.beside(config.cachePath);
   const webTunnels = new WebTunnels();
+  const workspacePermitsNativeWeb = () => nativeWebAvailable(true, remoteWorkspaceAccess() !== undefined);
   const nativeWebBlocked = async (): Promise<'workspace' | 'pin' | 'web' | undefined> =>
-    await pins.enabled() ? 'pin' : !launchUrl ? 'web' : remoteWorkspaceAccess() !== undefined ? 'workspace' : undefined;
+    await pins.enabled() ? 'pin' : !launchUrl ? 'web' : !workspacePermitsNativeWeb() ? 'workspace' : undefined;
   /**
    * Where a session may be started from a phone or the console: the directory DSH was started in, then DSH's own
    * workspaces. A new device with no session yet has no other way to name one.
@@ -472,12 +474,13 @@ export async function apply(ctx: Context, config: Config) {
     for (const team of client.current()?.teams ?? []) {
       const own = localAccess.workspacePath(client.rawCurrent(), team.teamId);
       const saved = defaults[team.teamId];
-      if (saved && paths.has(saved)) preferred[team.teamId] = saved;
-      else if (own && paths.has(own)) preferred[team.teamId] = own;
+      const registered = (saved && [...paths].find(path => sameWorkspace(path, saved))) || (own && [...paths].find(path => sameWorkspace(path, own)));
+      if (registered) preferred[team.teamId] = registered;
     }
     return { directories: [...paths], teamDirectories: preferred };
   };
   const bridge = new WorkspaceBridge({
+    sessionEvents: id => sessionAgent(id)?.session.snapshotEvents(),
     remoteWorkspaces: remoteWorkspaceAccess,
     modelTeam: id => { const agent = sessionAgent(id); return agent && activePreset(agent)?.teamId; },
     launchUrl: () => launchUrl?.(),
@@ -661,7 +664,7 @@ export async function apply(ctx: Context, config: Config) {
     onWebDial: (url, id, signal) => {
       void (async () => {
         const launch = launchUrl?.();
-        if (launch && await nativeWeb.on() && !await nativeWebBlocked() && remoteWorkspaceAccess() === undefined) await connectWebRelay(launch, url, id, signal, webTunnels);
+        if (launch && await nativeWeb.on() && !await nativeWebBlocked() && workspacePermitsNativeWeb()) await connectWebRelay(launch, url, id, signal, webTunnels);
       })().catch(() => ctx.logger.debug('desktop web relay connection failed'));
     },
     onStatus: (status) => {

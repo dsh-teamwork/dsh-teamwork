@@ -93,6 +93,19 @@ describe('panel routes', () => {
     expect((await send('http://localhost:7000')).status).toBe(403);
     expect((await send('https://example.org')).status).toBe(403);
   });
+  it('requires an exact loopback HTTP(S) origin without a webServer; the desktop proxy strips Origin', async () => {
+    const routes = panelRoutes(ops, { say, speak: answer => answer() }, () => null);
+    for (const route of routes.filter(r => /\/(set-)?access$/.test(r.path))) {
+      const send = (base: string, origin?: string) => route.fetch(new Request(base + route.path, { method: 'POST', headers: {
+        ...(origin ? {origin} : {}), 'content-type':'application/json', 'x-forwarded-host':'localhost:6000'
+      }, body: JSON.stringify({teamId:'a',enabled:true}) }));
+      expect((await send('http://localhost:6000', 'http://localhost:6000')).status).toBe(200);
+      for (const [base, origin] of [ ['http://localhost:6000',undefined], ['http://localhost:6000','dsh-app://app'],
+        ['http://localhost:6000','http://127.0.0.1:6000'], ['http://localhost:6000','http://localhost:7000'],
+        ['http://dsh.internal','http://localhost:6000'], ['https://remote.example','https://remote.example'],
+        ['ftp://localhost','ftp://localhost'] ] as const) expect((await send(base, origin)).status).toBe(403);
+    }
+  });
   it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
     const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));
     calls.length = 0;

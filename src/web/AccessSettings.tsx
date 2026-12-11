@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Button, DetailSection } from '@dsh-teamwork/ui';
-import type { PanelAccess, PanelAccessChange, PanelAccessMode } from '../panel.js';
+import { localPanelOrigin, type PanelAccess, type PanelAccessChange, type PanelAccessMode } from '../panel.js';
 import { api } from './api.js';
 import { useT } from './messages.js';
 
-export const localAccessPanel = () => typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+export function accessSurface(href: string | undefined = typeof location !== 'undefined' ? location.href : undefined) {
+  if (!href) return 'hidden';
+  const page = new URL(href);
+  if (localPanelOrigin(page)) return 'local';
+  return page.protocol === 'dsh-app:' && page.host === 'app' && !page.username && !page.password ? 'desktop' : 'hidden';
+}
+export const localAccessPanel = () => accessSurface() !== 'hidden';
 type Team = PanelAccess['teams'][number];
 type Run = (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
 export function AccessSettings({ run }: { run: Run }) {
+  const t = useT();
+  const surface = accessSurface();
+  if (surface === 'desktop') return <p>{t('access.desktop')}</p>;
+  return surface === 'local' ? <LocalSettings run={run} /> : null;
+}
+function LocalSettings({ run }: { run: Run }) {
   const t = useT();
   const [data, setData] = useState<PanelAccess>(), [error, setError] = useState(false), [attempt, retry] = useState(0), [busy, lock] = useState(false);
   useEffect(() => { let active = true; setError(false); api.readAccess().then(result => { if (active) setData(result); }, () => { if (active) setError(true); }); return () => { active = false; }; }, [attempt]);

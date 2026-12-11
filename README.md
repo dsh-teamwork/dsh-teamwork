@@ -104,6 +104,8 @@ converted without dropping custom plugin behavior.
 
 In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
 
+Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added.
+
 DSH’s native model menu remains shared: selecting another team’s model does not grant permission to run it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
 
 ## Install

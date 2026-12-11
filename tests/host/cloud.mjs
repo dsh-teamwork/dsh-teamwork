@@ -19,7 +19,7 @@ export function apply(ctx) {
       await ctx.agents.create({ sessionId: 'keyless-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD }, agentOptions: { provider: 'deepseek-official', model: 'deepseek-flash' } });
       const keyless = ctx.agents.get('keyless-' + process.pid);
       assert.notEqual(keyless.model.current()?.provider,'teamwork-platform-host-smoke');
-      await automationTasks(ctx);
+      await automationTasks(ctx,snapshot);
       await reportResult({ passed: true, checks: ['personal cloud sessions never borrow team models', 'remote creation and old session denied outside team workspace',
         'scoped schedule operations and revocation of files, old sessions and task history'] });
     } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
@@ -28,7 +28,7 @@ export function apply(ctx) {
 }
 
 /** Drives DSH's Schedule through `POST /api/teamwork/bridge`, as a cloud computer's server does, behind DSH's own sign-in. */
-async function automationTasks(ctx) {
+async function automationTasks(ctx,snapshot) {
   const origin = ctx.webServer.getOrigin();
   const token = new URL(launchUrl(ctx, ctx.webServer)).searchParams.get('token');
   const entered = await fetch(`${origin}/connect?token=${encodeURIComponent(token)}`, { redirect: 'manual' });
@@ -52,12 +52,13 @@ async function automationTasks(ctx) {
   const paused=value(await call('schedule/edit',{id:created.id,action:'update',patch:{active:false},expectedUpdatedAt:created.updatedAt}));
   assert.equal(paused.status,'paused');
   assert.deepEqual(value(await call('schedule/history',{id:created.id,limit:10})).records,[]);
-  assert.equal((await panel('set-access',{teamId:'host-smoke',enabled:false})).status,200);
+  assert.equal((await panel('set-access',{teamId:'host-smoke',mode:'all',workspaceIds:[]})).status,400);
+  await syncTeams(ctx,[],{computer:true});
   assert.equal((await call('session/state',{sessionId})).status,403);
   assert.equal((await call('teamwork/listFiles',{sessionId,path:'.'})).status,403);
   assert.ok(!value(await call('schedule/catalog')).some(t=>t.id===created.id));
   assert.equal((await call('schedule/history',{id:created.id,limit:10})).status,403);
-  assert.equal((await panel('set-access',{teamId:'host-smoke',enabled:true})).status,200);
+  await syncTeams(ctx,[snapshot],{computer:true});
   assert.equal(value(await call('schedule/edit',{id:created.id,action:'delete'})).deleted,true);
   // DSH's other Schedule methods stay off the list.
   assert.equal((await call('schedule/list')).status, 403);

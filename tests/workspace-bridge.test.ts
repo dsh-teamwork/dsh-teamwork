@@ -27,6 +27,30 @@ describe('local workspace grants', () => {
     for (const endpoint of ['workspace/follow','$events','session/follow']) bridge.handle({t:'mux',pairingId:'p',body:{type:'open',streamId:endpoint,endpoint,payload:call({sessionId:'s-b'})}});
     expect(sent).toHaveLength(3);
   });
+  it('reads only a matching durable attachment in the admitted session, including on a cache hit', async () => {
+    const file = {kind:'file', attachmentId:'sha256:one', name:'one.txt', bytes:1};
+    const img = {kind:'image', attachmentId:'sha256:img', name:'', bytes:1, width:1,height:1,mediaType:'image/png'};
+    const {kind, ...ref}=file, {kind:imageKind,name:_name,...imageRef}=img;
+    const reads: string[]=[];
+    const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',
+      sessionEvents: id=> id==='s-a' ? [{type:'user/message',data:{content:[{type:kind,attachment:ref},{type:imageKind,attachment:imageRef}]}}] : [],
+      session:{fileRoot:async()=>'/a', selectPermission:async()=>({}), accepted:()=>false, configuration:async()=>({}), selectModel:async()=>({}), check:async()=>{}},
+      attachments:{readFileStream:async function*(r){reads.push(r.attachmentId);yield new Uint8Array([65]);},readImage:async r=>{reads.push(r.attachmentId);return {ref:r,data:new Uint8Array([42])};}},
+      request:async url=>String(url).includes('/connect?')?new Response(null,{headers:{'set-cookie':'dsh=test'}}):Response.json({result:{ok:true,value:{}}})});
+    const read=(sessionId:string,attachment:unknown)=>bridge.answer('p','read','teamwork/readAttachment',call({sessionId,attachment,offset:0}));
+    expect((await read('s-a',file)).body).toMatchObject({result:{ok:true,value:{data:'QQ=='}}});
+    expect((await read('s-b',file)).status).toBe(403);
+    expect((await read('s-a',{...file,attachmentId:'other'})).body).toMatchObject({result:{ok:false}});
+    expect((await read('s-a',{...file,name:'different'})).body).toMatchObject({result:{ok:false}});
+    expect((await read('s-a',img)).body).toMatchObject({result:{ok:true,value:{data:'Kg=='}}});
+    expect(reads).toEqual([file.attachmentId,img.attachmentId]);
+  });
+  it('never dispatches an ID-only run under a workspace grant, even with a claimed revision or allowed target', async () => {
+    const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=>{throw Error('must not dispatch');}});
+    for(const req of [{id:'visible'},{id:'visible',expectedUpdatedAt:'today',target:{kind:'session',sessionId:'s-a'}}]) {
+      expect((await bridge.answer('p','run','schedule/run',call(req))).status).toBe(403);
+    }
+  });
   it('keeps global remote operations for an explicitly personal host', async () => {
     const forwarded: string[] = [];
     const bridge = new WorkspaceBridge({ remoteWorkspaces:()=>undefined, send:()=>{}, launchUrl:()=> 'http://127.0.0.1:3080/?token=test',
@@ -35,7 +59,8 @@ describe('local workspace grants', () => {
         forwarded.push(String(url)); return Response.json({result:{ok:true,value:{}}});
       } });
     expect((await bridge.answer('p','one','schedule/catalog',{})).status).toBe(200);
-    expect(forwarded).toEqual(['http://127.0.0.1:3080/api/schedule/catalog']);
+    expect((await bridge.answer('p','run','schedule/run',call({id:'task'}))).status).toBe(200);
+    expect(forwarded).toEqual(['http://127.0.0.1:3080/api/schedule/catalog','http://127.0.0.1:3080/api/schedule/run']);
   });
   it('filters session lists returned through cloud and relay and normalizes creation to the admitted ID', async () => {
     const forwarded: unknown[] = [];

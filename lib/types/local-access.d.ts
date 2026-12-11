@@ -9,6 +9,7 @@ type Workspace = {
 /** Persistent grants are namespaced by the verified principal, not by a display name or a login token. */
 export declare class LocalAccess {
     readonly cachePath: string;
+    private confirmed;
     private managed;
     private signals;
     private owners;
@@ -18,7 +19,7 @@ export declare class LocalAccess {
     constructor(cachePath: string);
     private get path();
     load(): Promise<void>;
-    bind(snapshot: Snapshot, server: string, account: string): void;
+    bind(snapshot: Snapshot, server: string, account: string, onlineComputer?: boolean): void;
     private key;
     signal(s: Snapshot, id: string): AbortSignal;
     private get;

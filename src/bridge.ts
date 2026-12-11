@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 /**
  * The phone's side of this DSH (the server's
  * `docs/tech/relay.md`, "The allow-list"). The relay hands this
@@ -151,6 +152,8 @@ export interface BridgeOptions {
   session?: PhoneSessionOps;
   /** DSH's own attachment store, absent on a host too old to provide it. */
   attachments?: AttachmentStoreReader;
+  /** Host-owned events of this exact root session, after the host has admitted the read. */
+  sessionEvents?: (sessionId: string) => readonly { type: string; data: unknown }[] | undefined;
   /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
   marks?: () => SessionMarks | undefined;
   /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -330,7 +333,16 @@ export class Bridge {
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
         if (frame.method === 'teamwork/readAttachment') {
           if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
-          const value = await this.attachments.read(input.data.attachment!, input.data.offset!).catch((error: unknown) => {
+          const claimed = input.data.attachment!;
+          const events = this.options.sessionEvents?.(input.data.sessionId!);
+          const owned = events?.some(event => {
+            if (event.type !== 'user/message') return false;
+            const blocks = (event.data as { content?: unknown } | null)?.content;
+            return Array.isArray(blocks) && blocks.some(block => block?.type === claimed.kind && block.attachment &&
+              isDeepStrictEqual({ ...block.attachment, kind: block.type, name: block.attachment.name ?? '' }, claimed));
+          });
+          if (!owned) throw new PhoneSessionError('not_found');
+          const value = await this.attachments.read(claimed, input.data.offset!).catch((error: unknown) => {
             throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found');
           });
           return answer(200, { result: { ok: true, value } });

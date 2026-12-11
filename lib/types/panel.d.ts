@@ -11,6 +11,8 @@
 import type { PluginState } from './plugin-status.js';
 import { type Locale } from './locale.js';
 export type { PluginState };
+/** Only a loopback HTTP(S) origin can identify a local settings page. */
+export declare function localPanelOrigin(url: URL): boolean;
 export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
 export interface PanelPlugin {
     id: string;

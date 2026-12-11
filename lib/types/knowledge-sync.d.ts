@@ -97,7 +97,7 @@ export declare class KnowledgeSync {
     private revision;
     private flight?;
     private repeat;
-    private pending;
+    private held;
     private downloading?;
     private enqueue;
     private allowed;
@@ -109,11 +109,10 @@ export declare class KnowledgeSync {
     private load;
     /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
     private ours;
+    private writes;
     private current;
     /** Stop in-flight downloads before waiting for earlier writes. Revocation never needs the platform. */
     restrictAccess(): Promise<void>;
-    /** Remove only recorded files, and only their now-empty parent folders. */
-    private sweep;
     /** How the copy stands for the signed-in account. */
     status(): KnowledgeStatus;
     /**
@@ -152,11 +151,11 @@ export declare class KnowledgeSync {
     }[];
     private readState;
     private writeState;
-    /** Puts a file written beside the tree at `path` in it, replacing what is there; read-only, as every file of the copy. */
-    private place;
     /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */
     sync(signal?: AbortSignal): Promise<void>;
     /** Brings the copy in step with the server; a failed item keeps its previous version. */
     private run;
 }
+/** Sign-out and endpoint changes never own the complete knowledge directory. */
+export declare function clearKnowledgeCopy(root: string, statePath: string): Promise<void>;
 //# sourceMappingURL=knowledge-sync.d.ts.map

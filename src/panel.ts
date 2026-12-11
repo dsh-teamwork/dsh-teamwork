@@ -13,6 +13,11 @@ import type { PluginState } from './plugin-status.js';
 import { pickLocale, type Locale } from './locale.js';
 export type { PluginState };
 
+/** Only a loopback HTTP(S) origin can identify a local settings page. */
+export function localPanelOrigin(url: URL): boolean {
+  return (url.protocol === 'http:' || url.protocol === 'https:') && ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+}
+
 export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
 
 export interface PanelPlugin {
@@ -678,13 +683,12 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
         const settings = name === 'access' || name === 'set-access';
         if (settings) {
           // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
-          const base = hostOrigin ? hostOrigin() : new URL(request.url).origin;
           let local = false;
           try {
-            const expected = new URL(base ?? ''), actual = new URL(origin ?? '');
-            const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(host);
-            local = loopback(actual.hostname) && loopback(expected.hostname) && actual.origin === origin &&
-              actual.protocol === expected.protocol && actual.port === expected.port;
+            const listener = hostOrigin?.();
+            const expected = new URL(listener ?? request.url), actual = new URL(origin ?? '');
+            local = localPanelOrigin(actual) && localPanelOrigin(expected) && actual.origin === origin &&
+              (listener ? actual.protocol === expected.protocol && actual.port === expected.port : actual.origin === expected.origin);
           } catch { /* missing or malformed origins are never local authority */ }
           if (!local) return json({ error: say('request.invalid') }, 403);
         }

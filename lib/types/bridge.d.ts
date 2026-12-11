@@ -72,6 +72,11 @@ export interface BridgeOptions {
     session?: PhoneSessionOps;
     /** DSH's own attachment store, absent on a host too old to provide it. */
     attachments?: AttachmentStoreReader;
+    /** Host-owned events of this exact root session, after the host has admitted the read. */
+    sessionEvents?: (sessionId: string) => readonly {
+        type: string;
+        data: unknown;
+    }[] | undefined;
     /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
     marks?: () => SessionMarks | undefined;
     /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
