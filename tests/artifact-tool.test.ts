@@ -42,7 +42,7 @@ test('an artifact folder is read whole, inside the workspace, and refused before
     await rm(join(cwd, 'report', 'leak.txt'));
 
     await writeFile(join(cwd, 'report', 'big.png'), Buffer.alloc(LIMITS.fileBytes + 1));
-    await expect(artifactFiles(cwd, 'html', undefined, 'report')).rejects.toThrow(/at most 5 MiB: big.png/);
+    await expect(artifactFiles(cwd, 'html', undefined, 'report')).rejects.toThrow(/at most 32 MiB: big.png/);
   } finally {
     await rm(cwd, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
