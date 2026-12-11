@@ -22,7 +22,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 /** Waits until `check` holds, so a test does not depend on how fast the file system or the event loop is. */
 const until = async (check: () => boolean) => { for (let i = 0; i < 100 && !check(); i++) await tick(5); };
 
-async function link(overrides: { status?: number; token?: string; standbyMs?: number } = {}) {
+async function link(overrides: { status?: number; token?: string; standbyMs?: number; teams?:()=>string[] } = {}) {
   FakeSocket.made = [];
   const dir = await mkdtemp(join(tmpdir(), 'relay-'));
   const statuses: RelayStatus[] = [];
@@ -30,7 +30,7 @@ async function link(overrides: { status?: number; token?: string; standbyMs?: nu
   let token: string | undefined = 'token' in overrides ? overrides.token : 'bearer-1';
   const relay = new RelayLink({
     endpoint: () => 'https://www.example.test',
-    token: () => token,
+    token: () => token, teams: overrides.teams,
     clientIdPath: relayClientIdPath(join(dir, 'cache.json')),
     name: 'laptop', dshVersion: '0.2.2-rc.1', pluginVersion: '0.18.0',
     request: (async (url: string) => { asked.push(url); const status = overrides.status ?? 200; return new Response(JSON.stringify({ url: 'wss://relay.example.test/plugin' }), { status }); }) as typeof fetch,
@@ -79,6 +79,17 @@ describe('the relay link', () => {
     relay.stop();
   });
 
+  it('announces the latest enabled memberships once per change without replacing a paired link',async()=>{
+    let ids=['b','a','b'];
+    const {relay,signOut}=await link({teams:()=>ids});relay.refresh();await until(()=>FakeSocket.made.length===1);
+    const socket=FakeSocket.made[0]!;socket.emit('open');expect(socket.sent[0]).toMatchObject({t:'hello',teams:['a','b']});
+    ids=['a'];relay.updateTeams();expect(socket.sent).toHaveLength(1);
+    socket.emit('message',{data:JSON.stringify({t:'welcome',hostId:'h'})});expect(socket.sent.at(-1)).toEqual({t:'teams',teams:['a']});
+    relay.updateTeams();ids=['b','a'];relay.updateTeams();ids=['a','b','a'];relay.updateTeams();ids=[];relay.updateTeams();relay.updateTeams();
+    expect(socket.sent.slice(1)).toEqual([{t:'teams',teams:['a']},{t:'teams',teams:['a','b']},{t:'teams',teams:[]}]);
+    signOut();ids=['different-principal'];relay.updateTeams();expect(socket.sent).toHaveLength(4);
+    expect(FakeSocket.made).toHaveLength(1);expect(socket.closedWith).toBeUndefined();relay.stop();
+  });
   it('reconnects after a dropped socket', async () => {
     const { relay } = await link();
     relay.refresh(); await until(() => FakeSocket.made.length > 0);

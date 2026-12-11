@@ -655,8 +655,7 @@ export async function apply(ctx: Context, config: Config) {
     pinRequired: () => pins.enabled(),
   });
   // Called after a local policy or membership change, not after an unchanged periodic sync.
-  const refreshRemoteAccess = () => { bridge.dropAll(); webTunnels.endAll(); relay.refresh(); };
-  // A sync changes catalogs often; disconnect only when the principal, enabled teams or workspace grants change.
+  // Revoke affected local access immediately; a changed team list does not replace the relay socket.
   let accessSignature: string | undefined;
   const reconcileAccess = () => {
     if (client.teamVerificationPending()) return;
@@ -664,12 +663,13 @@ export async function apply(ctx: Context, config: Config) {
     const signature = JSON.stringify([client.endpoint, client.sessionRevision(), client.current()?.teams.map(t=>t.teamId).sort(), policy ? [...policy.allowed].sort() : null]);
     if (signature === accessSignature) return;
     accessSignature = signature;
-    views.clear(); files.clear(); pendingInstalls.clear(); refreshRemoteAccess();
+    views.clear(); files.clear(); pendingInstalls.clear(); bridge.dropAll(); webTunnels.endAll(); relay.updateTeams();
   };
   const relay: RelayLink = new RelayLink({
     endpoint: () => client.endpoint,
     // A token from tokenFile belongs to a cloud computer, which the server reaches directly; it never opens the relay.
     token: () => !config.tokenFile && client.authenticated() ? client.platformCredential() : undefined,
+    teams: () => client.current()?.teams.map(team => team.teamId) ?? [],
     clientIdPath: relayClientIdPath(config.cachePath),
     webAvailable: async () => !config.tokenFile && await nativeWeb.on() && !await nativeWebBlocked(),
     onWebDial: (url, id, signal) => {
@@ -1152,6 +1152,7 @@ export async function apply(ctx: Context, config: Config) {
     async setAccess(change) {
       const raw=client.rawCurrent(); await localAccess.set(raw,workspaces?.list() ?? [],change);
       reconcileAccess();
+      if ('mode' in change && await nativeWeb.on()) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
       if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);

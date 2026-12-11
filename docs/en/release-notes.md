@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On consoles that filter computers by team, a personal DSH appears only for teams its owner has joined and enabled on this computer. Team switches and membership sync update the existing connection without reconnecting. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer.
+
 - Web and mobile show workspaces and presets even when no model is available. Any preset can use models from teams enabled on this computer; switching presets neither unlocks models nor changes the selected model. Cloud computers keep their existing default-model selection. This does not change team knowledge or publishing permissions. If the session cannot use its model or preset, sending reports that problem rather than saying the computer is offline.
 
 - To enable or disable a team on this computer, use the switch beside its name under **Account and server → My teams**. To change workspace access, open **Devices and remote access** and scroll below **Security**. Web and mobile now share a single workspace setting on each personal computer, saved separately for each Teamwork service and account. For accounts that belong to at least one team, upgrading preserves the effective remote workspace scope: disabled teams’ old choices are ignored; if any enabled team allowed all eligible workspaces, the new setting allows all, otherwise it keeps the combined selection. With no extra workspaces granted, only enabled teams’ workspaces are available. Disabled teams’ workspaces stay blocked, and a managed computer remains limited to its own team workspace.

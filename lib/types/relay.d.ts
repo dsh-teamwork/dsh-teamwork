@@ -79,6 +79,8 @@ export interface RelayLinkOptions {
     dshVersion?: string;
     /** This plugin's own version, as the relay records it beside the DSH version (platform ADR 0061). */
     pluginVersion?: string;
+    /** Verified memberships enabled on this computer; an unknown snapshot grants no team. */
+    teams?: () => readonly string[];
     webAvailable?: () => Promise<boolean>;
     onWebDial?: (url: URL, id: string, lifetime: AbortSignal) => void;
     request?: typeof fetch;
@@ -105,6 +107,9 @@ export declare class RelayLink {
     /** Bumped by every refresh and stop, so a late callback of an older run changes nothing. */
     private run;
     private hostId?;
+    private publishTeams?;
+    updateTeams(): void;
+    private teams;
     /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
     private refusal?;
     /**
