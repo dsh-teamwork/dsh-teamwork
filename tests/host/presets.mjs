@@ -17,9 +17,12 @@ export function apply(ctx) {
       let agent=ctx.agents.get(id);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
       let info=await execute('/teamwork info');assert.equal(info.result.kind,'success');assert.match(info.result.text,/Team code review/);assert.match(info.result.text,/Optional tool missing-optional-fixture: missing/);
+      const running=await create('running-v1',agentPreset);
+      running.session.append('turn/start',{turn:1});
+      running.session.append('turn/end',{turn:1,reason:{kind:'aborted',reason:{kind:'user'}}});
       preset.version=2; preset.name='Review v2'; preset.data.systemPrompt='new prompt'; preset.data.requiredTools=['read','write','edit','bash','glob','web_fetch']; await save();
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,1,'native session keeps its old generation');
-      assert.equal((await execute('/teamwork info')).result.kind,'error','stale preset cannot operate until reselected');
+      assert.equal((await execute('/teamwork info')).result.kind,'success','published preset updates do not interrupt existing sessions');
       assert.equal((await execute('/teamwork use review')).result.kind,'success','explicit selection may upgrade a blank session');
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,2);
       agent.session.append('turn/start',{turn:1});
@@ -43,6 +46,8 @@ export function apply(ctx) {
       // The session runs on a team model it chose itself; a preset never chose one for it.
       snapshot.configs.push({id:'m1',kind:'model',modelId:'m1', name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
       assert.equal((await execute('/teamwork use m1')).result.kind,'success');
+      assert.equal((await ctx.commands.execute(running,'/teamwork use m1',[],new AbortController().signal)).result.kind,'success','started v1 session keeps team access after multiple updates');
+      assert.equal(ctx.agentPresets.serviceFor(running,'teamworkPreset').version,1);
       const overview=await execute('/teamwork session');assert.equal(overview.result.kind,'success');assert.match(overview.result.text,/Session: /);assert.match(overview.result.text,/teamwork-platform/);
 
       agent.session.append('turn/start',{turn:1});
@@ -63,7 +68,7 @@ export function apply(ctx) {
       const editResponse=await edit(); assert.equal(editResponse.status,200); assert.equal((await editResponse.json()).status,200);
       const disabled=await panel('set-access',{teamId:'host-smoke',enabled:false});assert.equal(disabled.status,200);
       assert.equal(await use(agent,'m1'),'error','old team session cannot reuse a disabled model'); assert.equal((await edit()).status,400,'person panel also obeys team switch'); assert.equal(await use(betaAgent,'beta-model'),'success');
-      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','outdated preset denied until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
+      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','old preset remains usable until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
     } catch(error) {await reportResult({passed:false,error:String(error),stack:error.stack});}
   },3000);
   ctx.effect(()=>()=>clearTimeout(timer));

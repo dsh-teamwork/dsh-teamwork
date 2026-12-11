@@ -85,6 +85,33 @@ describe('local team access', () => {
     await client.sync();
     expect(access.workspacePath(client.rawCurrent(), 'a')).toBeUndefined();
   });
+  it('grants a managed computer only the workspace of its live single-team reply, never the member or an offline cache', async () => {
+    const access = new LocalAccess(path);
+    let reply = { teams: [snap.teams[0]!] };
+    const client = new TeamworkClient(server, path, async () => Response.json(reply), access);
+    await client.useToken('machine-one'); await client.sync();
+    const own = access.workspacePath(client.rawCurrent(), 'a')!;
+    const ws = [own, join(dir,'personal')].map((path,i) => ({id:String(i),title:'',path,sessionIds:[]}));
+    expect([...access.policy(client.rawCurrent(), ws)!.allowed]).toEqual(['0']);
+    await expect(access.set(client.rawCurrent(),ws,{teamId:'a',mode:'all',workspaceIds:[]})).rejects.toThrow('verified');
+    await client.restore(); expect([...access.policy(client.rawCurrent(), ws)!.allowed]).toEqual([]);
+    reply = snap; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
+    reply = {teams:[]}; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
+    reply = {teams:[snap.teams[0]!]}; await client.useToken('machine-two'); await client.sync();
+    expect(access.policy(client.rawCurrent(),ws)!.allowed.size).toBe(0);
+  });
+  it('allows a cache root alias but rejects redirects below that root', async () => {
+    const home = join(dir,'actual'), alias = join(dir,'alias'), outside = join(dir,'elsewhere');
+    await mkdir(home); await mkdir(outside); await symlink(home,alias,'junction');
+    const access = new LocalAccess(join(alias,'cache.json')); access.bind(snap,server,'member:one');
+    const own = access.workspacePath(snap,'a')!; await mkdir(own,{recursive:true});
+    const ws = [{id:'a',title:'',path:own.replace(home,alias),sessionIds:[]}];
+    expect([...access.policy(snap,ws)!.allowed]).toEqual(['a']);
+    await rm(own,{recursive:true}); await symlink(outside,own,'junction');
+    expect(access.workspacePath(snap,'a')).toBeUndefined(); expect(access.policy(snap,ws)!.allowed.size).toBe(0);
+    const teams = join(home,'workspaces','teams'); await rm(teams,{recursive:true}); await symlink(outside,teams,'junction');
+    expect(access.workspacePath(snap,'a')).toBeUndefined();
+  });
   it('excludes all team roots from extra grants; all disabled and missing snapshots deny remote workspaces', async () => {
     const { access, client, login } = setup('one', 'one');
     await login();
