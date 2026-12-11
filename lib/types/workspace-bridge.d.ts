@@ -1,9 +1,8 @@
-import { type ModelContext } from './phone-session.js';
 import { Bridge, type BridgeOptions, type Forwarded } from './bridge.js';
 import { type RemoteWorkspacePolicy } from './remote-workspaces.js';
 type GateOptions = BridgeOptions & {
     remoteWorkspaces: () => RemoteWorkspacePolicy | undefined;
-    modelTeam?: (context: ModelContext) => Promise<string | undefined>;
+    allowedModel?: (provider: string, model?: string) => boolean;
     teamVerificationPending?: () => boolean;
     awaitTeamVerification?: (signal?: AbortSignal) => Promise<boolean>;
 };

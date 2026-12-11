@@ -73,6 +73,7 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
 {
   let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate, documentFetches=0;
 
+  let betaCalls=0;
   const publications = [];
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -101,6 +102,13 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     }
     if(cloudOnly && req.url?.startsWith('/api/teams/host-smoke/knowledge/documents/renewal')) {
       documentFetches++; json(200,{id:'renewal',title:'Renewal',version:1,text:'Committed knowledge.'});return;
+    }
+    if (req.url === '/__test/beta-calls') { json(200,{calls:betaCalls}); return; }
+    if (req.method==='POST' && req.url==='/api/llm/teams/second-team/chat/completions') {
+      let raw='';for await(const chunk of req)raw+=chunk;
+      if(JSON.parse(raw).model!=='beta-model'){json(400,{error:'wrong_model'});return;}
+      betaCalls++;res.writeHead(200,{'content-type':'text/event-stream'});
+      res.end('data: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{role:'assistant',content:'OK'},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');return;
     }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {

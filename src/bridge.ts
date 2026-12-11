@@ -20,7 +20,7 @@ import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment,
  * this bridge through `bridgeRoute`, behind DSH's own sign-in.
  */
 import { z } from 'zod';
-import { modelContext, phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
+import { phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
 import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
@@ -254,7 +254,12 @@ export class Bridge {
       redirect: 'manual',
     });};
     const post = async (method = frame.method, body = frame.body) => {
+      // DSH 0.2.3-alpha.4 moved this parameterless read to models/catalog. Keep the paired client contract.
       let response = await send(method, body);
+      if (method === 'session/modelCatalog' && response.status === 404) {
+        method = 'models/catalog';
+        response = await send(method, body);
+      }
       // Admission checks and forwarded calls renew a stale identity once.
       if (response.status === 401) { link.cookie = undefined; response = await send(method, body); }
       return response;
@@ -299,7 +304,7 @@ export class Bridge {
         const sessionId = z.string().min(1).max(256);
         const id = z.string().min(1).max(64);
         const schemas: Record<string, z.ZodType> = {
-          'teamwork/configuration': modelContext,
+          'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
           'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME) }).strict(),
           'teamwork/listFiles': z.object({ sessionId, path: z.string().max(4096) }).strict(),
           'teamwork/searchFiles': z.object({ sessionId, query: z.string().min(1).max(200) }).strict(),
@@ -322,7 +327,7 @@ export class Bridge {
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
-        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; agentPreset?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
+        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
@@ -370,7 +375,7 @@ export class Bridge {
           return answer(200, { result: { ok: true, value } });
         }
         const value = frame.method === 'teamwork/configuration'
-          ? { ...await operations.configuration(input.data) as object, uploads: uploadLimits }
+          ? { ...await operations.configuration(input.data.sessionId) as object, uploads: uploadLimits }
           : frame.method === 'teamwork/selectPermission'
             ? await operations.selectPermission(input.data as Parameters<PhoneSessionOps['selectPermission']>[0])
             : await operations.selectModel(input.data as Parameters<PhoneSessionOps['selectModel']>[0]);

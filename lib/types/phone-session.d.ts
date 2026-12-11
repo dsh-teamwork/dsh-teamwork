@@ -1,9 +1,3 @@
-import { z } from 'zod';
-export declare const modelContext: z.ZodObject<{
-    sessionId: z.ZodOptional<z.ZodString>;
-    agentPreset: z.ZodOptional<z.ZodString>;
-}, z.core.$strict>;
-export type ModelContext = z.infer<typeof modelContext>;
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
@@ -32,7 +26,7 @@ export interface PhoneModel {
     reasoningEffort?: string;
 }
 export interface PhoneSessionOps {
-    configuration(context: ModelContext): Promise<unknown>;
+    configuration(sessionId?: string): Promise<unknown>;
     selectModel(request: PhoneModel & {
         sessionId: string;
     }): Promise<unknown>;

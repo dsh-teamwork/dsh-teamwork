@@ -53,24 +53,19 @@ async function automationTasks(ctx,snapshot) {
   const preset='team:host-smoke:review', trial='renewal-preset-'+process.pid;
   await ctx.agents.create({sessionId:trial,meta:{cwd:own,agentPreset:preset},setup:async child=>{await ctx.agentPresets.mount(child,preset);}});
   const teamProvider='teamwork-platform-host-smoke';
-  const realTeamSession=value(await call('session/create',{cwd:own,agentPreset:preset})).sessionId;
-  for (const context of [{}, {sessionId}, {agentPreset:'standard'}, {agentPreset:preset}, {sessionId:realTeamSession}]) {
-    const catalog=value(await call('session/modelCatalog',context));
-    assert.equal(catalog.groups.some(group=>group.id===teamProvider),context.agentPreset===preset || context.sessionId===realTeamSession);
-  }
-  const entitled=value(await call('session/modelCatalog',{agentPreset:preset}));
-  const model=entitled.groups.find(group=>group.id===teamProvider).models[0].id;
-  const ordinary=ctx.agents.get(sessionId);assert.ok(ordinary && !ctx.agentPresets.serviceFor(ordinary,'teamworkPreset'));
-  ordinary.model.select({provider:teamProvider,model});
-  const blocked=await call('session/prompt',{sessionId,requestId:'regression-block-team-model',content:[{type:'text',text:'test'}]});
+  const model=value(await call('session/modelCatalog',{})).groups.find(g=>g.id===teamProvider).models[0].id;
+  const testSession=value(await call('session/create',{cwd:own})).sessionId;
+  assert.ok(!ctx.agentPresets.serviceFor(ctx.agents.get(testSession),'teamworkPreset'));
+  value(await call('teamwork/selectModel',{sessionId:testSession,provider:teamProvider,model}));
+  const prompt=requestId=>call('session/prompt',{sessionId:testSession,requestId,mode:'queue',content:[{type:'text',text:'Fixture prompt'}]});
+  value(await prompt('regression-enabled-model'));
+  await syncTeams(ctx,[{...snapshot,configs:snapshot.configs.filter(c=>c.kind!=='model')}],{computer:true});
+  assert.ok(!value(await call('session/modelCatalog',{})).groups.some(group=>group.id===teamProvider));
+  const blocked=await prompt('regression-withdrawn-model');
   assert.equal(blocked.status,200);assert.equal(blocked.body.result.error.code,'teamwork/model_unavailable');
   assert.equal(blocked.body.result.error.details.code,'access.modelTeam');assert.ok(blocked.body.result.error.message);
-  for(const method of ['session/modelCatalog','teamwork/configuration']) {
-    const error=(await call(method,{agentPreset:'team:host-smoke:missing'})).body.result.error;
-    assert.equal(error.code,'teamwork/preset_unavailable');assert.equal(error.details.code,'access.presetUnavailable');
-    assert.ok(error.message && !error.message.includes('host-smoke'));
-  }
-  assert.equal((await call('session/modelCatalog',{teamId:'host-smoke'})).status,403);
+  assert.equal(ctx.agents.get(testSession).model.current()?.model,model,'withdrawal does not switch the selected model');
+  await syncTeams(ctx,[snapshot],{computer:true});
   const mounted=()=>ctx.agentPresets.serviceFor(ctx.agents.get(trial),'teamworkPreset');
   const original=mounted();assert.ok(original);
   const doc=join(process.env.DSH_TEAMWORK_TEST_CWD,'teamwork-knowledge','Host smoke','Handbook','Renewal.md');

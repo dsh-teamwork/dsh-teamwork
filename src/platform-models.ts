@@ -22,7 +22,7 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
   class TeamworkAdapter extends PiAiAdapter {
     override async listModels(provider: string) {
       const models = await super.listModels(provider);
-      const team = client.current()?.teams.find(team => teamProvider(team.teamId) === provider);
+      const team = (client.authenticated() ? client.current() : undefined)?.teams.find(team => teamProvider(team.teamId) === provider);
       const configs = new Map(team?.configs.flatMap(config => config.kind === 'model' ? [[config.modelId, config.data.model] as const] : []));
       // The description is the upstream model it calls, which its readable id is derived from (platform ADR 0080).
       return models.filter(model => configs.has(model.id)).map(model => ({ ...model, description: configs.get(model.id) }));
@@ -30,7 +30,7 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
   }
   return new TeamworkAdapter({
     profiles: () => {
-      const snapshot = client.current();
+      const snapshot = client.authenticated() ? client.current() : undefined;
       if (snapshot === previous) return profiles;
       previous = snapshot;
       profiles = new Map((snapshot?.teams ?? []).map(team => {
@@ -112,7 +112,7 @@ export function teamRoutes(llm: { registerAdapter(providers: string[], adapter: 
   let handle: AdapterRegistrationHandle | undefined;
   return {
     sync() {
-      const providers = (client.current()?.teams ?? []).map(team => teamProvider(team.teamId));
+      const providers = ((client.authenticated() ? client.current() : undefined)?.teams ?? []).map(team => teamProvider(team.teamId));
       if (handle) handle.replace(providers);
       else if (providers.length) handle = llm.registerAdapter(providers, adapter);
     },

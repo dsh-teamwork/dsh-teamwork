@@ -884,11 +884,6 @@ export class TeamOverlay {
     private teams: () => void | Promise<void>) {}
   private operations: Promise<void> = Promise.resolve();
   apply(snapshot?: Snapshot) { const next = this.operations.then(() => this.reconcile(snapshot)); this.operations = next.catch(() => {}); return next; }
-  /** Only a current, enabled team's preset actually registered by this overlay can grant its model scope. */
-  installedTeam(snapshot: Snapshot | undefined, preset: string) {
-    if (!this.owned.has(preset)) return undefined;
-    return snapshot?.teams.find(team => team.configs.some(c => c.kind === 'preset' && `team:${team.teamId}:${c.id}` === preset))?.teamId;
-  }
   private async reconcile(snapshot?: Snapshot) {
     await this.teams();
     const desired = new Map((snapshot?.teams ?? []).flatMap(team => team.configs.filter((c): c is Extract<TeamConfig, { kind: 'preset' }> => c.kind === 'preset')

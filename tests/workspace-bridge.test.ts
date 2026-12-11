@@ -81,18 +81,28 @@ describe('local workspace grants', () => {
     const native={groups,default:{provider:groups[1]!.id,model:'b'},routableProviders:groups.map(x=>x.id),failures:[{id:groups[1]!.id}]};
     const forwarded:unknown[]=[];
     const bridge=new WorkspaceBridge({remoteWorkspaces:()=>restricted?base():undefined,send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',
-      modelTeam:async ({agentPreset,sessionId})=>sessionId==='s-a'||agentPreset==='installed'?'a':undefined,
+      allowedModel:(id,model)=>id===groups[0]!.id && (model===undefined || model==='a'),
       request:async(url,init)=>{if(String(url).includes('/connect?'))return new Response(null,{headers:{'set-cookie':'dsh=test'}});
         forwarded.push(JSON.parse(String(init?.body)).payload);return Response.json({result:{ok:true,value:native}});}});
     const catalog=(req:object)=>bridge.answer('p','read','session/modelCatalog',call(req));
-    for(const req of [{sessionId:'s-a'},{agentPreset:'installed'}]) {
+    for(const req of [{},{sessionId:'s-a'},{agentPreset:'unused'},{teamId:'b'}]) {
       const answer=await catalog(req);
       expect(answer.body).toEqual({result:{ok:true,value:{groups:[groups[0]],default:{provider:groups[0]!.id,model:'a'},routableProviders:[groups[0]!.id],failures:[]}}});
     }
-    for(const req of [{},{agentPreset:'unknown'}])expect((await catalog(req)).body).toEqual({result:{ok:true,value:{groups:[],default:null,routableProviders:[],failures:[]}}});
-    for(const req of [{teamId:'b'},{agentPreset:'installed',sessionId:'s-a'}])expect((await catalog(req)).status).toBe(403);
-    if(restricted)expect((await catalog({sessionId:'s-b'})).status).toBe(403);
-    expect(forwarded).toEqual(Array(4).fill({args:{}}));
+    expect((await catalog({sessionId:'s-b'})).status).toBe(200);
+    expect(forwarded).toEqual(Array(5).fill({args:{}}));
+  });
+  it('reads the renamed alpha host catalogue only on a missing legacy route and never exposes the raw route',async()=>{
+    const methods:string[]=[];
+    const bridge=new WorkspaceBridge({remoteWorkspaces:()=>undefined,send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',request:async(url,init)=>{
+      if(String(url).includes('/connect?'))return new Response(null,{headers:{'set-cookie':'dsh=test'}});
+      const {method,payload}=JSON.parse(String(init?.body));methods.push(method);expect(String(url)).toMatch(`/api/${method}`);expect(payload).toEqual({args:{}});
+      if(method==='session/modelCatalog')return new Response(null,{status:404});
+      return Response.json({result:{ok:true,value:{groups:[{id:'teamwork-platform-secret',models:[{id:'hidden'}]}],routableProviders:['teamwork-platform-secret'],failures:[],default:{provider:'teamwork-platform-secret',model:'hidden'}}}});
+    }});
+    expect((await bridge.answer('p','read','session/modelCatalog',call({}))).body).toEqual({result:{ok:true,value:{groups:[],routableProviders:[],failures:[],default:null}}});
+    expect((await bridge.answer('p','raw','models/catalog',call({}))).status).toBe(403);
+    expect(methods).toEqual(['session/modelCatalog','models/catalog']);
   });
   it('keeps global remote operations for an explicitly personal host', async () => {
     const forwarded: string[] = [];

@@ -1,5 +1,5 @@
 import { nativeWebAvailable } from './workspace-access.js';
-import { validTeamPreset, visibleProvider } from './session-access.js';
+import { validTeamPreset, visibleModel } from './session-access.js';
 import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -50,7 +50,7 @@ import { bridgeRoute } from './bridge.js';
 import { WorkspaceBridge } from './workspace-bridge.js';
 import type { RemoteWorkspacePolicy } from './remote-workspaces.js';
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
-import { PhoneSessionError, phonePresets, type ModelContext } from './phone-session.js';
+import { PhoneSessionError, phonePresets } from './phone-session.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
@@ -221,10 +221,14 @@ export async function apply(ctx: Context, config: Config) {
   const restartRequired = new Set<string>();
   const mountedPreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
   const activePreset = (agent: Agent) => validTeamPreset(client.authenticated() ? client.current() : undefined, mountedPreset(agent));
+  const allowedModel = (provider:string, model?:string) => visibleModel(client.authenticated() ? client.current() : undefined, provider, model);
   const assertSessionAccess = (agent: Agent, selection = agent.model.current()) => {
     const p = activePreset(agent);
+    if (selection && !allowedModel(selection.provider, selection.model)) {
+      const item = client.authenticated() ? selectedModel(selection) : undefined;
+      throw new PhoneSessionError('model_unavailable', (item && modelLimitProblem(item)) || say('access.modelTeam'), 'access.modelTeam');
+    }
     if (mountedPreset(agent) && !p) throw new PhoneSessionError('preset_unavailable', say('access.presetUnavailable'), 'access.presetUnavailable');
-    if (selection && isTeamProvider(selection.provider) && (!visibleProvider(selection.provider, p) || !selectedModel(selection))) throw new PhoneSessionError('model_unavailable', say('access.modelTeam'), 'access.modelTeam');
   };
   const requirements = (agent: Agent, preset: PresetContext) => {
     const found = ctx.get('tools');
@@ -333,7 +337,7 @@ export async function apply(ctx: Context, config: Config) {
   /** Selects a team model for this session only, under its team's provider, by its model id. */
   const selectTeamModel = (agent: Agent, model: Extract<TeamConfig, { kind: 'model' }>) => {
     const team = teamOf(client.current(), model.id);
-    if (!team || activePreset(agent)?.teamId !== team.teamId) throw new Error(say('access.modelTeam'));
+    if (!team || !allowedModel(teamProvider(team.teamId), model.modelId)) throw new Error(say('access.modelTeam'));
     if (team) agent.model.select({ provider: teamProvider(team.teamId), model: model.modelId });
   };
   /** The team model a session's selection names, if it is still the team's. */
@@ -479,28 +483,12 @@ export async function apply(ctx: Context, config: Config) {
     }
     return { directories: [...paths], teamDirectories: preferred };
   };
-  const unavailablePreset = () => new PhoneSessionError('preset_unavailable', say('access.presetUnavailable'), 'access.presetUnavailable');
-  const modelTeam = async ({sessionId, agentPreset}: ModelContext, roster?: Awaited<ReturnType<typeof ctx.agentPresets.remoteExportList>>) => {
-    if (sessionId) {
-      const agent = sessionAgent(sessionId);
-      if (!agent) throw new PhoneSessionError('not_found');
-      const active = activePreset(agent);
-      if (!active && mountedPreset(agent)) throw unavailablePreset();
-      return active?.teamId;
-    }
-    if (!agentPreset) return undefined;
-    roster ??= await ctx.agentPresets.remoteExportList();
-    if (!roster.presets.some(row => row.id === agentPreset && !row.broken)) throw unavailablePreset();
-    const team = overlay.installedTeam(client.authenticated() ? client.current() : undefined, agentPreset);
-    if (!team && agentPreset.startsWith('team:')) throw unavailablePreset();
-    return team;
-  };
   const bridge = new WorkspaceBridge({
     teamVerificationPending: () => client.teamVerificationPending(),
     awaitTeamVerification: signal => client.awaitTeamVerification(signal),
     sessionHistory: () => ctx.get('sessionQuery'),
     remoteWorkspaces: remoteWorkspaceAccess,
-    modelTeam,
+    allowedModel,
     launchUrl: () => launchUrl?.(),
     attachments: ctx.get('attachments'),
     // A registry that has not opened yet has no sets to read: the list goes unmarked, as from an older DSH.
@@ -517,23 +505,19 @@ export async function apply(ctx: Context, config: Config) {
     send: (frame) => security.send(frame),
     log: (message, error) => ctx.logger.warn('%s: %s', message, (error as Error | undefined)?.message ?? ''),
     session: {
-      async configuration(context) {
-        const { sessionId } = context;
+      async configuration(sessionId) {
         const agent = sessionAgent(sessionId);
         if (sessionId && !agent) throw new PhoneSessionError('busy');
         const state = await panel.state(sessionId);
         const roster = await ctx.agentPresets.remoteExportList();
         const presets = permissionPresets();
-        const initialTeam = await modelTeam(context, roster);
-        const images = (await Promise.all(ctx.llm.listProviders().filter(({id}) => visibleProvider(id, initialTeam ? {teamId:initialTeam} : undefined)).map(async ({ id }) => {
+        const images = (await Promise.all(ctx.llm.listProviders().filter(({id}) => allowedModel(id)).map(async ({ id }) => {
           const models = await ctx.llm.listModels(id).catch(() => []);
           return models.filter(model => model.inputModalities?.includes('image'))
             .map(model => ({ provider: id, model: model.id }));
         }))).flat();
         const directories = await remoteDirectories();
-        const team = await modelTeam(context);
-        const visible = (id: string) => visibleProvider(id, team ? {teamId:team} : undefined);
-        const imageModels = images.filter(model => visible(model.provider));
+        const imageModels = images.filter(model => allowedModel(model.provider, model.model));
         const selected = agent?.model.current();
         return { presets: phonePresets(state, [...roster.presets]), ...directories, imageModels,
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
@@ -542,7 +526,7 @@ export async function apply(ctx: Context, config: Config) {
           files: true,
           current: agent ? {
           sessionId: String(agent.id), cwd: agent.session.header.cwd,
-          agentPreset: ctx.agentPresets.presetForSession(agent.session), model: selected && visible(selected.provider) ? selected : null,
+          agentPreset: ctx.agentPresets.presetForSession(agent.session), model: selected && allowedModel(selected.provider, selected.model) ? selected : null,
           started: state.session?.started ?? false, running: agent.status !== 'idle',
         } : null };
       },
@@ -1454,10 +1438,18 @@ export async function apply(ctx: Context, config: Config) {
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
           const p = activePreset(agent);
+          if (action === 'list') {
+            if (!client.authenticated()) return {kind:'success',text:say('slash.signIn')};
+            const rows=(client.current()?.teams ?? []).flatMap(team => team.configs.filter(c => c.kind === 'model' ? allowedModel(teamProvider(team.teamId),c.modelId) : team.teamId === p?.teamId)
+              .map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${team.teamName}`));
+            return {kind:'success',text:rows.join('\n') || 'No team configuration'};
+          }
           // Selecting a published preset is the same entry as DSH's native preset picker, not an operation on team data.
-          const choosingPreset = (action === 'new' || action === 'use') && !!id && findConfig(client.current(), id)?.kind === 'preset';
-          if (!p && !choosingPreset) throw new Error(say('access.presetUnavailable'));
-          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => choosingPreset || t.teamId === p?.teamId) };
+          const picked = id && client.authenticated() ? findConfig(client.current(), id) : undefined;
+          const choosingPreset = (action === 'new' || action === 'use') && picked?.kind === 'preset';
+          const choosingModel = action === 'use' && picked?.kind === 'model';
+          if (!p && !choosingPreset && !choosingModel) throw new Error(say('access.presetUnavailable'));
+          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => choosingPreset || choosingModel || t.teamId === p?.teamId) };
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {
             const found = child.get('tools');
@@ -1499,8 +1491,7 @@ export async function apply(ctx: Context, config: Config) {
             pendingInstalls.delete(String(agent.id));
             return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork plugins or /teamwork info to check plugins and tools again.' };
           }
-          if (action !== 'list') throw new Error(`Unknown /teamwork command: ${action}\n\n${SLASH_USAGE}`);
-          return { kind: 'success', text: snapshot ? snapshot.teams.flatMap(t => t.configs.map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${t.teamName}`)).join('\n') || 'No team configuration' : say('slash.signIn') };
+          throw new Error(`Unknown /teamwork command: ${action}\n\n${SLASH_USAGE}`);
         } catch (error) { return { kind: 'error', text: (error as Error).message }; }
       },
     }));

@@ -24,7 +24,7 @@ describe('remote feeds filtered at delivery',()=>{
  it('keeps only current team or non-team models and only tasks whose target and previous sessions are authorized',()=>{
   const own={id:'teamwork-platform-a',models:[{id:'a'}]},other={id:'teamwork-platform-b',models:[{id:'b'}]},local={id:'local',models:[{id:'l'}]};
   const src={groups:[local,own,other],routableProviders:[local.id,own.id,other.id],failures:[{id:other.id}],default:{provider:other.id,model:'b'}};
-  expect(visibleModelCatalog(src,'a')?.groups).toEqual([local,own]);expect(visibleModelCatalog(src,undefined)?.groups).toEqual([local]);
+  expect(visibleModelCatalog(src,id=>id===local.id||id===own.id)?.groups).toEqual([local,own]);expect(visibleModelCatalog(src,undefined)?.groups).toEqual([local]);
   const task={target:{kind:'session',sessionId:'s'},involvedSessionIds:['s']};expect(taskVisible(p,task)).toBe(true);expect(taskVisible(p,{...task,involvedSessionIds:['secret']})).toBe(false);
  });
 });

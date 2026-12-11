@@ -60,7 +60,7 @@ DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
-In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session still needs a preset issued by that team to work with its knowledge base or publish to it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
 If you have no teams and have not saved a scope, no workspaces are accessible remotely and the native DSH Web entry is hidden. Under **Devices and remote access → Security**, select specific workspaces or choose **All accessible workspaces**, then save. Selecting specific workspaces restores access only to those workspaces, not to native DSH Web.
 
@@ -154,7 +154,7 @@ Required tools must be available; optional missing tools are warnings. A team
 preset depends on no plugin, skill or MCP server: install those on their own
 pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
-names no model, as DSH's own presets do: choosing one keeps the session's model.
+names no model, as DSH's own presets do: choosing one keeps the session's model. In any workspace, you can use models from any team enabled on this computer, even with no preset or with another team’s preset. Disabling a team removes its models from the list and prevents existing sessions from calling them. That choice does not change which team’s knowledge the session can access or which team it can publish for.
 
 ## Presets, plugins, skills and MCP servers
 

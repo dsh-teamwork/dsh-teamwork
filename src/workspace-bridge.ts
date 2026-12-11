@@ -1,4 +1,3 @@
-import { modelContext, phoneFailure, PhoneSessionError, type ModelContext } from './phone-session.js';
 import { VerificationWaits, type WaitStop } from './verification-waits.js';
 import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
@@ -19,7 +18,7 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   const args = object(object(body).args), req = object(args.request);
   if (method === 'session/page') return sessionAllowed(policy,rootSession(req));
   if (method === 'schedule/create') return scheduleLocation(policy, req.target);
-  if (method === 'session/modelCatalog') return req.sessionId === undefined || sessionAllowed(policy, req.sessionId);
+  if (method === 'session/modelCatalog') return true;
   if (method === 'schedule/catalog') return true;
   if (method === 'userQuestions/answer') return sessionAllowed(policy, args.agent);
   if (method === 'session/create') return !!creationWorkspace(policy, req);
@@ -30,7 +29,7 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   return scoped.has(method) && Object.keys(req).every(k => !['address','subagent','subagentAddress','target'].includes(k)) && sessionAllowed(policy, req.sessionId);
 }
 
-type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; modelTeam?:(context:ModelContext)=>Promise<string|undefined>;
+type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; allowedModel?:(provider:string,model?:string)=>boolean;
   teamVerificationPending?:()=>boolean; awaitTeamVerification?:(signal?:AbortSignal)=>Promise<boolean>};
 type WaitingFrame = {pair:string; stream:string; grant:StreamGrant; frame:Record<string,unknown>; bytes:number};
 type Hold = {frames:WaitingFrame[]; bytes:number; reopen:Map<StreamGrant,{pair:string;stream:string}>};
@@ -119,18 +118,14 @@ export class WorkspaceBridge extends Bridge {
 
     const policy = this.policy(), epoch = this.epoch;
     if (method === 'session/modelCatalog') {
-      const context = modelContext.safeParse(object(object(body).args).request ?? {});
-      if (!context.success || (policy && !admitted(policy, method, body))) return denied();
+      if (policy && !admitted(policy,method,body)) return denied();
       const answer = await super.answer(pairing,id,method,{args:{}},signal);
-      let team: string | undefined;
-      try { team = await this.gate.modelTeam?.(context.data); }
-      catch (error) { return {status:200,body:phoneFailure(error instanceof PhoneSessionError ? error : new PhoneSessionError('unavailable'))}; }
       if(this.gate.teamVerificationPending?.()){const why=await resume();if(why)return stopped(why,true);return denied();}
       const now = this.policy();
       if (this.epoch !== epoch || !!now !== !!policy || (now && !admitted(now, method, body))) return denied();
       const raw = object(object(answer.body).result);
       if (!raw.ok) return answer;
-      const value = visibleModelCatalog(raw.value, team);
+      const value = visibleModelCatalog(raw.value, this.gate.allowedModel);
       return value ? {status:answer.status,body:{result:{ok:true,value}}} : denied();
     }
     if (!policy) {

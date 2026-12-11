@@ -1,10 +1,3 @@
-import { z } from 'zod';
-
-const contextId = z.string().min(1).max(256);
-export const modelContext = z.object({sessionId: contextId.optional(), agentPreset: contextId.optional()}).strict()
-  .refine(value => !value.sessionId || !value.agentPreset);
-export type ModelContext = z.infer<typeof modelContext>;
-
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
@@ -18,7 +11,7 @@ export const phoneFailure = (error: PhoneSessionError) => ({result:{ok:false,err
   ...(error.reason ? {message:error.message,details:{code:error.reason}} : {})}}});
 export interface PhoneModel { provider: string; model: string; reasoningEffort?: string }
 export interface PhoneSessionOps {
-  configuration(context: ModelContext): Promise<unknown>;
+  configuration(sessionId?: string): Promise<unknown>;
   selectModel(request: PhoneModel & { sessionId: string }): Promise<unknown>;
   /** Switches a session's permission preset as DSH's `/permission` does (src/phone-permission.ts). */
   selectPermission(request: { sessionId: string; preset: string }): Promise<unknown>;
