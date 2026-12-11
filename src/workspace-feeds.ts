@@ -2,9 +2,18 @@ import { sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.
 const obj = (v: unknown): Record<string,unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {};
 const ids = (v:unknown, ok:(s:string)=>boolean) => Array.isArray(v) ? v.filter((s):s is string=>typeof s==='string' && ok(s)) : [];
 export type StreamGrant = {kind:'session';id:string} | {kind:'workspace';seen:Set<string>} | {kind:'events';client?:string;events:Map<string,string>};
+/** Only one root target, accepting both the host address contract and the older direct sessionId. */
+export function rootSession(request:Record<string,unknown>) {
+  if (['subagent','subagentAddress','target'].some(k=>k in request)) return;
+  if (!('address' in request)) return typeof request.sessionId==='string'?request.sessionId:undefined;
+  const address=obj(request.address);
+  if ('sessionId' in request || address.kind!=='session' || typeof address.sessionId!=='string' || Object.keys(address).some(k=>k!=='kind' && k!=='sessionId')) return;
+  return address.sessionId;
+}
 export function streamGrant(endpoint: unknown, payload: unknown, policy: RemoteWorkspacePolicy): StreamGrant | undefined {
   const args = obj(obj(payload).args), req=obj(args.request);
-  if (endpoint === 'session/follow' && typeof req.sessionId==='string' && sessionAllowed(policy,req.sessionId) && !('address' in req || 'subagent' in req || 'subagentAddress' in req)) return {kind:'session',id:req.sessionId};
+  const id=rootSession(req);
+  if (endpoint==='session/follow' && id && sessionAllowed(policy,id)) return {kind:'session',id};
   if (Object.keys(args).length || Object.keys(obj(payload)).some(k=>k!=='args')) return;
   if (endpoint === '$events') return {kind:'events',events:new Map()};
   if (endpoint === 'workspace/follow') return {kind:'workspace',seen:new Set()};

@@ -22,7 +22,7 @@ import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment,
 import { z } from 'zod';
 import { PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
-import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader } from './phone-files.js';
+import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 import { ROUTE_PREFIX, type FetchRoute } from './panel.js';
@@ -161,6 +161,8 @@ export interface BridgeOptions {
 }
 
 interface Link {
+  /** At most one active ranged preview per connection. Never grants workspace/session access. */
+  preview?: {session:string; key:string; owned:MessageAttachment};
   /** This pairing's answering identity at DSH, minted on first use. */
   cookie?: Promise<string>;
   mux?: WebSocket;
@@ -196,6 +198,8 @@ export class Bridge {
     if (!link) this.links.set(pairingId, link = { queued: [], streams: new Set() });
     return link;
   }
+
+  protected forgetPreview(pairingId:string) { const link=this.links.get(pairingId); if (link) link.preview=undefined; }
 
   private drop(pairingId: string) {
     const link = this.links.get(pairingId);
@@ -326,11 +330,17 @@ export class Bridge {
         if (frame.method === 'teamwork/readAttachment') {
           if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
           const claimed = input.data.attachment!;
-          const owned = await resolveSessionAttachment(this.options.sessionHistory?.(), input.data.sessionId!, claimed);
+          const session=input.data.sessionId!, offset=input.data.offset!;
+          const key=JSON.stringify([claimed.kind,claimed.attachmentId,claimed.bytes,claimed.kind==='image'?claimed.mediaType:null]);
+          const prior=link.preview;
+          const owned=offset>0 && prior?.session===session && prior.key===key ? prior.owned
+            : await resolveSessionAttachment(this.options.sessionHistory?.(), session, claimed);
           if (!owned || this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
           const value = await this.attachments.read(owned, input.data.offset!).catch((error: unknown) => {
             throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found');
           });
+          if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
+          link.preview=offset+Buffer.byteLength(value.data,'base64')<value.size ? {session,key,owned} : undefined;
           return answer(200, { result: { ok: true, value } });
         }
         // A session's files, read only and under its working directory (src/phone-files.ts).
@@ -474,6 +484,7 @@ export class Bridge {
       for (const text of link.queued.splice(0)) mux.send(text);
     });
     mux.addEventListener('message', (event) => {
+      if (this.links.get(pairingId)!==link || link.mux!==mux) return;
       const message = serverMuxSchema.safeParse(parseJson(String(event.data)));
       if (!message.success) return;
       if (message.data.type === 'end' || message.data.type === 'error') link.streams.delete(message.data.streamId);

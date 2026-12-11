@@ -1,6 +1,6 @@
-import { streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
+import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
-import { Bridge, type BridgeOptions, type Forwarded } from './bridge.js';
+import { Bridge, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
 import { creationWorkspace, sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.js';
 
 const object = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -13,6 +13,7 @@ const scoped = new Set(['session/prompt','session/state','session/page','session
 const goals = new Set(['goals/get','goals/edit','goals/resume','goals/pause','goals/clear']);
 function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) {
   const args = object(object(body).args), req = object(args.request);
+  if (method === 'session/page') return sessionAllowed(policy,rootSession(req));
   if (method === 'schedule/create') return scheduleLocation(policy, req.target);
   if (method === 'session/modelCatalog') return req.sessionId === undefined || sessionAllowed(policy, req.sessionId);
   if (method === 'schedule/catalog') return true;
@@ -25,6 +26,10 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   return scoped.has(method) && Object.keys(req).every(k => !['address','subagent','subagentAddress','target'].includes(k)) && sessionAllowed(policy, req.sessionId);
 }
 
+type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; modelTeam?:(id:string)=>string|undefined;
+  teamVerificationPending?:()=>boolean; awaitTeamVerification?:()=>Promise<boolean>};
+type WaitingFrame = {pair:string; stream:string; grant:StreamGrant; frame:Record<string,unknown>; bytes:number};
+type Hold = {frames:WaitingFrame[]; bytes:number; reopen:Map<StreamGrant,{pair:string;stream:string}>};
 /** The relay and the cloud unary route both dispatch through answer(). Sessionless global APIs are not workspace-authorized. */
 export class WorkspaceBridge extends Bridge {
   private readonly grants: Map<string, Map<string,StreamGrant>>;
@@ -32,32 +37,73 @@ export class WorkspaceBridge extends Bridge {
   private readonly policy: () => RemoteWorkspacePolicy | undefined;
   private epoch = 0;
   private readonly relaySend: BridgeOptions['send'];
-  constructor(options: BridgeOptions & { remoteWorkspaces: () => RemoteWorkspacePolicy | undefined; modelTeam?: (id:string)=>string|undefined }) {
-    const grants = new Map<string, Map<string,StreamGrant>>();
-    let delegate: (pair:string,client:string,event:string)=>void;
-    super({ ...options, send(frame) {
-      const f = object(frame), m = object(f.body);
-      if (f.t === 'mux' && typeof f.pairingId === 'string' && typeof m.streamId === 'string') {
-        const streams = grants.get(f.pairingId), id = streams?.get(m.streamId);
-        if (m.type === 'end' || m.type === 'error') streams?.delete(m.streamId);
-        const policy = options.remoteWorkspaces();
-        if (policy) {
-          if (!id) return;
-          const pair = f.pairingId;
-          const body = visibleFrame(policy,id,m,(client,event)=>delegate(pair,client,event));
-          if (body !== undefined) options.send({...f,body});
-          return;
-        }
+  private hold?:Hold;
+  constructor(private readonly gate:GateOptions) {
+    super({...gate,send:frame=>this.publish(frame)});
+    this.modelTeam=gate.modelTeam; this.grants=new Map(); this.policy=gate.remoteWorkspaces; this.relaySend=gate.send;
+  }
+  private async verified() {
+    while(this.gate.teamVerificationPending?.()) {
+      try { if (!await this.gate.awaitTeamVerification?.()) return false; } catch {return false;}
+    }
+    return true;
+  }
+  private signalEnd(pair:string,stream:string,reopen=false) {
+    this.relaySend({t:'mux',pairingId:pair,body:reopen?{type:'end',streamId:stream}:
+      {type:'error',streamId:stream,error:{code:'workspace_not_allowed',message:'workspace_not_allowed',details:{}}}});
+  }
+  private cancelHost(pair:string,stream:string) {super.handle({t:'mux',pairingId:pair,body:{type:'cancel',streamId:stream}});}
+  private publish(frame:unknown) {
+    const f=object(frame), m=object(f.body), pair=f.pairingId, stream=m.streamId;
+    if (f.t!=='mux' || typeof pair!=='string' || typeof stream!=='string') return this.relaySend(frame);
+    const grant=this.grants.get(pair)?.get(stream);
+    if (this.gate.teamVerificationPending?.() || this.hold) {
+      if (!grant) return;
+      let held=this.hold;
+      if(!held) {this.hold=held={frames:[],bytes:0,reopen:new Map()}; void this.drain(held);}
+      if(held.reopen.has(grant))return;
+      const bytes=Buffer.byteLength(JSON.stringify(f));
+      // The mux has no pause/credit API. If the bounded hold fills, end this stream cleanly so the client
+      // reloads its authoritative snapshot, instead of ever displaying a delta after a missing frame.
+      if(held.bytes+bytes>4*SNAPSHOT_BYTES || held.frames.length>=1024) {
+        held.frames=held.frames.filter(row=>{if(row.grant!==grant)return true;held.bytes-=row.bytes;return false;});
+        held.reopen.set(grant,{pair,stream});this.cancelHost(pair,stream);return;
       }
-      options.send(frame);
-    } });
-    delegate = (pair,clientId,eventId) => { void super.answer(pair, eventId, '$events/result', {args:{clientId,eventId,outcome:{kind:'next'}}}); };
-    this.modelTeam=options.modelTeam; this.grants = grants; this.policy = options.remoteWorkspaces; this.relaySend = options.send;
+      held.frames.push({pair,stream,grant,frame:f,bytes});held.bytes+=bytes;return;
+    }
+    this.forwardMux(pair,stream,grant,f);
+  }
+  private forwardMux(pair:string,stream:string,grant:StreamGrant|undefined,frame:Record<string,unknown>) {
+    const policy=this.policy(), m=object(frame.body);
+    if (m.type==='end'||m.type==='error')this.grants.get(pair)?.delete(stream);
+    if(!policy) {
+      if(!grant)return this.relaySend(frame);
+      this.grants.get(pair)?.delete(stream);this.cancelHost(pair,stream);this.signalEnd(pair,stream);return;
+    }
+    if(!grant)return;
+    if(grant.kind==='session'&&!sessionAllowed(policy,grant.id)) {
+      this.grants.get(pair)?.delete(stream);this.cancelHost(pair,stream);this.signalEnd(pair,stream);return;
+    }
+    const body=visibleFrame(policy,grant,m,(clientId,eventId)=>{void super.answer(pair,eventId,'$events/result',{args:{clientId,eventId,outcome:{kind:'next'}}});});
+    if(body!==undefined)this.relaySend({...frame,body});
+  }
+  private async drain(held:Hold) {
+    const verified=await this.verified();
+    if(this.hold!==held)return;
+    if(verified && this.gate.teamVerificationPending?.()) {void this.drain(held);return;}
+    this.hold=undefined;
+    if(!verified) {this.dropAll();return;}
+    for(const {pair,stream,grant,frame} of held.frames) if(this.grants.get(pair)?.get(stream)===grant) this.publish(frame);
+    for(const [grant,{pair,stream}] of held.reopen) if(this.grants.get(pair)?.get(stream)===grant) {
+      this.grants.get(pair)?.delete(stream);this.signalEnd(pair,stream,true);
+    }
   }
   override async answer(pairing: string, id: string, method: string, body: unknown) {
+    if(this.gate.teamVerificationPending?.()) return denied();
     const policy = this.policy(), epoch = this.epoch;
     if (!policy) {
       const answer = await super.answer(pairing, id, method, body);
+      if(this.gate.teamVerificationPending?.() && !await this.verified()) return denied();
       return this.epoch === epoch && this.policy() === undefined ? answer : denied();
     }
     const req0 = object(object(body).args), req = object(req0.request);
@@ -88,13 +134,14 @@ export class WorkspaceBridge extends Bridge {
       }
       return v.target&&!taskVisible(latest,v)?denied():answer;
     }
-    if (!admitted(policy, method, body)) return denied();
+    if (!admitted(policy, method, body)) {if(method==='teamwork/readAttachment')this.forgetPreview(pairing);return denied();}
     if (method === 'session/create') {
       const req = object(object(object(body).args).request);
       // Never forward a reusable blank session id or a second folder supplied by the caller.
       body = { args: { request: { workspaceId: creationWorkspace(policy, req), ...(typeof req.agentPreset === 'string' ? { agentPreset: req.agentPreset } : {}) } } };
     }
     const response = await super.answer(pairing, id, method, method==='session/modelCatalog'?{args:{}}:body);
+    if(this.gate.teamVerificationPending?.() && !await this.verified()) return denied();
     const now = this.policy();
     if (this.epoch !== epoch || !now || !admitted(now, method, body)) return denied();
     const raw = object(object(response.body).result), v=object(raw.value);
@@ -124,8 +171,9 @@ export class WorkspaceBridge extends Bridge {
       return super.handle(frame);
     }
     const policy = this.policy();
-    if (!policy) return super.handle(frame);
     const message = object(frame.body), stream = message.streamId;
+    if(this.gate.teamVerificationPending?.() && message.type==='open') {if(typeof stream==='string')this.signalEnd(frame.pairingId,stream);return;}
+    if (!policy) return super.handle(frame);
     if (typeof stream !== 'string') return;
     const streams = this.grants.get(frame.pairingId) ?? new Map<string,StreamGrant>();
     if (message.type === 'open') {
@@ -139,5 +187,9 @@ export class WorkspaceBridge extends Bridge {
     if (message.type === 'cancel') streams.delete(stream);
     super.handle(frame);
   }
-  override dropAll() { this.epoch++; this.grants.clear(); super.dropAll(); }
+  override dropAll() {
+    this.epoch++;this.hold=undefined;
+    for (const [pair,streams] of this.grants) for (const stream of streams.keys()) this.signalEnd(pair,stream);
+    this.grants.clear();super.dropAll();
+  }
 }

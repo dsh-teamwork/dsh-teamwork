@@ -439,13 +439,14 @@ export interface PanelKnowledgeFiles { path: string; origin: string | null; expi
 export interface PanelKnowledgeCopy { version: number; text: string }
 
 /** How the copy stands, for the panel and `teamwork dsh status`: `lastError` carries no credentials. */
-export interface KnowledgeStatus { documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
+export interface KnowledgeStatus { recovery?: { directory: string; id: string }; documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
 
 /** The knowledge copy's lines in `teamwork dsh status`. */
 export function knowledgeLines(k: KnowledgeStatus) {
   const skipped = k.spaces.filter(space => !space.synced);
   return [
     `Knowledge: ${k.documents} document${k.documents === 1 ? '' : 's'}${k.lastSuccess ? `, last synced ${k.lastSuccess}` : ''}${skipped.length ? `; not syncing ${skipped.map(space => space.name).join(', ')}` : ''}`,
+    ...(k.recovery ? [`Recovered knowledge files: ${k.recovery.directory}`] : []),
     ...(k.lastError ? [k.lastError] : []),
   ];
 }
@@ -515,6 +516,7 @@ export interface PanelOps {
   sync(): Promise<void>;
   /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
   syncKnowledge(): Promise<void>;
+  acknowledgeKnowledgeRecovery(id: string): Promise<void>;
   logout(): Promise<void>;
   /** What signing out would remove from and keep on this computer, for the confirmation. */
   signOutPreview(): Promise<PanelSignOutPreview>;
@@ -775,6 +777,10 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('login', (body) => ops.login(body.manual === true)),
     post('authorize', (body) => ops.authorize(text(body.code, 'field.code'))),
     post('sync', () => ops.sync()),
+    post('knowledge-recovery-ack', body => {
+      if (typeof body.id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(body.id)) throw new Error(say('request.invalid'));
+      return ops.acknowledgeKnowledgeRecovery(body.id);
+    }),
     post('knowledge-sync', () => ops.syncKnowledge()),
     post('logout', () => ops.logout()),
     post('sign-out-preview', () => ops.signOutPreview()),

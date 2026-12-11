@@ -106,6 +106,26 @@ describe('local team access', () => {
     await elsewhere.useToken('machine-one'); await elsewhere.sync();
     expect(access.policy(elsewhere.rawCurrent(),ws)!.allowed.size).toBe(0);
   });
+  it.each(['same','other','401','500'] as const)('holds previously admitted work until a replacement verifies: %s',async outcome=>{
+    const access = new LocalAccess(path); let token='t1'; let signal:AbortSignal|undefined;
+    let begin!:()=>void, release!:()=>void; const begun=new Promise<void>(r=>{begin=r;}), held=new Promise<void>(r=>{release=r;});
+    const request:typeof fetch=async (url,opt)=>{
+      if(String(url).endsWith('/configs')) {
+        if(token==='t2' && /^\d/.test(outcome)) return new Response(null,{status:Number(outcome)});
+        return Response.json({teams:[snap.teams[token==='t2'&&outcome==='other'?1:0]!]});
+      }
+      signal=opt?.signal??undefined; begin(); await held; return Response.json({id:'doc',title:'Title',version:1,text:'private'});
+    };
+    const client=new TeamworkClient(server,path,request,access); await client.useToken(token); await client.sync();
+    const epoch=client.sessionRevision(); let finished=false;
+    const result=client.readKnowledge('a','doc',1).then(()=>true,()=>false).finally(()=>{finished=true;}); await begun;
+    token='t2'; await client.useToken(token); const verification=client.awaitTeamVerification(); release();
+    await expect(client.readKnowledge('a','new',1)).rejects.toThrow();
+    await new Promise<void>(r=>setImmediate(r)); expect(finished).toBe(false); expect(signal?.aborted).toBe(false);
+    if (/^\d/.test(outcome)) await expect(client.sync()).rejects.toThrow(); else await client.sync();
+    expect(await verification).toBe(outcome==='same'); expect(await result).toBe(outcome==='same');
+    expect(client.sessionRevision()===epoch).toBe(outcome==='same'); expect(signal?.aborted).toBe(outcome!=='same');
+  });
   it('allows a cache root alias but rejects redirects below that root', async () => {
     const home = join(dir,'actual'), alias = join(dir,'alias'), outside = join(dir,'elsewhere');
     await mkdir(home); await mkdir(outside); await symlink(home,alias,'junction');

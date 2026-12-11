@@ -91,6 +91,7 @@ export declare class Bridge {
     /** The relay connection ended: every phone is gone with it. */
     dropAll(): void;
     private link;
+    protected forgetPreview(pairingId: string): void;
     private drop;
     private call;
     /**

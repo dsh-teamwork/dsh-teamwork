@@ -50,19 +50,30 @@ async function automationTasks(ctx,snapshot) {
     for (let i=0;i<100;i++) { if(await check()) return; await new Promise(done=>setTimeout(done,100)); }
     assert.fail('timed out waiting for the supervisor credential transition');
   };
-  const rotate = async (token,team) => {
+  const rotate = async (token,team,onVerifying) => {
     const control = process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation';
     assert.equal((await fetch(control,{method:'POST',body:JSON.stringify({token,teams:[team]})})).status,200);
     await writeFile(join(process.env.DSH_TEAMWORK_TEST_CWD,'token'),token);
     await until(async ()=>(await (await fetch(control)).json()).observed);
-    try { assert.equal((await call('session/state',{sessionId})).status,403,'old bridge grants are closed while the new credential is unverified'); }
+    try { assert.equal((await call('session/state',{sessionId})).status,403,'new calls are refused while verifying the supervisor credential'); await onVerifying?.(); }
     finally { await fetch(control,{method:'DELETE'}); }
     await until(async ()=>{
       const reply=await call('teamwork/configuration',{});
       return reply.status===200 && !!reply.body.result?.value?.teamDirectories?.[team.teamId];
     });
   };
-  await rotate('renewed-computer-token',snapshot);
+  // Keep an older ConfigSync flight inside KnowledgeSync while the supervisor replaces its credential.
+  const hold=process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/hold-knowledge';
+  await fetch(hold,{method:'POST'});
+  let completed=false;
+  const previous=ctx.dshTeamwork.sync().finally(()=>{completed=true;});
+  await until(async ()=>(await (await fetch(hold)).json()).observed);
+  await rotate('renewed-computer-token',snapshot,async()=>{
+    await fetch(hold,{method:'DELETE'});
+    await new Promise(done=>setTimeout(done,40));
+    assert.equal(completed,false,'old knowledge results wait for identity verification, without blocking it');
+  });
+  await previous;
   assert.equal(value(await call('teamwork/configuration',{})).teamDirectories[snapshot.teamId],own);
   value(await call('session/state',{sessionId}));
   await rotate('different-team-token',{...snapshot,teamId:'other-cloud-team',teamName:'Other cloud team',configs:[]});

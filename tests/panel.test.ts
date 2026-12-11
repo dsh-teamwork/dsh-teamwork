@@ -13,6 +13,7 @@ const ops: PanelOps = {
   login: async () => ({ url: 'https://teamwork.example.com/plugin?challenge=abc', automatic: true }),
   authorize: async (code) => { calls.push(['authorize', [code]]); },
   sync: async () => { throw new Error('Sync failed'); },
+  acknowledgeKnowledgeRecovery: async id => { calls.push(['knowledge-recovery-ack', [id]]); },
   syncKnowledge: async () => { calls.push(['knowledge-sync', []]); },
   logout: async () => {},
   signOutPreview: async () => ({ teams: [], knowledgeDocuments: 0, archives: null }),
@@ -122,7 +123,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-recovery-ack', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 

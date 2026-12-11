@@ -2,7 +2,7 @@ import { describe, it, test, expect, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, readdir, stat, writeFile, rm, symlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
 import { KnowledgeWrites } from '../src/knowledge-storage.js';
 import * as knowledgeStorage from '../src/knowledge-storage.js';
@@ -307,8 +307,8 @@ test('restarts after placement without state: cleans only the original staged in
   try{
     const root=client.knowledgePath, writes=new KnowledgeWrites(root,client.knowledgeStatePath), target='Core/Handbook/Notes.md';
     await writeFile(client.knowledgeStatePath,JSON.stringify({documents:{}}));
-    const stage=await writes.stage(target);await writeFile(stage,'partial');await writes.place(stage,target);
-    const other=await writes.stage('replaced.txt');await writeFile(other,'owned');await writes.place(other,'replaced.txt');
+    const stage=await writes.stage(target);await writeFile(stage,'partial');(await writes.prepare(target,stage,false)).apply();
+    const other=await writes.stage('replaced.txt');await writeFile(other,'owned');(await writes.prepare('replaced.txt',other,false)).apply();
     await rm(join(root,'replaced.txt'));await writeFile(join(root,'replaced.txt'),'personal replacement');
     await writeFile(join(root,'.write-personal'),'personal temp');
     const restart=new KnowledgeSync(client);await restart.restore();await restart.sync();expect((await restart.read('t1','d1'))?.text).toBe('complete');
@@ -1087,7 +1087,7 @@ test.each(['absent','corrupt'] as const)('an %s index moves the mixed knowledge 
     if(mode==='corrupt')await client.logout();
     const restart=new KnowledgeSync(client);await restart.restore();
     const base=root+'.recovery', names=await readdir(base);expect(names).toHaveLength(1);
-    const saved=join(base,names[0]!);expect(restart.status().lastError).toContain(base);
+    const saved=join(base,names[0]!);expect(restart.status().recovery?.directory).toBe(base);expect(restart.status().lastError).toBeUndefined();
     expect(await readFile(join(saved,'files',doc),'utf8')).toContain('managed bytes');
     expect(await readFile(join(saved,'files',personal),'utf8')).toBe('personal bytes');
     if(mode==='corrupt')expect(await readFile(join(saved,'index'),'utf8')).toBe('broken-index');
@@ -1118,5 +1118,66 @@ test('quarantine after partial resync moves the new managed generation but not a
     for(const held of ['old guide','new guide','old notes'])expect(contents.some(c=>c.includes(held))).toBe(true);
     expect(contents.some(c=>c.includes('personal replacement'))).toBe(false);
     offline.mockRestore();await client.logout();expect(await readFile(notes,'utf8')).toBe(mine);
+  }finally{vi.restoreAllMocks();await rm(dir,{recursive:true,force:true});}
+});
+
+test.each(['same','different'] as const)('a credential change at the final commit preserves the complete previous knowledge copy until verified: %s',async(identity)=>{
+  let updating=false;
+  const s=server(()=>manifest([{id:'d1',title:updating?'Renamed':'Old',version:1,attachments:[listed('a.txt',updating?'new':'old')]},
+    {id:'d2',title:'In place',version:updating?2:1},...(!updating?[{id:'d3',title:'Gone',version:1}]:[])]));
+  s.texts.set('d1',['guide']).set('d2',['before','after']).set('d3',['to remove']);s.files.set('d1/a.txt','old');
+  const {dir,client}=await signedIn(s.request,['t1']);
+  try{const k=new KnowledgeSync(client);await k.restore();await k.sync();
+    const old=join(k.root,k.find('d1')!.path), att=k.attachment('d1','a.txt')!.path, update=join(k.root,k.find('d2')!.path), gone=join(k.root,k.find('d3')!.path);
+    const known=await readFile(client.knowledgeStatePath,'utf8'); const scope=client.current()!;
+    let pending=false,revoked=false;let ready!:()=>void,decide!:(same:boolean)=>void;
+    const waiting=new Promise<void>(resolve=>{ready=resolve;}), verdict=new Promise<boolean>(resolve=>{decide=resolve;});
+    vi.spyOn(client,'teamVerificationPending').mockImplementation(()=>pending);
+    vi.spyOn(client,'awaitTeamVerification').mockImplementation(async()=>{if(!pending)return true;ready();return verdict;});
+    vi.spyOn(client,'current').mockImplementation(()=>pending?undefined:revoked?{teams:[]}:scope);
+    const prepare=KnowledgeWrites.prototype.prepare;
+    vi.spyOn(KnowledgeWrites.prototype,'prepare').mockImplementation(async function(this:KnowledgeWrites,...args){const action=await prepare.apply(this,args);pending=true;return action;});
+    updating=true;s.files.set('d1/a.txt','new');const done=k.sync().then(()=>true,()=>false);await waiting;
+    await k.restrictAccess(); // A pending rotation is not evidence of revocation.
+    expect(await readFile(client.knowledgeStatePath,'utf8')).toBe(known);
+    expect(await readFile(old,'utf8')).toContain('guide');expect(await readFile(att,'utf8')).toBe('old');expect(await readFile(update,'utf8')).toContain('before');
+    expect(await readFile(gone,'utf8')).toContain('to remove');await expect(stat(join(dirname(old),'Renamed.md'))).rejects.toMatchObject({code:'ENOENT'});
+    pending=false;revoked=identity==='different';decide(!revoked);
+    expect(await done).toBe(!revoked);await expect(stat(old)).rejects.toMatchObject({code:'ENOENT'});await expect(stat(att)).rejects.toMatchObject({code:'ENOENT'});
+    if(!revoked){expect(await readFile(k.attachment('d1','a.txt')!.path,'utf8')).toBe('new');expect(await readFile(update,'utf8')).toContain('after');}
+    else{for(const path of [update,gone,join(dirname(old),'Renamed.md')])await expect(stat(path)).rejects.toMatchObject({code:'ENOENT'});
+      expect(JSON.parse(await readFile(client.knowledgeStatePath,'utf8')).lastSuccess).toBe(JSON.parse(known).lastSuccess);}
+  }finally{vi.restoreAllMocks();await rm(dir,{recursive:true,force:true});}
+});
+
+test('clean sign-out leaves personal files in place across restore; recovery notices persist independently until explicitly acknowledged',async()=>{
+  const s=server(()=>manifest([{id:'d1',title:'Guide',version:1}]));s.texts.set('d1',['managed']);const {dir,client}=await signedIn(s.request,['t1']);
+  try{let k=new KnowledgeSync(client);await k.restore();await k.sync();const mine=join(k.root,'personal.txt');await writeFile(mine,'private');await client.logout();
+    k=new KnowledgeSync(client);await k.restore();await client.logout();await k.restore();expect(await readFile(mine,'utf8')).toBe('private');expect(k.status().recovery).toBeUndefined();
+    // Simulate an actual later index loss. Clearing and restarting must not amount to acknowledging it.
+    await rm(client.knowledgeStatePath);await k.restore();const first=k.status().recovery!;expect(first.id).toBeTruthy();expect(k.status().lastError).toBeUndefined();
+    const saved=join(first.directory,first.id,'files','personal.txt');expect(await readFile(saved,'utf8')).toBe('private');
+    k=new KnowledgeSync(client);await k.restore();expect(k.status().recovery).toEqual(first);
+    await mkdir(k.root,{recursive:true});await writeFile(join(k.root,'second'),'second');await k.restore();const second=k.status().recovery!;expect(second.id).not.toBe(first.id);
+    await expect(k.acknowledgeRecovery(first.id)).rejects.toThrow(/changed/);expect(k.status().recovery).toEqual(second);
+    await k.acknowledgeRecovery(second.id);k=new KnowledgeSync(client);await k.restore();expect(k.status().recovery).toBeUndefined();expect(await readFile(saved,'utf8')).toBe('private');
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+
+test('a failed final batch restores in-place content, attachments and removals and does not advance the index',async()=>{
+  let version=1;const s=server(()=>manifest([{id:'d1',title:'Guide',version,attachments:[listed('a.txt',version===1?'old':'new')]},...(version===1?[{id:'d2',title:'Obsolete',version}]:[])]));
+  s.texts.set('d1',['first','second']).set('d2',['retain after rollback']);s.files.set('d1/a.txt','old');
+  const {dir,client}=await signedIn(s.request,['t1']);
+  try{const k=new KnowledgeSync(client);await k.restore();await k.sync();const before=await readFile(client.knowledgeStatePath,'utf8');
+    const at=k.attachment('d1','a.txt')!.path, doc=join(k.root,k.find('d1')!.path), removed=join(k.root,k.find('d2')!.path);
+    const prepare=KnowledgeWrites.prototype.prepare;
+    const failure=vi.spyOn(KnowledgeWrites.prototype,'prepare').mockImplementation(async function(this:KnowledgeWrites,...args){
+      const change=await prepare.apply(this,args);if(args[1]!==undefined)return change;
+      return {...change,apply:()=>{change.apply();throw Error('simulated write failure');}};
+    });
+    version++;s.files.set('d1/a.txt','new');await expect(k.sync()).rejects.toThrow();failure.mockRestore();
+    expect(await readFile(doc,'utf8')).toContain('first');expect(await readFile(at,'utf8')).toBe('old');expect(await readFile(removed,'utf8')).toContain('retain after rollback');
+    expect(await readFile(client.knowledgeStatePath,'utf8')).toBe(before);await k.sync();expect(await readFile(at,'utf8')).toBe('new');
   }finally{vi.restoreAllMocks();await rm(dir,{recursive:true,force:true});}
 });

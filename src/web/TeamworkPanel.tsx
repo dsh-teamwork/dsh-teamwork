@@ -778,6 +778,9 @@ function AccountSync({ state, run }: { state: PanelState; run: Run }) {
         <Button size="sm" icon="refresh" busy={busy || state.sync.running} onClick={async () => { setBusy(true); try { await run(() => api.sync(), t('sync.done')); } finally { setBusy(false); } }}>{t('sync.refresh')}</Button>
       </SettingRow>
     </ul>
+    {state.knowledge.recovery && <SettingRow title={t('knowledge.recovered')} description={<LocalDirectoryPath path={state.knowledge.recovery.directory} />}>
+      <Button size="sm" onClick={() => void run(() => api.acknowledgeKnowledgeRecovery(state.knowledge.recovery!.id))}>{t('knowledge.ackRecovery')}</Button>
+    </SettingRow>}
     {state.sync.lastError && <Notice tone="warning">{state.sync.lastError}</Notice>}
   </DetailSection>;
 }

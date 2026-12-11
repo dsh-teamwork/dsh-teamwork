@@ -9,17 +9,27 @@ export declare function ownedKnowledgeFile(root: string, path: string, proof: st
 export declare function holdKnowledge(root: string, state: string, paths: Iterable<string>, isOwned: (path: string, repeated: boolean) => Promise<boolean>): Promise<void>;
 export declare function clearHeldKnowledge(state: string): Promise<void>;
 /** Without a trustworthy index none of the leaves can be identified as ours. Move the whole tree without traversing it. */
-export declare function recoverKnowledgeTree(root: string, state: string, invalidIndex: boolean): Promise<string | undefined>;
+export declare function recoverKnowledgeTree(root: string, state: string, invalidIndex: boolean): Promise<KnowledgeRecovery | undefined>;
 /** A new panel session can still tell the owner where recovery copies went after an offline clear. */
-export declare function previousKnowledgeRecovery(root: string): Promise<string | undefined>;
+export type KnowledgeRecovery = {
+    id: string;
+    directory: string;
+};
+export declare const currentKnowledgeRecovery: (root: string) => KnowledgeRecovery | undefined;
+export declare function previousKnowledgeRecovery(root: string): Promise<KnowledgeRecovery | undefined>;
+export declare function acknowledgeKnowledgeRecovery(root: string, id: string): Promise<void>;
 /** A durable record precedes each temporary. A hard link retains the exact installed file identity until commit. */
 export declare class KnowledgeWrites {
     private root;
     private dir;
     constructor(root: string, state: string);
     stage(path: string): Promise<string>;
-    place(data: string, path: string): Promise<void>;
-    placed(): Promise<Record<string, string>>;
+    /** Prepare links off the public tree. Only the returned, synchronous commit can change a visible file. */
+    prepare(path: string, data: string | undefined, mayReplace: boolean): Promise<{
+        path: string;
+        proof: string | undefined;
+        apply: () => void;
+    }>;
     records(): Promise<string[]>;
     finish(rollback: boolean, committed?: readonly string[]): Promise<void>;
 }

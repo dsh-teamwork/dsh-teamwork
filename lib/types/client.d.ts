@@ -1038,6 +1038,12 @@ export declare class TeamworkClient {
     private provided;
     private computerScope?;
     private tokenChanges;
+    private supervisorGeneration;
+    private appliedGeneration;
+    private verification?;
+    teamVerificationPending(): boolean;
+    awaitTeamVerification(): Promise<boolean>;
+    private finishVerification;
     /**
      * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
      * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the

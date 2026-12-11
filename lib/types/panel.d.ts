@@ -546,6 +546,10 @@ export interface PanelKnowledgeCopy {
 }
 /** How the copy stands, for the panel and `teamwork dsh status`: `lastError` carries no credentials. */
 export interface KnowledgeStatus {
+    recovery?: {
+        directory: string;
+        id: string;
+    };
     documents: number;
     lastSuccess?: string;
     lastError?: string;
@@ -671,6 +675,7 @@ export interface PanelOps {
     sync(): Promise<void>;
     /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
     syncKnowledge(): Promise<void>;
+    acknowledgeKnowledgeRecovery(id: string): Promise<void>;
     logout(): Promise<void>;
     /** What signing out would remove from and keep on this computer, for the confirmation. */
     signOutPreview(): Promise<PanelSignOutPreview>;

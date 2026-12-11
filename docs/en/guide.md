@@ -66,7 +66,7 @@ When workspace restrictions apply, you can open an attachment from its own conve
 
 Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again.
 
-If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The knowledge status shows its location. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
+If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
 
 The local HTTP(S) settings page can change these permissions. DSH Desktop 0.2.2-rc.5 does not forward a verifiable window origin, so its embedded page explains the limitation instead of offering controls that cannot save.
 

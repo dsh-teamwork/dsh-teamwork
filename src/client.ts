@@ -157,7 +157,25 @@ export class TeamworkClient {
           const raw=this.rawCurrent();
           if (!raw || !this.current()?.teams.some(t => t.teamId === id)) throw Error(say('summary.team'));
           const signal=localAccess.signal(raw,id); const inputSignal=init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
-          return transport(input,{...init,signal:inputSignal ? AbortSignal.any([signal,inputSignal]) : signal});
+          const response = transport(input,{...init,signal:inputSignal ? AbortSignal.any([signal,inputSignal]) : signal});
+          if (!this.provided) return response;
+          const verify = async () => {
+            if (!await this.awaitTeamVerification() || signal.aborted || !this.current()?.teams.some(t=>t.teamId===id)) throw Error(say('summary.team'));
+          };
+          return response.then(async received => {
+            try { await verify(); } catch (error) { await received.body?.cancel().catch(()=>{}); throw error; }
+            if (!received.body) return received;
+            const reader = received.body.getReader();
+            const body = new ReadableStream<Uint8Array>({
+              async pull(controller) {
+                try {
+                  const chunk = await reader.read(); await verify();
+                  if (chunk.done) controller.close(); else controller.enqueue(chunk.value);
+                } catch (error) { controller.error(error); await reader.cancel().catch(()=>{}); }
+              }, cancel: reason => reader.cancel(reason),
+            }, {highWaterMark:0});
+            return new Response(body,{status:received.status,statusText:received.statusText,headers:received.headers});
+          });
         }
         return transport(input, init);
       };
@@ -220,12 +238,13 @@ export class TeamworkClient {
     });
   }
   private async api(path: string, method = 'GET', body?: unknown, token = this.token): Promise<any> {
+    const generation = this.supervisorGeneration;
     const response = await this.request(`${this.endpoint}/api/${path}`, {
       method, headers: { 'Content-Type': 'application/json', Origin: new URL(this.endpoint).origin, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) {
-      if (path === 'configs' && [401, 403].includes(response.status)) { this.token = undefined; await this.clear(); await this.forgetToken(); }
+      if (path === 'configs' && [401, 403].includes(response.status) && token === this.token && generation === this.supervisorGeneration && generation === this.appliedGeneration) { this.token = undefined; await this.clear(); await this.forgetToken(); }
       throw new Error(`Teamwork request failed (${response.status})`);
     }
     return response.json();
@@ -324,8 +343,13 @@ export class TeamworkClient {
   }
   /** What the member reads of every team's knowledge; a server without knowledge (404) holds none. */
   async knowledgeManifest(signal?:AbortSignal):Promise<KnowledgeManifest> {
-    try{const manifest=knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal)); return this.localAccess ? {teams:manifest.teams.filter(t=>this.current()?.teams.some(team=>team.teamId===t.teamId))} : manifest;}
-    catch(error){if(error instanceof KnowledgeError&&error.status===404)return {teams:[]};throw error;}
+    const epoch = this.epoch;
+    if (this.teamVerificationPending()) throw Error('Computer credential verification pending');
+    let manifest: KnowledgeManifest;
+    try { manifest = knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal)); }
+    catch (error) { if (!(error instanceof KnowledgeError && error.status===404)) throw error; manifest={teams:[]}; }
+    if (!await this.awaitTeamVerification() || epoch!==this.epoch) throw Error('Knowledge identity changed');
+    return this.localAccess ? {teams:manifest.teams.filter(t=>this.current()?.teams.some(team=>team.teamId===t.teamId))} : manifest;
   }
   /** One document's text at `version`, or at its current version when none is named. */
   async readKnowledge(teamId:string,documentId:string,version:number|undefined,signal?:AbortSignal) {
@@ -617,8 +641,17 @@ export class TeamworkClient {
     if (epoch !== this.epoch) throw new Error('Session changed during operation');
     return data;
   }
-  sync() { return this.enqueue(() => this.syncOnce()); }
-  private async syncOnce() {
+  sync() { return this.enqueue(async () => {
+    const generation = this.supervisorGeneration;
+    try { return await this.syncOnce(generation); }
+    catch (error) {
+      if (this.appliedGeneration === generation && this.supervisorGeneration === generation && this.verification) {
+        this.finishVerification(false); this.snapshot = undefined; this.identity = undefined;
+      }
+      throw error;
+    }
+  }); }
+  private async syncOnce(generation: number) {
     if (!this.token) throw new Error('Sign in first');
     const epoch = this.epoch;
     const response = await this.api('configs');
@@ -650,7 +683,12 @@ export class TeamworkClient {
     try {
       await writeFile(temporary, JSON.stringify({...next, ...(identity ? {identity} : {})}), { mode: 0o600 });
       await rename(temporary, this.cachePath);
-    } finally { await rm(temporary, { force: true }); } if (epoch !== this.epoch) throw Error('Session changed during synchronization'); this.identity = identity; this.snapshot = next; return this.current()!;
+    } finally { await rm(temporary, { force: true }); }
+    if (epoch !== this.epoch || generation !== this.supervisorGeneration || generation !== this.appliedGeneration) throw Error('Credential changed during synchronization');
+    const old = this.verification;
+    this.identity = identity; this.snapshot = next;
+    if (old) this.finishVerification(old.owner !== undefined && old.owner === identity?.account && next.teams.length === 1 && old.team === next.teams[0]!.teamId);
+    return this.current()!;
   }
   /** The cached configuration, and the sign-in kept for this server, as the last run left them. */
   async restore() {
@@ -742,12 +780,27 @@ export class TeamworkClient {
   }
   /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
   private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
-  rawCurrent() { return this.localAccess && (this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
+  rawCurrent() { return this.localAccess && (this.teamVerificationPending() || this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
   current() { const raw = this.rawCurrent(); return raw && this.localAccess ? this.localAccess.filter(raw) : raw; }
   /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
   private provided: string | undefined;
   private computerScope?: string;
   private tokenChanges = 0;
+  private supervisorGeneration = 0;
+  private appliedGeneration = 0;
+  private verification?: { old: Snapshot; owner?: string; team?: string; promise: Promise<boolean>; resolve: (same: boolean) => void };
+  teamVerificationPending() { return !!this.verification; }
+  async awaitTeamVerification(): Promise<boolean> {
+    while (this.verification) if (!await this.verification.promise) return false;
+    return true;
+  }
+  private finishVerification(same: boolean) {
+    const state = this.verification;
+    if (!state) return;
+    this.verification=undefined;
+    if (!same) { this.localAccess?.invalidate(state.old); this.epoch++; }
+    state.resolve(same);
+  }
   /**
    * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
    * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the
@@ -760,9 +813,15 @@ export class TeamworkClient {
     const scope = `computer:${createHash('sha256').update(JSON.stringify([slot(this.cachePath), slot(tokenFile)])).digest('hex')}`;
     if (this.tokenChanges === 0 && token === this.provided && token === this.token && scope === this.computerScope) return Promise.resolve();
     this.tokenChanges++;
-    if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
+    const generation = ++this.supervisorGeneration;
+    if (this.localAccess && token && this.token && !this.verification && this.snapshot) {
+      let resolve!: (same: boolean) => void;
+      const promise = new Promise<boolean>(done => { resolve=done; });
+      this.verification = {old:this.snapshot,owner:this.identity?.account,team:this.snapshot.teams.length===1?this.snapshot.teams[0]!.teamId:undefined,promise,resolve};
+    }
+    if (!token) this.finishVerification(false);
     return this.enqueue(async () => {
-      if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
+      this.appliedGeneration = generation;
       this.provided = token; this.computerScope = scope;
       if (token === this.token) return;
       this.verifier = undefined;
@@ -773,12 +832,14 @@ export class TeamworkClient {
   }
   /** Drops the configuration and the knowledge copy, which belong to the account that synced them. */
   async clear() {
+    this.finishVerification(false); // Release old requests before waiting for knowledge-copy cleanup.
+    if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
     this.snapshot = undefined;
     await rm(this.cachePath, { force: true });
     const { clearKnowledgeCopy } = await import('./knowledge-sync.js');
     await clearKnowledgeCopy(this.knowledgePath, this.knowledgeStatePath);
   }
-  logout() { this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
+  logout() { this.finishVerification(false); this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
   /** Forgets the token here and revokes it at the server that issued it, so a copy of it opens nothing either. */
   private async logoutOnce(server: string) {
     const token = this.token;

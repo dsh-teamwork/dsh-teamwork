@@ -99,7 +99,6 @@ export declare class KnowledgeSync {
     private repeat;
     private held;
     private ownership;
-    private recoveryNotice?;
     private downloading?;
     private enqueue;
     private allowed;
@@ -115,6 +114,8 @@ export declare class KnowledgeSync {
     private current;
     /** Stop in-flight downloads before waiting for earlier writes. Revocation never needs the platform. */
     restrictAccess(): Promise<void>;
+    private reconcileKnowledgeAccess;
+    acknowledgeRecovery(id: string): Promise<void>;
     /** How the copy stands for the signed-in account. */
     status(): KnowledgeStatus;
     /**

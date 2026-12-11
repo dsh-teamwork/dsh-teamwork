@@ -480,6 +480,8 @@ export async function apply(ctx: Context, config: Config) {
     return { directories: [...paths], teamDirectories: preferred };
   };
   const bridge = new WorkspaceBridge({
+    teamVerificationPending: () => client.teamVerificationPending(),
+    awaitTeamVerification: () => client.awaitTeamVerification(),
     sessionHistory: () => ctx.get('sessionQuery'),
     remoteWorkspaces: remoteWorkspaceAccess,
     modelTeam: id => { const agent = sessionAgent(id); return agent && activePreset(agent)?.teamId; },
@@ -649,6 +651,7 @@ export async function apply(ctx: Context, config: Config) {
   // A sync changes catalogs often; disconnect only when the principal, enabled teams or workspace grants change.
   let accessSignature: string | undefined;
   const reconcileAccess = () => {
+    if (client.teamVerificationPending()) return;
     const policy = remoteWorkspaceAccess();
     const signature = JSON.stringify([client.endpoint, client.sessionRevision(), client.current()?.teams.map(t=>t.teamId).sort(), policy ? [...policy.allowed].sort() : null]);
     if (signature === accessSignature) return;
@@ -715,9 +718,11 @@ export async function apply(ctx: Context, config: Config) {
     return { url: client.beginLogin(callback?.uri), automatic: callback !== undefined };
   };
   const restore = async () => {
-    await client.restore(); await knowledge.restore();
+    if (client.teamVerificationPending()) return;
+    await client.restore(); if (client.teamVerificationPending()) return; await knowledge.restore();
     try { await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [],workspaces); }
     catch (error) { ctx.logger.warn('Could not restore team workspaces: %s', (error as Error).message); }
+    if (client.teamVerificationPending()) return;
     await overlay.apply(client.current()); reconcileAccess(); relay.refresh();
   };
   const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); reconcileAccess(); relay.refresh(); await pruneTeamworkArchives(); } };
@@ -1153,6 +1158,7 @@ export async function apply(ctx: Context, config: Config) {
     authorize: (code) => authorize(code),
     sync: () => configSync.sync(),
     syncKnowledge: () => knowledge.sync(),
+    acknowledgeKnowledgeRecovery: id => knowledge.acknowledgeRecovery(id),
     logout,
     signOutPreview,
     async searchKnowledge(teamId, query) {
@@ -1484,22 +1490,22 @@ export async function apply(ctx: Context, config: Config) {
   if (config.tokenFile) {
     let observed = 0;
     const watcher = watchTokenFile(config.tokenFile, async (token) => {
-      const revision = ++observed;
-      pendingInstalls.clear();
-      const change = client.useToken(token,config.tokenFile);
-      // Invalidate existing bridge grants immediately, even if an older sync is still in progress.
-      reconcileAccess();
-      await change;
+      const revision = ++observed, previousIdentity = client.sessionRevision();
+      await client.useToken(token,config.tokenFile);
       if (revision !== observed) return;
-      await overlay.apply(client.current());
       if (token) {
-        // A rotation must verify its team even when periodic background synchronization is off.
-        // An already-running flight can only establish the old credential's scope.
-        if (configSync.status().syncing) await configSync.sync().catch(() => {});
-        if (revision !== observed) return;
-        await configSync.sync().catch(() => { /* the new credential has no workspace grant on failure */ });
-      }
+        // An earlier flight can be waiting for this very renewal before delivering knowledge or a bridge result.
+        // Verify independently in that case rather than waiting on the operation whose result is held.
+        if (configSync.status().syncing) {
+          try { await client.sync(); } catch { /* stale or refused: the applicable gate fails closed */ }
+          if (revision !== observed) return;
+          await overlay.apply(client.current());
+          await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [],workspaces);
+        } else await configSync.sync().catch(() => {});
+      } else await overlay.apply(client.current());
+      if (revision !== observed) return;
       reconcileAccess();
+      if (client.sessionRevision() !== previousIdentity && !client.teamVerificationPending()) await knowledge.restrictAccess();
     }, error => ctx.logger.warn('Could not read the Teamwork token file: %s', error.message));
     ctx.effect(() => () => watcher.stop());
     await watcher.ready;

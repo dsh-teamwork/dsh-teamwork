@@ -27,9 +27,11 @@ export class ConfigSync {
     if (this.flight) return this.flight;
     this.flight = (async () => {
       try {
-        try { await this.client.sync(); } finally { await this.overlay.apply(this.client.current()); }
+        try { await this.client.sync(); } finally { if (!this.client.teamVerificationPending()) await this.overlay.apply(this.client.current()); }
+        if (this.client.teamVerificationPending()) return;
         this.lastSuccess = new Date().toISOString(); this.lastError = undefined;
         await this.synced();
+        if (this.client.teamVerificationPending()) return;
         await this.knowledge().catch(() => { /* reported by the knowledge sync */ });
       } catch (error) {
         // Do not expose arbitrary transport errors, which can contain credentials.

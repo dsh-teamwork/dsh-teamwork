@@ -52,6 +52,24 @@ describe('local workspace grants', () => {
     expect((await read('s-a',{...file,name:'another-stored-name.txt'})).body).toMatchObject({result:{ok:false}});
     expect(reads).toEqual([file.attachmentId,img.attachmentId]);
   });
+  it('bounds attachment authority to a connection, session and active range; checks admission on every chunk', async () => {
+    const size=400000, ref={attachmentId:'sha256:big',name:'big.txt',bytes:size};
+    let opens=0,admissions=0,allowed=true;
+    const bridge=new WorkspaceBridge({remoteWorkspaces:()=>({...base(),allowed:new Set(allowed?['a','b']:[])}),send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',
+      sessionHistory:()=>({observeSession:async id=>{opens++;return {header:{id},events:id==='s-a'?[{type:'user/message',data:{source:{kind:'user'},content:[{type:'file',attachment:ref}]}}]:[],[Symbol.dispose](){}};}}),
+      session:{fileRoot:async()=>'/a',selectPermission:async()=>({}),accepted:()=>false,configuration:async()=>({}),selectModel:async()=>({}),check:async()=>{}},
+      attachments:{readImage:async()=>{throw Error();},readFileStream:async function*(){yield new Uint8Array(size);}},
+      request:async url=>{if(String(url).includes('/connect?'))return new Response(null,{headers:{'set-cookie':'dsh=test'}});admissions++;return Response.json({result:{ok:true,value:{}}});}});
+    const read=(p:string,id:string,offset:number)=>bridge.answer(p,'read','teamwork/readAttachment',call({sessionId:id,attachment:{kind:'file',...ref},offset}));
+    const good=async(p:string,id:string,offset:number)=>expect((await read(p,id,offset)).body).toMatchObject({result:{ok:true,value:{size,offset}}});
+    await good('p','s-a',1024);await good('p','s-a',140000);expect(opens).toBe(1);expect(admissions).toBe(2);
+    expect((await read('p','s-b',140000)).body).toMatchObject({result:{ok:false}});expect(opens).toBe(2);
+    await good('q','s-a',140000);expect(opens).toBe(3);
+    allowed=false;expect((await read('p','s-a',150000)).status).toBe(403);
+    allowed=true;await good('p','s-a',150000);expect(opens).toBe(4);
+    bridge.handle({t:'detach',pairingId:'p'});await good('p','s-a',150000);expect(opens).toBe(5);
+    bridge.dropAll();await good('p','s-a',size-1);await good('p','s-a',size-1);expect(opens).toBe(7);
+  });
   it('never dispatches an ID-only run under a workspace grant, even with a claimed revision or allowed target', async () => {
     const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=>{throw Error('must not dispatch');}});
     for(const req of [{id:'visible'},{id:'visible',expectedUpdatedAt:'today',target:{kind:'session',sessionId:'s-a'}}]) {
