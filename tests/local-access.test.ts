@@ -230,7 +230,7 @@ describe('local team access', () => {
     expect([...access.policy(s, ws)!.allowed]).toEqual(['extra']);
     expect(await readFile(path.replace('.json', '.local-access.json'), 'utf8')).not.toContain('one');
   });
-  it('uses one choice for the device owner even with zero teams, never equating protected directories with native Web', async()=>{
+  it('denies every remote workspace for a member with no teams until the owner chooses a scope', async()=>{
     const access=new LocalAccess(path), zero={teams:[]}, other={teams:[]}, remote={teams:[]};
     access.bind(zero,server,'member:one'); access.bind(other,server,'member:two'); access.bind(remote,'https://other.example','member:one');
     const ws=['p','q'].map(id=>({id,path:join(dir,id),title:id,sessionIds:[]}));
