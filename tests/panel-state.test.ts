@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, utimes, writeFile, rm } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { RelayLink } from '../src/relay.js';
 import { Bridge } from '../src/bridge.js';
 import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
@@ -350,4 +351,26 @@ test('native Web is off by default, refused while it cannot work, kept across a 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// Teamwork's cached access signature can already be current when the relay's first hello reports no teams.
+test('every successful sync refreshes the relay announcement even with unchanged workspace and team grants',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'teamwork-sync-announce-')),cachePath=join(dir,'cache.json');
+  const snapshot={teams:[{teamId:'a',teamName:'A',role:'member',configs:[]}]};
+  const updates=vi.spyOn(RelayLink.prototype,'updateTeams');
+  const fetch=vi.spyOn(globalThis,'fetch').mockImplementation(async input=>{
+    const path=new URL(String(input)).pathname;
+    if(path==='/api/configs')return Response.json(snapshot);
+    if(path==='/api/teams')return Response.json([]);
+    return new Response(null,{status:404});
+  });
+  const services:Record<string,any>={},cleanup:Array<()=>unknown>=[];
+  try {
+    await boundCache(cachePath,snapshot);
+    const ctx:any={llm:{registerAdapter:()=>Object.assign(()=>{},{replace(){}})},sessionProjections:{register:async()=>({dispose(){}})},
+      agentPresets:{register:async()=>async()=>{}},get:(id:string)=>services[id],provide:(id:string,v:unknown)=>{services[id]=v;},
+      agents:{get:()=>undefined},logger:{warn(){},debug(){}},on:()=>()=>{},inject:()=>{},effect:(f:()=>()=>unknown)=>cleanup.push(f())};
+    await apply(ctx,{apiEndpoint:'http://localhost:3800',cachePath,autoSync:false});
+    for(let i=0;i<2;i++){updates.mockClear();await services.dshTeamwork.sync();expect(updates).toHaveBeenCalledTimes(1);}
+  } finally {for(const f of cleanup.reverse())await f();updates.mockRestore();fetch.mockRestore();await rm(dir,{recursive:true,force:true});}
 });

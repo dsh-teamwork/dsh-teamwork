@@ -372,6 +372,7 @@ export async function apply(ctx: Context, config: Config) {
   const knowledge = new KnowledgeSync(client);
   const configSync = new ConfigSync(client, overlay, config.autoSync ?? true, config.syncIntervalMs ?? 60000,
     async () => {
+      relay.updateTeams();
       if (client.current()?.teams.length) relay.rejoin(); void search.refresh();
       // Keeps this profile's installed archives on record, so another profile's sign-out leaves them.
       void installedArchives().then(keep => keep && recordInstalled(config.cachePath, keep)).catch(() => {});
@@ -663,7 +664,7 @@ export async function apply(ctx: Context, config: Config) {
     const signature = JSON.stringify([client.endpoint, client.sessionRevision(), client.current()?.teams.map(t=>t.teamId).sort(), policy ? [...policy.allowed].sort() : null]);
     if (signature === accessSignature) return;
     accessSignature = signature;
-    views.clear(); files.clear(); pendingInstalls.clear(); bridge.dropAll(); webTunnels.endAll(); relay.updateTeams();
+    views.clear(); files.clear(); pendingInstalls.clear(); bridge.dropAll(); webTunnels.endAll();
   };
   const relay: RelayLink = new RelayLink({
     endpoint: () => client.endpoint,
@@ -1152,6 +1153,7 @@ export async function apply(ctx: Context, config: Config) {
     async setAccess(change) {
       const raw=client.rawCurrent(); await localAccess.set(raw,workspaces?.list() ?? [],change);
       reconcileAccess();
+      if ('enabled' in change) relay.updateTeams();
       if ('mode' in change && await nativeWeb.on()) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();

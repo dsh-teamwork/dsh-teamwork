@@ -90,6 +90,16 @@ describe('the relay link', () => {
     signOut();ids=['different-principal'];relay.updateTeams();expect(socket.sent).toHaveLength(4);
     expect(FakeSocket.made).toHaveLength(1);expect(socket.closedWith).toBeUndefined();relay.stop();
   });
+  it('repairs an initially empty hello exactly once when a later sync supplies the same cached team set',async()=>{
+    let teams:string[]=[];const {relay}=await link({teams:()=>teams});
+    try {
+      relay.refresh();await until(()=>FakeSocket.made.length===1);const socket=FakeSocket.made[0]!;
+      socket.emit('open');expect(socket.sent[0]).toMatchObject({t:'hello',teams:[]});
+      socket.emit('message',{data:JSON.stringify({t:'welcome',hostId:'h'})});teams=['a'];
+      relay.updateTeams();relay.updateTeams();expect(socket.sent.slice(1)).toEqual([{t:'teams',teams:['a']}]);
+      expect(FakeSocket.made).toHaveLength(1);
+    } finally {relay.stop();}
+  });
   it('reconnects after a dropped socket', async () => {
     const { relay } = await link();
     relay.refresh(); await until(() => FakeSocket.made.length > 0);
