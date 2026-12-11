@@ -2,7 +2,8 @@ import { test, expect } from 'vitest';
 import { mkdtemp, mkdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { approvalText, artifactFiles, artifactNeedsApproval, artifactTeam, artifactUrl, doneText, listText, registerArtifactTool, writeArtifact, LIMITS } from '../src/artifact-tool.js';
+import { approvalText, artifactFiles, artifactNeedsApproval, artifactTeam, doneText, listText, registerArtifactTool, writeArtifact, LIMITS } from '../src/artifact-tool.js';
+import { artifactUrl } from '../src/console-links.js';
 import type { Snapshot } from '../src/client.js';
 
 const team = (teamId: string) => ({ teamId, teamName: teamId.toUpperCase(), role: 'member' as const, configs: [] });
