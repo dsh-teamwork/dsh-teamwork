@@ -7,8 +7,9 @@
  * but a PDF under a sandbox, and only an image or a PDF shown rather than downloaded.
  */
 export interface KnowledgeFileSource {
+    allowed(teamId: string): boolean;
     /** Where the copy holds attachment `name` of document `documentId`, with its digest, or nothing. */
-    local(documentId: string, name: string): {
+    local(teamId: string, documentId: string, name: string): {
         path: string;
         digest: string;
     } | undefined;
@@ -23,6 +24,7 @@ export declare const FILES_PREFIX = "/teamwork-k";
 export declare class KnowledgeFiles {
     private source;
     private now;
+    private lifetime;
     private held;
     constructor(source: KnowledgeFileSource, now?: () => number);
     /** A key for a document's attachments; the platform says on each file whether the member reads it. */

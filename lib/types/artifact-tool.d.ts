@@ -75,10 +75,7 @@ export declare function approvalText(ask: NonNullable<ReturnType<typeof artifact
     en: string;
     zh: string;
 };
-/**
- * The team an artifact goes to: the session's team preset's, else the member's only team, else the one the agent
- * names among the member's teams. A name outside them, or none where there is a choice, is refused with the choices.
- */
+/** An explicit team is an assertion, never an alternate source of authority. */
 export declare function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined): string;
 /** Where a member opens an artifact in the console: the team's Artifacts, the artifact selected. Only who may read it can. */
 export declare function artifactUrl(server: string, teamId: string, artifactId: string): string;

@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.31.0
+
+- In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+
 ## 0.30.9
 
 - **The agent's approval questions follow DSH's language.** In a Chinese DSH,

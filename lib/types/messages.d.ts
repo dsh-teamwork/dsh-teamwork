@@ -33,6 +33,7 @@ declare const en: {
     'auth.signedOut': string;
     'auth.hostManaged': string;
     'nativeWeb.pin': string;
+    'nativeWeb.workspace': string;
     'nativeWeb.noWeb': string;
     'auth.changed': string;
     'slash.signIn': string;
@@ -41,6 +42,8 @@ declare const en: {
     'phone.notFound': string;
     'phone.relayBusy': string;
     'phone.relayOff': string;
+    'access.presetUnavailable': string;
+    'access.modelTeam': string;
     'use.pick': string;
     'preset.notPersonaOnly': string;
     'preset.noPersona': string;

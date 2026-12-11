@@ -19,6 +19,7 @@ import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js'
 import { HomeKnowledge, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
+import { AccessSettings, localAccessPanel } from './AccessSettings.js';
 import { SidebarSettings } from './SidebarSettings.js';
 import { credentialsFor, serverName, withoutSecrets } from './mcp-template.js';
 
@@ -28,7 +29,7 @@ const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, 
 const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
-type Section = 'account' | 'devices' | 'sidebar';
+type Section = 'account' | 'devices' | 'sidebar' | 'access';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
 const REFRESH_MS = 5000;
@@ -468,10 +469,12 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
             <Tabs<Section> label={t('settings.sections')} value={section} onChange={openSettings} items={[
               { id: 'account', label: t('settings.account') },
               { id: 'devices', label: t('settings.devices'), ...(pending ? { count: pending } : {}) },
-              { id: 'sidebar', label: t('sidebar.title') },
+              ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
+          { id: 'sidebar', label: t('sidebar.title') },
             ]} />
             {section === 'account' && <AccountSettings state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} browse={id => follow.current(id, true)} />}
             {section === 'devices' && <Phones state={state} run={run} />}
+        {section === 'access' && localAccessPanel() && <AccessSettings key={`${state.server}:${state.authRevision}`} run={run} />}
         {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
@@ -534,10 +537,12 @@ export function TeamworkSettings({ host: dsh, close }: { host: Host; close(): vo
         <Tabs<Section> label={t('settings.sections')} value={section} onChange={setSection} items={[
           { id: 'account', label: t('settings.account') },
           { id: 'devices', label: t('settings.devices'), ...(state.phones.some(p => p.status === 'pending') ? { count: state.phones.filter(p => p.status === 'pending').length } : {}) },
+          ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
           { id: 'sidebar', label: t('sidebar.title') },
         ]} />
         {section === 'account' && <AccountSettings state={state} profile={profile} error={error} retry={retryProfile} run={run} browse={id => { if (profile) try { localStorage.setItem(teamKey(state.server, profile.id), id); } catch { /* The open panel still receives the selection. */ } browseRequests.request(id, true); close(); dsh.layout?.selectPanel(PANEL_ID); }} />}
         {section === 'devices' && <Phones state={state} run={run} />}
+        {section === 'access' && localAccessPanel() && <AccessSettings key={`${state.server}:${state.authRevision}`} run={run} />}
         {section === 'sidebar' && <SidebarSettings state={state} />}
       </>;
   return (
@@ -2297,7 +2302,8 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
     <Tabs<Section> label={t('settings.sections')} value={section} onChange={onSection} items={[
       { id: 'account', label: t('settings.account') },
       { id: 'devices', label: t('settings.devices') },
-      { id: 'sidebar', label: t('sidebar.title') },
+      ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
+          { id: 'sidebar', label: t('sidebar.title') },
     ]} />
     <div className="twui-account-page" aria-hidden="true">
       {section === 'account' ? <>
@@ -2305,7 +2311,7 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
         <DetailSection title={t('nav.teams')}>{rows(2)}</DetailSection>
         <DetailSection title={t('syncCard.title')}>{rows(1)}</DetailSection>
         <div className="twui-sign-out"><div className="twui-sign-out-actions"><Skeleton width={100} height={34} /></div></div>
-      </> : section === 'sidebar' ? <DetailSection title={t('sidebar.title')}>{rows(3)}</DetailSection> : <>
+      </> : section === 'access' ? <DetailSection title={t('access.title')}>{rows(2)}</DetailSection> : section === 'sidebar' ? <DetailSection title={t('sidebar.title')}>{rows(3)}</DetailSection> : <>
         <PageHeader title={t('phones.title')} description={t('phones.body')} />
         <DetailSection title={t('phones.paired')}>{rows(2)}</DetailSection>
         <DetailSection title={t('phones.security')}>{rows(1)}</DetailSection>
@@ -2354,7 +2360,7 @@ function NativeWeb({ state, busy, perform }: {
   return (
     <SettingRow
       title={t('phones.webTitle')}
-      description={blocked ? t(blocked === 'pin' ? 'phones.webBlockedPin' : 'phones.webBlockedWeb') : enabled && use ? `${t('phones.webHint')} ${use}` : t('phones.webHint')}
+      description={blocked ? t(blocked === 'workspace' ? 'phones.webBlockedWorkspace' : blocked === 'pin' ? 'phones.webBlockedPin' : 'phones.webBlockedWeb') : enabled && use ? `${t('phones.webHint')} ${use}` : t('phones.webHint')}
       below={confirming && <Confirm title={t('phones.webEnableTitle')} description={t('phones.webEnableBody')} confirmLabel={t('phones.webEnable')} cancelLabel={t('common.cancel')}
           busy={busy === 'native-web'} onConfirm={() => set(true)} onCancel={() => setConfirming(false)} />}
       >

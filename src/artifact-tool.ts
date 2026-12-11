@@ -85,22 +85,11 @@ export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApp
   };
 }
 
-/**
- * The team an artifact goes to: the session's team preset's, else the member's only team, else the one the agent
- * names among the member's teams. A name outside them, or none where there is a choice, is refused with the choices.
- */
+/** An explicit team is an assertion, never an alternate source of authority. */
 export function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined) {
-  const teams = snapshot?.teams ?? [];
-  const names = () => teams.map((t) => `${t.teamName} (${t.teamId})`).join(', ');
-  if (requested) {
-    if (!teams.some((t) => t.teamId === requested)) throw new Error(`teamId must be one of your teams: ${names()}`);
-    if (presetTeam && presetTeam !== requested) throw new Error(`This session's preset belongs to team ${presetTeam}`);
-    return requested;
-  }
-  if (presetTeam) return presetTeam;
-  if (teams.length === 1) return teams[0].teamId;
-  if (!teams.length) throw new Error('Sign in to Teamwork and join a team first');
-  throw new Error(`Name the team with teamId: ${names()}`);
+  if (!presetTeam || !snapshot?.teams.some(team => team.teamId === presetTeam)) throw new Error('Use an enabled team preset to access Teamwork.');
+  if (requested !== undefined && requested !== presetTeam) throw new Error(`This session's preset belongs to team ${presetTeam}`);
+  return presetTeam;
 }
 
 /** Where a member opens an artifact in the console: the team's Artifacts, the artifact selected. Only who may read it can. */
@@ -364,6 +353,6 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           throw error;
         }
       },
-    }),
+    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) }),
   );
 }

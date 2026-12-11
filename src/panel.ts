@@ -352,7 +352,7 @@ export interface PanelState {
    * The owner's native Web switch (`src/web-relay.ts`), on a personal computer only. `blocked` says what keeps it
    * from working: a device PIN is set, or DSH serves no Web here.
    */
-  nativeWeb?: { enabled: boolean; blocked?: 'pin' | 'web'; active: { tunnels: number; lastActivity?: string } };
+  nativeWeb?: { enabled: boolean; blocked?: 'pin' | 'web' | 'workspace'; active: { tunnels: number; lastActivity?: string } };
   /** The session the member has open, when the host has it loaded. */
   session: {
     id: string;
@@ -492,7 +492,12 @@ export interface PanelProfile {
 }
 
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
+export type PanelAccessMode = 'team' | 'selected' | 'all';
+export interface PanelAccess { teams: { id: string; name: string; enabled: boolean; mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] }[] }
+export type PanelAccessChange = { teamId: string; enabled: boolean } | { teamId: string; mode: PanelAccessMode; workspaceIds: string[] };
 export interface PanelOps {
+  readAccess(): Promise<PanelAccess>;
+  setAccess(change: PanelAccessChange): Promise<PanelAccess>;
   saveSidebar?(value: unknown): Promise<void>;
   summary(teamId: string): Promise<PanelSummary>;
   teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
@@ -636,7 +641,7 @@ export interface RouteVoice {
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
 
 
-export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
+export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[] {
   const { say } = voice;
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
@@ -670,9 +675,22 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       return voice.speak(async () => {
         const origin = request.headers.get('origin');
         const site = request.headers.get('sec-fetch-site');
+        const settings = name === 'access' || name === 'set-access';
+        if (settings) {
+          // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
+          const base = hostOrigin ? hostOrigin() : new URL(request.url).origin;
+          let local = false;
+          try {
+            const expected = new URL(base ?? ''), actual = new URL(origin ?? '');
+            const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(host);
+            local = loopback(actual.hostname) && loopback(expected.hostname) && actual.origin === origin &&
+              actual.protocol === expected.protocol && actual.port === expected.port;
+          } catch { /* missing or malformed origins are never local authority */ }
+          if (!local) return json({ error: say('request.invalid') }, 403);
+        }
         if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
           || (site && site !== 'same-origin')
-          || (origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
+          || (!settings && origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
           return json({ error: say('request.invalid') }, 403);
         }
         let body: Record<string, unknown> = {};
@@ -728,6 +746,16 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
   return [
     attach,
     post('state', (body) => ops.state(session(body))),
+    post('access', () => ops.readAccess()),
+    post('set-access', body => {
+      const teamId = text(body.teamId, 'field.team');
+      if (typeof body.enabled === 'boolean' && Object.keys(body).length === 2) return ops.setAccess({ teamId, enabled: body.enabled });
+      const { mode, workspaceIds } = body;
+      if (Object.keys(body).length !== 3 || (mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
+        || workspaceIds.some(id => typeof id !== 'string' || !id.length || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
+        || (mode !== 'selected' && workspaceIds.length)) throw new Error(say('request.invalid'));
+      return ops.setAccess({ teamId, mode, workspaceIds });
+    }),
     post('sidebar', body => { if (!ops.saveSidebar) throw new Error(say('request.failed')); return ops.saveSidebar(body.preferences); }),
     post('profile', () => ops.profile()),
     post('summary', (body) => ops.summary(text(body.teamId, 'field.team'))),

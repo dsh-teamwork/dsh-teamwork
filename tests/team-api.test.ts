@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX } from '../src/team-api.js';
+import { ArtifactViews, teamApiAllowed, teamApiTeam, visibleAttention, VIEW_PREFIX } from '../src/team-api.js';
 
 describe('teamApiTeam', () => {
   it('names the team a path acts in, and none for the read of every team', () => {
@@ -80,7 +80,7 @@ describe('ArtifactViews', () => {
     const fetch = vi.fn(async (url: string, _init: { headers: Record<string, string> }) => new Response(`<p>${url}</p>`, {
       status: 200, headers: { 'content-type': 'text/html', etag: '"e1"', 'content-security-policy': upstreamPolicy, 'set-cookie': 'x=1' },
     }));
-    const views = new ArtifactViews({ mint, fetch }, () => now.t);
+    const views = new ArtifactViews({ allowed: id => id === 't1', mint, fetch }, () => now.t);
     return { views, mint, fetch, now };
   }
 
@@ -155,4 +155,26 @@ describe('ArtifactViews', () => {
     expect(got.status).toBe(404);
     expect(await got.text()).toBe('Not found');
   });
+});
+
+it('returns only enabled teams in attention, including for malformed responses', () => {
+  const allowed = (id: string) => id === 'a';
+  expect(visibleAttention({ teams: [{teamId:'a'}, {teamId:'b'}, null], total: 99 }, allowed)).toEqual({teams:[{teamId:'a'}]});
+  expect(visibleAttention({error:'hidden'}, allowed)).toEqual({teams:[]});
+});
+
+it('revokes pending opens, pending renewals and fetches, even after permissions are restored', async () => {
+  const addr = {url:'https://example.org/v/', expiresAt:new Date(1).toISOString()};
+  let enabled = true;
+  const mint = vi.fn(async () => addr), fetch = vi.fn(async () => new Response('secret'));
+  const views = new ArtifactViews({ allowed: () => enabled, mint, fetch }, () => 1);
+  const pending = views.open('t', 'a', 1); views.clear();
+  await expect(pending).rejects.toThrow();
+  const {path} = await views.open('t','a',1); const req = new Request('http://h'+path);
+  enabled = false; expect((await views.serve(req)).status).toBe(404);
+  enabled = true; const reading = views.serve(req); views.clear();
+  expect((await reading).status).toBe(404); expect(fetch).not.toHaveBeenCalled();
+  mint.mockResolvedValue({...addr, expiresAt:new Date(99999999).toISOString()});
+  const next = await views.open('t','a',1); const response = views.serve(new Request('http://h'+next.path)); views.clear();
+  expect((await response).status).toBe(404);
 });

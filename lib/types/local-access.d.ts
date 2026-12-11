@@ -1,0 +1,38 @@
+import type { Snapshot } from './client.js';
+import type { PanelAccess, PanelAccessChange } from './panel.js';
+type Workspace = {
+    id: string;
+    path: string;
+    title: string;
+    sessionIds: readonly string[];
+};
+/** Persistent grants are namespaced by the verified principal, not by a display name or a login token. */
+export declare class LocalAccess {
+    readonly cachePath: string;
+    private managed;
+    private signals;
+    private owners;
+    private data;
+    private queue;
+    private views;
+    constructor(cachePath: string);
+    private get path();
+    load(): Promise<void>;
+    bind(snapshot: Snapshot, server: string, account: string): void;
+    private key;
+    signal(s: Snapshot, id: string): AbortSignal;
+    private get;
+    filter(s: Snapshot): Snapshot;
+    workspacePath(s: Snapshot | undefined, id: string): string | undefined;
+    /** An unowned or legacy managed directory must never become an extra grant. */
+    private extra;
+    private rows;
+    policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): {
+        allowed: ReadonlySet<string>;
+        workspaces: readonly Workspace[];
+    } | undefined;
+    read(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): PanelAccess;
+    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<void>;
+}
+export {};
+//# sourceMappingURL=local-access.d.ts.map

@@ -187,11 +187,11 @@ export function registerAssistantTools(
     const policy = await next();
     if (policy.kind === 'deny' || policy.kind === 'cancel') return policy;
     const bound = exec.agent && preset(exec.agent);
-    if (!bound && exec.name !== 'teamwork_share_preset') return { kind: 'deny' as const, reason: 'A team-bound preset is required' };
+    if (!bound) return { kind: 'deny' as const, reason: 'A team-bound preset is required' };
     let teamId: string;
     try {
       const requested = exec.name === 'teamwork_share_preset' ? sharePresetInput.parse(exec.arguments).teamId : undefined;
-      teamId = bound && exec.name !== 'teamwork_share_preset' ? bound.teamId : artifactTeam(client.current(), bound?.teamId, requested);
+      teamId = artifactTeam(client.current(), bound.teamId, requested);
     } catch (error) {
       return { kind: 'deny' as const, reason: (error as Error).message };
     }
@@ -265,6 +265,7 @@ export function registerAssistantTools(
           async execute(input, exec) {
             if (!exec.agent) throw Error('An agent session is required');
             const bound = preset(exec.agent);
+            artifactTeam(client.current(), bound?.teamId, (input as { teamId?: string }).teamId);
             if (memberTool && !writes.has(name)) {
               const requested = (input as { teamId?: string }).teamId;
               return execute(input, exec.agent, exec.signal, artifactTeam(client.current(), bound?.teamId, requested));
@@ -280,7 +281,7 @@ export function registerAssistantTools(
             return execute(input, exec.agent, exec.signal, binding.teamId);
           },
         },
-        memberTool ? {} : { when: ({ agent }) => !!preset(agent) },
+        { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) },
       ),
     );
   };
@@ -396,7 +397,7 @@ export function registerAssistantTools(
   );
   add(
     'teamwork_share_preset',
-    'Publish a complete agent preset to Teamwork from any signed-in session; never use teamwork_artifact for a preset. teamId is required only with multiple teams and no team-bound preset. A configId and baseVersion update your own existing preset. A preset names no model. New assets are selected for the author. Updates keep existing version selections. The result separates publication, selection and sync. Host approval is required; when approval is disabled, use the console\'s Import a preset instead. Never read the Teamwork token or call the API through a shell. Remove local paths and secrets before publishing.',
+    'Publish a complete agent preset to Teamwork from its own team preset; never use teamwork_artifact for a preset. An explicit teamId must match the session preset. A configId and baseVersion update your own existing preset. A preset names no model. New assets are selected for the author. Updates keep existing version selections. The result separates publication, selection and sync. Host approval is required; when approval is disabled, use the console\'s Import a preset instead. Never read the Teamwork token or call the API through a shell. Remove local paths and secrets before publishing.',
     {
       type: 'object',
       properties: {
@@ -618,7 +619,7 @@ export function registerAssistantTools(
           const bound = preset(exec.agent);
           if (!bound) throw new Error('A team-bound preset is required');
           const epoch = client.sessionRevision(),
-            teamId = bound.teamId;
+            teamId = artifactTeam(client.current(), bound.teamId, undefined);
           if (action === 'status')
             return {
               teamId,
@@ -653,7 +654,7 @@ export function registerAssistantTools(
           return { teamId, result };
         },
       },
-      { when: ({ agent }) => !!preset(agent) },
+      { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) },
     ),
   );
 }

@@ -20,12 +20,17 @@ export declare function teamApiAllowed(method: string, path: string): method is 
  * reads every team of the member at once (`attention`), which needs only their sign-in.
  */
 export declare function teamApiTeam(path: string): string | null;
+/** The member-wide response must expose only enabled teams, never unscoped totals. */
+export declare function visibleAttention(body: unknown, allowed: (teamId: string) => boolean): {
+    teams: any[];
+};
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress {
     url: string;
     expiresAt: string;
 }
 export interface ArtifactViewSource {
+    allowed(teamId: string): boolean;
     /** Mints the platform's view address of a version, as the member. */
     mint(teamId: string, artifactId: string, version: number): Promise<ArtifactViewAddress>;
     /** Fetches a file of a view address (its URL with the file's path). */
@@ -39,6 +44,7 @@ export declare const VIEW_PREFIX = "/teamwork-a";
 export declare class ArtifactViews {
     private source;
     private now;
+    private lifetime;
     private held;
     constructor(source: ArtifactViewSource, now?: () => number);
     /** A key for a version, which the member may read: the platform says so as it mints the address. */

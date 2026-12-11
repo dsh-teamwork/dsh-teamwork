@@ -10,7 +10,7 @@ function loops(answer: (method: string, path: string, query: string, body: unkno
     teamApi: async (method: string, path: string, query: string, body: unknown, acting: unknown) => { asked.push([method, path, query, body, acting]); return answer(method, path, query, body); },
   };
   let tool: any;
-  registerLoopTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => undefined });
+  registerLoopTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
   return { tool, exec, asked };
 }

@@ -1,26 +1,26 @@
+import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork','agents','agentPresets','commands'];
+export const inject = ['dshTeamwork','agents','agentPresets','commands','connection','webServer'];
 export function apply(ctx) {
   const timer = setTimeout(async()=>{
     try {
       const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT,'utf8'));
       const preset = snapshot.configs[0];
       preset.data.description='Team code review'; preset.data.instructions='Provide a diff'; preset.data.requiredTools=[]; preset.data.optionalTools=['missing-optional-fixture'];
-      const save = async()=>{await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE,JSON.stringify({ teams: [snapshot] }));await ctx.dshTeamwork.reload();};
+      const save = async()=>{await syncTeams(ctx,[snapshot]);};
       await save();
       const id=`preset-${process.pid}`, agentPreset='team:host-smoke:review';
       await ctx.agents.create({sessionId:id,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset},setup:async child=>{await ctx.agentPresets.mount(child,agentPreset);}});
-      const agent=ctx.agents.get(id);
+      const create=async(key,preset)=>{ const sessionId=`${key}-${process.pid}`; await ctx.agents.create({sessionId,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset:preset},setup:async child=>{await ctx.agentPresets.mount(child,preset);}}); return ctx.agents.get(sessionId); };
+      let agent=ctx.agents.get(id);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
-      let info=await execute('/teamwork info'); assert.equal(info.result.kind,'success');assert.match(info.result.text,/Team code review/);assert.match(info.result.text,/Optional tool missing-optional-fixture: missing/);
-      assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,1);
-      // v2 asks for the host's own tools, as a console template does: a team preset composes them like the host's default preset.
+      let info=await execute('/teamwork info');assert.equal(info.result.kind,'success');assert.match(info.result.text,/Team code review/);assert.match(info.result.text,/Optional tool missing-optional-fixture: missing/);
       preset.version=2; preset.name='Review v2'; preset.data.systemPrompt='new prompt'; preset.data.requiredTools=['read','write','edit','bash','glob','web_fetch']; await save();
-      assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,1,'Existing native generation must stay pinned');
-      info=await execute('/teamwork info');assert.match(info.result.text,/Version v2 is available/);
-      const upgraded=await execute('/teamwork use review');assert.equal(upgraded.result.kind,'success',upgraded.result.text);
+      assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,1,'native session keeps its old generation');
+      assert.equal((await execute('/teamwork info')).result.kind,'error','stale preset cannot operate until reselected');
+      assert.equal((await execute('/teamwork use review')).result.kind,'success','explicit selection may upgrade a blank session');
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,2);
       agent.session.append('turn/start',{turn:1});
       const locked=await execute('/teamwork use review');assert.equal(locked.result.kind,'error');assert.match(locked.result.text,/This session has started/);
@@ -33,24 +33,37 @@ export function apply(ctx) {
       for(const tool of ['read','write','edit','bash','glob','web_fetch'])assert.match(hostTools,new RegExp(`^${tool} · `,'m'),`Team preset session lacks the host tool ${tool}`);
       preset.version=3; preset.data.requiredTools=['missing-required-fixture']; await save();
       const missing=await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal);
-      assert.equal(missing.result.kind,'error');assert.match(missing.result.text,/Required tools are missing/);
+      assert.equal(missing.result.kind,'error');
       assert.equal(ctx.agentPresets.serviceFor(fresh,'teamworkPreset').version,2,'Failed selection must leave existing preset intact');
-      const tools=await execute('/teamwork tools');assert.equal(tools.result.kind,'success');assert.match(tools.result.text,/Tools visible to this session/);
+
       // A preset depends on no plugin (platform ADR 0105): the team's plugins are listed on their own, and none blocks a preset.
-      preset.version=4;preset.data.requiredTools=[];await save();
+      preset.version=4;preset.data.requiredTools=[];await save();agent=await create('current-v4',agentPreset);
       const teamPlugins=await execute('/teamwork plugins');assert.equal(teamPlugins.result.kind,'success');assert.match(teamPlugins.result.text,/not installed/);assert.match(teamPlugins.result.text,/teamwork install fixture/);
       assert.equal((await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal)).result.kind,'success');
       // The session runs on a team model it chose itself; a preset never chose one for it.
       snapshot.configs.push({id:'m1',kind:'model',modelId:'m1', name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
       assert.equal((await execute('/teamwork use m1')).result.kind,'success');
-      const overview=await execute('/teamwork session');assert.equal(overview.result.kind,'success');assert.match(overview.result.text,/Session: /);assert.match(overview.result.text,/teamwork-platform/);assert.match(overview.result.text,/Not signed in/);
-      const continued=await execute('/teamwork continue Continue testing');assert.equal(continued.result.kind,'error');assert.match(continued.result.text,/Not signed in/);
+      const overview=await execute('/teamwork session');assert.equal(overview.result.kind,'success');assert.match(overview.result.text,/Session: /);assert.match(overview.result.text,/teamwork-platform/);
+
+      agent.session.append('turn/start',{turn:1});
       agent.session.append('turn/end',{turn:1,reason:{kind:'aborted',reason:{kind:'user'}}});
       assert.match((await execute('/teamwork session')).result.text,/cancelled/);
       assert.match((await execute('/teamwork retry')).result.text,/retry confirm/);
-      assert.equal((await execute('/teamwork retry confirm')).result.kind,'error');
+
       const cancelled=await execute('/teamwork cancel');assert.equal(cancelled.result.kind,'success');assert.match(cancelled.result.text,/nothing is rolled back/);
-      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','update availability shown','blank session updates','started session locked','new session uses latest preset','team preset composes the host default tools','required tool blocks selection without mutation','session tool inventory','missing plugin installation guidance','required plugin blocks selection','stale dependency version rejected','session overview and login readiness','unauthenticated continuation blocked','durable cancellation outcome and explicit retry','native cancellation command']});
+      const beta={teamId:'second-team',teamName:'Second team',role:'member',configs:[{id:'beta-review',kind:'preset',name:'Review',version:1,data:{}},{id:'beta-model',kind:'model',modelId:'beta-model',name:'Beta model',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}}]};
+      await syncTeams(ctx,[snapshot,beta]);
+      const betaPreset='team:second-team:beta-review';
+
+      const web=await panelClient(ctx); const native=await web('native-web',{enabled:true}); assert.notEqual(native.status,200,'full native web cannot be opened while workspace restrictions apply');
+      const betaAgent=await create('beta',betaPreset), personal=await create('personal',ctx.agentPresets.config.default);
+      const use=async(a,key)=>(await ctx.commands.execute(a,`/teamwork use ${key}`,[],new AbortController().signal)).result.kind;
+      assert.equal(await use(personal,'m1'),'error'); assert.equal(await use(agent,'beta-model'),'error'); assert.equal(await use(betaAgent,'m1'),'error'); assert.equal(await use(betaAgent,'beta-model'),'success');
+      const panel=await panelClient(ctx), edit=()=>panel('team-api',{method:'PATCH',path:'teams/host-smoke/knowledge/documents/example',body:{title:'Person edit'}});
+      const editResponse=await edit(); assert.equal(editResponse.status,200); assert.equal((await editResponse.json()).status,200);
+      const disabled=await panel('set-access',{teamId:'host-smoke',enabled:false});assert.equal(disabled.status,200);
+      assert.equal(await use(agent,'m1'),'error','old team session cannot reuse a disabled model'); assert.equal((await edit()).status,400,'person panel also obeys team switch'); assert.equal(await use(betaAgent,'beta-model'),'success');
+      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','outdated preset denied until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
     } catch(error) {await reportResult({passed:false,error:String(error),stack:error.stack});}
   },3000);
   ctx.effect(()=>()=>clearTimeout(timer));

@@ -204,7 +204,7 @@ function nativeWebUse(active: { tunnels: number; lastActivity?: string } | undef
 }
 
 /** Why native Web cannot work here while it is on, or cannot be turned on. */
-const blockedBy = { pin: 'unavailable while a device PIN is set', web: 'needs DSH Web on this machine (dsh web)' } as const;
+const blockedBy = { workspace: 'unavailable under remote workspace restrictions; use the team console or mobile app', pin: 'unavailable while a device PIN is set', web: 'needs DSH Web on this machine (dsh web)' } as const;
 
 const usage = [
   'usage: teamwork dsh server [url] | login [--browser] | authorize <code> | status | sync | logout',

@@ -291,10 +291,7 @@ unchanged; process-local `goal/activation-changed` notifications ride `$events`.
 ## Assistant and private resources
 
 Management tools bind to the active preset's team and current account epoch.
-Preset preparation and publication are also available to any signed-in session:
-the active team wins, otherwise the member's only team is inferred or an explicit
-`teamId` is checked against actual memberships, exactly as artifact publication
-resolves its destination. DSH's actual approval pipeline gates mutations, even in
+Preset preparation and publication require a preset issued by the enabled destination team. A caller-supplied team id cannot override that binding. DSH's actual approval pipeline gates mutations, even in
 permissive sessions. An approval is bound to the account and destination, and to
 the active preset generation when one exists. Review reads frozen server contents
 and checks revisions. Provider secrets and initial account passwords use the

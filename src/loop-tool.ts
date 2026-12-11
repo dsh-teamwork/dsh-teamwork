@@ -148,6 +148,6 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         const url = loopDraftUrl(client.endpoint, teamId, got.id);
         return { teamId, draftId: got.id, url, ...(got.loop ? { loopId: got.loop.id } : {}), text: loopDraftText(got, url) };
       },
-    }),
+    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) }),
   );
 }

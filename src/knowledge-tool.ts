@@ -232,13 +232,13 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
 
   /** The team a document is in: the copy's, else the session's or the named one; a session's team preset holds it to its team. */
   const teamOf = (agent: Agent | undefined, id: string, requested: string | undefined) => {
-    const team = agent ? preset?.(agent)?.teamId : undefined;
+    const team = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, requested);
     const synced = knowledge.find(id);
     if (synced) {
       if (team && synced.teamId !== team) throw new Error(`Document ${id} belongs to another team than this session's; change it from a session of that team`);
       return synced.teamId;
     }
-    return artifactTeam(client.current(), team, requested);
+    return team;
   };
   const acting = (agent: Agent | undefined) => ({ actor: 'agent' as const, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '' });
   /** A request as the member's agent; a refusal is an error the agent can act on. */
@@ -376,6 +376,8 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
   // Deleting a document, or opening a space to more people, waits for the member, whatever any other policy allows; a refusal stands.
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== 'teamwork_knowledge') return next();
+    try { artifactTeam(client.current(), exec.agent ? preset?.(exec.agent)?.teamId : undefined, (exec.arguments as { teamId?: string } | null)?.teamId); }
+    catch (error) { return { kind: 'deny' as const, reason: (error as Error).message }; }
     const wanted = knowledgeNeedsApproval(exec.arguments);
     const policy = await next();
     if (!wanted || policy.kind === 'deny' || policy.kind === 'cancel') return policy;
@@ -399,7 +401,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     ctx.tools.register({
       name: 'teamwork_knowledge',
       description:
-        "Change one of the team's knowledge documents (pages), which you read in the read-only synced copy. " +
+        "Change one of the team's knowledge documents (pages), which you search and read through this tool. " +
         'Give its documentId and, as baseVersion, the version your change starts from: both are in the copy\'s front matter line knowledge: {documentId}@{version}. ' +
         'Give the complete new Markdown text as content, or as path, a file in this workspace holding it (a copy of the synced file with your change is fine; its knowledge: line is removed). ' +
         'To attach images or files, name each in the text as ![[name]] (an image, shown) or [[name]] (a file, linked) and pass the files as attachments; they are uploaded under their file names before the proposal. ' +
@@ -499,6 +501,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
       },
       async execute(raw, exec) {
         const agent = exec.agent;
+        const currentTeam = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, (raw as { teamId?: string } | null)?.teamId);
         const action = (raw as { action?: unknown } | null)?.action;
         if (action === 'create') {
           const ask = create.parse(raw);
@@ -532,7 +535,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           const teamId = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, ask.teamId);
           if (ask.action === 'search') {
             const results = await client.searchKnowledgeOnline(teamId, ask.query, exec.signal);
-            return { teamId, results: results.map(r => ({ documentId: r.id, version: r.version, title: r.title, heading: r.heading, snippet: r.snippet, synced: !!knowledge.find(r.id) })) };
+            return { teamId, results: results.map(r => ({ documentId: r.id, version: r.version, title: r.title, heading: r.heading, snippet: r.snippet, synced: knowledge.find(r.id)?.teamId === teamId })) };
           }
           const doc = await client.readKnowledge(teamId, ask.documentId, ask.version, exec.signal).catch((error: unknown) => {
             if (error instanceof KnowledgeError && (error.status === 404 || error.code === 'knowledge_not_found')) throw new Error(`Document ${ask.documentId} is not one this member may read in this team`);
@@ -544,14 +547,13 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         const args = input.parse(raw);
         const synced = knowledge.find(args.documentId);
         if (!synced) {
-          const skipped = knowledge.status().spaces.filter(space => !space.synced).map(space => space.name);
+          const skipped = knowledge.status().spaces.filter(space => space.teamId === currentTeam && !space.synced).map(space => space.name);
           throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or sync in the Teamwork panel` +
             (skipped.length ? `. It may be in a space the member chose not to sync to this computer (${skipped.join(', ')}); they can turn it back on in the Teamwork panel, Settings › Teams` : ''));
         }
         const team = agent && preset?.(agent)?.teamId;
         if (team && synced.teamId !== team) {
-          const name = (id: string) => client.current()?.teams.find(t => t.teamId === id)?.teamName ?? id;
-          throw new Error(`Not proposed: document ${args.documentId} belongs to team ${name(synced.teamId)}, and this session works for team ${name(team)}. Change another team's documents from a session of that team, or from a session without a team preset.`);
+          throw new Error(`Document ${args.documentId} is not available in this session`);
         }
         const text = await proposalText(agent?.session.header.cwd, args.documentId, args.baseVersion, args.content, args.path);
         const files = await proposalAttachments(agent?.session.header.cwd, args.attachments ?? []);
@@ -583,6 +585,6 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           throw error;
         }
       },
-    }),
+    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset?.(agent)?.teamId) }),
   );
 }

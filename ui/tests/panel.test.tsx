@@ -8,7 +8,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -1355,11 +1355,11 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} close={close} />); });
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
   expect(document.querySelector('button[role="switch"]')).toBeNull();
   expect(document.body.textContent).not.toContain('切换账号');
-  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2].click());
+  await click('自定义导航栏');
   expect(document.body.textContent).toContain('统一显示一个导航入口');
   expect(document.body.textContent).toContain('每个团队显示一个入口');
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[0].click());
@@ -1369,10 +1369,29 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
+test('team access saves the chosen workspace only on confirmation and disables a team independently', async () => {
+  const team = { id: 'a', name: 'Alpha', enabled: true, mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[team]});
+  vi.mocked(api.setAccess).mockImplementation(async change => ({teams:[{...team,...change}]}));
+  await mount(); await settings('团队访问');
+  const scope = [...document.querySelectorAll('select')].find(s => s.labels?.[0]?.textContent?.includes('网页和手机可访问的工作区'))!;
+  await act(async () => { scope.value = 'selected'; scope.dispatchEvent(new Event('change', {bubbles:true})); });
+  const check = (text: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(i => i.labels?.[0]?.textContent?.includes(text))!;
+  await act(async () => check('Design').click());
+  expect(api.setAccess).not.toHaveBeenCalled();
+  await click('保存工作区范围');
+  expect(api.setAccess).toHaveBeenCalledWith({teamId:'a',mode:'selected',workspaceIds:['w']});
+  expect(check('Design').checked).toBe(true);
+  await act(async () => check('在这台 DSH 使用此团队').click());
+  expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled:false});
+  expect(check('在这台 DSH 使用此团队').checked).toBe(false);
+  expect(check('Design')).toBeUndefined();
+});
+
 test('account settings group identity, teams, sync and server, with logout last', async () => {
   await mount(); await settings('账号与服务器');
   const page = document.querySelector('.twui-account-page')!;
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
   expect(page.lastElementChild?.classList.contains('twui-sign-out')).toBe(true);
   const identity = page.querySelector('.twui-account-profile')!;
   expect(identity.closest('.twui-card')).toBeNull();
@@ -1417,7 +1436,7 @@ test.each(['account', 'devices'] as const)('settings loading skeleton matches th
   await act(async () => { root.render(<TeamworkSettings host={host} close={() => {}} />); });
   const loading = document.querySelector('.twui-settings-loading')!;
   expect(loading.getAttribute('aria-busy')).toBe('true');
-  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(3);
+  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(4);
   expect(loading.querySelector('.twui-setting-skeleton-row')).not.toBeNull();
   expect(loading.querySelector('.twui-account-identity') !== null).toBe(section === 'account');
   const nextTab = loading.querySelectorAll<HTMLButtonElement>('[role="tab"]')[section === 'account' ? 1 : 0]!;

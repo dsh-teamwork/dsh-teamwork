@@ -363,7 +363,7 @@ export interface PanelState {
      */
     nativeWeb?: {
         enabled: boolean;
-        blocked?: 'pin' | 'web';
+        blocked?: 'pin' | 'web' | 'workspace';
         active: {
             tunnels: number;
             lastActivity?: string;
@@ -625,7 +625,32 @@ export interface PanelProfile {
     locale: Locale | null;
 }
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
+export type PanelAccessMode = 'team' | 'selected' | 'all';
+export interface PanelAccess {
+    teams: {
+        id: string;
+        name: string;
+        enabled: boolean;
+        mode: PanelAccessMode;
+        workspaceIds: string[];
+        workspaces: {
+            id: string;
+            title: string;
+            path: string;
+        }[];
+    }[];
+}
+export type PanelAccessChange = {
+    teamId: string;
+    enabled: boolean;
+} | {
+    teamId: string;
+    mode: PanelAccessMode;
+    workspaceIds: string[];
+};
 export interface PanelOps {
+    readAccess(): Promise<PanelAccess>;
+    setAccess(change: PanelAccessChange): Promise<PanelAccess>;
     saveSidebar?(value: unknown): Promise<void>;
     summary(teamId: string): Promise<PanelSummary>;
     teamUsage(teamId: string, days?: number): Promise<PanelTeamUsage>;
@@ -743,5 +768,5 @@ export interface RouteVoice {
     speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
-export declare function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[];
+export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map

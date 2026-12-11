@@ -23,20 +23,23 @@ export interface SkillRegistry {
 export const skillsDirectory = (cachePath: string) => join(dirname(cachePath), 'teamwork-skills');
 
 export class TeamSkills {
-  private registry?: SkillRegistry;
+  private scopes = new Set<{ team: string; registry: SkillRegistry; handles: Map<string, () => void> }>();
   /** The folders unpacked here and their registrations, by folder. */
-  private installed = new Map<string, { skill: Skill; dispose?: () => void }>();
+  private installed = new Map<string, { skill: Skill; team: string }>();
   /** What the last snapshot installs here, as soon as it arrives: a skill still downloading is already on the list. */
   private wanted: Array<{ teamId: string; skill: Skill }> = [];
   private operations: Promise<void> = Promise.resolve();
   constructor(private root: string, private download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>,
     private warn: (message: string) => void) {}
 
-  /** DSH's skill registry arrived (or left, with `undefined`): what is installed registers with it. */
-  attach(registry: SkillRegistry | undefined) {
-    for (const entry of this.installed.values()) { entry.dispose?.(); entry.dispose = undefined; }
-    this.registry = registry;
-    for (const [dir, entry] of this.installed) entry.dispose = this.register(dir, entry.skill);
+  /** Register only into the calling team's preset scope; never register globally. */
+  attachTeam(team: string, registry: SkillRegistry) {
+    const scope = { team, registry, handles: new Map<string, () => void>() };
+    this.scopes.add(scope);
+    for (const [dir, entry] of this.installed) if (entry.team === team) {
+      const dispose = this.register(dir, entry.skill, registry); if (dispose) scope.handles.set(dir, dispose);
+    }
+    return () => { this.scopes.delete(scope); for (const dispose of scope.handles.values()) dispose(); scope.handles.clear(); };
   }
 
   /** The skills installed here from a team, named by team and entry rather than by the folder each is in. */
@@ -53,11 +56,10 @@ export class TeamSkills {
     return next;
   }
 
-  private register(dir: string, skill: Skill) {
-    if (!this.registry) return undefined;
+  private register(dir: string, skill: Skill, registry: SkillRegistry) {
     const path = join(dir, 'SKILL.md');
     try {
-      return this.registry.register({ ...parseSkill(this.read(path)), name: skill.data.name, description: skill.data.description, source: 'teamwork', path, resourceBase: { kind: 'directory', path: dir } });
+      return registry.register({ ...parseSkill(this.read(path)), name: skill.data.name, description: skill.data.description, source: 'teamwork', path, resourceBase: { kind: 'directory', path: dir } });
     } catch (error) {
       this.warn(`Could not register the team skill ${skill.name}: ${(error as Error).message}`);
       return undefined;
@@ -68,16 +70,16 @@ export class TeamSkills {
 
   private async reconcile(snapshot: Snapshot | undefined) {
     const desired = new Map<string, { teamId: string; skill: Skill }>();
-    // DSH knows a skill by its name, so a second installed skill of the same name, another team's, is not registered.
+    // Names must be unique within a team, not across independent preset scopes.
     const names = new Set<string>();
     for (const team of snapshot?.teams ?? []) for (const config of team.configs) {
       if (config.kind !== 'skill') continue;
-      if (names.has(config.data.name)) { this.warn(`The team skill ${config.name} is not installed: another installed skill is also named ${config.data.name}.`); continue; }
-      names.add(config.data.name);
+      if (names.has(JSON.stringify([team.teamId, config.data.name]))) { this.warn(`The team skill ${config.name} is not installed: another installed skill is also named ${config.data.name}.`); continue; }
+      names.add(JSON.stringify([team.teamId, config.data.name]));
       desired.set(join(this.root, team.teamId, `${config.id}@${config.version}`), { teamId: team.teamId, skill: config });
     }
-    for (const [dir, entry] of this.installed) if (!desired.has(dir)) {
-      entry.dispose?.(); this.installed.delete(dir); this.texts.delete(join(dir, 'SKILL.md'));
+    for (const dir of this.installed.keys()) if (!desired.has(dir)) {
+      for (const scope of this.scopes) { scope.handles.get(dir)?.(); scope.handles.delete(dir); } this.installed.delete(dir); this.texts.delete(join(dir, 'SKILL.md'));
     }
     for (const [dir, { teamId, skill }] of desired) {
       if (this.installed.has(dir)) continue;
@@ -86,7 +88,10 @@ export class TeamSkills {
         // A folder from an earlier run is whole: unpacking renames a finished folder into place.
         if (!await stat(manifest).then(() => true, () => false)) await unpackSkill(await this.download(teamId, skill.data.archiveId, skill.data.sha256), skill.data.sha256, dir);
         this.texts.set(manifest, await readFile(manifest, 'utf8'));
-        this.installed.set(dir, { skill, dispose: this.register(dir, skill) });
+        this.installed.set(dir, { skill, team: teamId });
+        for (const scope of this.scopes) if (scope.team === teamId) {
+          const dispose = this.register(dir, skill, scope.registry); if (dispose) scope.handles.set(dir, dispose);
+        }
       } catch (error) {
         this.warn(`Could not install the team skill ${skill.name}: ${(error as Error).message}`);
       }
