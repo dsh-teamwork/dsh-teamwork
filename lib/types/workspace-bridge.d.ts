@@ -1,8 +1,9 @@
+import { type ModelContext } from './phone-session.js';
 import { Bridge, type BridgeOptions, type Forwarded } from './bridge.js';
 import { type RemoteWorkspacePolicy } from './remote-workspaces.js';
 type GateOptions = BridgeOptions & {
     remoteWorkspaces: () => RemoteWorkspacePolicy | undefined;
-    modelTeam?: (id: string) => string | undefined;
+    modelTeam?: (context: ModelContext) => Promise<string | undefined>;
     teamVerificationPending?: () => boolean;
     awaitTeamVerification?: (signal?: AbortSignal) => Promise<boolean>;
 };
@@ -10,7 +11,6 @@ type GateOptions = BridgeOptions & {
 export declare class WorkspaceBridge extends Bridge {
     private readonly gate;
     private readonly grants;
-    private readonly modelTeam?;
     private readonly policy;
     private epoch;
     private readonly relaySend;

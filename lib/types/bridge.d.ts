@@ -121,6 +121,8 @@ export declare class Bridge {
     private closeStreams;
     private fail;
     private origin;
+    /** Mark only failed transport calls, never failures in a plugin operation using the same request. */
+    private fetchHost;
     /** `/connect` with DSH's launch token and `interactions=answer`: an identity that may answer questions and approvals. */
     private cookie;
 }

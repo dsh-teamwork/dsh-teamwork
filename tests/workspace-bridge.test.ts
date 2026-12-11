@@ -76,6 +76,24 @@ describe('local workspace grants', () => {
       expect((await bridge.answer('p','run','schedule/run',call(req))).status).toBe(403);
     }
   });
+  it.each([true,false])('scopes every model catalogue independently of workspace restrictions (restricted=%s)', async restricted => {
+    const groups=['a','b'].map(x=>({id:`teamwork-platform-${x}`,models:[{id:x}]}));
+    const native={groups,default:{provider:groups[1]!.id,model:'b'},routableProviders:groups.map(x=>x.id),failures:[{id:groups[1]!.id}]};
+    const forwarded:unknown[]=[];
+    const bridge=new WorkspaceBridge({remoteWorkspaces:()=>restricted?base():undefined,send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',
+      modelTeam:async ({agentPreset,sessionId})=>sessionId==='s-a'||agentPreset==='installed'?'a':undefined,
+      request:async(url,init)=>{if(String(url).includes('/connect?'))return new Response(null,{headers:{'set-cookie':'dsh=test'}});
+        forwarded.push(JSON.parse(String(init?.body)).payload);return Response.json({result:{ok:true,value:native}});}});
+    const catalog=(req:object)=>bridge.answer('p','read','session/modelCatalog',call(req));
+    for(const req of [{sessionId:'s-a'},{agentPreset:'installed'}]) {
+      const answer=await catalog(req);
+      expect(answer.body).toEqual({result:{ok:true,value:{groups:[groups[0]],default:{provider:groups[0]!.id,model:'a'},routableProviders:[groups[0]!.id],failures:[]}}});
+    }
+    for(const req of [{},{agentPreset:'unknown'}])expect((await catalog(req)).body).toEqual({result:{ok:true,value:{groups:[],default:null,routableProviders:[],failures:[]}}});
+    for(const req of [{teamId:'b'},{agentPreset:'installed',sessionId:'s-a'}])expect((await catalog(req)).status).toBe(403);
+    if(restricted)expect((await catalog({sessionId:'s-b'})).status).toBe(403);
+    expect(forwarded).toEqual(Array(4).fill({args:{}}));
+  });
   it('keeps global remote operations for an explicitly personal host', async () => {
     const forwarded: string[] = [];
     const bridge = new WorkspaceBridge({ remoteWorkspaces:()=>undefined, send:()=>{}, launchUrl:()=> 'http://127.0.0.1:3080/?token=test',

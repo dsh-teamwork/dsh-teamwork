@@ -1078,6 +1078,8 @@ export declare class TeamOverlay {
     }>, team: TeamSnapshot) => Promise<() => Promise<void>>, teams: () => void | Promise<void>);
     private operations;
     apply(snapshot?: Snapshot): Promise<void>;
+    /** Only a current, enabled team's preset actually registered by this overlay can grant its model scope. */
+    installedTeam(snapshot: Snapshot | undefined, preset: string): string | undefined;
     private reconcile;
 }
 /** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */

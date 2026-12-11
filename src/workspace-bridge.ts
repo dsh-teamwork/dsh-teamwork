@@ -1,3 +1,4 @@
+import { modelContext, phoneFailure, PhoneSessionError, type ModelContext } from './phone-session.js';
 import { VerificationWaits, type WaitStop } from './verification-waits.js';
 import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
@@ -29,14 +30,13 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   return scoped.has(method) && Object.keys(req).every(k => !['address','subagent','subagentAddress','target'].includes(k)) && sessionAllowed(policy, req.sessionId);
 }
 
-type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; modelTeam?:(id:string)=>string|undefined;
+type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; modelTeam?:(context:ModelContext)=>Promise<string|undefined>;
   teamVerificationPending?:()=>boolean; awaitTeamVerification?:(signal?:AbortSignal)=>Promise<boolean>};
 type WaitingFrame = {pair:string; stream:string; grant:StreamGrant; frame:Record<string,unknown>; bytes:number};
 type Hold = {frames:WaitingFrame[]; bytes:number; reopen:Map<StreamGrant,{pair:string;stream:string}>};
 /** The relay and the cloud unary route both dispatch through answer(). Sessionless global APIs are not workspace-authorized. */
 export class WorkspaceBridge extends Bridge {
   private readonly grants: Map<string, Map<string,StreamGrant>>;
-  private readonly modelTeam?: (id:string)=>string|undefined;
   private readonly policy: () => RemoteWorkspacePolicy | undefined;
   private epoch = 0;
   private readonly relaySend: BridgeOptions['send'];
@@ -45,7 +45,7 @@ export class WorkspaceBridge extends Bridge {
   constructor(private readonly gate:GateOptions) {
     super({...gate,send:frame=>this.publish(frame)});
     this.waits=new VerificationWaits(()=>!!gate.teamVerificationPending?.(),s=>gate.awaitTeamVerification?.(s)??Promise.resolve(false));
-    this.modelTeam=gate.modelTeam; this.grants=new Map(); this.policy=gate.remoteWorkspaces; this.relaySend=gate.send;
+    this.grants=new Map(); this.policy=gate.remoteWorkspaces; this.relaySend=gate.send;
   }
   private async verified() {
     while(this.gate.teamVerificationPending?.()) {
@@ -118,6 +118,21 @@ export class WorkspaceBridge extends Bridge {
     const resume=async()=>this.waits.wait<WaitStop|undefined>({pair:pairing},null,signal,()=>undefined,why=>why);
 
     const policy = this.policy(), epoch = this.epoch;
+    if (method === 'session/modelCatalog') {
+      const context = modelContext.safeParse(object(object(body).args).request ?? {});
+      if (!context.success || (policy && !admitted(policy, method, body))) return denied();
+      const answer = await super.answer(pairing,id,method,{args:{}},signal);
+      let team: string | undefined;
+      try { team = await this.gate.modelTeam?.(context.data); }
+      catch (error) { return {status:200,body:phoneFailure(error instanceof PhoneSessionError ? error : new PhoneSessionError('unavailable'))}; }
+      if(this.gate.teamVerificationPending?.()){const why=await resume();if(why)return stopped(why,true);return denied();}
+      const now = this.policy();
+      if (this.epoch !== epoch || !!now !== !!policy || (now && !admitted(now, method, body))) return denied();
+      const raw = object(object(answer.body).result);
+      if (!raw.ok) return answer;
+      const value = visibleModelCatalog(raw.value, team);
+      return value ? {status:answer.status,body:{result:{ok:true,value}}} : denied();
+    }
     if (!policy) {
       const answer = await super.answer(pairing, id, method, body,signal);
       if(this.gate.teamVerificationPending?.()) {const why=await resume();if(why)return stopped(why,true);}
@@ -162,7 +177,7 @@ export class WorkspaceBridge extends Bridge {
       // Never forward a reusable blank session id or a second folder supplied by the caller.
       body = { args: { request: { workspaceId: creationWorkspace(policy, req), ...(typeof req.agentPreset === 'string' ? { agentPreset: req.agentPreset } : {}) } } };
     }
-    const response = await super.answer(pairing, id, method, method==='session/modelCatalog'?{args:{}}:body,signal);
+    const response = await super.answer(pairing, id, method, body,signal);
     if(this.gate.teamVerificationPending?.()) {const why=await resume();if(why)return stopped(why,true);}
     const now = this.policy();
     if (this.epoch !== epoch || !now || !admitted(now, method, body)) return denied();
@@ -170,10 +185,6 @@ export class WorkspaceBridge extends Bridge {
     const filtered=(value:unknown)=>({status:response.status,body:{result:{ok:true,value}}});
     if (method==='schedule/catalog') return raw.ok && Array.isArray(raw.value)?filtered(raw.value.filter(e=>taskVisible(now,e))):denied();
     if (method==='schedule/create') return raw.ok && taskVisible(now,raw.value)?response:denied();
-    if (method==='session/modelCatalog') {
-      const value=visibleModelCatalog(raw.value,typeof req.sessionId==='string'?this.modelTeam?.(req.sessionId):undefined);
-      return raw.ok && value ? filtered(value) : denied();
-    }
     if (method.startsWith('workspace/')) {
       const field=method==='workspace/archiveSession'||method==='workspace/unarchiveSession'?'archivedSessionIds':'pinnedSessionIds', values=v[field];
       return raw.ok && Array.isArray(values)?filtered({[field]:values.filter(s=>sessionAllowed(now,s))}):denied();

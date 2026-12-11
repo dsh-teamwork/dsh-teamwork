@@ -50,7 +50,7 @@ import { bridgeRoute } from './bridge.js';
 import { WorkspaceBridge } from './workspace-bridge.js';
 import type { RemoteWorkspacePolicy } from './remote-workspaces.js';
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
-import { PhoneSessionError, phonePresets } from './phone-session.js';
+import { PhoneSessionError, phonePresets, type ModelContext } from './phone-session.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
@@ -223,8 +223,8 @@ export async function apply(ctx: Context, config: Config) {
   const activePreset = (agent: Agent) => validTeamPreset(client.authenticated() ? client.current() : undefined, mountedPreset(agent));
   const assertSessionAccess = (agent: Agent, selection = agent.model.current()) => {
     const p = activePreset(agent);
-    if (mountedPreset(agent) && !p) throw new Error(say('access.presetUnavailable'));
-    if (selection && isTeamProvider(selection.provider) && (!visibleProvider(selection.provider, p) || !selectedModel(selection))) throw new Error(say('access.modelTeam'));
+    if (mountedPreset(agent) && !p) throw new PhoneSessionError('preset_unavailable', say('access.presetUnavailable'), 'access.presetUnavailable');
+    if (selection && isTeamProvider(selection.provider) && (!visibleProvider(selection.provider, p) || !selectedModel(selection))) throw new PhoneSessionError('model_unavailable', say('access.modelTeam'), 'access.modelTeam');
   };
   const requirements = (agent: Agent, preset: PresetContext) => {
     const found = ctx.get('tools');
@@ -479,12 +479,28 @@ export async function apply(ctx: Context, config: Config) {
     }
     return { directories: [...paths], teamDirectories: preferred };
   };
+  const unavailablePreset = () => new PhoneSessionError('preset_unavailable', say('access.presetUnavailable'), 'access.presetUnavailable');
+  const modelTeam = async ({sessionId, agentPreset}: ModelContext, roster?: Awaited<ReturnType<typeof ctx.agentPresets.remoteExportList>>) => {
+    if (sessionId) {
+      const agent = sessionAgent(sessionId);
+      if (!agent) throw new PhoneSessionError('not_found');
+      const active = activePreset(agent);
+      if (!active && mountedPreset(agent)) throw unavailablePreset();
+      return active?.teamId;
+    }
+    if (!agentPreset) return undefined;
+    roster ??= await ctx.agentPresets.remoteExportList();
+    if (!roster.presets.some(row => row.id === agentPreset && !row.broken)) throw unavailablePreset();
+    const team = overlay.installedTeam(client.authenticated() ? client.current() : undefined, agentPreset);
+    if (!team && agentPreset.startsWith('team:')) throw unavailablePreset();
+    return team;
+  };
   const bridge = new WorkspaceBridge({
     teamVerificationPending: () => client.teamVerificationPending(),
     awaitTeamVerification: signal => client.awaitTeamVerification(signal),
     sessionHistory: () => ctx.get('sessionQuery'),
     remoteWorkspaces: remoteWorkspaceAccess,
-    modelTeam: id => { const agent = sessionAgent(id); return agent && activePreset(agent)?.teamId; },
+    modelTeam,
     launchUrl: () => launchUrl?.(),
     attachments: ctx.get('attachments'),
     // A registry that has not opened yet has no sets to read: the list goes unmarked, as from an older DSH.
@@ -501,25 +517,32 @@ export async function apply(ctx: Context, config: Config) {
     send: (frame) => security.send(frame),
     log: (message, error) => ctx.logger.warn('%s: %s', message, (error as Error | undefined)?.message ?? ''),
     session: {
-      async configuration(sessionId) {
+      async configuration(context) {
+        const { sessionId } = context;
         const agent = sessionAgent(sessionId);
         if (sessionId && !agent) throw new PhoneSessionError('busy');
         const state = await panel.state(sessionId);
         const roster = await ctx.agentPresets.remoteExportList();
         const presets = permissionPresets();
-        const imageModels = (await Promise.all(ctx.llm.listProviders().filter(({id}) => visibleProvider(id, agent ? activePreset(agent) : undefined)).map(async ({ id }) => {
+        const initialTeam = await modelTeam(context, roster);
+        const images = (await Promise.all(ctx.llm.listProviders().filter(({id}) => visibleProvider(id, initialTeam ? {teamId:initialTeam} : undefined)).map(async ({ id }) => {
           const models = await ctx.llm.listModels(id).catch(() => []);
           return models.filter(model => model.inputModalities?.includes('image'))
             .map(model => ({ provider: id, model: model.id }));
         }))).flat();
-        return { presets: phonePresets(state, [...roster.presets]), ...await remoteDirectories(), imageModels,
+        const directories = await remoteDirectories();
+        const team = await modelTeam(context);
+        const visible = (id: string) => visibleProvider(id, team ? {teamId:team} : undefined);
+        const imageModels = images.filter(model => visible(model.provider));
+        const selected = agent?.model.current();
+        return { presets: phonePresets(state, [...roster.presets]), ...directories, imageModels,
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
           permissions: presets ? phonePermissions(presets, agent?.session) : null,
           // A session's files can be browsed, read only (src/phone-files.ts).
           files: true,
           current: agent ? {
           sessionId: String(agent.id), cwd: agent.session.header.cwd,
-          agentPreset: ctx.agentPresets.presetForSession(agent.session), model: agent.model.current() ?? null,
+          agentPreset: ctx.agentPresets.presetForSession(agent.session), model: selected && visible(selected.provider) ? selected : null,
           started: state.session?.started ?? false, running: agent.status !== 'idle',
         } : null };
       },
@@ -529,6 +552,7 @@ export async function apply(ctx: Context, config: Config) {
         if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
         const selection = { provider: request.provider, model: request.model, ...(request.reasoningEffort ? { reasoningEffort: ReasoningEffortId(request.reasoningEffort) } : {}) };
         try {
+          assertSessionAccess(agent, selection);
           const model = (await ctx.llm.listModels(selection.provider)).find(model => model.id === selection.model);
           if (!model) throw new Error('Unavailable model');
           await ctx.llm.resolveCallConfig(selection);

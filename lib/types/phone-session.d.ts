@@ -1,18 +1,38 @@
+import { z } from 'zod';
+export declare const modelContext: z.ZodObject<{
+    sessionId: z.ZodOptional<z.ZodString>;
+    agentPreset: z.ZodOptional<z.ZodString>;
+}, z.core.$strict>;
+export type ModelContext = z.infer<typeof modelContext>;
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'preset_unavailable' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export declare class PhoneSessionError extends Error {
     readonly code: PhoneFailure;
-    constructor(code: PhoneFailure, message?: string);
+    readonly reason?: "access.modelTeam" | "access.presetUnavailable" | undefined;
+    constructor(code: PhoneFailure, message?: string, reason?: "access.modelTeam" | "access.presetUnavailable" | undefined);
 }
+/** Only explicit, localized access refusals carry detail; never serialize underlying provider or host exceptions. */
+export declare const phoneFailure: (error: PhoneSessionError) => {
+    result: {
+        ok: boolean;
+        error: {
+            message?: string | undefined;
+            details?: {
+                code: "access.presetUnavailable" | "access.modelTeam";
+            } | undefined;
+            code: string;
+        };
+    };
+};
 export interface PhoneModel {
     provider: string;
     model: string;
     reasoningEffort?: string;
 }
 export interface PhoneSessionOps {
-    configuration(sessionId?: string): Promise<unknown>;
+    configuration(context: ModelContext): Promise<unknown>;
     selectModel(request: PhoneModel & {
         sessionId: string;
     }): Promise<unknown>;

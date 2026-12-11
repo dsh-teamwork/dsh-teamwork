@@ -20,7 +20,7 @@ import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment,
  * this bridge through `bridgeRoute`, behind DSH's own sign-in.
  */
 import { z } from 'zod';
-import { PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
+import { modelContext, phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
 import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
@@ -247,7 +247,7 @@ export class Bridge {
       const cookie = await this.cookie(link, origin);
       signal?.throwIfAborted();
       if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
-      return (this.options.request ?? fetch)(`${origin}/api/${method}`, {
+      return this.fetchHost(`${origin}/api/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie }, signal,
       body: JSON.stringify({ type: 'client-request', rpcId: frame.id, method, payload: body }),
@@ -278,7 +278,7 @@ export class Bridge {
           if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
           value = this.uploads.start(frame.pairingId, data, async (stream, signal) => {
             const query = new URLSearchParams({ sessionId: data.sessionId, name: data.name });
-            const response = await (this.options.request ?? fetch)(`${origin}/api/session/uploadFileBinary?${query}`, {
+            const response = await this.fetchHost(`${origin}/api/session/uploadFileBinary?${query}`, {
               method: 'POST', headers: { cookie, 'content-type': 'application/octet-stream' },
               body: stream as unknown as BodyInit, signal, redirect: 'manual', ...{ duplex: 'half' },
             });
@@ -299,7 +299,7 @@ export class Bridge {
         const sessionId = z.string().min(1).max(256);
         const id = z.string().min(1).max(64);
         const schemas: Record<string, z.ZodType> = {
-          'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
+          'teamwork/configuration': modelContext,
           'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME) }).strict(),
           'teamwork/listFiles': z.object({ sessionId, path: z.string().max(4096) }).strict(),
           'teamwork/searchFiles': z.object({ sessionId, query: z.string().min(1).max(200) }).strict(),
@@ -322,7 +322,7 @@ export class Bridge {
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
-        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
+        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; agentPreset?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
@@ -370,7 +370,7 @@ export class Bridge {
           return answer(200, { result: { ok: true, value } });
         }
         const value = frame.method === 'teamwork/configuration'
-          ? { ...await operations.configuration(input.data.sessionId) as object, uploads: uploadLimits }
+          ? { ...await operations.configuration(input.data) as object, uploads: uploadLimits }
           : frame.method === 'teamwork/selectPermission'
             ? await operations.selectPermission(input.data as Parameters<PhoneSessionOps['selectPermission']>[0])
             : await operations.selectModel(input.data as Parameters<PhoneSessionOps['selectModel']>[0]);
@@ -416,10 +416,15 @@ export class Bridge {
       const body = text ? parseJson(text) : null;
       answer(response.status, frame.method === 'session/list' && response.ok ? this.marked(body) : body);
     } catch (error) {
-      if (error instanceof PhoneSessionError) return answer(200, { result: { ok: false, error: { code: `teamwork/${error.code}` } } });
-      link.cookie = undefined;
-      this.options.log?.('A phone request could not reach DSH', error);
-      answer(502, { error: 'dsh_unreachable' });
+      if (error instanceof PhoneSessionError) return answer(200, phoneFailure(error));
+      if (signal?.aborted) return answer(499, {error:'request_cancelled'});
+      if (error instanceof HostTransportError) {
+        link.cookie = undefined;
+        this.options.log?.('A phone request could not reach DSH', error.cause ?? error);
+        return answer(502, {error:'dsh_unreachable'});
+      }
+      this.options.log?.('A remote DSH operation failed', error);
+      answer(200, phoneFailure(new PhoneSessionError('unavailable')));
     }
   }
 
@@ -532,14 +537,20 @@ export class Bridge {
     return launch ? new URL(launch).origin : undefined;
   }
 
+  /** Mark only failed transport calls, never failures in a plugin operation using the same request. */
+  private async fetchHost(url:string, init:RequestInit) {
+    try { return await (this.options.request ?? fetch)(url,init); }
+    catch(error) { if(init.signal?.aborted) throw error; throw new HostTransportError('DSH request failed',{cause:error}); }
+  }
+
   /** `/connect` with DSH's launch token and `interactions=answer`: an identity that may answer questions and approvals. */
   private cookie(link: Link, origin: string) {
     link.cookie ??= (async () => {
       const token = new URL(this.options.launchUrl()!).searchParams.get('token');
-      if (!token) throw new Error('DSH gave no launch token');
-      const response = await (this.options.request ?? fetch)(`${origin}/connect?token=${encodeURIComponent(token)}&interactions=answer`, { redirect: 'manual' });
+      if (!token) throw new HostTransportError('DSH gave no launch token');
+      const response = await this.fetchHost(`${origin}/connect?token=${encodeURIComponent(token)}&interactions=answer`, { redirect: 'manual' });
       const cookie = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
-      if (!cookie) throw new Error(`DSH refused the launch token (${response.status})`);
+      if (!cookie) throw new HostTransportError(`DSH refused the launch token (${response.status})`);
       return cookie;
     })();
     const pending = link.cookie;
@@ -547,6 +558,8 @@ export class Bridge {
     return pending;
   }
 }
+
+class HostTransportError extends Error {}
 
 function parseJson(text: string): unknown {
   try {

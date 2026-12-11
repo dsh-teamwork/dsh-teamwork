@@ -20,7 +20,7 @@ class FakeSocket {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined; attachments?: AttachmentStoreReader; sessionEvents?: (id:string) => readonly {type:string; data:unknown}[] } = {}) {
+function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined; attachments?: AttachmentStoreReader; sessionEvents?: (id:string) => readonly {type:string; data:unknown}[] } = {}) {
   FakeSocket.made = [];
   const sent: any[] = [];
   const asked: Array<{ url: string; init?: RequestInit }> = [];
@@ -29,6 +29,7 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
   const request = (async (url: string, init?: RequestInit) => {
     asked.push({ url, init });
     if (url.includes('/connect?')) return new Response(null, { status: 302, headers: { 'set-cookie': `dsh=peer-${++minted}; Path=/; HttpOnly` } });
+    if(options.failRequest?.()) throw new Error('socket unavailable');
     if (url.includes('/session/uploadFileBinary') && options.upload) {
       let bytes = 0; for await (const chunk of init!.body as unknown as AsyncIterable<Uint8Array>) bytes += chunk.length;
       return new Response(JSON.stringify({ ok: true, value: { receiptId: 'receipt', file: { attachmentId: 'hash', name: 'file.txt', bytes } } }));
@@ -320,6 +321,19 @@ describe('the phone bridge', () => {
       { type: 'image', mediaType: 'image/png', data: 'YWJj', name: 'picture.png' },
     ]);
     b.dropAll();
+  });
+
+  it('keeps a pairing on ordinary operation exceptions and refreshes it only after a transport failure',async()=>{
+    let offline=false;
+    const session:PhoneSessionOps={fileRoot:async()=>'',selectPermission:async()=>({}),accepted:()=>false,configuration:async()=>({}),selectModel:async()=>({}),check:async()=>{throw new Error('internal data must stay local');}};
+    const {b,asked}=bridge({session,failRequest:()=>offline});
+    const send=()=>b.answer('paired','test','session/prompt',{args:{request:{sessionId:'one'}}});
+    const reads=()=>asked.filter(item=>item.url.includes('/connect?')).length;
+    expect(await send()).toEqual({status:200,body:{result:{ok:false,error:{code:'teamwork/unavailable'}}}});
+    expect((await send()).status).toBe(200);expect(reads()).toBe(1);
+    offline=true;expect(await send()).toEqual({status:502,body:{error:'dsh_unreachable'}});
+    offline=false;expect((await send()).status).toBe(200);expect(reads()).toBe(2);
+    expect(asked.some(item=>item.url.endsWith('/session/prompt'))).toBe(false);
   });
 
   it('returns a preflight refusal without submitting the prompt', async () => {

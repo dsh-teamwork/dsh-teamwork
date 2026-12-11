@@ -52,6 +52,25 @@ async function automationTasks(ctx,snapshot) {
   };
   const preset='team:host-smoke:review', trial='renewal-preset-'+process.pid;
   await ctx.agents.create({sessionId:trial,meta:{cwd:own,agentPreset:preset},setup:async child=>{await ctx.agentPresets.mount(child,preset);}});
+  const teamProvider='teamwork-platform-host-smoke';
+  const realTeamSession=value(await call('session/create',{cwd:own,agentPreset:preset})).sessionId;
+  for (const context of [{}, {sessionId}, {agentPreset:'standard'}, {agentPreset:preset}, {sessionId:realTeamSession}]) {
+    const catalog=value(await call('session/modelCatalog',context));
+    assert.equal(catalog.groups.some(group=>group.id===teamProvider),context.agentPreset===preset || context.sessionId===realTeamSession);
+  }
+  const entitled=value(await call('session/modelCatalog',{agentPreset:preset}));
+  const model=entitled.groups.find(group=>group.id===teamProvider).models[0].id;
+  const ordinary=ctx.agents.get(sessionId);assert.ok(ordinary && !ctx.agentPresets.serviceFor(ordinary,'teamworkPreset'));
+  ordinary.model.select({provider:teamProvider,model});
+  const blocked=await call('session/prompt',{sessionId,requestId:'regression-block-team-model',content:[{type:'text',text:'test'}]});
+  assert.equal(blocked.status,200);assert.equal(blocked.body.result.error.code,'teamwork/model_unavailable');
+  assert.equal(blocked.body.result.error.details.code,'access.modelTeam');assert.ok(blocked.body.result.error.message);
+  for(const method of ['session/modelCatalog','teamwork/configuration']) {
+    const error=(await call(method,{agentPreset:'team:host-smoke:missing'})).body.result.error;
+    assert.equal(error.code,'teamwork/preset_unavailable');assert.equal(error.details.code,'access.presetUnavailable');
+    assert.ok(error.message && !error.message.includes('host-smoke'));
+  }
+  assert.equal((await call('session/modelCatalog',{teamId:'host-smoke'})).status,403);
   const mounted=()=>ctx.agentPresets.serviceFor(ctx.agents.get(trial),'teamworkPreset');
   const original=mounted();assert.ok(original);
   const doc=join(process.env.DSH_TEAMWORK_TEST_CWD,'teamwork-knowledge','Host smoke','Handbook','Renewal.md');
