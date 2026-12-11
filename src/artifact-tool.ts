@@ -18,7 +18,7 @@ import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
 import type { PresetContext } from './preset-context.js';
 
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
-export const LIMITS = { files: 255, fileBytes: 5 << 20, versionBytes: 16 << 20 };
+export const LIMITS = { files: 255, fileBytes: 32 << 20, versionBytes: 64 << 20 };
 
 const kinds = ['html', 'svg'] as const;
 type Kind = (typeof kinds)[number];
@@ -116,7 +116,7 @@ export function artifactUrl(server: string, teamId: string, artifactId: string) 
 export async function artifactFiles(cwd: string, kind: Kind, content: string | undefined, directory: string | undefined) {
   if (content !== undefined) {
     const bytes = new TextEncoder().encode(content);
-    if (bytes.length > LIMITS.fileBytes) throw new Error('An artifact file is at most 5 MiB');
+    if (bytes.length > LIMITS.fileBytes) throw new Error('An artifact file is at most 32 MiB');
     return [{ path: entries[kind], bytes }];
   }
   const root = await realpath(cwd);
@@ -136,8 +136,8 @@ export async function artifactFiles(cwd: string, kind: Kind, content: string | u
       if (stat.isDirectory()) { await walk(full); continue; }
       if (!stat.isFile()) continue;
       if (files.length === LIMITS.files) throw new Error(`An artifact holds at most ${LIMITS.files} files`);
-      if (stat.size > LIMITS.fileBytes) throw new Error(`An artifact file is at most 5 MiB: ${path}`);
-      if ((total += stat.size) > LIMITS.versionBytes) throw new Error('An artifact is at most 16 MiB');
+      if (stat.size > LIMITS.fileBytes) throw new Error(`An artifact file is at most 32 MiB: ${path}`);
+      if ((total += stat.size) > LIMITS.versionBytes) throw new Error('An artifact is at most 64 MiB');
       files.push({ path, bytes: await readFile(full) });
     }
   };

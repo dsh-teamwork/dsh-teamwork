@@ -244,8 +244,8 @@ its `teamwork_artifact` tool uploads the artifact to your team, private to you, 
 agent gives you its link in the console; the conversation also shows a card
 that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. An artifact is
 an `index.html` with the files it loads, or one `index.svg`,
-from a folder in the session's workspace; at most 255 files and 16 MiB a
-version. An artifact shared with you can be opened into
+from a folder in the session's workspace; at most 255 files, 32 MiB a file
+and 64 MiB a version. An artifact shared with you can be opened into
 your own session's workspace by your agent, changed, and published as a new
 version under your name; the agent finds one with the tool's `list` action
 (yours or shared with you, for an administrator too).
