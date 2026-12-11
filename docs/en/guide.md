@@ -53,14 +53,14 @@ with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowled
 and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
 **MCP servers**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
-The settings (account and server, teams, devices and remote access) are a
+The three settings tabs — **Account and server**, **Devices and remote access** and **Customize navigation** — are on a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
 sections; **Teamwork settings** in the panel opens that window at it. Should a
 DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
-In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. In Teamwork settings you can also allow selected additional workspaces or all eligible workspaces. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
 When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
 
@@ -83,7 +83,7 @@ workspace titled with the team's name and saved as that team's default. A choice
 the member already made is never replaced, and an existing workspace is not
 moved when the team is renamed or the naming rule changes. If creation or
 registration fails, the fallback stays in place and a later sync retries.
-Change it in Teamwork's **Teams** settings, for the team the panel shows, from
+For the team shown in the panel, go to **Home → On this computer** and choose from
 DSH's own workspace menu, where **Add workspace…** offers any folder. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a
 folder that is not a workspace is listed under Ungrouped.
@@ -419,7 +419,7 @@ session. A change from another computer shows that computer's name.
 
 Below the home, the page shows the shown team's spaces on this computer, when they
 last synced, and whether the last sync failed, which leaves agents reading the
-copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
+copy they had. Under **Home → On this computer**, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.
 Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
 

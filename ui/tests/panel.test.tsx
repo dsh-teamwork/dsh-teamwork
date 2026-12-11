@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
 import { api, setRequestLocale } from '../../src/web/api.js';
-import { AccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
+import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
 import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
@@ -42,9 +42,13 @@ test('only the local web panel edits access; the packaged desktop window explain
   vi.stubGlobal('location', new URL('dsh-app://app/'));
   try {
     const elem = document.createElement('div'); root = createRoot(elem);
-    await act(async () => root.render(<AccessSettings run={vi.fn()} />));
+    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
     expect(elem.textContent).toMatch(/desktop window|桌面窗口/i);
     expect(elem.querySelector('button,input,select')).toBeNull();
+    vi.stubGlobal('location', new URL('https://team.example/'));
+    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
+    expect(elem.textContent).toBe('');
+    expect(api.setAccess).not.toHaveBeenCalled();
     expect(api.readAccess).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
@@ -1368,7 +1372,7 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} close={close} />); });
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
   expect(document.querySelector('button[role="switch"]')).toBeNull();
   expect(document.body.textContent).not.toContain('切换账号');
@@ -1386,46 +1390,52 @@ test('the device saves one workspace scope for both teams and their switches rem
   const teams = [{ id: 'a', name: 'Alpha', enabled: true }, { id: 'b', name: 'Beta', enabled: true }];
   const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
   let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
-  vi.mocked(api.readAccess).mockResolvedValue(data);
+  vi.mocked(api.readAccess).mockImplementation(async () => data);
   vi.mocked(api.setAccess).mockImplementation(async change => data = 'teamId' in change
     ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
     : {...data, remote:{...remote,...change}});
-  await mount(); await settings('团队访问');
-  const scope = () => [...document.querySelectorAll<HTMLSelectElement>('select[aria-label="网页和手机可访问的工作区"]')];
-  expect(scope()).toHaveLength(1);
-  expect([...scope()[0].options].map(o => o.value)).toEqual(['team','selected','all']);
-  expect(scope()[0].value).toBe('team');
-  const choose = async (mode:string) => act(async () => { scope()[0].value = mode; scope()[0].dispatchEvent(new Event('change', {bubbles:true})); });
-  await choose('selected');
-  const checks = (text: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].filter(i => i.labels?.[0]?.textContent?.includes(text));
-  await act(async () => checks('Design')[0].click());
-  expect(api.setAccess).not.toHaveBeenCalled();
-  await click('保存工作区范围');
-  expect(api.setAccess).toHaveBeenCalledWith({mode:'selected',workspaceIds:['w']});
-  await act(async () => checks('在这台 DSH 使用此团队')[0].click());
-  expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled:false});
-  expect(checks('在这台 DSH 使用此团队').map(i => i.checked)).toEqual([false,true]);
-  expect(checks('Design')[0].checked).toBe(true);
-  await choose('all'); await click('保存工作区范围');
-  expect(api.setAccess).toHaveBeenLastCalledWith({mode:'all',workspaceIds:[]});
-  expect(checks('Design')).toHaveLength(0);
+  await mount(); await settings('账号与服务器');
+  const switches = () => [...document.querySelectorAll<HTMLButtonElement>('.twui-account-page button.twui-switch[role="switch"]')];
+  expect(switches().map(b => b.getAttribute('aria-label'))).toEqual([expect.stringContaining('Alpha'),expect.stringContaining('Beta')]);
+  expect(document.querySelector('.twui-account-page input[type=checkbox], .twui-account-page select')).toBeNull();
+  for (const enabled of [false,true]) {
+    await act(async () => switches()[0].click());
+    expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled});
+    expect(switches().map(b => b.getAttribute('aria-checked'))).toEqual([String(enabled),'true']);
+  }
+  await click('设备与远程访问');
+  const security = [...document.querySelectorAll('section')].find(el => el.querySelector(':scope > div > h3')?.textContent === '安全')!;
+  const trigger = () => security.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+  const choices = ['仅已启用团队的工作区','已启用团队的工作区及指定工作区','全部可访问工作区'];
+  for (const [index, mode] of [[1,'selected'],[2,'all'],[0,'team']] as const) {
+    const calls = vi.mocked(api.setAccess).mock.calls.length;
+    await act(async () => trigger().click());
+    const options = [...security.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+    expect(options.map(el => el.textContent)).toEqual(choices);
+    await act(async () => options[index].click());
+    if (mode === 'selected') await act(async () => security.querySelector<HTMLButtonElement>('.twui-switch[aria-label*="Design"]')!.click());
+    expect(security.querySelector('select,input[type=checkbox]')).toBeNull();
+    expect(vi.mocked(api.setAccess).mock.calls).toHaveLength(calls);
+    await click('保存工作区范围');
+    expect(api.setAccess).toHaveBeenLastCalledWith({mode,workspaceIds:mode === 'selected' ? ['w'] : []});
+    expect(trigger().textContent).toContain(choices[index]);
+  }
 });
 test('no remote controls are offered without a verified personal account', async () => {
   vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a', name:'Alpha', enabled:true}], remote:null});
-  await mount(); await settings('团队访问');
-  expect(document.body.textContent).not.toContain('网页和手机可访问的工作区');
+  await mount(); await settings('账号与服务器');
+  const teamSwitch = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label*="Alpha"]');
+  if (teamSwitch) { expect(teamSwitch.disabled).toBe(true); await act(async () => teamSwitch.click()); }
+  await click('设备与远程访问');
   expect(document.body.textContent).not.toContain('保存工作区范围');
-  const teamSwitch = [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(i => i.labels?.[0]?.textContent?.includes('在这台 DSH 使用此团队'))!;
-  expect(teamSwitch.disabled).toBe(true);
-  await act(async () => teamSwitch.click());
   expect(api.setAccess).not.toHaveBeenCalled();
 });
 test('a personal account with no teams can still configure its computer-wide scope', async () => {
+  vi.mocked(api.state).mockResolvedValue({...state, teams:[]});
   vi.mocked(api.readAccess).mockResolvedValue({teams:[], remote:{mode:'selected', workspaceIds:[], workspaces:[]}});
-  await mount(); await settings('团队访问');
-  expect(document.body.textContent).toContain('此账号尚未加入团队');
+  await mount(); await settings('设备与远程访问');
   expect(document.body.textContent).toContain('没有其他可开放的工作区');
-  expect(document.querySelector('select[aria-label="网页和手机可访问的工作区"]')).not.toBeNull();
+  expect(document.querySelector('.twui-remote-scope [aria-haspopup="listbox"]')).not.toBeNull();
 });
 
 test('dismissing a knowledge recovery notice acknowledges only the displayed batch', async () => {
@@ -1440,7 +1450,7 @@ test('dismissing a knowledge recovery notice acknowledges only the displayed bat
 test('account settings group identity, teams, sync and server, with logout last', async () => {
   await mount(); await settings('账号与服务器');
   const page = document.querySelector('.twui-account-page')!;
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(page.lastElementChild?.classList.contains('twui-sign-out')).toBe(true);
   const identity = page.querySelector('.twui-account-profile')!;
   expect(identity.closest('.twui-card')).toBeNull();
@@ -1485,7 +1495,7 @@ test.each(['account', 'devices'] as const)('settings loading skeleton matches th
   await act(async () => { root.render(<TeamworkSettings host={host} close={() => {}} />); });
   const loading = document.querySelector('.twui-settings-loading')!;
   expect(loading.getAttribute('aria-busy')).toBe('true');
-  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(4);
+  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(3);
   expect(loading.querySelector('.twui-setting-skeleton-row')).not.toBeNull();
   expect(loading.querySelector('.twui-account-identity') !== null).toBe(section === 'account');
   const nextTab = loading.querySelectorAll<HTMLButtonElement>('[role="tab"]')[section === 'account' ? 1 : 0]!;

@@ -1334,7 +1334,10 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-account-team-row + .twui-account-team-row { border-top: 0.5px solid var(--twui-border); }
 .twui-account-team-identity { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .twui-account-team-identity .twui-item-title { overflow-wrap: anywhere; }
-.twui-account-team-row > .twui-btn { flex: none; }
+.twui-account-team-row > .twui-btn, .twui-account-team-row > .twui-switch { flex: none; }
+.twui-remote-scope { min-width: 0; }
+.twui-remote-scope .twui-setting-rows { overflow-wrap: anywhere; }
+.twui-setting-rows + .twui-remote-scope { border-top: 0.5px solid var(--twui-border); padding-top: 14px; }
 .twui-account { display: grid; gap: 16px; width: 100%; max-width: 720px; }
 .twui-settings-loading { display: grid; gap: 24px; }
 .twui-setting-skeleton-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 60px; gap: 12px; align-items: center; }
