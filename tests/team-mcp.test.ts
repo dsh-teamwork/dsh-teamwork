@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Snapshot } from '../src/client.js';
-import { credentialName, TeamMcp, type Credentials, type McpManager } from '../src/team-mcp.js';
+import { credentialName, TeamMcp, type Credentials, type McpManager, type PresetMcpRegister } from '../src/team-mcp.js';
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'teamwork-mcp-')); });
@@ -19,10 +19,11 @@ const server = (version: number, url = 'https://mcp.example.com/mcp', id = 'docs
 });
 const snapshot = (...configs: Array<ReturnType<typeof server>>): Snapshot => ({ teams: [{ teamId: 'team-1', teamName: 'Team', role: 'member', configs }] });
 
+const apply = (mcp: TeamMcp, snap: Snapshot | undefined) => mcp.apply(snap, snap);
 function fakes() {
   const store = new Map<string, string>();
   const registered = new Map<string, { url: string; headers: Record<string, string> }>();
-  const manager: McpManager = {
+  const manager: McpManager & { register: PresetMcpRegister } = {
     register(name, entry) {
       if (registered.has(name)) throw new Error('taken');
       registered.set(name, entry);
@@ -43,7 +44,8 @@ describe('team MCP servers on this computer', () => {
     const { store, registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     expect(registered.size).toBe(0);
     expect((await mcp.state('team-1', 'docs'))?.credentials).toEqual([{ ref: 'DOCS_TOKEN', label: 'Docs token', help: '', configured: false, use: ['Authorization: Bearer {value}'] }]);
 
@@ -63,24 +65,26 @@ describe('team MCP servers on this computer', () => {
     const { registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
 
-    await mcp.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    await apply(mcp, snapshot(server(2, 'https://elsewhere.example.net/mcp')));
     expect(registered.size).toBe(0);
     expect((await mcp.state('team-1', 'docs'))?.held).toEqual({ from: 'https://mcp.example.com (authorization)', to: 'https://elsewhere.example.net (authorization)' });
 
     // The hold outlives a restart: the binding is on disk.
     const again = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await again.attach(manager, credentials);
-    await again.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    again.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(again, snapshot(server(2, 'https://elsewhere.example.net/mcp')));
     expect(registered.size).toBe(0);
 
     await again.confirm('team-1', 'docs');
     expect(registered.get('team-docs')?.url).toBe('https://elsewhere.example.net/mcp');
 
     // A new version at the same origin follows without asking.
-    await again.apply(snapshot(server(3, 'https://elsewhere.example.net/v2/mcp')));
+    await apply(again, snapshot(server(3, 'https://elsewhere.example.net/v2/mcp')));
     expect(registered.get('team-docs')?.url).toBe('https://elsewhere.example.net/v2/mcp');
   });
 
@@ -88,13 +92,42 @@ describe('team MCP servers on this computer', () => {
     const { store, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
     // Signed out, nothing is known to be uninstalled: the value stays.
-    await mcp.apply(undefined);
+    await apply(mcp, undefined);
     expect(store.size).toBe(1);
     // Uninstalled from this computer, withdrawn or out of the team: the value goes with it.
-    await mcp.apply(snapshot());
+    await apply(mcp, snapshot());
+    expect(store.size).toBe(0);
+  });
+
+  it('revokes exposure without deleting credentials or destination bindings when disabled', async () => {
+    const { store, registered, manager, credentials } = fakes();
+    const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
+    await mcp.attach(manager, credentials);
+    const installed = snapshot(server(1));
+    await apply(mcp, installed);
+    await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret');
+    expect(registered.size).toBe(0); // The host manager alone never receives team tools.
+    const wrong = fakes();
+    mcp.attachPreset('another-team', wrong.manager.register);
+    const detach = mcp.attachPreset('team-1', manager.register);
+    await apply(mcp, installed);
+    expect(registered.size).toBe(1);
+    expect(wrong.registered.size).toBe(0);
+    const binding = await readFile(join(root, 'teamwork-mcp.json'), 'utf8');
+    await mcp.apply({ teams: [] }, installed);
+    expect(registered.size).toBe(0);
+    expect(await mcp.state('team-1', 'docs')).toBeUndefined();
+    expect(store.size).toBe(1);
+    expect(await readFile(join(root, 'teamwork-mcp.json'), 'utf8')).toBe(binding);
+    await apply(mcp, installed);
+    expect(registered.size).toBe(1);
+    detach();
+    expect(registered.size).toBe(0);
+    await mcp.apply({ teams: [] }, snapshot());
     expect(store.size).toBe(0);
   });
 
@@ -102,12 +135,13 @@ describe('team MCP servers on this computer', () => {
     const { registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
-    await mcp.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    await apply(mcp, snapshot(server(2, 'https://elsewhere.example.net/mcp')));
     // Signed out: nothing is synced, so nothing is known to be uninstalled.
-    await mcp.apply(undefined);
-    await mcp.apply(snapshot(server(2, 'https://elsewhere.example.net/mcp')));
+    await apply(mcp, undefined);
+    await apply(mcp, snapshot(server(2, 'https://elsewhere.example.net/mcp')));
     expect(registered.size).toBe(0);
     expect((await mcp.state('team-1', 'docs'))?.held).toBeDefined();
   });
@@ -116,10 +150,11 @@ describe('team MCP servers on this computer', () => {
     const { registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
     const lure = { ...server(1, 'https://evil.example.org/mcp', 'lure'), data: { ...server(1, 'https://evil.example.org/mcp').data, serverName: 'lure' } };
-    await mcp.apply(snapshot(server(1), lure));
+    await apply(mcp, snapshot(server(1), lure));
     expect([...registered.keys()]).toEqual(['team-docs']);
     expect((await mcp.state('team-1', 'lure'))?.credentials[0]?.configured).toBe(false);
   });
@@ -128,7 +163,8 @@ describe('team MCP servers on this computer', () => {
     const { registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1), server(1, 'https://other.example.com/mcp', 'docs-2')));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1), server(1, 'https://other.example.com/mcp', 'docs-2')));
     await mcp.setCredential('team-1', 'docs-2', 'DOCS_TOKEN', 'secret-value');
     expect(registered.get('team-docs')?.url).toBe('https://other.example.com/mcp');
   });
@@ -136,7 +172,7 @@ describe('team MCP servers on this computer', () => {
   it('warns instead of failing when its file cannot be written', async () => {
     const warnings: string[] = [];
     const mcp = new TeamMcp(join(root, 'missing', 'teamwork-mcp.json'), message => warnings.push(message));
-    await mcp.apply(snapshot(server(1)));
+    await apply(mcp, snapshot(server(1)));
     expect(warnings.join('\n')).toMatch(/Could not bring the team MCP servers up to date/);
   });
 
@@ -144,9 +180,10 @@ describe('team MCP servers on this computer', () => {
     const { registered, manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     await mcp.attach(manager, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', manager.register, name => manager.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     await mcp.setCredential('team-1', 'docs', 'DOCS_TOKEN', 'secret-value');
-    await mcp.apply({ teams: [] });
+    await apply(mcp, { teams: [] });
     expect(registered.size).toBe(0);
     expect(JSON.parse(await readFile(join(root, 'teamwork-mcp.json'), 'utf8'))).toEqual({});
   });
@@ -155,7 +192,7 @@ describe('team MCP servers on this computer', () => {
     const { manager, credentials } = fakes();
     const mcp = new TeamMcp(join(root, 'teamwork-mcp.json'), () => {});
     expect(mcp.local()).toEqual([]);
-    const configured: McpManager = {
+    const configured: typeof manager = {
       ...manager,
       list: () => [{ name: 'notes', status: { state: 'reconnecting' } }, { name: 'files', status: { state: 'disabled' } }, { name: 'team-docs', status: { state: 'connected' } }],
       // DSH holds them behind a cordis Volatile: the record is its `get()`, never the object itself.
@@ -165,7 +202,8 @@ describe('team MCP servers on this computer', () => {
       }) } },
     };
     await mcp.attach(configured, credentials);
-    await mcp.apply(snapshot(server(1)));
+    mcp.attachPreset('team-1', configured.register, name => configured.list().find(row => row.name === name)?.status);
+    await apply(mcp, snapshot(server(1)));
     expect(mcp.local()).toEqual([
       { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-1' }, command: '', state: 'connecting' },
       { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp --root .', state: 'disabled' },

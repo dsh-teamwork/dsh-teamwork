@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +27,7 @@ test('startup restores a saved non-default server without signing out its kept t
     },
   };
   try {
-    await writeFile(cachePath, JSON.stringify({ teams: [] }));
+    await writeFile(cachePath, JSON.stringify({ teams: [],identity:{server:'http://localhost:3800',account:'member:me',credential:createHash('sha256').update('kept-token').digest('hex')} }));
     await writeFile(tokenPath, JSON.stringify({ server: 'http://localhost:3800', token: 'kept-token' }), { mode: 0o600 });
     await writeFile(join(dir, 'cache.server.json'), JSON.stringify({ server: 'http://localhost:3800' }));
 

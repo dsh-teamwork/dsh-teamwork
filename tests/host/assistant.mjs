@@ -1,3 +1,4 @@
+import { syncTeams, panelClient } from './account.mjs';
 // Real-host feasibility checks for inherited models, approval and private archives.
 import { launchUrl } from './launch.mjs';
 import { reportResult } from './result.mjs';
@@ -52,8 +53,7 @@ export function apply(ctx) {
           optionalTools: [],
         },
       });
-      await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
-      await ctx.dshTeamwork.reload();
+      await syncTeams(ctx,[snapshot]);
       const publisherId = `publisher-${process.pid}`;
       await ctx.agents.create({
         sessionId: publisherId, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD, agentPreset: preset },
@@ -66,15 +66,16 @@ export function apply(ctx) {
       const resolveTools = async agent => typeof ctx.tools.resolve === 'function'
         ? await ctx.tools.resolve({ agent, modelSelection: agent.model.current(), signal: new AbortController().signal })
         : undefined;
-      const nativeTools = await resolveTools(publisher);
+      let nativeTools = await resolveTools(publisher);
       const prepared = await ctx.tools.execute({
         agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
         calls: [{ type: 'tool-call', id: 'prepare-native', name: 'teamwork_prepare_preset', arguments: '{"localPresetId":"standard"}' }],
       });
-      assert(JSON.stringify(prepared).includes('published":false'), 'A native preset can be drafted outside a team session');
-      const tokenPath = process.env.DSH_TEAMWORK_TEST_CACHE.replace(/\.json$/, '.token.json');
-      await writeFile(tokenPath, JSON.stringify({ server: process.env.DSH_TEAMWORK_TEST_SERVER, token: 'host-token' }), { mode: 0o600 });
-      await ctx.dshTeamwork.reload();
+      assert(!JSON.stringify(prepared).includes('published":false'), 'A personal preset cannot run a team tool');
+      nativeTools?.dispose();
+      const teamPreset = `team:${snapshot.teamId}:assistant`;
+      await ctx.agentPresets.select(publisher, teamPreset);
+      nativeTools = await resolveTools(publisher);
       // `/teamwork` reads the team's content with the CLI's words, through the plugin's sign-in, as the agent.
       const spaces = await ctx.commands.execute(publisher, '/teamwork knowledge spaces', [], new AbortController().signal);
       assert.equal(spaces.result.kind, 'success', spaces.result.text);
@@ -99,7 +100,7 @@ export function apply(ctx) {
         assert(published.includes('configVersion":1') && published.includes('configId":"shared-1') && !published.includes('?item='), published);
         assert(!published.includes('host-token'), 'The tool result never exposes the platform token');
         assert((await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-1'), 'Publication sync immediately registers the team preset');
-        assert.equal(ctx.agentPresets.presetForSession(publisher.session), preset, 'Publishing does not change the native session preset');
+        assert.equal(ctx.agentPresets.presetForSession(publisher.session), teamPreset, 'Publishing does not change the team session preset');
         await fetch(`${process.env.DSH_TEAMWORK_TEST_SERVER}/__test/fail-next-sync`, { method: 'POST' });
         const unsynced = await publishNative('Native unsynced');
         assert(unsynced.includes('published":true') && unsynced.includes('synced":false'), unsynced);
@@ -108,15 +109,15 @@ export function apply(ctx) {
         approveShare(); nativeTools?.dispose();
       }
       await signOut();
-      await writeFile(process.env.DSH_TEAMWORK_TEST_CACHE, JSON.stringify({ teams: [snapshot] }));
-      await ctx.dshTeamwork.reload();
+      await syncTeams(ctx,[snapshot]);
       const selection = await ctx.commands.execute(
         agent,
         '/teamwork use assistant',
         [],
         new AbortController().signal,
       );
-      assert.equal(selection.result.kind, 'success', selection.result.text);
+      assert.equal(selection.result.kind,'error','personal session cannot select team resources using a slash command');
+      await ctx.agentPresets.select(agent,teamPreset);
       assert.deepEqual(
         agent.model.current(),
         { provider: 'local-fixture', model: 'local-model' },

@@ -17,9 +17,9 @@ import type { Snapshot, TeamConfig } from './client.js';
 import type { McpState, PanelLocalMcp } from './panel.js';
 
 export type McpServer = Extract<TeamConfig, { kind: 'mcp' }>;
+export type PresetMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
 /** What the plugin uses of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`). */
 export interface McpManager {
-  register(name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }): () => void;
   list(): Array<{ name: string; status?: unknown }>;
   /**
    * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
@@ -75,14 +75,18 @@ export class TeamMcp {
   private manager?: McpManager;
   private credentials?: Credentials;
   private servers = new Map<string, { teamId: string; server: McpServer }>();
-  /** Registrations by key (`<team>/<config>`), with the version each registered. */
-  private registered = new Map<string, { version: number; dispose: () => void }>();
+  private readonly scopes = new Set<{ teamId: string; register: PresetMcpRegister; status?: (name: string) => unknown; registrations: Map<string, { version: number; dispose: () => void }> }>();
   private bindings?: Record<string, Binding>;
-  /**
-   * Whether the last apply carried a snapshot: only then is a server it lacks known to be uninstalled. Signed out, or
-   * before the first sync, every binding stays, so signing in again cannot accept a held version unseen.
-   */
-  private synced = false;
+  /** Only the unfiltered account inventory is evidence that a bound connector was removed. */
+  private installed?: Set<string>;
+  private registered(key: string) { return [...this.scopes].some(scope => scope.registrations.has(key)); }
+  /** Mount only in an authenticated team preset scope; never delegate to the profile-wide MCP manager. */
+  attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown) {
+    const scope = { teamId, register, status, registrations: new Map<string, { version: number; dispose: () => void }>() };
+    this.scopes.add(scope);
+    void this.background();
+    return () => { this.scopes.delete(scope); for (const entry of scope.registrations.values()) entry.dispose(); scope.registrations.clear(); };
+  }
   private operations: Promise<void> = Promise.resolve();
   constructor(private file: string, private warn: (message: string) => void) {}
 
@@ -91,8 +95,7 @@ export class TeamMcp {
    * failure is warned, never thrown: nothing awaits it.
    */
   attach(manager: McpManager | undefined, credentials: Credentials | undefined) {
-    for (const entry of this.registered.values()) entry.dispose();
-    this.registered.clear();
+    for (const scope of this.scopes) { for (const entry of scope.registrations.values()) entry.dispose(); scope.registrations.clear(); }
     this.manager = manager;
     this.credentials = credentials;
     return this.background();
@@ -118,17 +121,20 @@ export class TeamMcp {
     // A team server registers only once its credentials are in and its address confirmed; until then it waits on them.
     const team = [...this.servers].map(([key, { teamId, server }]): PanelLocalMcp => ({
       name: server.data.serverName, transport: 'streamable-http', url: server.data.url, headers: {}, command: '',
-      state: this.registered.has(key) ? localState(states.get(server.data.serverName)) : 'waiting-credentials', team: teamId,
+      state: this.registered(key) ? localState([...this.scopes].find(scope => scope.registrations.has(key))?.status?.(server.data.serverName)) : 'waiting-credentials', team: teamId,
     }));
     return [...own, ...team];
   }
 
-  /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
-  apply(snapshot: Snapshot | undefined) {
+  /** Revoke from the effective snapshot immediately; only the separate account inventory may authorize credential deletion. */
+  apply(snapshot: Snapshot | undefined, inventory: Snapshot | undefined) {
     this.servers.clear();
-    this.synced = snapshot !== undefined;
+    this.installed = inventory && new Set(inventory.teams.flatMap(team => team.configs.filter(c => c.kind === 'mcp').map(c => `${team.teamId}/${c.id}`)));
     for (const team of snapshot?.teams ?? []) for (const config of team.configs)
       if (config.kind === 'mcp') this.servers.set(`${team.teamId}/${config.id}`, { teamId: team.teamId, server: config });
+    for (const scope of this.scopes) for (const [key, entry] of scope.registrations) {
+      if (this.servers.get(key)?.server.version !== entry.version) { entry.dispose(); scope.registrations.delete(key); }
+    }
     return this.background();
   }
 
@@ -152,7 +158,7 @@ export class TeamMcp {
     return {
       credentials,
       ...(bound && !same(bound, now) ? { held: { from: describeBinding(bound), to: describeBinding(now) } } : {}),
-      registered: this.registered.has(`${teamId}/${configId}`),
+      registered: this.registered(`${teamId}/${configId}`),
     };
   }
 
@@ -190,7 +196,7 @@ export class TeamMcp {
   private async reconcile() {
     const bindings = await this.load();
     const wanted = new Map<string, McpServer>();
-    // DSH knows a server by its name, so a second installed server of the same name, another team's, is not registered.
+    // A name may appear in different teams but only once within a team's preset scope.
     const names = new Map<string, string>();
     let changed = false;
     for (const [key, { teamId, server }] of this.servers) {
@@ -204,18 +210,19 @@ export class TeamMcp {
       const missing = await Promise.all(server.data.credentials.map(async (c) => !(await this.credentials?.describe(credentialName(teamId, server.id, c.ref)).catch(() => undefined))?.configured));
       if (missing.some(Boolean)) continue;
       // Of the servers ready here, the first of a name claims it.
-      const other = names.get(server.data.serverName);
+      const nameKey = `${teamId}/${server.data.serverName}`;
+      const other = names.get(nameKey);
       if (other) { this.warn(`The team MCP server ${server.name} is not registered: another installed server is also named ${server.data.serverName}.`); continue; }
-      names.set(server.data.serverName, key);
+      names.set(nameKey, key);
       wanted.set(key, server);
     }
-    for (const [key, entry] of this.registered) if (wanted.get(key)?.version !== entry.version) { entry.dispose(); this.registered.delete(key); }
+    for (const scope of this.scopes) for (const [key, entry] of scope.registrations) if (wanted.get(key)?.version !== entry.version) { entry.dispose(); scope.registrations.delete(key); }
     // A server no longer installed here, uninstalled, withdrawn or out of a team the member left, takes its values out
     // of DSH's store and gives up its binding. Only a synced snapshot says so, and only with the store here to delete
     // from: signed out, or before DSH's store arrives, everything stays.
-    if (this.synced && this.credentials) {
+    if (this.installed && this.credentials) {
       for (const [key, bound] of Object.entries(bindings)) {
-        if (this.servers.has(key)) continue;
+        if (this.installed.has(key)) continue;
         const [teamId, configId] = key.split('/') as [string, string];
         for (const ref of bound.refs ?? []) await this.credentials.unset(credentialName(teamId, configId, ref));
         delete bindings[key];
@@ -224,12 +231,14 @@ export class TeamMcp {
     }
     if (changed) await this.save();
     if (!this.manager) return;
-    for (const [key, server] of wanted) {
-      if (this.registered.has(key)) continue;
-      const teamId = this.servers.get(key)!.teamId;
+    for (const scope of this.scopes) for (const [key, server] of wanted) {
+      if (scope.registrations.has(key)) continue;
+      const active = this.servers.get(key);
+      if (!active || active.server !== server || active.teamId !== scope.teamId) continue;
+      const teamId = active.teamId;
       try {
-        const dispose = this.manager.register(server.data.serverName, { transport: 'streamable-http', url: server.data.url, headers: namespacedHeaders(teamId, server.id, server.data.headers) });
-        this.registered.set(key, { version: server.version, dispose });
+        const dispose = scope.register(server.data.serverName, { transport: 'streamable-http', url: server.data.url, headers: namespacedHeaders(teamId, server.id, server.data.headers) });
+        scope.registrations.set(key, { version: server.version, dispose });
       } catch (error) {
         this.warn(`Could not register the team MCP server ${server.name}: ${(error as Error).message}`);
       }

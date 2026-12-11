@@ -1,10 +1,12 @@
 import { describe, it, test, expect, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, readdir, stat, writeFile, rm, symlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifest } from '../src/client.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePaths, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
 import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
+import { LocalAccess } from '../src/local-access.js';
 import { knowledgeGuide } from '../src/preset-context.js';
 
 test('a path segment is safe on every file system and never hidden', () => {
@@ -224,13 +226,66 @@ function server(teams: () => KnowledgeManifest) {
   return { texts, files, fetched, proposals, space, request };
 }
 
-async function signedIn(request: typeof fetch) {
+async function signedIn(request: typeof fetch, teams?: string[]) {
   const dir = await mkdtemp(join(tmpdir(), 'knowledge-sync-'));
-  const client = new TeamworkClient('https://teamwork.example', join(dir, 'cache.json'), request);
+  const cache = join(dir, 'cache.json');
+  const access = teams && new LocalAccess(cache);
+  const client = new TeamworkClient('https://teamwork.example', cache, request, access);
+  if (teams) await writeFile(cache, JSON.stringify({
+    identity: { server: client.endpoint, account: 'member', credential: createHash('sha256').update('token').digest('hex') },
+    teams: teams.map(teamId => ({ teamId, teamName: teamId, role: 'member', configs: [] })),
+  }));
   await writeFile(client.tokenPath, JSON.stringify({ server: 'https://teamwork.example', token: 'token' }));
   await client.restore();
   return { dir, client };
 }
+
+test('local team closure stops downloads and revokes restored knowledge offline without sweeping personal files', async () => {
+  let version = 1;
+  const other = { teamId: 't2', teamName: 'Other', spaces: [{ id: 's2', name: 'News', documents: [{ id: 'd2', title: 'News', version: 1, reviewBy: '', folders: [], attachments: [] }] }] };
+  const s = server(() => manifest([{ id: 'd1', title: 'Plan', version, attachments: [listed('a.png', 'bytes')] }], [other]));
+  s.texts.set('d1', ['plan', 'next']).set('d2', ['other']); s.files.set('d1/a.png', 'bytes');
+  let started!: () => void; const began = new Promise<void>(done => { started = done; });
+  const transport: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/documents/d1') && url.searchParams.get('version') === '2') {
+      started(); return new Promise<Response>((_, reject) => init!.signal!.addEventListener('abort', () => reject(Error('cancelled')), {once:true}));
+    }
+    return s.request(url, init);
+  };
+  const { dir, client } = await signedIn(transport, ['t1','t2']);
+  const close = (teamId: string) => client.localAccess!.set(client.rawCurrent(), [], {teamId, enabled:false});
+  try {
+    const knowledge = new KnowledgeSync(client); await knowledge.restore(); await knowledge.sync();
+    const personal = join(knowledge.root, 'Core', 'Handbook', 'personal.txt'); await writeFile(personal, 'mine');
+    expect(knowledge.attachment('d1', 'a.png', 't2')).toBeUndefined();
+    version++;
+    const flight = knowledge.sync().catch(() => {}); await began; await close('t1');
+    const removal = knowledge.restrictAccess();
+    expect(knowledge.find('d1')).toBeUndefined(); expect(knowledge.attachment('d1','a.png')).toBeUndefined();
+    expect(await knowledge.read('t1','d1')).toBeUndefined(); expect(await knowledge.search('t1','plan')).toEqual([]);
+    expect(knowledge.teams().map(t=>t.teamId)).toEqual(['t2']); expect(knowledge.status().spaces.map(s=>s.id)).toEqual(['s2']);
+    await Promise.all([removal, flight]);
+    expect(await readdir(join(knowledge.root,'Core','Handbook'))).toEqual(['personal.txt']);
+    s.fetched.length = 0; await knowledge.sync(); expect(s.fetched).toEqual([]);
+    const calls = s.request.mock.calls.length; await close('t2'); const restart = new KnowledgeSync(client); await restart.restore();
+    expect(restart.count()).toBe(0); expect(restart.status().spaces).toEqual([]); expect(s.request.mock.calls.length).toBe(calls);
+    await expect(stat(join(knowledge.root,'Other'))).rejects.toMatchObject({code:'ENOENT'}); expect(await readFile(personal,'utf8')).toBe('mine');
+  } finally { await rm(dir, {recursive: true, force: true}); }
+});
+
+test('a manifest collision with a personal file never overwrites or deletes it', async () => {
+  const s = server(() => manifest([{id:'d1', title:'Notes', version:1}]));
+  s.texts.set('d1',['server copy']);
+  const {dir, client} = await signedIn(s.request as unknown as typeof fetch);
+  try {
+    const knowledge = new KnowledgeSync(client); await knowledge.restore();
+    const folder = join(knowledge.root, 'Core','Handbook'); await mkdir(folder, {recursive:true});
+    const personal = join(folder,'Notes.md'); await writeFile(personal,'my notes');
+    await expect(knowledge.sync()).rejects.toThrow('local file');
+    expect(await readFile(personal,'utf8')).toBe('my notes'); expect(s.fetched).toEqual([]);
+  } finally { await rm(dir, {recursive:true, force:true}); }
+});
 
 test('a sync writes read-only files, then fetches only what changed, moves renamed ones and deletes removed ones', async () => {
   let documents = [{ id: 'd1', title: 'Glossary', version: 1 }, { id: 'd2', folders: ['Ops'], title: 'Runbook', version: 1 }, { id: 'd3', folders: ['Old'], title: 'Gone', version: 1 }];
@@ -379,7 +434,8 @@ test('the tool proposes to the synced document\'s team without front matter, and
     await knowledge.restore();
     await knowledge.sync();
     let tool: any;
-    registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge });
+    vi.spyOn(client, 'current').mockReturnValue({teams:[{teamId:'t1',teamName:'Core',role:'member',configs:[]}]});
+    registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge, preset: () => ({teamId:'t1'} as never) });
     expect(tool.name).toBe('teamwork_knowledge');
     const exec = { agent: { session: { header: { id: 'session-1', cwd: dir } } }, signal: new AbortController().signal };
     const copy = await readFile(join(dir, 'teamwork-knowledge', 'Core', 'Handbook', 'A.md'), 'utf8');
@@ -427,17 +483,18 @@ test('each team\'s documents are a folder of their own, and a team preset\'s ses
       { teamId: 't2', folder: join(root, 'Sales'), documents: 1 },
     ]);
     let tool: any;
+    vi.spyOn(client, 'current').mockReturnValue({teams:[{teamId:'t1',teamName:'Core',role:'member',configs:[]}]});
     const preset = vi.fn((): { teamId: string } | undefined => ({ teamId: 't1' }));
     registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge, preset: preset as never });
     const exec = { agent: { session: { header: { id: 'session-1', cwd: dir } } }, signal: new AbortController().signal };
     await expect(tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec))
-      .rejects.toThrow(/belongs to team t2, and this session works for team t1/);
+      .rejects.toThrow(/not available in this session/);
     expect(s.proposals).toEqual([]);
     await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'x', content: '# mine' }, exec);
-    // A session without a team preset may change any team's document.
+    // A personal session must not submit even a known document id.
     preset.mockReturnValue(undefined);
-    await tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec);
-    expect(s.proposals).toHaveLength(2);
+    await expect(tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec)).rejects.toThrow(/enabled team preset/);
+    expect(s.proposals).toHaveLength(1);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -517,15 +574,11 @@ test('a search finds a team\'s documents by every word, title matches first, wit
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('the knowledge guide names one team\'s folder in its session, and every team elsewhere', () => {
-  const team = knowledgeGuide({ team: 'Core', folder: '/k/Core' });
-  expect(team).toMatch(/works for the Teamwork team Core/);
-  expect(team).toMatch(/is at \/k\/Core, one folder per space/);
-  expect(team).toMatch(/Read only this team's folder/);
-  const all = knowledgeGuide({ root: '/k', teams: ['Core', 'Sales'] });
-  expect(all).toMatch(/teams \(Core, Sales\)/);
-  expect(all).toMatch(/is at \/k, one folder per team/);
-  expect(all).toMatch(/do not carry one team's knowledge into another team's/);
+test('only a team preset gets a knowledge guide and no cache path is disclosed', () => {
+  const guide = knowledgeGuide({team:'Core',folder:'/k/Core'});
+  expect(guide).toContain('teamwork_knowledge search and read');
+  expect(guide).not.toContain('/k/Core');
+  expect(knowledgeGuide({root:'/k',teams:['Core']})).toBe('');
 });
 
 test('a sync keeps attachments read-only beside their document, fetching new and changed digests, moving and deleting them', async () => {
@@ -609,7 +662,8 @@ test('the tool uploads attachments under their file names before proposing, and 
     await knowledge.restore();
     await knowledge.sync();
     let tool: any;
-    registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge });
+    vi.spyOn(client, 'current').mockReturnValue({teams:[{teamId:'t1',teamName:'Core',role:'member',configs:[]}]});
+    registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client, knowledge, preset: () => ({teamId:'t1'} as never) });
     const exec = { agent: { session: { header: { id: 'session-1', cwd: dir } } }, signal: new AbortController().signal };
     await mkdir(join(dir, 'out'));
     await writeFile(join(dir, 'out', 'chart.png'), 'png');
@@ -689,7 +743,7 @@ test('the tool searches and reads on the server what the copy lacks, in the memb
   const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
   const found = await tool.execute({ action: 'search', query: 'gold' }, exec);
   expect(calls[0]).toEqual(['search', 't2', 'gold']);
-  expect(found.results).toEqual([expect.objectContaining({ documentId: 'd9', synced: false }), expect.objectContaining({ documentId: 'd1', synced: true })]);
+  expect(found.results).toEqual([expect.objectContaining({ documentId: 'd9', synced: false }), expect.objectContaining({ documentId: 'd1', synced: false })]);
   expect(tool.output.render({}, found)[0].text).toContain('- "Pricing" document d9, version 4 › Tiers: Gold costs…');
   expect(tool.output.presentationMeta({}, found)).toBeNull();
   const doc = await tool.execute({ action: 'read', documentId: 'd9' }, exec);
@@ -728,7 +782,7 @@ test('the tool proposes a new document, made at once where the space takes the c
   };
   const knowledge = { find: () => undefined, status: () => ({ documents: 0, spaces: [{ teamId: 't1', id: 's1', name: 'Runbooks', documents: 0, synced: true }] }) };
   let tool: any;
-  registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, knowledge: knowledge as never });
+  registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, knowledge: knowledge as never, preset: () => ({teamId:'t1'} as never) });
   const exec = { agent: { session: { header: { id: 'session-7', cwd: '/tmp' } } }, signal: new AbortController().signal };
   const proposed = await tool.execute({ action: 'create', space: 'Runbooks', folders: ['Ops'], title: 'Rollbacks', note: 'From the incident', content: '# Rollbacks\n' }, exec);
   expect(sent[0]).toEqual(['t1', expect.objectContaining({ spaceId: 's1', folders: ['Ops'], title: 'Rollbacks', text: '# Rollbacks\n', note: 'From the incident', sessionId: 'session-7' })]);
@@ -755,7 +809,7 @@ describe('the agent manages a document as its member', () => {
     const knowledge = { find: (id: string) => (id === 'd1' ? { teamId: 'a' } : undefined), status: () => ({ spaces: [{ teamId: 'a', id: 'sp', name: 'Handbook', synced: true }] }) };
     let tool: any, gate: any;
     registerKnowledgeTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never,
-      { client: client as never, knowledge: knowledge as never });
+      { client: client as never, knowledge: knowledge as never, preset: () => ({teamId:'a'} as never) });
     const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
     return { tool: () => tool, gate: () => gate, exec, asked };
   }
@@ -828,9 +882,10 @@ describe('the agent manages a document as its member', () => {
 
   it('finds a document outside the copy in the named team, and words a refusal the agent can act on', async () => {
     const { tool, exec, asked } = managing((method) => (method === 'GET' ? { status: 200, body: doc } : { status: 403, body: { error: 'knowledge_space_reviews' } }));
-    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X', teamId: 'b' }, exec)).rejects.toThrow(/reviews its agents' changes/);
-    expect(asked[0][1]).toBe('teams/b/knowledge/documents/d2');
-    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X' }, exec)).rejects.toThrow(/Name the team with teamId/);
+    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X', teamId: 'b' }, exec)).rejects.toThrow(/preset belongs to team a/);
+    expect(asked).toEqual([]);
+    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X' }, exec)).rejects.toThrow(/reviews its agents' changes/);
+    expect(asked[0][1]).toBe('teams/a/knowledge/documents/d2');
   });
 
   it('waits for the member before it deletes, naming the document; nothing else waits', async () => {

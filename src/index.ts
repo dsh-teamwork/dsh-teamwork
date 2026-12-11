@@ -1,3 +1,5 @@
+import { validTeamPreset, visibleProvider } from './session-access.js';
+import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
 import { createHash } from 'node:crypto';
 import { SidebarPreferencesStore, sidebarPath } from './sidebar.js';
@@ -27,7 +29,7 @@ import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamC
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { ArtifactViews, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
+import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
@@ -43,7 +45,9 @@ import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.j
 import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
-import { Bridge, bridgeRoute } from './bridge.js';
+import { bridgeRoute } from './bridge.js';
+import { WorkspaceBridge } from './workspace-bridge.js';
+import type { RemoteWorkspacePolicy } from './remote-workspaces.js';
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import { PhoneSessionError, phonePresets } from './phone-session.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
@@ -171,14 +175,19 @@ export async function apply(ctx: Context, config: Config) {
   // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.
   const chosen = config.tokenFile ? undefined : await serverChoice.read();
-  const client = new TeamworkClient(chosen ?? config.apiEndpoint, config.cachePath);
+  const localAccess = new LocalAccess(config.cachePath);
+  await localAccess.load();
+  const client = new TeamworkClient(chosen ?? config.apiEndpoint, config.cachePath, fetch, localAccess);
+  const teamEnabled = (id: string) => !!client.current()?.teams.some(team => team.teamId === id);
   const views = new ArtifactViews({
+    allowed: teamEnabled,
     mint: (teamId, artifactId, version) => client.artifactView(teamId, artifactId, version, { actor: 'person', computer: hostname().slice(0, 64) }, AbortSignal.timeout(15000)),
     fetch: (url, init) => client.artifactFile(url, init),
   });
   // A document's attachments, from the copy first: `knowledge` is made below, before anything is served.
   const files = new KnowledgeFiles({
-    local: (documentId, name) => knowledge.attachment(documentId, name),
+    allowed: teamEnabled,
+    local: (teamId, documentId, name) => knowledge.attachment(documentId, name, teamId),
     fetch: (teamId, documentId, name, init) => client.knowledgeAttachment(teamId, documentId, name, init),
   });
   let servingViews: (() => string | null) | undefined;
@@ -203,14 +212,19 @@ export async function apply(ctx: Context, config: Config) {
       ...(item.data.sandbox ? { sandbox: item.data.sandbox } : {}),
       teamId: team.teamId, id: item.id, name: item.name, version: item.version,
     } }] }],
-  }), () => {
+  }), async () => {
     // A refused route set keeps the previous one; the presets still reconcile.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
-    void teamSkills.apply(client.current());
-    void teamMcp.apply(client.current());
+    await Promise.all([teamSkills.apply(client.current()), teamMcp.apply(client.current(), client.rawCurrent())]);
   });
   const restartRequired = new Set<string>();
-  const activePreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
+  const mountedPreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
+  const activePreset = (agent: Agent) => validTeamPreset(client.authenticated() ? client.current() : undefined, mountedPreset(agent));
+  const assertSessionAccess = (agent: Agent, selection = agent.model.current()) => {
+    const p = activePreset(agent);
+    if (mountedPreset(agent) && !p) throw new Error(say('access.presetUnavailable'));
+    if (selection && isTeamProvider(selection.provider) && (!visibleProvider(selection.provider, p) || !selectedModel(selection))) throw new Error(say('access.modelTeam'));
+  };
   const requirements = (agent: Agent, preset: PresetContext) => {
     const found = ctx.get('tools');
     const tools = found && toolView(found);
@@ -273,8 +287,8 @@ export async function apply(ctx: Context, config: Config) {
     });
   };
   /** The teams' pinned plugins and how each stands on this DSH. A preset depends on none (platform ADR 0105). */
-  const plugins = async (readInventory = readPluginInventory) => {
-    const pinned = allConfigs(client.current()).filter((c): c is Extract<TeamConfig,{kind:'plugin'}> => c.kind==='plugin');
+  const plugins = async (readInventory = readPluginInventory, snapshot = client.current()) => {
+    const pinned = allConfigs(snapshot).filter((c): c is Extract<TeamConfig,{kind:'plugin'}> => c.kind==='plugin');
     if (!pinned.length) return [];
     const { manager, bundles, entries } = await readInventory();
     return pinned.map(item=>{
@@ -318,6 +332,7 @@ export async function apply(ctx: Context, config: Config) {
   /** Selects a team model for this session only, under its team's provider, by its model id. */
   const selectTeamModel = (agent: Agent, model: Extract<TeamConfig, { kind: 'model' }>) => {
     const team = teamOf(client.current(), model.id);
+    if (!team || activePreset(agent)?.teamId !== team.teamId) throw new Error(say('access.modelTeam'));
     if (team) agent.model.select({ provider: teamProvider(team.teamId), model: model.modelId });
   };
   /** The team model a session's selection names, if it is still the team's. */
@@ -327,6 +342,7 @@ export async function apply(ctx: Context, config: Config) {
   // Runs inside the host's model-switch compaction check, so a model without its window gets this reason, not that failure.
   ctx.on('agent/request', async ({agent}, next) => {
     const selection = agent.model.current();
+    assertSessionAccess(agent);
     const limit = selection && isTeamProvider(selection.provider) ? limitProblem(selection) : undefined;
     if (limit) throw new Error(limit);
     const preset = activePreset(agent);
@@ -355,6 +371,7 @@ export async function apply(ctx: Context, config: Config) {
       // Keeps this profile's installed archives on record, so another profile's sign-out leaves them.
       void installedArchives().then(keep => keep && recordInstalled(config.cachePath, keep)).catch(() => {});
       await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+      reconcileAccess();
     },
     () => knowledge.sync().catch(error => { ctx.logger.warn('%s', (error as Error).message); }));
   /** Whether DSH offers a local model here, as its own catalogue decides: a provider with no key lists none. */
@@ -370,10 +387,11 @@ export async function apply(ctx: Context, config: Config) {
     if (!config.tokenFile || agent.status !== 'idle') return;
     const current = agent.model.current(), snapshot = client.current();
     if (isTeamProvider(current?.provider) || (current && await localCallable(current)) || !snapshot) return;
-    const fallback = allConfigs(snapshot).find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && !modelLimitProblem(c));
+    const fallback = snapshot.teams.find(t => t.teamId === activePreset(agent)?.teamId)?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && !modelLimitProblem(c));
     if (fallback && agent.status === 'idle') selectTeamModel(agent, fallback);
   };
   const readiness = async (agent:Agent, fresh=false) => {
+    assertSessionAccess(agent);
     const selection=agent.model.current();
     if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork use <id>.');
     if(!isTeamProvider(selection.provider) && !await localCallable(selection)) throw new PhoneSessionError('model_unavailable', 'The session’s model is not available on this computer (it has no key here). Choose another model.');
@@ -410,8 +428,8 @@ export async function apply(ctx: Context, config: Config) {
   // The owner's native Web switch (src/web-relay.ts), and what keeps it from working while on.
   const nativeWeb = NativeWebSwitch.beside(config.cachePath);
   const webTunnels = new WebTunnels();
-  const nativeWebBlocked = async (): Promise<'pin' | 'web' | undefined> =>
-    await pins.enabled() ? 'pin' : launchUrl ? undefined : 'web';
+  const nativeWebBlocked = async (): Promise<'workspace' | 'pin' | 'web' | undefined> =>
+    await pins.enabled() ? 'pin' : !launchUrl ? 'web' : remoteWorkspaceAccess() !== undefined ? 'workspace' : undefined;
   /**
    * Where a session may be started from a phone or the console: the directory DSH was started in, then DSH's own
    * workspaces. A new device with no session yet has no other way to name one.
@@ -429,7 +447,7 @@ export async function apply(ctx: Context, config: Config) {
   let commandRegistry: { execute(agent: unknown, line: string, attachments: readonly unknown[], signal: AbortSignal): Promise<{ result: { kind: string } } | undefined> } | undefined;
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
   const teamWorkspaces = new TeamWorkspaces(teamWorkspacesPath(config.cachePath));
-  const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(config.cachePath, teamWorkspaces, (team, error) => {
+  const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(teamWorkspaces, id => localAccess.workspacePath(client.rawCurrent(), id), (team, error) => {
     ctx.logger.warn('Could not create a workspace for new team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
   });
   /**
@@ -442,7 +460,26 @@ export async function apply(ctx: Context, config: Config) {
     return (list.find(workspace => workspace.title === 'default-workspace') ?? list[0])?.path ?? directories()[0];
   };
   const teamDirectories = () => teamWorkspaces.defaults((client.current()?.teams ?? []).map(team => team.teamId), directories(), fallbackDirectory());
-  const bridge = new Bridge({
+  const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {
+    try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? []); }
+    catch { return { allowed: new Set<string>(), workspaces: [] }; }
+  };
+  const remoteDirectories = async () => {
+    const defaults = await teamDirectories(), policy = remoteWorkspaceAccess();
+    if (!policy) return { directories: directories(), teamDirectories: defaults };
+    const paths = new Set(policy.workspaces.flatMap(w => policy.allowed.has(w.id) && w.path ? [w.path] : []));
+    const preferred: Record<string, string> = {};
+    for (const team of client.current()?.teams ?? []) {
+      const own = localAccess.workspacePath(client.rawCurrent(), team.teamId);
+      const saved = defaults[team.teamId];
+      if (saved && paths.has(saved)) preferred[team.teamId] = saved;
+      else if (own && paths.has(own)) preferred[team.teamId] = own;
+    }
+    return { directories: [...paths], teamDirectories: preferred };
+  };
+  const bridge = new WorkspaceBridge({
+    remoteWorkspaces: remoteWorkspaceAccess,
+    modelTeam: id => { const agent = sessionAgent(id); return agent && activePreset(agent)?.teamId; },
     launchUrl: () => launchUrl?.(),
     attachments: ctx.get('attachments'),
     // A registry that has not opened yet has no sets to read: the list goes unmarked, as from an older DSH.
@@ -465,12 +502,12 @@ export async function apply(ctx: Context, config: Config) {
         const state = await panel.state(sessionId);
         const roster = await ctx.agentPresets.remoteExportList();
         const presets = permissionPresets();
-        const imageModels = (await Promise.all(ctx.llm.listProviders().map(async ({ id }) => {
+        const imageModels = (await Promise.all(ctx.llm.listProviders().filter(({id}) => visibleProvider(id, agent ? activePreset(agent) : undefined)).map(async ({ id }) => {
           const models = await ctx.llm.listModels(id).catch(() => []);
           return models.filter(model => model.inputModalities?.includes('image'))
             .map(model => ({ provider: id, model: model.id }));
         }))).flat();
-        return { presets: phonePresets(state, [...roster.presets]), directories: directories(), teamDirectories: await teamDirectories(), imageModels,
+        return { presets: phonePresets(state, [...roster.presets]), ...await remoteDirectories(), imageModels,
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
           permissions: presets ? phonePermissions(presets, agent?.session) : null,
           // A session's files can be browsed, read only (src/phone-files.ts).
@@ -491,6 +528,7 @@ export async function apply(ctx: Context, config: Config) {
           if (!model) throw new Error('Unavailable model');
           await ctx.llm.resolveCallConfig(selection);
           if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
+          assertSessionAccess(agent, selection);
           agent.model.select(selection);
           return { selected: agent.model.current() };
         } catch (error) { if (error instanceof PhoneSessionError) throw error; throw new PhoneSessionError('model_unavailable'); }
@@ -561,10 +599,6 @@ export async function apply(ctx: Context, config: Config) {
   let keyScope: { revision: number; value: Promise<string> } | undefined;
   const phoneKeys = new PhoneKeys(config.cachePath.replace(/\.json$/, '') + '.phone-keys.json');
   ctx.inject(['skills'], registerBundledSkills);
-  ctx.inject(['skills'], child => {
-    teamSkills.attach(child.get('skills' as never) as SkillRegistry | undefined);
-    child.effect(() => () => teamSkills.attach(undefined));
-  });
   ctx.inject(['mcpManager', 'credentials'], child => {
     void teamMcp.attach(child.get('mcpManager' as never) as McpManager | undefined, child.get('credentials' as never) as Credentials | undefined);
     child.effect(() => () => { void teamMcp.attach(undefined, undefined); });
@@ -575,12 +609,6 @@ export async function apply(ctx: Context, config: Config) {
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: activePreset }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: activePreset }));
-  ctx.inject(['systemPrompt'], child => child.effect(() => child.systemPrompt.section({
-    name: 'teamwork:knowledge', order: 95, text: () => {
-      const teams = knowledge.teams(), names = new Map((client.current()?.teams ?? []).map(team => [team.teamId, team.teamName]));
-      return teams.length ? knowledgeGuide({ root: knowledge.root, teams: teams.map(team => names.get(team.teamId) ?? basename(team.folder)) }) : '';
-    }, interpolate: false,
-  })));
   /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
   const modelProblem = (selection: { provider: string; model: string }) => {
     const model = isTeamProvider(selection.provider) ? teamModel(client.current(), teamIdOf(selection.provider), selection.model) : undefined;
@@ -593,7 +621,7 @@ export async function apply(ctx: Context, config: Config) {
   const teamKnowledgeGuide = (teamId: string) => {
     const folder = knowledge.teams().find(team => team.teamId === teamId)?.folder;
     const team = client.current()?.teams.find(team => team.teamId === teamId)?.teamName;
-    return folder ? knowledgeGuide({ team: team ?? basename(folder), folder }) : '';
+    return team ? knowledgeGuide({ team, folder: folder ?? '' }) : '';
   };
   const security = new PhoneSecurity({
     keys: phoneKeys,
@@ -613,6 +641,17 @@ export async function apply(ctx: Context, config: Config) {
     pins,
     pinRequired: () => pins.enabled(),
   });
+  // Called after a local policy or membership change, not after an unchanged periodic sync.
+  const refreshRemoteAccess = () => { bridge.dropAll(); webTunnels.endAll(); relay.refresh(); };
+  // A sync changes catalogs often; disconnect only when the principal, enabled teams or workspace grants change.
+  let accessSignature: string | undefined;
+  const reconcileAccess = () => {
+    const policy = remoteWorkspaceAccess();
+    const signature = JSON.stringify([client.endpoint, client.sessionRevision(), client.current()?.teams.map(t=>t.teamId).sort(), policy ? [...policy.allowed].sort() : null]);
+    if (signature === accessSignature) return;
+    accessSignature = signature;
+    views.clear(); files.clear(); pendingInstalls.clear(); refreshRemoteAccess();
+  };
   const relay: RelayLink = new RelayLink({
     endpoint: () => client.endpoint,
     // A token from tokenFile belongs to a cloud computer, which the server reaches directly; it never opens the relay.
@@ -622,7 +661,7 @@ export async function apply(ctx: Context, config: Config) {
     onWebDial: (url, id, signal) => {
       void (async () => {
         const launch = launchUrl?.();
-        if (launch && await nativeWeb.on() && !await pins.enabled()) await connectWebRelay(launch, url, id, signal, webTunnels);
+        if (launch && await nativeWeb.on() && !await nativeWebBlocked() && remoteWorkspaceAccess() === undefined) await connectWebRelay(launch, url, id, signal, webTunnels);
       })().catch(() => ctx.logger.debug('desktop web relay connection failed'));
     },
     onStatus: (status) => {
@@ -664,7 +703,7 @@ export async function apply(ctx: Context, config: Config) {
   const hostManaged = () => {
     if (config.tokenFile) throw new Error(say('auth.hostManaged'));
   };
-  const authorize = async (code: string) => { hostManaged(); pendingInstalls.clear(); try { await client.completeLogin(code); } finally { await overlay.apply(client.current()); relay.refresh(); } stopCallback(); if (config.autoSync !== false) await configSync.sync(); };
+  const authorize = async (code: string) => { hostManaged(); pendingInstalls.clear(); try { await client.completeLogin(code); } finally { await overlay.apply(client.current()); reconcileAccess(); relay.refresh(); } stopCallback(); if (config.autoSync !== false) await configSync.sync(); };
   /** The sign-in page's address, and whether the code comes back by itself; without a listener it is pasted. */
   const beginLogin = async (manual = false) => {
     hostManaged();
@@ -674,11 +713,11 @@ export async function apply(ctx: Context, config: Config) {
   };
   const restore = async () => {
     await client.restore(); await knowledge.restore();
-    try { await teamWorkspaceProvisioner.restore(client.current()?.teams ?? []); }
-    catch (error) { ctx.logger.warn('Could not restore the team workspace discovery state: %s', (error as Error).message); }
-    await overlay.apply(client.current()); relay.refresh();
+    try { await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [],workspaces); }
+    catch (error) { ctx.logger.warn('Could not restore team workspaces: %s', (error as Error).message); }
+    await overlay.apply(client.current()); reconcileAccess(); relay.refresh();
   };
-  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); relay.refresh(); await pruneTeamworkArchives(); } };
+  const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); reconcileAccess(); relay.refresh(); await pruneTeamworkArchives(); } };
   /**
    * Signing out removes the team's private plugin archives (src/package-archives.ts), except those an installed bundle
    * still names as its source: the host reads that file again on a later install or repair. Without the bundle list
@@ -711,6 +750,8 @@ export async function apply(ctx: Context, config: Config) {
     list: () => client.current(),
     logout,
     knowledgeGuide: teamKnowledgeGuide,
+    attachMcp: teamMcp.attachPreset.bind(teamMcp),
+    attachSkills: (teamId: string, registry: SkillRegistry) => teamSkills.attachTeam(teamId, registry),
   });
   // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
   ctx.on('agent-preset/selected', (sessionId) => {
@@ -1091,6 +1132,15 @@ export async function apply(ctx: Context, config: Config) {
           ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version, ...(c.data.icon ? { icon: c.data.icon } : {}) }] : [])),
       };
     },
+    async readAccess() { return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []); },
+    async setAccess(change) {
+      const raw=client.rawCurrent(); await localAccess.set(raw,workspaces?.list() ?? [],change);
+      reconcileAccess();
+      await overlay.apply(client.current());
+      await knowledge.restrictAccess();
+      if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+      return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+    },
     async setWorkspace(teamId, path) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('workspace.unknownTeam'));
       if (!directories().includes(path)) throw new Error(say('workspace.unknownDirectory'));
@@ -1129,7 +1179,8 @@ export async function apply(ctx: Context, config: Config) {
       if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
       const teamId = teamApiTeam(path);
       if (teamId === null ? !client.authenticated() : !client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
+      const result = await client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
+      return path === 'attention' ? { ...result, body: visibleAttention(result.body, teamEnabled) } : result;
     },
     async artifactView(teamId, artifactId, version, parent) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
@@ -1166,12 +1217,12 @@ export async function apply(ctx: Context, config: Config) {
       try {
         await client.setEndpoint(next);
         await serverChoice.write(next === serverAddress(config.apiEndpoint) ? undefined : next);
-      } finally { await nativeWeb.set(false); await overlay.apply(client.current()); relay.refresh(); }
+      } finally { await nativeWeb.set(false); await overlay.apply(client.current()); reconcileAccess(); relay.refresh(); }
     },
     async setNativeWeb(on) {
       if (config.tokenFile) throw new Error('Personal desktop DSH only.');
       const blocked = on ? await nativeWebBlocked() : undefined;
-      if (blocked) throw new Error(say(blocked === 'pin' ? 'nativeWeb.pin' : 'nativeWeb.noWeb'));
+      if (blocked) throw new Error(say(blocked === 'workspace' ? 'nativeWeb.workspace' : blocked === 'pin' ? 'nativeWeb.pin' : 'nativeWeb.noWeb'));
       await nativeWeb.set(on);
       // Advertise it, or withdraw it and close what the platform has open.
       relay.refresh();
@@ -1319,12 +1370,13 @@ export async function apply(ctx: Context, config: Config) {
   });
   /** The team commands (src/team-commands.ts) as this session runs them: the plugin's sign-in, from its folder. */
   const slashCalls = (agent: Agent): TeamCalls => {
-    const ids = async () => (client.current()?.teams ?? []).map(t => t.teamId);
+    const ids = async () => { const p = activePreset(agent); if (!p) throw new CommandError(say('access.presetUnavailable')); return [p.teamId]; };
     return {
       name: '/teamwork', server: client.endpoint, cwd: agent.session.header.cwd ?? process.cwd(), teamIds: ids,
-      defaultTeam: async () => { const all = await ids(); return activePreset(agent)?.teamId ?? (all.length === 1 ? all[0] : undefined); },
+      defaultTeam: async () => (await ids())[0],
       call: async (method, path, body) => {
         const [route, query = ''] = path.split(/\?(.*)/s, 2) as [string, string?];
+        if (teamApiTeam(route) !== (await ids())[0]) throw new CommandError(say('access.presetUnavailable'));
         const got = await client.teamApi(method as TeamApiMethod, route, query, body, { actor: 'agent', sessionId: String(agent.id), computer: hostname().slice(0, 64) }, AbortSignal.timeout(60000));
         if (got.status === 401) throw new CommandError(say('slash.signIn'));
         if (got.status >= 400) {
@@ -1368,7 +1420,9 @@ export async function apply(ctx: Context, config: Config) {
             if(id!=='confirm') {actions.review(agent,taskState.stateOf(agent.session).outcome); return {kind:'success',text:'Retrying sends a follow-up asking the agent to check what is done and finish the task, which may still make new changes. It never replays the original tool calls or rolls files back. To confirm, run /teamwork retry confirm (valid for two minutes; confirm again after the session or configuration changes).'};}
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
-          const snapshot = client.current();
+          const p = activePreset(agent);
+          if (!p) throw new Error(say('access.presetUnavailable'));
+          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => t.teamId === p.teamId) };
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {
             const found = child.get('tools');
@@ -1380,7 +1434,7 @@ export async function apply(ctx: Context, config: Config) {
             });
             return {kind:'success',text:['Tools visible to this session (a declared source is not a verified runtime owner):',...rows,rows.length?'':'No tools visible'].filter(Boolean).join('\n')};
           }
-          if (action === 'plugins') return {kind:'success',text:(await plugins()).map(p=>p.text).join('\n') || 'No team plugins.'};
+          if (action === 'plugins') return {kind:'success',text:(await plugins(readPluginInventory,snapshot)).map(p=>p.text).join('\n') || 'No team plugins.'};
           if (action === 'info') {
             if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) : 'This session has no team preset. Run /teamwork info <presetId> for details.'}; }
             if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
@@ -1395,6 +1449,7 @@ export async function apply(ctx: Context, config: Config) {
             return {kind:'success',text:`Created session ${sessionId} with ${item.name} v${item.version}. Open it from the session list; the original session and its history are unchanged.`};
           }
           if (action === 'use') {
+            if (!item) throw new Error(say('use.pick'));
             const chosen = await useConfig(agent, id ?? '');
             return { kind: 'success', text: chosen.text + (chosen.preset ? ' Run /teamwork info for its version and tool status.' : '') };
           }

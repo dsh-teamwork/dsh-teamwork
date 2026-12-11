@@ -18,15 +18,15 @@ export declare class TeamSkills {
     private root;
     private download;
     private warn;
-    private registry?;
+    private scopes;
     /** The folders unpacked here and their registrations, by folder. */
     private installed;
     /** What the last snapshot installs here, as soon as it arrives: a skill still downloading is already on the list. */
     private wanted;
     private operations;
     constructor(root: string, download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>, warn: (message: string) => void);
-    /** DSH's skill registry arrived (or left, with `undefined`): what is installed registers with it. */
-    attach(registry: SkillRegistry | undefined): void;
+    /** Register only into the calling team's preset scope; never register globally. */
+    attachTeam(team: string, registry: SkillRegistry): () => void;
     /** The skills installed here from a team, named by team and entry rather than by the folder each is in. */
     local(): Array<{
         id: string;

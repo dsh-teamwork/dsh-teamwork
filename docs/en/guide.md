@@ -44,7 +44,7 @@ instead**: the page then shows a one-use code to paste into the panel, which
 expires after two minutes.
 
 Authorization immediately syncs resources; by default the plugin refreshes
-every 60 seconds. Use the team selector to browse one team or all teams.
+every 60 seconds. Use the team selector to browse teams enabled on this DSH.
 Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
@@ -60,9 +60,11 @@ DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
+In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
-the phone app or the web console, unless the member picks another folder there.
+the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
 Teams already in the local cache when this feature first runs keep the old
 fallback: DSH's default workspace, or else DSH's first workspace; only with no
 workspace at all is it the folder DSH was started in. A team first discovered by
@@ -218,10 +220,9 @@ own.
   A local (stdio) server runs a command on your computer, so it is listed but
   never shared.
 
-Any signed-in session can publish a complete preset with
+A session using an enabled team's preset can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the
-API through a shell. With one team the destination is inferred; with several,
-choose one of your teams. A team-bound session cannot publish across its team.
+API through a shell. The destination is the team that issued the active preset; cross-team publication is not permitted.
 `teamwork_prepare_preset` converts a native preset only when its sole behavioral
 change from the host default is its persona prefix; custom plugin compositions
 are refused rather than silently losing capabilities. The host confirms the

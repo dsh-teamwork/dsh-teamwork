@@ -4,6 +4,8 @@ import { say, speaking } from '../src/messages.js';
 
 const calls: Array<[string, unknown[]]> = [];
 const ops: PanelOps = {
+  readAccess: async () => ({ teams: [] }),
+  setAccess: async change => { calls.push(['set-access', [change]]); return { teams: [] }; },
   summary: async () => ({ points: '0', budget: { remaining: null, state: "unlimited", resetAt: null, tokenLimited: false, exhausted: false } }),
   profile: async () => ({ id: 'user', email: 'user@example.com', name: null, image: null, locale: 'en' }),
   updateProfile: async input => { calls.push(['profile', [input]]); return { id: 'user', email: 'user@example.com', image: null, ...input }; },
@@ -84,8 +86,23 @@ describe('panel routes', () => {
       }
     }
   });
+  it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
+    const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));
+    calls.length = 0;
+    expect((await send('access', {})).status).toBe(200);
+    expect((await send('access', {}, 'https://example.org')).status).toBe(403);
+    expect((await send('set-access', {teamId:'a', enabled:true}, undefined, 'https://example.org')).status).toBe(403);
+    for (const bad of [{enabled:true, mode:'all'}, {mode:'all', workspaceIds:['w']}, {mode:'selected',workspaceIds:['w','w']}, {mode:'selected',workspaceIds:[false]}]) {
+      expect((await send('set-access',{teamId:'a', ...bad})).status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+    for (const change of [{teamId:'a',enabled:false}, {teamId:'b',mode:'selected',workspaceIds:['w']}]) {
+      expect((await send('set-access',change)).status).toBe(200);
+      expect(calls.at(-1)).toEqual(['set-access',[change]]);
+    }
+  });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 

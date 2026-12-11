@@ -97,6 +97,10 @@ export declare class KnowledgeSync {
     private revision;
     private flight?;
     private repeat;
+    private pending;
+    private downloading?;
+    private enqueue;
+    private allowed;
     constructor(client: TeamworkClient);
     /** The copy's folder, which the agent is told about. */
     get root(): string;
@@ -106,6 +110,10 @@ export declare class KnowledgeSync {
     /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
     private ours;
     private current;
+    /** Stop in-flight downloads before waiting for earlier writes. Revocation never needs the platform. */
+    restrictAccess(): Promise<void>;
+    /** Remove only recorded files, and only their now-empty parent folders. */
+    private sweep;
     /** How the copy stands for the signed-in account. */
     status(): KnowledgeStatus;
     /**
@@ -129,7 +137,7 @@ export declare class KnowledgeSync {
         text: string;
     } | undefined>;
     /** Where the copy holds attachment `name` of document `id`, and its digest. */
-    attachment(id: string, name: string): {
+    attachment(id: string, name: string, teamId?: string): {
         path: string;
         digest: string;
     } | undefined;

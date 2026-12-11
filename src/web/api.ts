@@ -1,4 +1,5 @@
 import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelLocalMcp, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelMcpTarget, type PanelMcpShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
+import type { PanelAccess, PanelAccessChange } from '../panel.js';
 import type { Locale } from '../locale.js';
 
 /** A request that never reached the host's answer; the panel words it in its own language. */
@@ -76,6 +77,8 @@ async function attachKnowledge(teamId: string, documentId: string, file: File): 
 }
 
 export const api = {
+  readAccess: () => call<PanelAccess>('access'),
+  setAccess: (change: PanelAccessChange) => call<PanelAccess>('set-access', { ...change }),
   saveSidebar: (preferences: import('../sidebar-types.js').SidebarPreferences) => call<void>('sidebar', { preferences }),
   summary: (teamId: string) => call<PanelSummary>('summary', { teamId }),
   teamUsage: (teamId: string, days = 30) => call<PanelTeamUsage>('team-usage', { teamId, days }),

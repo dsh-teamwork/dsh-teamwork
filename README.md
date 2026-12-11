@@ -98,9 +98,13 @@ pages lists what this DSH has, more from the team, and your own to share: local
 presets, local plugins (prepared with npm's package-file rules without running
 npm, lifecycle scripts or any subprocess), the skills in DSH's skills folder,
 and a pasted remote MCP server with its secrets taken out in the panel. Each
-share publishes only after the final preview is confirmed. Any signed-in
-session can also publish a complete preset; persona-only native presets can be
+share publishes only after the final preview is confirmed. A session using an enabled team's preset
+can also publish a complete preset to that team; persona-only native presets can be
 converted without dropping custom plugin behavior.
+
+In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+
+DSH’s native model menu remains shared: selecting another team’s model does not grant permission to run it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
 
 ## Install
 

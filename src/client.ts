@@ -1,3 +1,4 @@
+import type { LocalAccess } from './local-access.js';
 import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -143,9 +144,27 @@ export class TeamworkClient {
     const next = this.operations.then(operation, operation); this.operations = next.catch(() => {}); return next;
   }
   private server: string;
-  constructor(endpoint: string, readonly cachePath: string, private request: typeof fetch = fetch) {
+  constructor(endpoint: string, readonly cachePath: string, private request: typeof fetch = fetch, readonly localAccess?: LocalAccess) {
     this.server = serverAddress(endpoint);
+    if (localAccess) {
+      const transport = this.request;
+      this.request = (input, init) => {
+        const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+        const prefix = `${this.endpoint}/api/teams/`;
+        if (url.href.startsWith(prefix)) {
+          const id = decodeURIComponent(url.href.slice(prefix.length).split(/[/?#]/)[0]!);
+          const raw=this.rawCurrent();
+          if (!raw || !this.current()?.teams.some(t => t.teamId === id)) throw Error(say('summary.team'));
+          const signal=localAccess.signal(raw,id); const inputSignal=init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
+          return transport(input,{...init,signal:inputSignal ? AbortSignal.any([signal,inputSignal]) : signal});
+        }
+        return transport(input, init);
+      };
+    }
+
   }
+  private identity?: { server:string; credential:string; account:string };
+  private credentialKey() { return createHash('sha256').update(this.token ?? '').digest('hex'); }
   /** The DSH Teamwork server this client signs in to and syncs from. */
   get endpoint() { return this.server; }
   /**
@@ -304,7 +323,7 @@ export class TeamworkClient {
   }
   /** What the member reads of every team's knowledge; a server without knowledge (404) holds none. */
   async knowledgeManifest(signal?:AbortSignal):Promise<KnowledgeManifest> {
-    try{return knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal));}
+    try{const manifest=knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal)); return this.localAccess ? {teams:manifest.teams.filter(t=>this.current()?.teams.some(team=>team.teamId===t.teamId))} : manifest;}
     catch(error){if(error instanceof KnowledgeError&&error.status===404)return {teams:[]};throw error;}
   }
   /** One document's text at `version`, or at its current version when none is named. */
@@ -601,7 +620,8 @@ export class TeamworkClient {
   private async syncOnce() {
     if (!this.token) throw new Error('Sign in first');
     const epoch = this.epoch;
-    const next = snapshotSchema.parse(await this.api('configs'));
+    const response = await this.api('configs');
+    const next = snapshotSchema.parse(response);
     if (epoch !== this.epoch) throw new Error('Session changed during synchronization');
     const ids = allConfigs(next).map(c => c.id); if (new Set(ids).size !== ids.length) throw new Error('Duplicate configuration ID');
     // Each team's icon, from the member's teams. Best effort: a token the host provides is a computer's, which cannot
@@ -613,12 +633,24 @@ export class TeamworkClient {
       const icon = icons ? icons.get(team.teamId) : this.snapshot?.teams.find(kept => kept.teamId === team.teamId)?.teamIcon;
       if (icon !== undefined) team.teamIcon = icon;
     }
+    let identity = this.identity;
+    if (this.localAccess) {
+      const credential = this.credentialKey(), server = this.endpoint;
+      if (identity?.credential !== credential || identity.server !== server) {
+        // Supervisor credentials rotate for the same dedicated computer; they are never a member login.
+        const member = z.string().min(1).optional().parse(response.accountId) ?? (this.provided === this.token ? undefined : z.string().min(1).parse((await this.profile()).id));
+        const account = member ? `member:${member}` : `unverified:${credential}`;
+        if (epoch !== this.epoch) throw Error('Session changed during synchronization');
+        identity = {server,credential,account};
+      }
+      this.localAccess.bind(next, server, identity.account);
+    }
     await mkdir(dirname(this.cachePath), { recursive: true, mode: 0o700 });
     const temporary = `${this.cachePath}.${randomBytes(8).toString('hex')}.tmp`;
     try {
-      await writeFile(temporary, JSON.stringify(next), { mode: 0o600 });
+      await writeFile(temporary, JSON.stringify({...next, ...(identity ? {identity} : {})}), { mode: 0o600 });
       await rename(temporary, this.cachePath);
-    } finally { await rm(temporary, { force: true }); } this.snapshot = next; return next;
+    } finally { await rm(temporary, { force: true }); } if (epoch !== this.epoch) throw Error('Session changed during synchronization'); this.identity = identity; this.snapshot = next; return this.current()!;
   }
   /** The cached configuration, and the sign-in kept for this server, as the last run left them. */
   async restore() {
@@ -628,16 +660,27 @@ export class TeamworkClient {
         if (kept.server === this.server && !this.token) { this.epoch++; this.token = kept.token; }
       } catch { /* none kept, or unreadable: sign in again */ }
     }
-    try { this.snapshot = snapshotSchema.parse(JSON.parse(await readFile(this.cachePath, 'utf8'))); }
+    try {
+      const raw = JSON.parse(await readFile(this.cachePath, 'utf8'));
+      if (this.localAccess) {
+        this.snapshot = undefined; this.identity = undefined;
+        const id = z.object({server:z.string(),credential:z.string(),account:z.string().min(1)}).safeParse(raw.identity);
+        // Unbound legacy cache or another login/server: wait for authenticated synchronization.
+        if (!this.token || !id.success || id.data.server !== this.endpoint || id.data.credential !== this.credentialKey()) return undefined;
+        this.identity = id.data;
+      }
+      this.snapshot = snapshotSchema.parse(raw);
+      if (this.localAccess && this.identity) this.localAccess.bind(this.snapshot,this.endpoint,this.identity.account);
+    }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; this.snapshot = undefined; }
-    return this.snapshot;
+    return this.current();
   }
   platformCredential() { if (!this.token) throw new Error('Sign in to platform first'); return this.token; }
   sessionRevision() { return this.epoch; }
   authenticated() { return !!this.token; }
   /** Independent of configuration sync: only the member's own budget leaves the host. */
   async summary(teamId: string): Promise<PanelSummary> {
-    if (!this.token || !this.snapshot?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+    if (!this.token || !this.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
     const epoch = this.epoch, endpoint = this.endpoint, token = this.token;
     const response = await this.request(`${endpoint}/api/teams/${encodeURIComponent(teamId)}/summary`, {
       headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000),
@@ -651,7 +694,7 @@ export class TeamworkClient {
   async teamUsage(teamId: string, days = 30): Promise<PanelTeamUsage> {
     if (![7, 30, 90].includes(days)) throw new Error("Invalid usage period");
     const until = new Date().toISOString(), since = new Date(Date.now() - days * 86400000).toISOString();
-    if (!this.token || !this.snapshot?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
+    if (!this.token || !this.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
     const epoch = this.epoch, endpoint = this.endpoint, token = this.token;
     /** One read, its failure named by the route and what went wrong, so the panel can say why it has nothing. */
     const read = async <T>(path: string, schema: z.ZodType<T>): Promise<T> => {
@@ -699,7 +742,8 @@ export class TeamworkClient {
   }
   /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
   private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
-  current() { return this.snapshot; }
+  rawCurrent() { return this.localAccess && (!this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
+  current() { const raw = this.rawCurrent(); return raw && this.localAccess ? this.localAccess.filter(raw) : raw; }
   /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
   private provided: string | undefined;
   /**
@@ -742,11 +786,11 @@ export class TeamOverlay {
   private owned = new Map<string, { signature: string; dispose: () => Promise<void> }>();
   /** `teams` runs first on every apply, with the teams as synced: the plugin keeps one model provider per team there. */
   constructor(private register: (id: string, preset: Extract<TeamConfig, { kind: 'preset' }>, team: TeamSnapshot) => Promise<() => Promise<void>>,
-    private teams: () => void) {}
+    private teams: () => void | Promise<void>) {}
   private operations: Promise<void> = Promise.resolve();
   apply(snapshot?: Snapshot) { const next = this.operations.then(() => this.reconcile(snapshot)); this.operations = next.catch(() => {}); return next; }
   private async reconcile(snapshot?: Snapshot) {
-    this.teams();
+    await this.teams();
     const desired = new Map((snapshot?.teams ?? []).flatMap(team => team.configs.filter((c): c is Extract<TeamConfig, { kind: 'preset' }> => c.kind === 'preset')
       .map(config => [`team:${team.teamId}:${config.id}` as string, { config, team, signature: JSON.stringify([team.teamName, config]) }] as const)));
     for (const [id, old] of this.owned) if (old.signature !== desired.get(id)?.signature) { await old.dispose(); this.owned.delete(id); }

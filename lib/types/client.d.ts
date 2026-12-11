@@ -1,3 +1,4 @@
+import type { LocalAccess } from './local-access.js';
 import { z } from 'zod';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
@@ -385,6 +386,7 @@ export declare function actingHeaders(acting: Acting | undefined): Record<string
 export declare class TeamworkClient {
     readonly cachePath: string;
     private request;
+    readonly localAccess?: LocalAccess | undefined;
     private token?;
     private verifier?;
     private snapshot?;
@@ -392,7 +394,9 @@ export declare class TeamworkClient {
     private operations;
     private enqueue;
     private server;
-    constructor(endpoint: string, cachePath: string, request?: typeof fetch);
+    constructor(endpoint: string, cachePath: string, request?: typeof fetch, localAccess?: LocalAccess | undefined);
+    private identity?;
+    private credentialKey;
     /** The DSH Teamwork server this client signs in to and syncs from. */
     get endpoint(): string;
     /**
@@ -602,7 +606,7 @@ export declare class TeamworkClient {
             installs: {
                 configId: string;
                 hostId: string;
-                mode: "pinned" | "latest";
+                mode: "latest" | "pinned";
                 version?: number | undefined;
             }[];
             archived: {
@@ -842,6 +846,100 @@ export declare class TeamworkClient {
     }): Promise<PanelProfile>;
     /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
     private withImage;
+    rawCurrent(): {
+        teams: {
+            teamId: string;
+            teamName: string;
+            role: "admin" | "member";
+            configs: ({
+                kind: "model";
+                modelId: string;
+                data: {
+                    provider: string;
+                    model: string;
+                    vision?: boolean | undefined;
+                    reasoningEfforts?: ("minimal" | "low" | "medium" | "high" | "xhigh" | "max")[] | undefined;
+                    offline?: boolean | undefined;
+                    contextWindow?: number | undefined;
+                    maxTokens?: number | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "preset";
+                data: {
+                    systemPrompt: string;
+                    avatar?: string | undefined;
+                    description?: string | undefined;
+                    instructions?: string | undefined;
+                    outputDescription?: string | undefined;
+                    requiredTools?: string[] | undefined;
+                    optionalTools?: string[] | undefined;
+                    sandbox?: "read-only" | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "plugin";
+                data: {
+                    package: string;
+                    version: string;
+                    description: string;
+                    packageId?: string | undefined;
+                    sha256?: string | undefined;
+                    providesTools?: string[] | undefined;
+                    icon?: string | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "skill";
+                data: {
+                    archiveId: string;
+                    sha256: string;
+                    name: string;
+                    description: string;
+                    files: string[];
+                    icon?: string | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            } | {
+                kind: "mcp";
+                data: {
+                    serverName: string;
+                    transport: "streamable-http";
+                    url: string;
+                    headers: Record<string, string>;
+                    credentials: {
+                        ref: string;
+                        label: string;
+                        help?: string | undefined;
+                    }[];
+                    description: string;
+                    icon?: string | undefined;
+                };
+                id: string;
+                name: string;
+                version: number;
+                builtin?: "team-assistant" | undefined;
+                updatedAt?: string | undefined;
+            })[];
+            teamIcon?: string | null | undefined;
+        }[];
+    } | undefined;
     current(): {
         teams: {
             teamId: string;
@@ -963,7 +1061,7 @@ export declare class TeamOverlay {
     /** `teams` runs first on every apply, with the teams as synced: the plugin keeps one model provider per team there. */
     constructor(register: (id: string, preset: Extract<TeamConfig, {
         kind: 'preset';
-    }>, team: TeamSnapshot) => Promise<() => Promise<void>>, teams: () => void);
+    }>, team: TeamSnapshot) => Promise<() => Promise<void>>, teams: () => void | Promise<void>);
     private operations;
     apply(snapshot?: Snapshot): Promise<void>;
     private reconcile;

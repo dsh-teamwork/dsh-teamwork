@@ -3,13 +3,13 @@ import type { McpState, PanelLocalMcp } from './panel.js';
 export type McpServer = Extract<TeamConfig, {
     kind: 'mcp';
 }>;
+export type PresetMcpRegister = (name: string, entry: {
+    transport: 'streamable-http';
+    url: string;
+    headers: Record<string, string>;
+}) => () => void;
 /** What the plugin uses of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`). */
 export interface McpManager {
-    register(name: string, entry: {
-        transport: 'streamable-http';
-        url: string;
-        headers: Record<string, string>;
-    }): () => void;
     list(): Array<{
         name: string;
         status?: unknown;
@@ -67,14 +67,13 @@ export declare class TeamMcp {
     private manager?;
     private credentials?;
     private servers;
-    /** Registrations by key (`<team>/<config>`), with the version each registered. */
-    private registered;
+    private readonly scopes;
     private bindings?;
-    /**
-     * Whether the last apply carried a snapshot: only then is a server it lacks known to be uninstalled. Signed out, or
-     * before the first sync, every binding stays, so signing in again cannot accept a held version unseen.
-     */
-    private synced;
+    /** Only the unfiltered account inventory is evidence that a bound connector was removed. */
+    private installed?;
+    private registered;
+    /** Mount only in an authenticated team preset scope; never delegate to the profile-wide MCP manager. */
+    attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown): () => void;
     private operations;
     constructor(file: string, warn: (message: string) => void);
     /**
@@ -88,8 +87,8 @@ export declare class TeamMcp {
      * among them. Nothing is read while DSH has no MCP manager.
      */
     local(): PanelLocalMcp[];
-    /** Brings this computer to the servers `snapshot` holds; a failure is warned, as for `attach`. */
-    apply(snapshot: Snapshot | undefined): Promise<void>;
+    /** Revoke from the effective snapshot immediately; only the separate account inventory may authorize credential deletion. */
+    apply(snapshot: Snapshot | undefined, inventory: Snapshot | undefined): Promise<void>;
     private background;
     /** One server's state here, or undefined when it is not installed on this computer. */
     state(teamId: string, configId: string): Promise<McpState | undefined>;

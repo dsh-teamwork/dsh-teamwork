@@ -15,11 +15,11 @@ describe('KnowledgeFiles', () => {
 
   function setup(now = { t: 1_000_000 }) {
     const held: Record<string, string> = { 'chart.png': 'chart.png', 'page.svg': 'page.svg' };
-    const local = vi.fn((_doc: string, name: string) => (Object.hasOwn(held, name) ? { path: join(dir, held[name]!), digest: `d-${name}` } : undefined));
+    const local = vi.fn((team: string, _doc: string, name: string) => (team === 't1' && Object.hasOwn(held, name) ? { path: join(dir, held[name]!), digest: `d-${name}` } : undefined));
     const fetch = vi.fn(async (_team: string, _doc: string, name: string, _init: { headers: Record<string, string> }) => new Response(`online ${name}`, {
       status: 200, headers: { 'content-type': 'text/html', 'content-disposition': 'inline', etag: '"e1"', 'set-cookie': 'x=1' },
     }));
-    const files = new KnowledgeFiles({ local, fetch }, () => now.t);
+    const files = new KnowledgeFiles({ allowed: id => ['t1','t2'].includes(id), local, fetch }, () => now.t);
     return { files, local, fetch, now };
   }
 
@@ -68,6 +68,19 @@ describe('KnowledgeFiles', () => {
     expect([refused.status, await refused.text()]).toEqual([404, 'Not found']);
     now.t += 61 * 60 * 1000;
     expect((await files.serve(new Request(`http://h${path}chart.png`))).status).toBe(404);
+  });
+
+  it('binds the copy lookup to the team and rejects in-flight local and remote reads after clear', async () => {
+    const {files, local, fetch} = setup();
+    expect(() => files.open('disabled','d1')).toThrow();
+    const wrong = files.open('t2','d1');
+    fetch.mockResolvedValueOnce(new Response(null,{status:404}));
+    expect((await files.serve(new Request('http://h'+wrong.path+'chart.png'))).status).toBe(404);
+    expect(local).toHaveBeenCalledWith('t2','d1','chart.png');
+    for (const name of ['chart.png','remote.bin']) {
+      const {path} = files.open('t1','d1'); const response = files.serve(new Request('http://h'+path+name));
+      files.clear(); expect((await response).status).toBe(404);
+    }
   });
 
   it('forgets every key on clear', async () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, utimes, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +12,12 @@ import { recordDownload } from '../src/package-archives.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
+async function boundCache(path:string,snapshot:object) {
+  const token='test-plugin-login',server='http://localhost:3800';
+  await writeFile(path.replace('.json','.token.json'),JSON.stringify({server,token}));
+  await writeFile(path,JSON.stringify({...snapshot,identity:{server,account:'member:test',credential:createHash('sha256').update(token).digest('hex')}}));
+}
+
 test('a panel request reads the plugin inventory once and sees changes on the next request', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-panel-'));
   const cachePath = join(dir, 'cache.json');
@@ -21,7 +28,8 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
       data: { provider: 'fixture', model: 'model' } })),
   ];
   const snapshot = { teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] };
-  await writeFile(cachePath, JSON.stringify(snapshot));
+  await boundCache(cachePath,snapshot);
+  const network = vi.spyOn(globalThis,'fetch').mockImplementation(async () => new Response(null,{status:503}));
   let enabled = true;
   const registry = { items: [] as { id: string; path: string; title: string }[], list() { return this.items; } };
   const persona = (prefix: string) => ({ name: '@deepseek-ai/dsh-persona', config: { prefix } });
@@ -205,6 +213,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
       expect.objectContaining({ id: 'custom', name: 'Custom composition', shareable: false, problem: expect.stringContaining('changes plugins') }),
     ]);
   } finally {
+    network.mockRestore();
     for (const dispose of cleanup.reverse()) await dispose();
     await rm(dir, { recursive: true, force: true });
   }
@@ -218,7 +227,7 @@ test('a team model without its context window is shown as not ready and stops a 
     { id: 'unsized', kind: 'model', modelId:'unsized', name: 'DeepSeek Flash', version: 1, data: { provider: 'hosted:billing', model: 'deepseek-flash' } },
     { id: 'writer', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
   ];
-  await writeFile(cachePath, JSON.stringify({ teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] }));
+  await boundCache(cachePath,{teams:[{teamId:'team',teamName:'Team',role:'member',configs}]});
   const routes = new Map<string, FetchRoute>();
   const listeners = new Map<string, (...args: any[]) => unknown>();
   const services: Record<string, any> = {};
@@ -247,6 +256,7 @@ test('a team model without its context window is shown as not ready and stops a 
 
     const request = listeners.get('agent/request')!;
     const agent = (model: string) => ({ id: 's', model: { current: () => ({ provider: 'teamwork-platform-team', model }) }, session: {} });
+    active = { teamId: 'team', id: 'writer', name: 'Writer', version: 1, requiredTools: [], optionalTools: [] };
     const next = vi.fn(async () => 'config');
     await expect(request({ agent: agent('unsized') }, next)).rejects.toThrow('“DeepSeek Flash” has no context window');
     expect(next).not.toHaveBeenCalled();
@@ -267,7 +277,7 @@ test('a team model without its context window is shown as not ready and stops a 
 test('native Web is off by default, refused while it cannot work, kept across a restart and turned off by signing out', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-native-web-'));
   const cachePath = join(dir, 'cache.json');
-  await writeFile(cachePath, JSON.stringify({ teams: [] }));
+  await boundCache(cachePath,{teams:[]});
   // One DSH process: the plugin's routes, and DSH's own Web server only where `web` is set.
   const boot = async (web: boolean) => {
     const routes = new Map<string, FetchRoute>();
@@ -333,7 +343,7 @@ test('native Web is off by default, refused while it cannot work, kept across a 
     expect((await dsh.call('native-web', { enabled: true })).status).toBe(200);
     // Signing out turns it off, so it never carries over to another account.
     await dsh.services.dshTeamwork.logout();
-    expect((await dsh.state()).nativeWeb).toEqual({ enabled: false, active: { tunnels: 0 } });
+    expect((await dsh.state()).nativeWeb).toEqual({ enabled: false, blocked: 'workspace', active: { tunnels: 0 } });
     await dsh.stop();
   } finally {
     await rm(dir, { recursive: true, force: true });

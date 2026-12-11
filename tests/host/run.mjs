@@ -70,19 +70,23 @@ const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member',
 const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
 let teamEndpoint = 'http://localhost:3000', teamServer;
-if (assistantOnly) {
+{
+  let teams = [];
   const publications = [];
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
       teamServer.failNextSync = true; json(200, {}); return;
     }
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
-    if (req.headers.authorization !== 'Bearer host-token') { json(401, { error: 'unauthenticated' }); return; }
+    if (req.headers.authorization !== (cloudOnly ? 'Bearer host-written-token' : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
+    if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
-      json(200, { teams: [{ ...snapshot, configs: [...snapshot.configs, ...publications] }] }); return;
+      json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
     }
+    if (req.method === 'PATCH' && req.url === '/api/teams/host-smoke/knowledge/documents/example') { json(req.headers['teamwork-actor'] === 'person' && !req.headers['teamwork-session'] ? 200 : 403, { edited:true }); return; }
     if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {
       json(200, { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }); return;
     }
@@ -102,7 +106,7 @@ await writeFile(localArchive, packages.get('fixture').tarball);
 await writeFile(expectedSnapshot, JSON.stringify(snapshot));
 await writeFile(cache, 'invalid-cache-json');
 const patch = join(work, 'patch.yml');
-await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: ${teamEndpoint}\n    cachePath: ${JSON.stringify(cache)}\n${assistantOnly ? '    autoSync: false\n' : ''}${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : assistantOnly ? 'tests/host/assistant.mjs' : presetsOnly ? 'tests/host/presets.mjs' : 'tests/host/validate.mjs'))}\n`);
+await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: ${teamEndpoint}\n    cachePath: ${JSON.stringify(cache)}\n    autoSync: false\n${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : assistantOnly ? 'tests/host/assistant.mjs' : presetsOnly ? 'tests/host/presets.mjs' : 'tests/host/validate.mjs'))}\n`);
 // Every cache and store the host writes stays under `work`. pnpm puts its store under
 // $PNPM_HOME before $XDG_DATA_HOME, and CI sets PNPM_HOME and caches that store, so the
 // store directory is named explicitly; otherwise a fixture left there by an earlier run

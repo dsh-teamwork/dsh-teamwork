@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspaceDiscoveryPath, teamWorkspacePath, teamWorkspacesPath } from '../src/team-workspaces.js';
+import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -65,80 +65,26 @@ const dshRegistry = () => {
   };
 };
 
-describe('new team workspaces', () => {
-  it('keeps restored teams on the fallback and provisions only teams discovered later', async () => {
-    const { cachePath, workspaces } = await store();
-    const old = { teamId: 'old', teamName: 'Old team' }, added = { teamId: 'new', teamName: 'New team' };
-    const warn = vi.fn();
-    const provisioner = new TeamWorkspaceProvisioner(cachePath, workspaces, warn);
-    await provisioner.restore([old]);
-    const registry = dshRegistry();
-    registry.items.push({ id: 'first', path: '/work/first' });
-    await provisioner.provision([old], registry);
-    expect(registry.create).not.toHaveBeenCalled();
-
-    await provisioner.provision([old, added], registry);
-    const automatic = teamWorkspacePath(cachePath, added.teamId, added.teamName);
-    expect(registry.create.mock.calls).toEqual([[automatic, added.teamName]]);
-    expect(registry.insertBefore).toHaveBeenCalledWith(registry.items[1]!.id);
-    expect(registry.items.map(item => item.path)).toEqual(['/work/first', automatic]);
-    expect((await stat(automatic)).isDirectory()).toBe(true);
-    expect(await workspaces.defaults(['old', 'new'], registry.list().map(item => item.path), registry.list()[0]!.path)).toEqual({ old: '/work/first', new: automatic });
-    expect(JSON.parse(await readFile(teamWorkspaceDiscoveryPath(cachePath), 'utf8'))).toEqual({ seen: ['old', 'new'] });
-    expect(warn).not.toHaveBeenCalled();
-
-    // The durable marker, not the now-bigger configuration cache, prevents another creation after a restart.
-    const restarted = new TeamWorkspaceProvisioner(cachePath, workspaces, warn);
-    await restarted.restore([]);
-    await restarted.provision([old, added], registry);
-    expect(registry.create).toHaveBeenCalledOnce();
+describe('team workspace provisioning', () => {
+  it('provisions restored and new teams once, preserving an explicit start folder',async()=>{
+    const {cachePath,workspaces}=await store(), registry=dshRegistry();
+    const root=(id:string)=>join(cachePath,'..','workspaces',id);
+    const teams=[{teamId:'old',teamName:'Old'},{teamId:'new',teamName:'New'}];
+    await workspaces.set('old','/manual');
+    const provisioner=new TeamWorkspaceProvisioner(workspaces,root,vi.fn());
+    await provisioner.provision(teams,registry);
+    await new TeamWorkspaceProvisioner(workspaces,root,vi.fn()).provision(teams,registry);
+    expect(registry.create.mock.calls).toEqual(teams.map(t=>[root(t.teamId),t.teamName]));
+    expect(await workspaces.defaults(['old','new'],['/manual',root('new')],undefined)).toEqual({old:'/manual',new:root('new')});
+    expect((await stat(root('old'))).isDirectory()).toBe(true);
   });
-
-  it('provisions a fresh sign-in without replacing a choice the member already made', async () => {
-    const { cachePath, workspaces } = await store();
-    const team = { teamId: 'new', teamName: 'New team' };
-    await workspaces.set(team.teamId, '/manual');
-    const provisioner = new TeamWorkspaceProvisioner(cachePath, workspaces, vi.fn());
-    await provisioner.restore([]);
-    const registry = dshRegistry(), automatic = teamWorkspacePath(cachePath, team.teamId, team.teamName);
-    registry.items.push({ id: 'first', path: '/work/first' }, { id: 'automatic', path: automatic });
-    await provisioner.provision([team], registry);
-    expect(registry.insertBefore).not.toHaveBeenCalled();
-    expect(registry.items.map(item => item.path)).toEqual(['/work/first', automatic]);
-    expect(await workspaces.defaults(['new'], ['/manual', automatic], '/start')).toEqual({ new: '/manual' });
-  });
-
-  it('reports a failed team, continues the others, and retries the failure later', async () => {
-    const { cachePath, workspaces } = await store();
-    const bad = { teamId: 'bad', teamName: 'Bad' }, good = { teamId: 'good', teamName: 'Good' };
-    const warn = vi.fn();
-    const provisioner = new TeamWorkspaceProvisioner(cachePath, workspaces, warn);
-    await provisioner.restore([]);
-    let available = false;
-    const registry = dshRegistry();
-    const create = vi.fn(async (path: string, title?: string) => {
-      if (path === teamWorkspacePath(cachePath, bad.teamId, bad.teamName) && !available) throw new Error('disk full');
-      return registry.create(path, title);
-    });
-    await provisioner.provision([bad, good], { ...registry, create });
-    expect(warn).toHaveBeenCalledOnce();
-    expect(await workspaces.defaults(['bad', 'good'], ['/start', teamWorkspacePath(cachePath, good.teamId, good.teamName)], '/start')).toEqual({ bad: '/start', good: teamWorkspacePath(cachePath, good.teamId, good.teamName) });
-    available = true;
-    await provisioner.provision([bad, good], { ...registry, create });
-    expect(await workspaces.defaults(['bad'], [teamWorkspacePath(cachePath, bad.teamId, bad.teamName)], '/start')).toEqual({ bad: teamWorkspacePath(cachePath, bad.teamId, bad.teamName) });
-  });
-
-  it('uses a cleaned team name and the id suffix without allowing path escape', async () => {
-    const { cachePath } = await store();
-    expect(() => teamWorkspacePath(cachePath, '../outside', 'Unsafe')).toThrow('Team ID');
-    expect(teamWorkspacePath(cachePath, 'id12345678', '  R&D   / Platform  '))
-      .toBe(join(cachePath, '..', 'workspaces', 'R&D _ Platform-12345678'));
-    expect(teamWorkspacePath(cachePath, 'id12345678', '团队   知识库'))
-      .toBe(join(cachePath, '..', 'workspaces', '团队 知识库-12345678'));
-    expect(teamWorkspacePath(cachePath, 'id12345678', 'CON'))
-      .toBe(join(cachePath, '..', 'workspaces', '_CON-12345678'));
-    expect(teamWorkspacePath(cachePath, 'id12345678', '   '))
-      .toBe(join(cachePath, '..', 'workspaces', 'team-12345678'));
+  it('continues past a failed team and creates its directory on the next reconciliation',async()=>{
+    const {cachePath,workspaces}=await store(),registry=dshRegistry(),warn=vi.fn();
+    const provisioner=new TeamWorkspaceProvisioner(workspaces,id=>join(cachePath,'..','workspaces',id),warn);
+    const teams=[{teamId:'one',teamName:'One'},{teamId:'two',teamName:'Two'}];
+    registry.create.mockRejectedValueOnce(Error('disk full'));
+    await provisioner.provision(teams,registry);expect(warn).toHaveBeenCalledOnce();expect(registry.list()).toHaveLength(1);
+    await provisioner.provision(teams,registry);expect(registry.list()).toHaveLength(2);
   });
 });
 

@@ -80,7 +80,7 @@ describe('team skills on this computer', () => {
     const registry: SkillRegistry = { register: (s) => { registered.set(s.name, s.path); return () => registered.delete(s.name); } };
     let downloads = 0;
     const skills = new TeamSkills(join(root, 'teamwork-skills'), async () => { downloads++; return archive; }, (m) => { throw new Error(m); });
-    skills.attach(registry);
+    const detach = skills.attachTeam('team1', registry);
 
     await skills.apply(snapshot(1));
     expect(registered.get('release-notes')).toBe(join(root, 'teamwork-skills', 'team1', 'skill1@1', 'SKILL.md'));
@@ -92,9 +92,9 @@ describe('team skills on this computer', () => {
     expect(await readdir(join(root, 'teamwork-skills', 'team1'))).toEqual(['skill1@2']);
 
     // A registry that comes back later gets what is installed.
-    skills.attach(undefined);
+    detach();
     expect(registered.size).toBe(0);
-    skills.attach(registry);
+    skills.attachTeam('team1', registry);
     expect(registered.has('release-notes')).toBe(true);
 
     await skills.apply(undefined);
@@ -117,20 +117,23 @@ describe('team skills on this computer', () => {
     expect(skills.local()).toEqual([]);
   });
 
-  it('registers one skill of a name, and says why the other is not installed', async () => {
+  it('registers same-named skills only in their own team scopes', async () => {
     const archive = await packSkill(await folder());
     const skill = (id: string) => ({ id, kind: 'skill' as const, name: id, version: 1,
       data: { archiveId: 'arch1', sha256: sha(archive), name: 'release-notes', description: 'Write release notes.', files: [] } });
     const warnings: string[] = [];
     const registered: string[] = [];
     const skills = new TeamSkills(join(root, 'teamwork-skills'), async () => archive, (m) => warnings.push(m));
-    skills.attach({ register: (s) => { registered.push(s.path); return () => {}; } });
+    const other: string[] = [];
+    skills.attachTeam('team1', { register: s => { registered.push(s.path); return () => {}; } });
+    skills.attachTeam('team2', { register: s => { other.push(s.path); return () => {}; } });
     await skills.apply({ teams: [
       { teamId: 'team1', teamName: 'One', role: 'member', configs: [skill('a')] },
       { teamId: 'team2', teamName: 'Two', role: 'member', configs: [skill('b')] },
     ] });
     expect(registered).toEqual([join(root, 'teamwork-skills', 'team1', 'a@1', 'SKILL.md')]);
-    expect(warnings).toEqual([expect.stringContaining('also named release-notes')]);
+    expect(other).toEqual([join(root, 'teamwork-skills', 'team2', 'b@1', 'SKILL.md')]);
+    expect(warnings).toEqual([]);
   });
 });
 

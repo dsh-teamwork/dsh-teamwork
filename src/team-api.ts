@@ -66,10 +66,17 @@ export function teamApiTeam(path: string): string | null {
   return decodeURIComponent(path.split('/')[1] ?? '');
 }
 
+/** The member-wide response must expose only enabled teams, never unscoped totals. */
+export function visibleAttention(body: unknown, allowed: (teamId: string) => boolean) {
+  const rows = body && typeof body === 'object' && 'teams' in body && Array.isArray(body.teams) ? body.teams : [];
+  return { teams: rows.filter(row => typeof row?.teamId === 'string' && allowed(row.teamId)) };
+}
+
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress { url: string; expiresAt: string }
 
 export interface ArtifactViewSource {
+  allowed(teamId: string): boolean;
   /** Mints the platform's view address of a version, as the member. */
   mint(teamId: string, artifactId: string, version: number): Promise<ArtifactViewAddress>;
   /** Fetches a file of a view address (its URL with the file's path). */
@@ -94,12 +101,16 @@ interface Held {
 }
 
 export class ArtifactViews {
+  private lifetime = new AbortController();
   private held = new Map<string, Held>();
   constructor(private source: ArtifactViewSource, private now = () => Date.now()) {}
 
   /** A key for a version, which the member may read: the platform says so as it mints the address. */
   async open(teamId: string, artifactId: string, version: number, parent?: string) {
+    const { signal } = this.lifetime;
+    if (!this.source.allowed(teamId)) throw new Error('View unavailable');
     const address = await this.source.mint(teamId, artifactId, version);
+    if (signal.aborted || !this.source.allowed(teamId)) throw new Error('View unavailable');
     this.forget();
     const key = randomBytes(32).toString('base64url');
     const until = this.now() + KEPT;
@@ -109,7 +120,7 @@ export class ArtifactViews {
   }
 
   /** Forgets every key, as signing out does. */
-  clear() { this.held.clear(); }
+  clear() { this.held.clear(); this.lifetime.abort(); this.lifetime = new AbortController(); }
 
   private forget() {
     const now = this.now();
@@ -123,7 +134,9 @@ export class ArtifactViews {
     const slash = rest.indexOf('/');
     const key = slash < 0 ? rest : rest.slice(0, slash);
     const held = this.held.get(key);
-    if (!held || held.until <= this.now()) return gone();
+    const active = () => !!held && this.held.get(key) === held && this.now() < held.until && this.source.allowed(held.teamId);
+    if (!held || !active()) return gone();
+    const signal = AbortSignal.any([this.lifetime.signal, request.signal, AbortSignal.timeout(60000)]);
     // Relative addresses in the page resolve under the key only with the slash.
     if (slash < 0) return new Response(null, { status: 302, headers: { location: `${VIEW_PREFIX}/${key}/`, 'cache-control': 'no-store' } });
     const file = rest.slice(slash + 1);
@@ -132,6 +145,7 @@ export class ArtifactViews {
     try {
       if (!held.upstream || held.upstream.expires - RENEW_BEFORE <= this.now()) {
         const address = await this.source.mint(held.teamId, held.artifactId, held.version);
+        if (!active()) return gone();
         held.upstream = { url: address.url, expires: Date.parse(address.expiresAt) || this.now() + RENEW_BEFORE * 2 };
       }
       const ask: Record<string, string> = {};
@@ -139,8 +153,8 @@ export class ArtifactViews {
       if (tag) ask['if-none-match'] = tag;
       const target = new URL(file, held.upstream.url).href;
       if (!target.startsWith(held.upstream.url)) return gone();
-      const got = await this.source.fetch(target, { headers: ask, signal: AbortSignal.timeout(60000) });
-      if (got.status !== 200 && got.status !== 304) { await got.body?.cancel(); return gone(); }
+      const got = await this.source.fetch(target, { headers: ask, signal });
+      if (!active() || (got.status !== 200 && got.status !== 304)) { await got.body?.cancel(); return gone(); }
       const headers = new Headers();
       for (const name of ['content-type', 'content-length', 'etag']) { const value = got.headers.get(name); if (value) headers.set(name, value); }
       sandbox(headers, got.headers.get('content-security-policy'), held.parent);
