@@ -1,10 +1,12 @@
 # Release notes
 
+## 0.31.1
+
+- **Every change an agent makes comes with its link.** `teamwork_knowledge` now answers with the console address of the document it made or changed, or of the proposal while an editor decides, and tells the agent to give it to you, as `teamwork_artifact` already did. The Teamwork CLI's `artifact create`, `artifact update`, `knowledge add` and `knowledge propose` print it and return it as `url` under `--json`, and the Teamwork skill tells other agents to pass it on.
+
 ## 0.31.0
 
 - In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
-
-- **Every change an agent makes comes with its link.** `teamwork_knowledge` now answers with the console address of the document it made or changed, or of the proposal while an editor decides, and tells the agent to give it to you, as `teamwork_artifact` already did. The Teamwork CLI's `artifact create`, `artifact update`, `knowledge add` and `knowledge propose` print it and return it as `url` under `--json`, and the Teamwork skill tells other agents to pass it on.
 
 - **Larger artifacts.** `teamwork_artifact` publishes a folder of up to 32 MiB a file and 64 MiB a version (were 5 MiB and 16 MiB), as the server now takes, so a film's web player with its clips can be an artifact.
 
