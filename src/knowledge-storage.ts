@@ -30,17 +30,52 @@ export async function pruneKnowledgeRoot(root:string){if(await directory(root)) 
 const holding=(state:string)=>state+'.unverified';
 export function hasHeldKnowledge(state:string){return directory(holding(state));}
 const key=(path:string)=>createHash('sha256').update(path).digest('hex');
-/** Sequester known files outside the served directory, keeping personal siblings and unknown directories intact. */
-export async function holdKnowledge(root:string,state:string,paths:Iterable<string>){
-  const held=holding(state);if(!await directory(held))await mkdir(held,{recursive:true,mode:0o700});
-  for(const path of paths){const from=await localKnowledgeFile(root,path);if(!from||!(await info(from)))continue;
-    const to=await localKnowledgeFile(held,key(path),true);if(await info(to!))continue; // A new personal file may now occupy the old public name.
-    await rename(from,to!);await prune(root,path);
+/** A fingerprint of the actual installed file, not just its public name. Exclude ctime: unlinking the staging link changes it. */
+function stamp(s: NonNullable<Awaited<ReturnType<typeof info>>>) {
+  return [s.dev,s.ino,s.birthtimeNs,s.mtimeNs,s.size].join('/');
+}
+export async function ownedKnowledgeFile(root:string,path:string,proof:string) {
+  const at=readableKnowledgeFile(root,path); const s=at && await info(at);
+  return !!s && s.isFile() && stamp(s)===proof;
+}
+export async function holdKnowledge(root:string,state:string,paths:Iterable<string>,isOwned:(path:string,repeated:boolean)=>Promise<boolean>) {
+  const held=holding(state);
+  for(const path of paths){
+    const from=readableKnowledgeFile(root,path); if(!from)continue;
+    if(!await directory(held))await mkdir(held,{recursive:true,mode:0o700});
+    const slot=join(held,key(path)); const repeated=!!await info(slot);
+    if(!await isOwned(path,repeated))continue;
+    // Old quarantined bytes may still be needed after a partial resync. Preserve both generations.
+    await rename(from,repeated ? `${slot}.${randomUUID()}` : slot); await prune(root,path);
   }
 }
 export async function clearHeldKnowledge(state:string){const held=holding(state);if(!await directory(held))return;
-  for(const name of await readdir(held))if(/^[a-f0-9]{64}$/.test(name))await removeFile(join(held,name));
+  for(const name of await readdir(held))if(/^[a-f0-9]{64}(?:\.[a-f0-9-]{36})?$/.test(name))await removeFile(join(held,name));
   await rmdir(held).catch(()=>{});
+}
+/** Without a trustworthy index none of the leaves can be identified as ours. Move the whole tree without traversing it. */
+export async function recoverKnowledgeTree(root:string,state:string,invalidIndex:boolean):Promise<string|undefined>{
+  const rootInfo=await info(root);
+  const hasTree=rootInfo && (!rootInfo.isDirectory() || (await readdir(root)).length>0);
+  const hasHeld=!!await info(holding(state));
+  if(!hasTree && !invalidIndex && !hasHeld)return;
+
+  const base=root+'.recovery'; if(!await directory(base))await mkdir(base,{recursive:true,mode:0o700});
+  const destination=join(base,randomUUID());await mkdir(destination,{mode:0o700});
+  // Never delete or merge with an earlier recovery. Relative names and personal files are preserved as-is.
+  if(hasTree)await rename(root,join(destination,'files'));
+  if(invalidIndex)await rename(state,join(destination,'index'));
+  if(hasHeld)await rename(holding(state),join(destination,'unverified'));
+  const note=`The knowledge index was missing or unreadable. The original files were preserved at ${destination}.`;
+  process.emitWarning(note,{code:'TEAMWORK_KNOWLEDGE_RECOVERED'});
+  return note;
+}
+/** A new panel session can still tell the owner where recovery copies went after an offline clear. */
+export async function previousKnowledgeRecovery(root:string):Promise<string|undefined>{
+  const base=root+'.recovery';
+  if(await directory(base) && (await readdir(base)).some(n=>/^[a-f0-9-]{36}$/.test(n))) {
+    return `Earlier knowledge files were preserved for recovery at ${base}.`;
+  }
 }
 /** A durable record precedes each temporary. A hard link retains the exact installed file identity until commit. */
 export class KnowledgeWrites {
@@ -51,6 +86,16 @@ export class KnowledgeWrites {
     const base=join(this.dir,randomUUID());await writeFile(base+'.record',JSON.stringify(path),{flag:'wx',mode:0o600});return base+'.data';}
   async place(data:string,path:string){const dest=await localKnowledgeFile(this.root,path,true); const transfer=data+'.landing';
     await link(data,transfer); if(await info(dest!))await chmod(dest!,0o600); await rename(transfer,dest!);}
+  async placed():Promise<Record<string,string>> {
+    const result:Record<string,string>={};
+    for(const name of await this.records()){
+      const base=join(this.dir,name.slice(0,-7));const s=await info(base+'.data');if(!s?.isFile())continue;
+      const path:unknown=JSON.parse(await readFile(base+'.record','utf8'));if(typeof path!=='string'||!safeKnowledgePath(path))continue;
+      const at=readableKnowledgeFile(this.root,path);const dest=at&&await info(at);
+      if(dest && dest.dev===s.dev && dest.ino===s.ino)result[path]=stamp(dest);
+    }
+    return result;
+  }
   async records():Promise<string[]> {
     return await directory(this.dir) ? (await readdir(this.dir)).filter(name=>/^[a-f0-9-]{36}\.record$/.test(name)) : [];
   }

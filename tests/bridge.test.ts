@@ -45,7 +45,7 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     session: options.session,
     attachments: options.attachments,
-    sessionEvents: options.sessionEvents,
+    sessionHistory: () => ({ observeSession: async id => ({header:{id},events:options.sessionEvents?.(id) ?? [],[Symbol.dispose]() {}}) }),
     workspaceAt: options.workspaceAt,
   });
   return { b, sent, asked };
@@ -168,7 +168,7 @@ describe('the phone bridge', () => {
     };
     const session: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
     const { kind, ...ref } = attachment;
-    const { b, sent, asked } = bridge({ session, attachments, sessionEvents: id => id === 's1' ? [{type:'user/message', data:{content:[{type:kind, attachment:ref}]}}] : [] });
+    const { b, sent, asked } = bridge({ session, attachments, sessionEvents: id => id === 's1' ? [{type:'user/message', data:{source:{kind:'user'},content:[{type:kind, attachment:ref}]}}] : [] });
     const answer = await b.answer('p', 'a', 'teamwork/readAttachment', { args: { request: { sessionId: 's1', attachment, offset: 0 } } });
     expect(answer.body).toEqual({ result: { ok: true, value: { size: 3, offset: 0, data: 'YWJj' } } });
     expect(asked.filter(call => call.url.includes('/api/')).map(call => call.url)).toEqual(['http://127.0.0.1:3080/api/session/state']);

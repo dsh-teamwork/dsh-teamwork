@@ -3,6 +3,7 @@ import { syncTeams, panelClient } from './account.mjs';
 // and the bridge route its server calls passes a computer's automation tasks to DSH's own Schedule (the server's ADR 0066).
 import { reportResult } from './result.mjs';
 import { launchUrl } from './launch.mjs';
+import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer'];
@@ -45,6 +46,30 @@ async function automationTasks(ctx,snapshot) {
   const {directories,teamDirectories}=value(await call('teamwork/configuration',{}));
   const own=teamDirectories['host-smoke']; assert.ok(own && directories.includes(own),'cloud platform account gets its own team workspace');
   const {sessionId}=value(await call('session/create',{cwd:own}));
+  const until = async (check) => {
+    for (let i=0;i<100;i++) { if(await check()) return; await new Promise(done=>setTimeout(done,100)); }
+    assert.fail('timed out waiting for the supervisor credential transition');
+  };
+  const rotate = async (token,team) => {
+    const control = process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation';
+    assert.equal((await fetch(control,{method:'POST',body:JSON.stringify({token,teams:[team]})})).status,200);
+    await writeFile(join(process.env.DSH_TEAMWORK_TEST_CWD,'token'),token);
+    await until(async ()=>(await (await fetch(control)).json()).observed);
+    try { assert.equal((await call('session/state',{sessionId})).status,403,'old bridge grants are closed while the new credential is unverified'); }
+    finally { await fetch(control,{method:'DELETE'}); }
+    await until(async ()=>{
+      const reply=await call('teamwork/configuration',{});
+      return reply.status===200 && !!reply.body.result?.value?.teamDirectories?.[team.teamId];
+    });
+  };
+  await rotate('renewed-computer-token',snapshot);
+  assert.equal(value(await call('teamwork/configuration',{})).teamDirectories[snapshot.teamId],own);
+  value(await call('session/state',{sessionId}));
+  await rotate('different-team-token',{...snapshot,teamId:'other-cloud-team',teamName:'Other cloud team',configs:[]});
+  assert.equal((await call('session/state',{sessionId})).status,403);
+  assert.equal((await call('session/create',{cwd:own})).status,403);
+  await rotate('restored-computer-token',snapshot);
+  value(await call('session/state',{sessionId}));
   const created = value(await call('schedule/create', { title: 'Host check', prompt: 'Report the build.', timing: { kind: 'at', at: new Date(Date.now() + 3600_000).toISOString() }, target: { kind: 'session', sessionId } }));
   assert.equal(created.status, 'active');
   assert.ok(value(await call('schedule/catalog')).some(task => task.id === created.id));

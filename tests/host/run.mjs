@@ -71,18 +71,28 @@ const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
 let teamEndpoint = 'http://localhost:3000', teamServer;
 {
-  let teams = [];
+  let teams = [], computerToken = 'host-written-token', rotation;
+
   const publications = [];
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (cloudOnly && req.url === '/__test/rotation') {
+      if (req.method === 'POST') {
+        let raw=''; for await (const chunk of req) raw+=chunk;
+        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams;
+        let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false};
+      } else if (req.method === 'DELETE') { rotation?.release(); rotation=undefined; }
+      json(200,{observed:rotation?.observed??false}); return;
+    }
     if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
       teamServer.failNextSync = true; json(200, {}); return;
     }
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
-    if (req.headers.authorization !== (cloudOnly ? 'Bearer host-written-token' : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
+    if (req.headers.authorization !== (cloudOnly ? 'Bearer '+computerToken : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
+      if (rotation) { rotation.observed=true; await rotation.gate; }
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
       json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
     }

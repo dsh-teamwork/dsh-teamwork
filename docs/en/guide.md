@@ -64,7 +64,9 @@ In local Teamwork settings, **Team access** starts with each team enabled. Turni
 
 When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
 
-Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added.
+Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again.
+
+If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The knowledge status shows its location. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
 
 The local HTTP(S) settings page can change these permissions. DSH Desktop 0.2.2-rc.5 does not forward a verifiable window origin, so its embedded page explains the limitation instead of offering controls that cannot save.
 

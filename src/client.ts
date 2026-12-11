@@ -3,7 +3,8 @@ import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { workspaceLocation } from './team-workspaces.js';
 import { z } from 'zod';
 import { say } from './messages.js';
 import { archiveDirectory, recordDownload } from './package-archives.js';
@@ -636,10 +637,9 @@ export class TeamworkClient {
     let identity = this.identity;
     if (this.localAccess) {
       const credential = this.credentialKey(), server = this.endpoint;
-      if (identity?.credential !== credential || identity.server !== server) {
+      if (identity?.credential !== credential || identity.server !== server || (this.provided === this.token && identity.account !== this.computerScope)) {
         // Supervisor credentials rotate for the same dedicated computer; they are never a member login.
-        const member = z.string().min(1).optional().parse(response.accountId) ?? (this.provided === this.token ? undefined : z.string().min(1).parse((await this.profile()).id));
-        const account = member ? `member:${member}` : `unverified:${credential}`;
+        const account = this.provided === this.token ? this.computerScope! : `member:${z.string().min(1).optional().parse(response.accountId) ?? z.string().min(1).parse((await this.profile()).id)}`;
         if (epoch !== this.epoch) throw Error('Session changed during synchronization');
         identity = {server,credential,account};
       }
@@ -742,24 +742,34 @@ export class TeamworkClient {
   }
   /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
   private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
-  rawCurrent() { return this.localAccess && (!this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
+  rawCurrent() { return this.localAccess && (this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
   current() { const raw = this.rawCurrent(); return raw && this.localAccess ? this.localAccess.filter(raw) : raw; }
   /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
   private provided: string | undefined;
+  private computerScope?: string;
+  private tokenChanges = 0;
   /**
    * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
    * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the
    * same computer; signing in from none, or out to none, moves it and drops the cached configuration on the way out.
    */
-  useToken(token: string | undefined) {
-    this.provided = token;
+  useToken(token: string | undefined, tokenFile = this.cachePath) {
+    // A trusted local supervisor slot identifies a computer on this device, not the bytes it rotates.
+    // Include both slots: distinct plugin instances may keep their caches in the same directory.
+    const slot = (file: string) => join(workspaceLocation(dirname(file)), basename(file));
+    const scope = `computer:${createHash('sha256').update(JSON.stringify([slot(this.cachePath), slot(tokenFile)])).digest('hex')}`;
+    if (this.tokenChanges === 0 && token === this.provided && token === this.token && scope === this.computerScope) return Promise.resolve();
+    this.tokenChanges++;
+    if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
     return this.enqueue(async () => {
+      if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
+      this.provided = token; this.computerScope = scope;
       if (token === this.token) return;
       this.verifier = undefined;
       if (!token) { this.epoch++; this.token = undefined; await this.clear(); return; }
       if (!this.token) this.epoch++;
       this.token = token;
-    });
+    }).finally(() => { this.tokenChanges--; });
   }
   /** Drops the configuration and the knowledge copy, which belong to the account that synced them. */
   async clear() {

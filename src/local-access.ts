@@ -42,7 +42,7 @@ export class LocalAccess {
       throw e;
   } }
   bind(snapshot: Snapshot, server: string, account: string, onlineComputer = false) {
-    if (account.startsWith('unverified:')) {
+    if (account.startsWith('computer:') || account.startsWith('unverified:')) {
       this.managed.add(snapshot);
       if (onlineComputer && snapshot.teams.length === 1) this.confirmed.add(snapshot);
     }
@@ -60,6 +60,13 @@ export class LocalAccess {
       this.signals.set(k, controller);
     }
     return controller.signal;
+  }
+  invalidate(s: Snapshot) {
+    this.confirmed.delete(s);
+    for (const t of s.teams) {
+      const k = this.key(s,t.teamId);
+      this.signals.get(k)?.abort(); this.signals.delete(k);
+    }
   }
   private get(s: Snapshot, id: string) { return this.data[this.key(s, id)] ?? initial; }
   filter(s: Snapshot): Snapshot { let v = this.views.get(s); if (!v) {

@@ -1,8 +1,9 @@
+import { coldAttachment } from './cold-attachment.mjs';
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork','agents','agentPresets','commands','connection','webServer'];
+export const inject = ['dshTeamwork','agents','agentPresets','commands','connection','webServer','sessionPersistence','sessionQuery','attachments'];
 export function apply(ctx) {
   const timer = setTimeout(async()=>{
     try {
@@ -15,6 +16,7 @@ export function apply(ctx) {
       await ctx.agents.create({sessionId:id,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset},setup:async child=>{await ctx.agentPresets.mount(child,agentPreset);}});
       const create=async(key,preset)=>{ const sessionId=`${key}-${process.pid}`; await ctx.agents.create({sessionId,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset:preset},setup:async child=>{await ctx.agentPresets.mount(child,preset);}}); return ctx.agents.get(sessionId); };
       let agent=ctx.agents.get(id);
+      await coldAttachment(ctx, agent.session.header);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
       let info=await execute('/teamwork info');assert.equal(info.result.kind,'success');assert.match(info.result.text,/Team code review/);assert.match(info.result.text,/Optional tool missing-optional-fixture: missing/);
       const running=await create('running-v1',agentPreset);

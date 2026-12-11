@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
+import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment, wireAttachment } from './session-attachment.js';
 /**
  * The phone's side of this DSH (the server's
  * `docs/tech/relay.md`, "The allow-list"). The relay hands this
@@ -22,7 +22,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
-import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
+import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 import { ROUTE_PREFIX, type FetchRoute } from './panel.js';
@@ -152,8 +152,8 @@ export interface BridgeOptions {
   session?: PhoneSessionOps;
   /** DSH's own attachment store, absent on a host too old to provide it. */
   attachments?: AttachmentStoreReader;
-  /** Host-owned events of this exact root session, after the host has admitted the read. */
-  sessionEvents?: (sessionId: string) => readonly { type: string; data: unknown }[] | undefined;
+  /** The same passive history service used by DSH's conversation view, for hot or cold sessions. */
+  sessionHistory?: () => AttachmentHistory | undefined;
   /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
   marks?: () => SessionMarks | undefined;
   /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -301,15 +301,7 @@ export class Bridge {
           }).strict(),
           'teamwork/readAttachment': z.object({
             sessionId, offset: z.number().int().nonnegative(),
-            attachment: z.discriminatedUnion('kind', [
-              z.object({ kind: z.literal('file'), attachmentId: z.string().min(1).max(256), name: z.string().min(1).max(255), bytes: z.number().int().nonnegative() }).strict(),
-              z.object({
-                kind: z.literal('image'), attachmentId: z.string().min(1).max(256), name: z.string().max(255), bytes: z.number().int().nonnegative(),
-                mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
-                width: z.number().int().positive(), height: z.number().int().positive(),
-                originalDimensions: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).strict().optional(),
-              }).strict(),
-            ]),
+            attachment: wireAttachment,
           }).strict(),
           'teamwork/readFile': z.object({
             sessionId, path: z.string().min(1).max(4096), offset: z.number().int().nonnegative().optional(),
@@ -322,7 +314,7 @@ export class Bridge {
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
-        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: MessageAttachment }>;
+        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
@@ -334,15 +326,9 @@ export class Bridge {
         if (frame.method === 'teamwork/readAttachment') {
           if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
           const claimed = input.data.attachment!;
-          const events = this.options.sessionEvents?.(input.data.sessionId!);
-          const owned = events?.some(event => {
-            if (event.type !== 'user/message') return false;
-            const blocks = (event.data as { content?: unknown } | null)?.content;
-            return Array.isArray(blocks) && blocks.some(block => block?.type === claimed.kind && block.attachment &&
-              isDeepStrictEqual({ ...block.attachment, kind: block.type, name: block.attachment.name ?? '' }, claimed));
-          });
-          if (!owned) throw new PhoneSessionError('not_found');
-          const value = await this.attachments.read(claimed, input.data.offset!).catch((error: unknown) => {
+          const owned = await resolveSessionAttachment(this.options.sessionHistory?.(), input.data.sessionId!, claimed);
+          if (!owned || this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+          const value = await this.attachments.read(owned, input.data.offset!).catch((error: unknown) => {
             throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found');
           });
           return answer(200, { result: { ok: true, value } });

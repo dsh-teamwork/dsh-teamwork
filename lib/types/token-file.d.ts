@@ -5,7 +5,7 @@
  * which a directory watch can miss.
  */
 export declare function watchTokenFile(path: string, onToken: (token: string | undefined) => Promise<void>, onError: (error: Error) => void, intervalMs?: number): {
-    ready: Promise<void>;
+    ready: Promise<void | undefined>;
     stop: () => void;
 };
 //# sourceMappingURL=token-file.d.ts.map

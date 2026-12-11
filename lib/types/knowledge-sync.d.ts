@@ -98,6 +98,8 @@ export declare class KnowledgeSync {
     private flight?;
     private repeat;
     private held;
+    private ownership;
+    private recoveryNotice?;
     private downloading?;
     private enqueue;
     private allowed;
@@ -126,6 +128,7 @@ export declare class KnowledgeSync {
      * member has not chosen, a new one included, is synced.
      */
     chooseSpace(spaceId: string, synced: boolean): Promise<void>;
+    private summary?;
     /** How many documents the copy holds for the signed-in account. */
     count(): number;
     /** The synced document `id`: its team, version and path in the copy. */
@@ -149,6 +152,8 @@ export declare class KnowledgeSync {
         folder: string;
         documents: number;
     }[];
+    /** Resolve a guide only when handing its directory to a session; never traverse individual documents here. */
+    guideFolder(teamId: string): string | undefined;
     private readState;
     private writeState;
     /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */

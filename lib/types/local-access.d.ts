@@ -22,6 +22,7 @@ export declare class LocalAccess {
     bind(snapshot: Snapshot, server: string, account: string, onlineComputer?: boolean): void;
     private key;
     signal(s: Snapshot, id: string): AbortSignal;
+    invalidate(s: Snapshot): void;
     private get;
     filter(s: Snapshot): Snapshot;
     workspacePath(s: Snapshot | undefined, id: string): string | undefined;

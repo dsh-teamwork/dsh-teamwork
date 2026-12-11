@@ -97,8 +97,14 @@ describe('local team access', () => {
     await client.restore(); expect([...access.policy(client.rawCurrent(), ws)!.allowed]).toEqual([]);
     reply = snap; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
     reply = {teams:[]}; await client.sync(); expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual([]);
-    reply = {teams:[snap.teams[0]!]}; await client.useToken('machine-two'); await client.sync();
+    reply = {teams:[snap.teams[0]!]}; const renewed = client.useToken('machine-two');
+    expect(client.rawCurrent()).toBeUndefined(); await renewed; await client.sync();
+    expect([...access.policy(client.rawCurrent(),ws)!.allowed]).toEqual(['0']);
+    await client.useToken('another-instance',join(dir,'another-token-file')); await client.sync();
     expect(access.policy(client.rawCurrent(),ws)!.allowed.size).toBe(0);
+    const elsewhere = new TeamworkClient('https://other.example',path,async()=>Response.json(reply),access);
+    await elsewhere.useToken('machine-one'); await elsewhere.sync();
+    expect(access.policy(elsewhere.rawCurrent(),ws)!.allowed.size).toBe(0);
   });
   it('allows a cache root alias but rejects redirects below that root', async () => {
     const home = join(dir,'actual'), alias = join(dir,'alias'), outside = join(dir,'elsewhere');

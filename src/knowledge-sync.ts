@@ -10,12 +10,13 @@
  * which digest of each attachment is on disk and where, so a sync fetches only new and changed ones, moves a renamed
  * one, and deletes what the member no longer reads. Signing out removes both (`TeamworkClient.clear`).
  */
+import { lstatSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { chmod, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
-import { KnowledgeError, MAX_ATTACHMENT, type KnowledgeManifest, type TeamworkClient } from './client.js';
-import { beginKnowledgeTransfer, cancelKnowledgeTransfer, clearHeldKnowledge, holdKnowledge, hasHeldKnowledge, readableKnowledgeFile, KnowledgeWrites, localKnowledgeFile, pruneKnowledgeRoot, safeKnowledgePath, serializeKnowledge } from './knowledge-storage.js';
+import { attachmentDigest, KnowledgeError, MAX_ATTACHMENT, type KnowledgeManifest, type TeamworkClient } from './client.js';
+import { previousKnowledgeRecovery, ownedKnowledgeFile, recoverKnowledgeTree, beginKnowledgeTransfer, cancelKnowledgeTransfer, clearHeldKnowledge, holdKnowledge, hasHeldKnowledge, readableKnowledgeFile, KnowledgeWrites, localKnowledgeFile, pruneKnowledgeRoot, safeKnowledgePath, serializeKnowledge } from './knowledge-storage.js';
 import type { KnowledgeHit, KnowledgeStatus } from './panel.js';
 
 /** One attachment on disk: the digest of the bytes it holds, and its path in the copy (`/`-separated). */
@@ -40,6 +41,7 @@ const stateSchema = z.object({ documents: z.record(z.string(), z.object({
   excluded: z.array(z.string()).default([]),
   lastSuccess: z.string().optional(),
   committedWrites: z.array(z.string()).optional(),
+  ownership: z.record(z.string(), z.string()).optional(),
 });
 type Stored = z.infer<typeof stateSchema>;
 
@@ -208,6 +210,26 @@ function pathsOf(state: KnowledgeState) {
   return new Set(Object.values(state).flatMap(entry => [entry.path, ...Object.values(entry.attachments).map(file => file.path)]));
 }
 
+/** Old indexes have no file stamp. For the first quarantine, verify the recorded document header or attachment digest;
+ * once a name has an older copy in quarantine, only a newly installed file's exact identity is sufficient. */
+function knowledgeOwnership(root:string,state:KnowledgeState,stamps:Record<string,string>) {
+  const legacy=new Map<string,{id:string;version:number}|{digest:string}>();
+  for(const [id,entry] of Object.entries(state)){
+    legacy.set(entry.path,{id,version:entry.version});for(const file of Object.values(entry.attachments))legacy.set(file.path,{digest:file.digest});
+  }
+  return async (path:string,repeated:boolean) => {
+    if(stamps[path])return ownedKnowledgeFile(root,path,stamps[path]);
+    const meta=legacy.get(path), at=readableKnowledgeFile(root,path);if(repeated||!meta||!at)return false;
+    const data=await readFile(at);
+    if('digest' in meta)return attachmentDigest(data)===meta.digest;
+    const header=stripFrontMatter(data.toString('utf8'));return header.documentId===meta.id && header.version===meta.version;
+  };
+}
+async function readKnowledgeIndex(path:string):Promise<Stored|'absent'|'invalid'> {
+  try{if(!(await lstat(path)).isFile())return 'invalid';return stateSchema.parse(JSON.parse(await readFile(path,'utf8')));}
+  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return 'absent'; if(error instanceof SyntaxError || error instanceof z.ZodError)return 'invalid';throw error;}
+}
+
 /** Remove only recorded leaves and their now-empty parents. A directory never becomes an owned file. */
 async function sweepKnowledge(root: string, owned: Set<string>, kept = new Set<string>()) {
   const present = await walk(root), folders = new Set<string>();
@@ -232,6 +254,8 @@ export class KnowledgeSync {
   private flight?: Promise<void>;
   private repeat = false;
   private held = false;
+  private ownership:Record<string,string>={};
+  private recoveryNotice?:string;
   private downloading?: AbortController;
   private enqueue<T>(run: () => Promise<T>): Promise<T> {
     return serializeKnowledge(this.client.knowledgeStatePath,run);
@@ -244,11 +268,12 @@ export class KnowledgeSync {
   get root() { return this.client.knowledgePath; }
   /** Reads what the last run left on disk, for the account restored with it. */
   async restore() {
-    await this.enqueue(async () => { const stored=await this.readState(); await this.writes().finish(true,stored.committedWrites); this.load(stored); this.held = await hasHeldKnowledge(this.client.knowledgeStatePath); });
+    await this.enqueue(async () => { const stored=await this.readState(true); await this.writes().finish(true,stored.committedWrites); this.load(stored); this.recoveryNotice ??= await previousKnowledgeRecovery(this.root); this.held = await hasHeldKnowledge(this.client.knowledgeStatePath); });
     this.revision = this.client.sessionRevision();
     await this.restrictAccess();
   }
   private load(stored: Stored) {
+    this.ownership=stored.ownership??{};
     this.state = stored.documents; this.spaces = stored.spaces; this.excluded = new Set(stored.excluded);
     this.lastSuccess = stored.lastSuccess; this.lastError = undefined;
   }
@@ -265,27 +290,29 @@ export class KnowledgeSync {
     return this.enqueue(async () => {
       if (!this.ours() || this.revision !== revision) return;
       const snapshot = this.client.current();
-      if (!snapshot) {
+      if (!snapshot || this.held) {
         this.held = true;
-        await holdKnowledge(this.root,this.client.knowledgeStatePath,pathsOf(this.state));
+        await holdKnowledge(this.root,this.client.knowledgeStatePath,pathsOf(this.state),knowledgeOwnership(this.root,this.state,this.ownership));
         return;
       }
       // A team grant alone does not re-authorize documents from an unverified account.
-      if (this.held) return;
       const enabled = new Set(snapshot.teams.map(t => t.teamId));
       const kept = Object.fromEntries(Object.entries(this.state).filter(([, doc]) => enabled.has(doc.teamId) && this.allowed(doc.teamId)));
       const spaces = this.spaces.filter(space => enabled.has(space.teamId) && this.allowed(space.teamId));
       if (Object.keys(kept).length === Object.keys(this.state).length && spaces.length === this.spaces.length) return;
-      await sweepKnowledge(this.root, pathsOf(this.state), pathsOf(kept));
+      const isOwned=knowledgeOwnership(this.root,this.state,this.ownership), removed=new Set<string>();
+      const retained=pathsOf(kept);
+      for(const path of pathsOf(this.state))if(!retained.has(path) && await isOwned(path,false))removed.add(path);
+      await sweepKnowledge(this.root,removed);
       this.spaces = spaces;
       await this.writeState(kept); this.state = kept;
     });
   }
   /** How the copy stands for the signed-in account. */
   status(): KnowledgeStatus {
-    if (this.held || !this.client.authenticated() || !this.ours() || (this.client.localAccess && !this.client.current())) return { documents: 0, spaces: [] };
+    if (this.held || !this.client.authenticated() || !this.ours() || (this.client.localAccess && !this.client.current())) return { documents: 0, spaces: [], ...(this.recoveryNotice?{lastError:this.recoveryNotice}:{}) };
     return {
-      documents: this.count(), lastSuccess: this.lastSuccess, lastError: this.lastError,
+      documents: this.count(), lastSuccess: this.lastSuccess, lastError: [this.lastError,this.recoveryNotice].filter(Boolean).join(' \n') || undefined,
       spaces: this.spaces.filter(s => this.allowed(s.teamId)).map(({ path, ...space }) => ({ ...space, synced: !this.excluded.has(space.id),
         ...(path ? { path: join(this.root, ...path.split('/')) } : {}) })),
     };
@@ -339,10 +366,11 @@ export class KnowledgeSync {
       await this.writeState(this.state);
     });
   }
+  private summary?: { state: KnowledgeState; rows: { teamId: string; folder: string; documents: number }[] };
   /** How many documents the copy holds for the signed-in account. */
-  count() { return Object.values(this.current()).filter(entry => this.allowed(entry.teamId)).length; }
+  count() { return this.teams().reduce((total, team) => total + team.documents, 0); }
   /** The synced document `id`: its team, version and path in the copy. */
-  find(id: string): KnowledgeEntry | undefined { const entry = this.current()[id]; return entry && this.allowed(entry.teamId) && readableKnowledgeFile(this.root,entry.path) ? entry : undefined; }
+  find(id: string): KnowledgeEntry | undefined { const entry = this.current()[id]; return entry && this.allowed(entry.teamId) ? entry : undefined; }
   /** Document `id` as the copy holds it, when it is team `teamId`'s: the version and its text, without the copy's own lines. */
   async read(teamId: string, id: string): Promise<{ version: number; text: string } | undefined> {
     const entry = this.find(id);
@@ -366,27 +394,41 @@ export class KnowledgeSync {
    * and how many documents it holds, in the order of the account's teams, then of the knowledge manifest.
    */
   teams(): { teamId: string; folder: string; documents: number }[] {
-    if (!this.client.authenticated()) return [];
-    const out = new Map<string, { teamId: string; folder: string; documents: number }>();
-    for (const entry of Object.values(this.current())) {
-      if (!this.allowed(entry.teamId) || !readableKnowledgeFile(this.root,entry.path)) continue;
-      const team = out.get(entry.teamId) ?? { teamId: entry.teamId, folder: join(this.root, entry.path.split('/')[0]!), documents: 0 };
-      team.documents++;
-      out.set(entry.teamId, team);
+    if (this.held || !this.ours() || !this.client.authenticated()) return [];
+    if (this.summary?.state !== this.state) {
+      const byTeam = new Map<string, { teamId: string; folder: string; documents: number }>();
+      for (const entry of Object.values(this.state)) {
+        const row = byTeam.get(entry.teamId);
+        if (row) row.documents++;
+        else byTeam.set(entry.teamId, { teamId: entry.teamId, folder: join(this.root, entry.path.split('/')[0]!), documents: 1 });
+      }
+      this.summary = { state: this.state, rows: [...byTeam.values()] };
     }
-    const order = (this.client.current()?.teams ?? []).map(team => team.teamId);
-    return [...out.values()].sort((a, b) => (order.indexOf(a.teamId) >>> 0) - (order.indexOf(b.teamId) >>> 0));
+    const order = new Map(this.client.current()?.teams.map((t, i) => [t.teamId, i]));
+    return this.summary.rows.filter(row => this.allowed(row.teamId)).sort((a, b) =>
+      (order.get(a.teamId) ?? Infinity) - (order.get(b.teamId) ?? Infinity));
   }
 
-  private async readState(): Promise<Stored> {
-    try { return stateSchema.parse(JSON.parse(await readFile(this.client.knowledgeStatePath, 'utf8'))); }
-    catch { return { documents: {}, spaces: [], excluded: [] }; }
+  /** Resolve a guide only when handing its directory to a session; never traverse individual documents here. */
+  guideFolder(teamId: string) {
+    const folder = this.teams().find(row => row.teamId === teamId)?.folder;
+    if (!folder) return;
+    try { if (lstatSync(this.root).isDirectory() && lstatSync(folder).isDirectory()) return folder; } catch { /* removed after sync */ }
+  }
+
+  private async readState(recover=false): Promise<Stored> {
+    const stored=await readKnowledgeIndex(this.client.knowledgeStatePath);
+    if(typeof stored!=='string')return stored;
+    if(recover)this.recoveryNotice=await recoverKnowledgeTree(this.root,this.client.knowledgeStatePath,stored==='invalid')??this.recoveryNotice;
+    return { documents: {}, spaces: [], excluded: [] };
   }
   private async writeState(documents: KnowledgeState, committedWrites?:string[]) {
     const path = this.client.knowledgeStatePath, temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-    const stored: Stored = { documents, committedWrites, spaces: this.spaces, excluded: [...this.excluded], lastSuccess: this.lastSuccess };
+    const stamps={...this.ownership,...(committedWrites?await this.writes().placed():{})};
+    const ownership=Object.fromEntries([...pathsOf(documents)].filter(path=>stamps[path]).map(path=>[path,stamps[path]!]));
+    const stored: Stored = { documents, ownership, committedWrites, spaces: this.spaces, excluded: [...this.excluded], lastSuccess: this.lastSuccess };
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    try { await writeFile(temporary, JSON.stringify(stored), { mode: 0o600 }); await rename(temporary, path); }
+    try { await writeFile(temporary, JSON.stringify(stored), { mode: 0o600 }); await rename(temporary, path); this.ownership=ownership; }
     finally { await rm(temporary, { force: true }); }
   }
   /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */
@@ -459,12 +501,13 @@ export class KnowledgeSync {
       const worker = async () => {
         for (let job = queue.shift(); job; job = queue.shift()) {
           if (changed()) return;
-          const temporary = await this.writes().stage(job.kind === 'document' ? job.entry.path : job.item.file.path);
+          let temporary: string | undefined;
           try {
             signal?.throwIfAborted();
+            if (!this.allowed(job.kind === 'document' ? job.entry.teamId : job.item.teamId)) continue;
+            temporary = await this.writes().stage(job.kind === 'document' ? job.entry.path : job.item.file.path);
             if (job.kind === 'document') {
               const { id, entry } = job;
-              if (!this.allowed(entry.teamId)) continue;
               const document = await this.client.readKnowledge(entry.teamId, id, entry.version, signal);
               if (changed()) return;
               signal?.throwIfAborted();
@@ -475,7 +518,6 @@ export class KnowledgeSync {
               next[id] = { ...entry, version: document.version, attachments: {} };
             } else {
               const { item } = job;
-              if (!this.allowed(item.teamId)) continue;
               const bytes = await this.client.readKnowledgeAttachment(item.teamId, item.id, item.name, item.file.digest, signal);
               if (changed()) return;
               signal?.throwIfAborted();
@@ -487,7 +529,7 @@ export class KnowledgeSync {
             }
           } catch {
             failed++;
-            await rm(temporary, { force: true });
+            if (temporary) await rm(temporary, { force: true });
             // What it had stays where it was, unless something else now goes there.
             if (job.kind === 'document') {
               const had = this.state[job.id];
@@ -531,10 +573,15 @@ export class KnowledgeSync {
 export async function clearKnowledgeCopy(root:string,statePath:string) {
   cancelKnowledgeTransfer(statePath);
   await serializeKnowledge(statePath,async()=>{
+    const stored=await readKnowledgeIndex(statePath);
+    if(typeof stored==='string'){
+      await recoverKnowledgeTree(root,statePath,stored==='invalid');
+    } else {
+      const isOwned=knowledgeOwnership(root,stored.documents,stored.ownership??{}), owned=new Set<string>();
+      for(const path of pathsOf(stored.documents))if(await isOwned(path,false))owned.add(path);
+      await sweepKnowledge(root,owned);
+    }
     await new KnowledgeWrites(root,statePath).finish(true);
-    let stored:Stored|undefined;
-    try{stored=stateSchema.parse(JSON.parse(await readFile(statePath,'utf8')));}catch(e){if(!(e instanceof z.ZodError || e instanceof SyntaxError || (e as NodeJS.ErrnoException).code==='ENOENT'))throw e;}
-    if (stored) await sweepKnowledge(root, pathsOf(stored.documents));
     await pruneKnowledgeRoot(root);await clearHeldKnowledge(statePath);await rm(statePath,{force:true});
   });
 }

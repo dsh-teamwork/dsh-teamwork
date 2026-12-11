@@ -480,7 +480,7 @@ export async function apply(ctx: Context, config: Config) {
     return { directories: [...paths], teamDirectories: preferred };
   };
   const bridge = new WorkspaceBridge({
-    sessionEvents: id => sessionAgent(id)?.session.snapshotEvents(),
+    sessionHistory: () => ctx.get('sessionQuery'),
     remoteWorkspaces: remoteWorkspaceAccess,
     modelTeam: id => { const agent = sessionAgent(id); return agent && activePreset(agent)?.teamId; },
     launchUrl: () => launchUrl?.(),
@@ -622,7 +622,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   /** A team preset's session reads its own team's folder only (src/preset-context.ts); '' while it holds none. */
   const teamKnowledgeGuide = (teamId: string) => {
-    const folder = knowledge.teams().find(team => team.teamId === teamId)?.folder;
+    const folder = knowledge.guideFolder(teamId);
     const team = client.current()?.teams.find(team => team.teamId === teamId)?.teamName;
     return team ? knowledgeGuide({ team, folder: folder ?? '' }) : '';
   };
@@ -1482,11 +1482,24 @@ export async function apply(ctx: Context, config: Config) {
   const closeSocket = await serveControlSocket(controlSocketPath(config.cachePath), routes, message => ctx.logger.warn('%s', message));
   ctx.effect(() => () => { void closeSocket(); });
   if (config.tokenFile) {
+    let observed = 0;
     const watcher = watchTokenFile(config.tokenFile, async (token) => {
+      const revision = ++observed;
       pendingInstalls.clear();
-      await client.useToken(token);
+      const change = client.useToken(token,config.tokenFile);
+      // Invalidate existing bridge grants immediately, even if an older sync is still in progress.
+      reconcileAccess();
+      await change;
+      if (revision !== observed) return;
       await overlay.apply(client.current());
-      if (token && config.autoSync !== false) await configSync.sync().catch(() => { /* status retains the failure */ });
+      if (token) {
+        // A rotation must verify its team even when periodic background synchronization is off.
+        // An already-running flight can only establish the old credential's scope.
+        if (configSync.status().syncing) await configSync.sync().catch(() => {});
+        if (revision !== observed) return;
+        await configSync.sync().catch(() => { /* the new credential has no workspace grant on failure */ });
+      }
+      reconcileAccess();
     }, error => ctx.logger.warn('Could not read the Teamwork token file: %s', error.message));
     ctx.effect(() => () => watcher.stop());
     await watcher.ready;

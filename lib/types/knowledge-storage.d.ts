@@ -5,9 +5,13 @@ export declare function localKnowledgeFile(root: string, path: string, create?: 
 export declare function readableKnowledgeFile(root: string, path: string): string | undefined;
 export declare function pruneKnowledgeRoot(root: string): Promise<void>;
 export declare function hasHeldKnowledge(state: string): Promise<boolean>;
-/** Sequester known files outside the served directory, keeping personal siblings and unknown directories intact. */
-export declare function holdKnowledge(root: string, state: string, paths: Iterable<string>): Promise<void>;
+export declare function ownedKnowledgeFile(root: string, path: string, proof: string): Promise<boolean>;
+export declare function holdKnowledge(root: string, state: string, paths: Iterable<string>, isOwned: (path: string, repeated: boolean) => Promise<boolean>): Promise<void>;
 export declare function clearHeldKnowledge(state: string): Promise<void>;
+/** Without a trustworthy index none of the leaves can be identified as ours. Move the whole tree without traversing it. */
+export declare function recoverKnowledgeTree(root: string, state: string, invalidIndex: boolean): Promise<string | undefined>;
+/** A new panel session can still tell the owner where recovery copies went after an offline clear. */
+export declare function previousKnowledgeRecovery(root: string): Promise<string | undefined>;
 /** A durable record precedes each temporary. A hard link retains the exact installed file identity until commit. */
 export declare class KnowledgeWrites {
     private root;
@@ -15,6 +19,7 @@ export declare class KnowledgeWrites {
     constructor(root: string, state: string);
     stage(path: string): Promise<string>;
     place(data: string, path: string): Promise<void>;
+    placed(): Promise<Record<string, string>>;
     records(): Promise<string[]>;
     finish(rollback: boolean, committed?: readonly string[]): Promise<void>;
 }

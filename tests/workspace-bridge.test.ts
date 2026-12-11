@@ -32,17 +32,24 @@ describe('local workspace grants', () => {
     const img = {kind:'image', attachmentId:'sha256:img', name:'', bytes:1, width:1,height:1,mediaType:'image/png'};
     const {kind, ...ref}=file, {kind:imageKind,name:_name,...imageRef}=img;
     const reads: string[]=[];
+    const extra: {type:string;attachment:Record<string,unknown>}[]=[];
     const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=> 'http://localhost:3080/?token=test',
-      sessionEvents: id=> id==='s-a' ? [{type:'user/message',data:{content:[{type:kind,attachment:ref},{type:imageKind,attachment:imageRef}]}}] : [],
+      sessionHistory:()=>({observeSession:async (id,opts)=>{expect(opts.projectionMode).toBe('none');return {header:{id},events:id==='s-a'?[{type:'user/message',data:{source:{kind:'user'},content:[{type:kind,attachment:ref},{type:imageKind,attachment:{...imageRef,originalDimensions:undefined,extension:'host-only'}},...extra]}}]:[],[Symbol.dispose]() {}};}}),
       session:{fileRoot:async()=>'/a', selectPermission:async()=>({}), accepted:()=>false, configuration:async()=>({}), selectModel:async()=>({}), check:async()=>{}},
-      attachments:{readFileStream:async function*(r){reads.push(r.attachmentId);yield new Uint8Array([65]);},readImage:async r=>{reads.push(r.attachmentId);return {ref:r,data:new Uint8Array([42])};}},
+      attachments:{readFileStream:async function*(r){reads.push(r.attachmentId);yield new Uint8Array([65]);},readImage:async r=>{reads.push(r.attachmentId);expect(r.width).toBe(1);expect(r.bytes).toBe(1);expect(r).not.toHaveProperty('extension');return {ref:r,data:new Uint8Array([42])};}},
       request:async url=>String(url).includes('/connect?')?new Response(null,{headers:{'set-cookie':'dsh=test'}}):Response.json({result:{ok:true,value:{}}})});
     const read=(sessionId:string,attachment:unknown)=>bridge.answer('p','read','teamwork/readAttachment',call({sessionId,attachment,offset:0}));
     expect((await read('s-a',file)).body).toMatchObject({result:{ok:true,value:{data:'QQ=='}}});
     expect((await read('s-b',file)).status).toBe(403);
     expect((await read('s-a',{...file,attachmentId:'other'})).body).toMatchObject({result:{ok:false}});
-    expect((await read('s-a',{...file,name:'different'})).body).toMatchObject({result:{ok:false}});
-    expect((await read('s-a',img)).body).toMatchObject({result:{ok:true,value:{data:'Kg=='}}});
+    expect((await read('s-a',{...file,name:'different'})).body).toMatchObject({result:{ok:true}});
+    expect((await read('s-a',{kind:file.kind,attachmentId:file.attachmentId,bytes:file.bytes})).body).toMatchObject({result:{ok:true}});
+    expect((await read('s-a',{...file,bytes:10})).body).toMatchObject({result:{ok:false}});
+    expect((await read('s-a',{...img,mediaType:'image/jpeg'})).body).toMatchObject({result:{ok:false}});
+    expect((await read('s-a',{...img,width:4})).body).toMatchObject({result:{ok:true,value:{data:'Kg=='}}});
+    extra.push({type:kind,attachment:{...ref,name:'another-stored-name.txt'}});
+    expect((await read('s-a',file)).body).toMatchObject({result:{ok:false}});
+    expect((await read('s-a',{...file,name:'another-stored-name.txt'})).body).toMatchObject({result:{ok:false}});
     expect(reads).toEqual([file.attachmentId,img.attachmentId]);
   });
   it('never dispatches an ID-only run under a workspace grant, even with a claimed revision or allowed target', async () => {
