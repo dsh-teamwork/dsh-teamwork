@@ -2,7 +2,7 @@ import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork','agents','agentPresets','commands'];
+export const inject = ['dshTeamwork','agents','agentPresets','commands','connection','webServer'];
 export function apply(ctx) {
   const timer = setTimeout(async()=>{
     try {
@@ -16,7 +16,7 @@ export function apply(ctx) {
       const create=async(key,preset)=>{ const sessionId=`${key}-${process.pid}`; await ctx.agents.create({sessionId,meta:{cwd:process.env.DSH_TEAMWORK_TEST_CWD,agentPreset:preset},setup:child=>ctx.agentPresets.mount(child,preset)}); return ctx.agents.get(sessionId); };
       let agent=ctx.agents.get(id);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
-      let info=await execute('/teamwork info');assert.equal(info.result.kind,'error','stale generation cannot use team resources');
+      let info=await execute('/teamwork info');assert.equal(info.result.kind,'success');assert.match(info.result.text,/Version v2 is available/);
       assert.equal((await execute('/teamwork use review')).result.kind,'success','explicit selection may upgrade a blank session');
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,2);
       agent.session.append('turn/start',{turn:1});
@@ -52,6 +52,7 @@ export function apply(ctx) {
       await syncTeams(ctx,[snapshot,beta]);
       const betaPreset='team:second-team:beta-review';
 
+      const web=await panelClient(ctx); const native=await web('native-web',{enabled:true}); assert.notEqual(native.status,200,'full native web cannot be opened while workspace restrictions apply');
       const betaAgent=await create('beta',betaPreset), personal=await create('personal',ctx.agentPresets.config.default);
       const use=async(a,key)=>(await ctx.commands.execute(a,`/teamwork use ${key}`,[],new AbortController().signal)).result.kind;
       assert.equal(await use(personal,'m1'),'error'); assert.equal(await use(agent,'beta-model'),'error'); assert.equal(await use(betaAgent,'m1'),'error'); assert.equal(await use(betaAgent,'beta-model'),'success');
@@ -59,7 +60,7 @@ export function apply(ctx) {
       const editResponse=await edit(); assert.equal(editResponse.status,200); assert.equal((await editResponse.json()).status,200);
       const disabled=await panel('set-access',{teamId:'host-smoke',enabled:false});assert.equal(disabled.status,200);
       assert.equal(await use(agent,'m1'),'error','old team session cannot reuse a disabled model'); assert.equal((await edit()).status,400,'person panel also obeys team switch'); assert.equal(await use(betaAgent,'beta-model'),'success');
-      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','obsolete preset requests rejected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
+      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','updated version shown to an existing session','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections denied','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command']});
     } catch(error) {await reportResult({passed:false,error:String(error),stack:error.stack});}
   },3000);
   ctx.effect(()=>()=>clearTimeout(timer));

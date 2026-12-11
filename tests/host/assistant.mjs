@@ -357,8 +357,8 @@ export function apply(ctx) {
             'Teamwork-installed plugins are not shared back',
             'DSH built-in and team presets are excluded from local presets',
             'local share requires a signed-in team',
-            'native preset draft outside a team session',
-            'ordinary session publication approval and immediate sync',
+            'personal session may not prepare a team preset',
+            'team preset publication approval and immediate sync',
             'publication survives sync failure without an availability claim',
           ],
         });

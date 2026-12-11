@@ -42,7 +42,7 @@ async function automationTasks(ctx) {
   assert.equal((await call('session/create', {cwd:process.env.DSH_TEAMWORK_TEST_CWD})).status,403);
   assert.equal((await call('session/state',{sessionId:'plain-'+process.pid})).status,403);
   const panel=await panelClient(ctx);
-  const {directories,teamDirectories}=value(await call('teamwork/configuration'));
+  const {directories,teamDirectories}=value(await call('teamwork/configuration',{}));
   const own=teamDirectories['host-smoke']; assert.ok(own && directories.includes(own),'cloud platform account gets its own team workspace');
   const {sessionId}=value(await call('session/create',{cwd:own}));
   const created = value(await call('schedule/create', { title: 'Host check', prompt: 'Report the build.', timing: { kind: 'at', at: new Date(Date.now() + 3600_000).toISOString() }, target: { kind: 'session', sessionId } }));
