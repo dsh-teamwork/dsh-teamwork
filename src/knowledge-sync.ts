@@ -17,7 +17,7 @@ import { chmod, link, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeF
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { attachmentDigest, KnowledgeError, MAX_ATTACHMENT, type KnowledgeManifest, type TeamworkClient } from './client.js';
-import { acknowledgeKnowledgeRecovery, currentKnowledgeRecovery, previousKnowledgeRecovery, ownedKnowledgeFile, recoverKnowledgeTree, beginKnowledgeTransfer, cancelKnowledgeTransfer, clearHeldKnowledge, holdKnowledge, hasHeldKnowledge, readableKnowledgeFile, KnowledgeWrites, localKnowledgeFile, pruneKnowledgeRoot, safeKnowledgePath, serializeKnowledge } from './knowledge-storage.js';
+import { heldKnowledgeFiles, acknowledgeKnowledgeRecovery, currentKnowledgeRecovery, previousKnowledgeRecovery, ownedKnowledgeFile, recoverKnowledgeTree, beginKnowledgeTransfer, cancelKnowledgeTransfer, clearHeldKnowledge, holdKnowledge, hasHeldKnowledge, readableKnowledgeFile, KnowledgeWrites, localKnowledgeFile, pruneKnowledgeRoot, safeKnowledgePath, serializeKnowledge } from './knowledge-storage.js';
 import type { KnowledgeHit, KnowledgeStatus } from './panel.js';
 
 /** One attachment on disk: the digest of the bytes it holds, and its path in the copy (`/`-separated). */
@@ -43,6 +43,9 @@ const stateSchema = z.object({ documents: z.record(z.string(), z.object({
   lastSuccess: z.string().optional(),
   committedWrites: z.array(z.string()).optional(),
   ownership: z.record(z.string(), z.string()).optional(),
+  // Only a validated login/host identity may claim the copy. Pre-identity indexes are re-authorized online.
+  owner: z.string().min(1).optional(),
+  quarantined: z.boolean().optional(),
 });
 type Stored = z.infer<typeof stateSchema>;
 
@@ -162,7 +165,7 @@ export function knowledgePlan(state: KnowledgeState, wanted: Map<string, Knowled
   const keep: [string, KnowledgeEntry][] = [], move: { id: string; from: string; to: KnowledgeEntry }[] = [], fetch: [string, KnowledgeEntry][] = [];
   const files = { keep: [] as KnowledgeAttachmentItem[], move: [] as { item: KnowledgeAttachmentItem; from: string }[], fetch: [] as KnowledgeAttachmentItem[] };
   for (const [id, entry] of wanted) {
-    const had = state[id];
+    const had = state[id]?.teamId===entry.teamId ? state[id] : undefined;
     // A new review date rewrites the header, which is part of the file, so the text is fetched again.
     if (!had || had.version !== entry.version || had.reviewBy !== entry.reviewBy || !present.has(had.path)) fetch.push([id, entry]);
     else if (had.path === entry.path) keep.push([id, entry]);
@@ -250,13 +253,15 @@ export class KnowledgeSync {
   private excluded = new Set<string>();
   private lastSuccess?: string;
   private lastError?: string;
-  /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
+  /** The revision only indicates that another operation may have changed the on-disk index. */
+  private owner?:string;
   private revision = -1;
   private flight?: Promise<void>;
   private repeat = false;
   private held = false;
   private ownership:Record<string,string>={};
   private downloading?: AbortController;
+  private flightStillGranted?:()=>boolean;
   private enqueue<T>(run: () => Promise<T>): Promise<T> {
     return serializeKnowledge(this.client.knowledgeStatePath,run);
   }
@@ -268,30 +273,42 @@ export class KnowledgeSync {
   get root() { return this.client.knowledgePath; }
   /** Reads what the last run left on disk, for the account restored with it. */
   async restore() {
-    await this.enqueue(async () => { const stored=await this.readState(true); await this.writes().finish(true,stored.committedWrites); this.load(stored); await previousKnowledgeRecovery(this.root); this.held = await hasHeldKnowledge(this.client.knowledgeStatePath); });
+    await this.enqueue(async () => { const stored=await this.readState(true); await this.writes().finish(true,stored.committedWrites); this.load(stored); await previousKnowledgeRecovery(this.root); this.held = stored.quarantined===true || (!stored.owner && await hasHeldKnowledge(this.client.knowledgeStatePath)); });
     this.revision = this.client.sessionRevision();
     await this.restrictAccess();
   }
   private load(stored: Stored) {
-    this.ownership=stored.ownership??{};
+    this.owner=stored.owner;this.held=stored.quarantined===true;this.ownership=stored.ownership??{};
     this.state = stored.documents; this.spaces = stored.spaces; this.excluded = new Set(stored.excluded);
     this.lastSuccess = stored.lastSuccess; this.lastError = undefined;
   }
-  /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
-  private ours() { return this.revision === this.client.sessionRevision(); }
+  /** Local-access installations authorize the identity, not the incidental lifetime of a credential. */
+  private ours() {
+    return this.client.localAccess ? !!this.owner && this.owner===this.client.knowledgeOwner()
+      : this.revision===this.client.sessionRevision();
+  }
   private writes() { return new KnowledgeWrites(this.root, this.client.knowledgeStatePath); }
   private current() { return !this.held && this.ours() ? this.state : {}; }
   /** Stop in-flight downloads before waiting for earlier writes. Revocation never needs the platform. */
   restrictAccess(): Promise<void> {
     if (!this.client.localAccess || this.client.teamVerificationPending()) return Promise.resolve();
-    this.downloading?.abort();
+    if(!this.flightStillGranted?.())this.downloading?.abort();
     return this.enqueue(()=>this.reconcileKnowledgeAccess());
   }
   private async reconcileKnowledgeAccess(){
     if(!this.client.localAccess || this.client.teamVerificationPending())return;
-    const revised=!this.ours();
-    if(revised){this.load(await this.readState());this.revision=this.client.sessionRevision();}
-    const snapshot=this.client.current(), enabled=new Set(snapshot?.teams.map(t=>t.teamId));
+    const revision=this.client.sessionRevision();
+    if(this.revision!==revision){this.load(await this.readState());this.revision=revision;}
+    const snapshot=this.client.current();
+    // Until ownership is verified, another account's team IDs (including an empty list) cannot revoke these files.
+    if(!snapshot || !this.ours() || this.held){
+      const newlyHeld=!this.held;
+      this.held=true;
+      if(newlyHeld && pathsOf(this.state).size)await this.writeState(this.state);
+      await holdKnowledge(this.root,this.client.knowledgeStatePath,pathsOf(this.state),knowledgeOwnership(this.root,this.state,this.ownership));
+      return;
+    }
+    const enabled=new Set(snapshot.teams.map(t=>t.teamId));
     if(snapshot){
       const kept=Object.fromEntries(Object.entries(this.state).filter(([,doc])=>enabled.has(doc.teamId)));
       const spaces=this.spaces.filter(space=>enabled.has(space.teamId));
@@ -300,10 +317,6 @@ export class KnowledgeSync {
         for(const path of pathsOf(this.state))if(!retained.has(path)&&await isOwned(path,false))removed.add(path);
         await sweepKnowledge(this.root,removed);this.spaces=spaces;await this.writeState(kept);this.state=kept;
       }
-    }
-    // An overlapping team ID after an account switch does not prove this account can read its documents.
-    if(!snapshot || this.held || revised){this.held=true;
-      await holdKnowledge(this.root,this.client.knowledgeStatePath,pathsOf(this.state),knowledgeOwnership(this.root,this.state,this.ownership));
     }
   }
   acknowledgeRecovery(id:string):Promise<void>{return this.enqueue(async()=>{
@@ -428,7 +441,7 @@ export class KnowledgeSync {
     const path = this.client.knowledgeStatePath, temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
     const stamps=this.ownership;
     const ownership=Object.fromEntries([...pathsOf(documents)].filter(path=>stamps[path]).map(path=>[path,stamps[path]!]));
-    const stored: Stored = { documents, ownership, spaces: this.spaces, excluded: [...this.excluded], lastSuccess: this.lastSuccess };
+    const stored: Stored = { documents, owner:this.owner, quarantined:this.held || undefined, ownership, spaces: this.spaces, excluded: [...this.excluded], lastSuccess: this.lastSuccess };
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     try { await writeFile(temporary, JSON.stringify(stored), { mode: 0o600 }); await rename(temporary, path); this.ownership=ownership; }
     finally { await rm(temporary, { force: true }); }
@@ -441,7 +454,7 @@ export class KnowledgeSync {
         const downloading = this.downloading = new AbortController();
         const release = beginKnowledgeTransfer(this.client.knowledgeStatePath,downloading);
         try { await this.run(signal ? AbortSignal.any([downloading.signal, signal]) : downloading.signal); }
-        finally { release(); this.downloading = undefined; }
+        finally { release(); this.downloading = undefined;this.flightStillGranted=undefined; }
       }); } while (this.repeat);
     })().finally(() => { this.flight = undefined; });
     return this.flight;
@@ -451,31 +464,24 @@ export class KnowledgeSync {
   private async run(signal?: AbortSignal) {
     if (!this.client.authenticated()) return;
     const revision = this.client.sessionRevision();
-    const changed = () => this.client.sessionRevision() !== revision;
+    const local=!!this.client.localAccess, owner=local ? this.client.knowledgeOwner() : undefined;
+    // No operation is granted while verifying; an existing flight can wait for the same verified identity.
+    const changed = () => local ? !this.client.teamVerificationPending() && this.client.knowledgeOwner()!==owner : this.client.sessionRevision()!==revision;
     const scope=()=>this.client.localAccess ? JSON.stringify(this.client.current()?.teams.map(t=>t.teamId).sort()) : '';
     const initialScope=scope();
     const assertGrant=()=>{
       signal?.throwIfAborted();
       if(changed()||!this.client.authenticated()||this.client.teamVerificationPending()||scope()!==initialScope)throw new SyncFailure('the knowledge access changed during the sync');
     };
+    this.flightStillGranted=()=>!changed() && scope()===initialScope && this.client.authenticated();
     const verified=async()=>{
-      if(this.client.teamVerificationPending()) {
-        signal?.throwIfAborted();
-        const decision=this.client.awaitTeamVerification();
-        let abort: (()=>void)|undefined;
-        try {
-          const same=signal ? await Promise.race([decision,new Promise<never>((_,reject)=>{
-            abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});
-          })]) : await decision;
-          if(!same)throw new SyncFailure('the account changed during the sync');
-        } finally {if(abort)signal?.removeEventListener('abort',abort);}
-      }
+      if(this.client.teamVerificationPending() && !await this.client.awaitTeamVerification(signal))throw new SyncFailure('the account changed during the sync');
       assertGrant();
     };
     let committed=false;
-    if (this.revision !== revision) { if(this.client.localAccess)await this.reconcileKnowledgeAccess(); else { this.load(await this.readState()); this.revision = revision; } }
+    if (this.revision !== revision || (local && owner!==this.owner)) { if(this.client.localAccess)await this.reconcileKnowledgeAccess(); else { this.load(await this.readState()); this.revision = revision; } }
     try {
-      if (this.client.localAccess && !this.client.current()) return;
+      if (local && (!owner || !this.client.current())) return;
       await this.writes().finish(true,(await this.readState()).committedWrites);
       const raw = this.client.localAccess && !this.client.current()?.teams.length ? { teams: [] } : await this.client.knowledgeManifest(signal);
       await verified();
@@ -483,11 +489,16 @@ export class KnowledgeSync {
       if (changed()) throw new SyncFailure('the account changed during the sync');
       const paths = knowledgePaths(manifest);
       const spaces = manifest.teams.flatMap(team => team.spaces.map(space => ({ teamId: team.teamId, id: space.id, name: space.name, documents: space.documents.length, path: paths.spaces.get(space.id)! })));
-      const priorState = this.held ? {} : this.state;
-      const wanted = knowledgeLayout(withoutSpaces(manifest, this.excluded));
+      const sameOwner=!local || this.owner===owner;
+      // A still-bound account with a quarantined copy can avoid downloading unchanged bytes. This is only
+      // evaluated after receiving its current manifest: knowledgePlan checks document IDs/versions and attachment digests.
+      const archived=this.held && sameOwner ? await heldKnowledgeFiles(this.client.knowledgeStatePath,this.ownership) : new Map<string,string>();
+      const priorState:KnowledgeState = !sameOwner ? {} : this.held ? Object.fromEntries(Object.entries(this.state).filter(([,entry])=>archived.has(entry.path))) : this.state;
+      const excluded=sameOwner ? this.excluded : new Set<string>();
+      const wanted = knowledgeLayout(withoutSpaces(manifest, excluded));
       const before = await walk(this.root);
 
-      const owned = pathsOf(priorState);
+      const owned = this.held ? new Set<string>() : pathsOf(priorState);
       // Never replace an untracked file (or traverse a file/symlink in a parent segment).
       const occupied = new Set([...before.files].map(path => path.toLowerCase()));
       const untracked = new Set([...before.files].filter(path => !owned.has(path)).map(path => path.toLowerCase()));
@@ -496,7 +507,7 @@ export class KnowledgeSync {
         if (untracked.has(path.toLowerCase())) throw new SyncFailure('a local file already occupies a knowledge path');
         while (parts.pop() && parts.length) if (occupied.has(parts.join('/'))) throw new SyncFailure('a local file blocks a knowledge folder');
       }
-      const plan = knowledgePlan(priorState, wanted, before.files);
+      const plan = knowledgePlan(priorState, wanted, this.held ? new Set(archived.keys()) : before.files);
       // Documents first, then each one's attachments as they land; a document whose text is not on disk keeps none.
       const next: KnowledgeState = Object.fromEntries(plan.keep.map(([id, entry]) => [id, { ...entry, attachments: {} }]));
       const landed = new Map<string, Record<string, KnowledgeFile>>();
@@ -509,10 +520,14 @@ export class KnowledgeSync {
       await mkdir(this.root, { recursive: true, mode: 0o700 });
       // Moves go through a name of their own first, so two files can swap paths.
       const staged=new Map<string,string>();
+      if(this.held){
+        for(const [id,entry] of plan.keep)plan.move.push({id,from:entry.path,to:entry});
+        for(const item of plan.files.keep)plan.files.move.push({from:item.file.path,item});
+      }
       for (const { from, ...move } of [...plan.move.map(({ id, from, to }) => ({ from, to: to.path, done: () => { next[id] = { ...to, attachments: {} }; } })),
         ...plan.files.move.map(({ item, from }) => ({ from, to: item.file.path, done: () => land(item, item.file) }))]) {
         const temporary = await this.writes().stage(move.to);
-        await link(join(this.root,...from.split('/')),temporary);
+        await link(archived.get(from) ?? join(this.root,...from.split('/')),temporary);
         staged.set(move.to,temporary);move.done();
       }
       const wantedPaths = new Set([...wanted.values()].flatMap(entry => [entry.path, ...Object.values(entry.attachments).map(file => file.path)]));
@@ -553,10 +568,11 @@ export class KnowledgeSync {
             // What it had stays where it was, unless something else now goes there.
             if (job.kind === 'document') {
               const had = priorState[job.id];
-              if (had && before.files.has(had.path) && (had.path === job.entry.path || !wantedPaths.has(had.path))) next[job.id] = { ...had, attachments: {} };
+              if (!this.held && had?.teamId===job.entry.teamId && before.files.has(had.path) && (had.path === job.entry.path || !wantedPaths.has(had.path))) next[job.id] = { ...had, attachments: {} };
             } else {
-              const was = priorState[job.item.id]?.attachments[job.item.name];
-              if (was && before.files.has(was.path) && (was.path === job.item.file.path || !wantedPaths.has(was.path))) land(job.item, was);
+              const had=priorState[job.item.id];
+              const was=had?.teamId===job.item.teamId ? had.attachments[job.item.name] : undefined;
+              if (!this.held && was && before.files.has(was.path) && (was.path === job.item.file.path || !wantedPaths.has(was.path))) land(job.item, was);
             }
           }
         }
@@ -576,15 +592,15 @@ export class KnowledgeSync {
       for(const path of owned)if(!keep.has(path)&&await actualOwner(path,false))changes.push(await writes.prepare(path,undefined,true));
       const stamps={...this.ownership};for(const change of changes)if(change.proof)stamps[change.path]=change.proof;
       const ownership=Object.fromEntries([...keep].filter(path=>stamps[path]).map(path=>[path,stamps[path]!]));
-      const lastSuccess=failed?this.lastSuccess:new Date().toISOString(), index=this.client.knowledgeStatePath;
-      const record:Stored={documents:state,spaces,ownership,lastSuccess,excluded:[...this.excluded],committedWrites:await writes.records()};
+      const lastSuccess=failed?(sameOwner?this.lastSuccess:undefined):new Date().toISOString(), index=this.client.knowledgeStatePath;
+      const record:Stored={documents:state,owner,spaces,ownership,lastSuccess,excluded:[...excluded],committedWrites:await writes.records()};
       const temporary=index+'.'+randomBytes(8).toString('hex')+'.tmp';
       try{
         await mkdir(dirname(index),{recursive:true,mode:0o700});await writeFile(temporary,JSON.stringify(record),{flag:'wx',mode:0o600});
         await verified();
         // No async boundary between the final grant check, visible file operations and the index commit.
         assertGrant();for(const c of changes)c.apply();renameSync(temporary,index);
-        committed=true;this.state=state;this.spaces=spaces;this.lastSuccess=lastSuccess;this.ownership=ownership;this.held=false;
+        committed=true;this.owner=owner;this.revision=this.client.sessionRevision();this.excluded=excluded;this.state=state;this.spaces=spaces;this.lastSuccess=lastSuccess;this.ownership=ownership;this.held=false;
       }finally{await rm(temporary,{force:true});}
       await writes.finish(false);
       // At this point the index no longer names these paths. Only prune empty parents, never newly arrived files.

@@ -738,7 +738,7 @@ export declare class TeamworkClient {
     }>;
     private syncOnce;
     /** The cached configuration, and the sign-in kept for this server, as the last run left them. */
-    restore(): Promise<{
+    restore(computerOnly?: boolean): Promise<{
         teams: {
             teamId: string;
             teamName: string;
@@ -1038,11 +1038,17 @@ export declare class TeamworkClient {
     private provided;
     private computerScope?;
     private tokenChanges;
+    private liveComputer?;
+    private computerLifetime;
+    computerVerificationSignal(): AbortSignal;
+    stopComputerVerification(): void;
+    /** Only account-bound member caches or a live singleton computer snapshot can claim a knowledge copy. */
+    knowledgeOwner(): string | undefined;
     private supervisorGeneration;
     private appliedGeneration;
     private verification?;
     teamVerificationPending(): boolean;
-    awaitTeamVerification(): Promise<boolean>;
+    awaitTeamVerification(signal?: AbortSignal): Promise<boolean>;
     private finishVerification;
     /**
      * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).

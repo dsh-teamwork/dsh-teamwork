@@ -49,6 +49,18 @@ export async function holdKnowledge(root:string,state:string,paths:Iterable<stri
     await rename(from,repeated ? `${slot}.${randomUUID()}` : slot); await prune(root,path);
   }
 }
+/** A verified manifest may reuse an archived file only if the saved index identifies these exact bytes/inode.
+ * A quarantine path or a matching document header by itself is not proof of account or file ownership. */
+export async function heldKnowledgeFiles(state:string, stamps:Record<string,string>):Promise<Map<string,string>> {
+  const held=holding(state), files=new Map<string,string>(); if(!await directory(held))return files;
+  const expected=new Map(Object.entries(stamps).map(([path,proof])=>[key(path),{path,proof}]));
+  for(const name of await readdir(held)){
+    const entry=expected.get(name.split('.')[0]!); if(!entry)continue;
+    const at=join(held,name), s=await info(at);
+    if(s?.isFile() && stamp(s)===entry.proof)files.set(entry.path,at);
+  }
+  return files;
+}
 export async function clearHeldKnowledge(state:string){const held=holding(state);if(!await directory(held))return;
   for(const name of await readdir(held))if(/^[a-f0-9]{64}(?:\.[a-f0-9-]{36})?$/.test(name))await removeFile(join(held,name));
   await rmdir(held).catch(()=>{});

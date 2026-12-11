@@ -28,6 +28,10 @@ export declare class ConfigSync {
         configCount: number;
     };
     sync(): Promise<void>;
+    private cancelComputerRetry?;
+    /** The supervisor can rotate while an old ConfigSync is waiting on knowledge. Verify independently,
+     * and recheck transient failures even on computers with scheduled sync turned off. */
+    verifyComputer(settled: () => void | Promise<void>): Promise<void>;
     start(): void;
     stop(): Promise<void>;
 }

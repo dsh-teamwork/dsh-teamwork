@@ -219,15 +219,15 @@ export class Bridge {
    * One unary call under `pairingId`, through the allow-list, and its answer: what the relay's `result` carries, and
    * what a cloud computer's server reads from `POST /api/teamwork/bridge` (`bridgeRoute`).
    */
-  async answer(pairingId: string, id: string, method: string, body: unknown): Promise<{ status: number; body: unknown }> {
+  async answer(pairingId: string, id: string, method: string, body: unknown, signal?:AbortSignal): Promise<{ status: number; body: unknown }> {
     const frame = { pairingId, id, method, body };
     let output!: (status: number, body: unknown) => void;
     const answered = new Promise<{ status: number; body: unknown }>((resolve) => { output = (status, body) => resolve({ status, body }); });
-    void this.run(frame, output);
+    void this.run(frame, output, signal);
     return answered;
   }
 
-  private async run(frame: { pairingId: string; id: string; method: string; body: unknown }, output: (status: number, body: unknown) => void) {
+  private async run(frame: { pairingId: string; id: string; method: string; body: unknown }, output: (status: number, body: unknown) => void, signal?:AbortSignal) {
     const candidate = (frame.body as { args?: { request?: unknown } } | null)?.args?.request;
     const identity = frame.method === 'session/prompt' ? z.object({ sessionId: z.string().min(1).max(256), requestId: z.string().min(1).max(256) }).safeParse(candidate) : null;
     const key = identity?.success ? JSON.stringify([frame.pairingId, identity.data.sessionId, identity.data.requestId]) : null;
@@ -243,12 +243,16 @@ export class Bridge {
     const origin = this.origin();
     if (!origin) return answer(503, { error: 'no_web_server' });
     const link = this.link(frame.pairingId);
-    const send = async (method: string, body: unknown) => (this.options.request ?? fetch)(`${origin}/api/${method}`, {
+    const send = async (method: string, body: unknown) => {
+      const cookie = await this.cookie(link, origin);
+      signal?.throwIfAborted();
+      if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
+      return (this.options.request ?? fetch)(`${origin}/api/${method}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: await this.cookie(link, origin) },
+      headers: { 'content-type': 'application/json', cookie }, signal,
       body: JSON.stringify({ type: 'client-request', rpcId: frame.id, method, payload: body }),
       redirect: 'manual',
-    });
+    });};
     const post = async (method = frame.method, body = frame.body) => {
       let response = await send(method, body);
       // Admission checks and forwarded calls renew a stale identity once.
@@ -697,7 +701,7 @@ export function bridgeRoute(bridge: Bridge): FetchRoute {
     requestBody: 'buffered',
     async fetch(request) {
       const input = routeCallSchema.safeParse(parseJson(await request.text()));
-      const answer = input.success ? await bridge.answer(CLOUD_PAIRING, input.data.id, input.data.method, input.data.body) : { status: 400, body: { error: 'invalid_request' } };
+      const answer = input.success ? await bridge.answer(CLOUD_PAIRING, input.data.id, input.data.method, input.data.body, request.signal) : { status: 400, body: { error: 'invalid_request' } };
       return new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     },
   };

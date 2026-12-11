@@ -2,6 +2,7 @@ import type { LocalAccess } from './local-access.js';
 import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
+import { renameSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { workspaceLocation } from './team-workspaces.js';
@@ -157,10 +158,11 @@ export class TeamworkClient {
           const raw=this.rawCurrent();
           if (!raw || !this.current()?.teams.some(t => t.teamId === id)) throw Error(say('summary.team'));
           const signal=localAccess.signal(raw,id); const inputSignal=init?.signal ?? (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
-          const response = transport(input,{...init,signal:inputSignal ? AbortSignal.any([signal,inputSignal]) : signal});
+          const lifetime = inputSignal ? AbortSignal.any([signal,inputSignal]) : signal;
+          const response = transport(input,{...init,signal:lifetime});
           if (!this.provided) return response;
           const verify = async () => {
-            if (!await this.awaitTeamVerification() || signal.aborted || !this.current()?.teams.some(t=>t.teamId===id)) throw Error(say('summary.team'));
+            if (!await this.awaitTeamVerification(lifetime) || lifetime.aborted || !this.current()?.teams.some(t=>t.teamId===id)) throw Error(say('summary.team'));
           };
           return response.then(async received => {
             try { await verify(); } catch (error) { await received.body?.cancel().catch(()=>{}); throw error; }
@@ -241,7 +243,7 @@ export class TeamworkClient {
     const generation = this.supervisorGeneration;
     const response = await this.request(`${this.endpoint}/api/${path}`, {
       method, headers: { 'Content-Type': 'application/json', Origin: new URL(this.endpoint).origin, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
+      body: body === undefined ? undefined : JSON.stringify(body), signal: path === 'configs' && this.provided ? AbortSignal.any([this.computerLifetime.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
     });
     if (!response.ok) {
       if (path === 'configs' && [401, 403].includes(response.status) && token === this.token && generation === this.supervisorGeneration && generation === this.appliedGeneration) { this.token = undefined; await this.clear(); await this.forgetToken(); }
@@ -348,7 +350,7 @@ export class TeamworkClient {
     let manifest: KnowledgeManifest;
     try { manifest = knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal)); }
     catch (error) { if (!(error instanceof KnowledgeError && error.status===404)) throw error; manifest={teams:[]}; }
-    if (!await this.awaitTeamVerification() || epoch!==this.epoch) throw Error('Knowledge identity changed');
+    if (!await this.awaitTeamVerification(signal) || epoch!==this.epoch) throw Error('Knowledge identity changed');
     return this.localAccess ? {teams:manifest.teams.filter(t=>this.current()?.teams.some(team=>team.teamId===t.teamId))} : manifest;
   }
   /** One document's text at `version`, or at its current version when none is named. */
@@ -641,20 +643,18 @@ export class TeamworkClient {
     if (epoch !== this.epoch) throw new Error('Session changed during operation');
     return data;
   }
-  sync() { return this.enqueue(async () => {
-    const generation = this.supervisorGeneration;
-    try { return await this.syncOnce(generation); }
-    catch (error) {
-      if (this.appliedGeneration === generation && this.supervisorGeneration === generation && this.verification) {
-        this.finishVerification(false); this.snapshot = undefined; this.identity = undefined;
-      }
-      throw error;
-    }
-  }); }
+  // Transport failures do not establish a change of identity. Keep the old principal sealed until
+  // the platform identifies the new computer credential or explicitly rejects it with 401/403.
+  sync() { return this.enqueue(() => this.syncOnce(this.supervisorGeneration)); }
   private async syncOnce(generation: number) {
     if (!this.token) throw new Error('Sign in first');
     const epoch = this.epoch;
+    const currentGeneration=()=>{
+      if(epoch!==this.epoch) throw Error('Session changed during synchronization');
+      if(generation!==this.supervisorGeneration || generation!==this.appliedGeneration || (this.provided && this.computerLifetime.signal.aborted)) throw Error('Credential changed during synchronization');
+    };
     const response = await this.api('configs');
+    currentGeneration();
     const next = snapshotSchema.parse(response);
     if (epoch !== this.epoch) throw new Error('Session changed during synchronization');
     const ids = allConfigs(next).map(c => c.id); if (new Set(ids).size !== ids.length) throw new Error('Duplicate configuration ID');
@@ -682,17 +682,20 @@ export class TeamworkClient {
     const temporary = `${this.cachePath}.${randomBytes(8).toString('hex')}.tmp`;
     try {
       await writeFile(temporary, JSON.stringify({...next, ...(identity ? {identity} : {})}), { mode: 0o600 });
-      await rename(temporary, this.cachePath);
+      currentGeneration();
+      // The identity check and rename form one commit: no watcher callback can overtake the final replacement.
+      renameSync(temporary, this.cachePath);
     } finally { await rm(temporary, { force: true }); }
-    if (epoch !== this.epoch || generation !== this.supervisorGeneration || generation !== this.appliedGeneration) throw Error('Credential changed during synchronization');
+    currentGeneration();
     const old = this.verification;
     this.identity = identity; this.snapshot = next;
+    this.liveComputer = this.provided && this.provided === this.token ? next : undefined;
     if (old) this.finishVerification(old.owner !== undefined && old.owner === identity?.account && next.teams.length === 1 && old.team === next.teams[0]!.teamId);
     return this.current()!;
   }
   /** The cached configuration, and the sign-in kept for this server, as the last run left them. */
-  async restore() {
-    if (!this.token) {
+  async restore(computerOnly = false) {
+    if (!this.token && !computerOnly) {
       try {
         const kept = z.object({ server: z.string(), token: z.string().min(1) }).parse(JSON.parse(await readFile(this.tokenPath, 'utf8')));
         if (kept.server === this.server && !this.token) { this.epoch++; this.token = kept.token; }
@@ -780,26 +783,47 @@ export class TeamworkClient {
   }
   /** The profile with its picture as an address the panel can load from anywhere (`accountImage`). */
   private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
-  rawCurrent() { return this.localAccess && (this.teamVerificationPending() || this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
+  rawCurrent() { return this.localAccess && (this.teamVerificationPending() || (this.provided && this.computerLifetime.signal.aborted) || this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
   current() { const raw = this.rawCurrent(); return raw && this.localAccess ? this.localAccess.filter(raw) : raw; }
   /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
   private provided: string | undefined;
   private computerScope?: string;
   private tokenChanges = 0;
+  private liveComputer?: Snapshot;
+  private computerLifetime = new AbortController();
+  computerVerificationSignal() { return this.computerLifetime.signal; }
+  stopComputerVerification() { this.computerLifetime.abort(); this.finishVerification(false); this.liveComputer=undefined; }
+  /** Only account-bound member caches or a live singleton computer snapshot can claim a knowledge copy. */
+  knowledgeOwner(): string | undefined {
+    const raw=this.rawCurrent(), id=this.identity;
+    if(!raw || !id) return undefined;
+    const member=!this.provided && id.account.startsWith('member:');
+    const team=this.provided && this.liveComputer===raw && id.account===this.computerScope && raw.teams.length===1 ? raw.teams[0]!.teamId : undefined;
+    if(!member && !team) return undefined;
+    return createHash('sha256').update(JSON.stringify([id.server,id.account,team??null])).digest('hex');
+  }
   private supervisorGeneration = 0;
   private appliedGeneration = 0;
-  private verification?: { old: Snapshot; owner?: string; team?: string; promise: Promise<boolean>; resolve: (same: boolean) => void };
+  private verification?: { old?: Snapshot; owner?: string; team?: string; waiters:Set<(same:boolean)=>void> };
   teamVerificationPending() { return !!this.verification; }
-  async awaitTeamVerification(): Promise<boolean> {
-    while (this.verification) if (!await this.verification.promise) return false;
-    return true;
+  async awaitTeamVerification(signal?:AbortSignal): Promise<boolean> {
+    while (this.verification && !signal?.aborted) {
+      const gate=this.verification;
+      const same=await new Promise<boolean>(resolve=>{
+        const abort=()=>done(false);
+        const done=(result:boolean)=>{ gate.waiters.delete(done); signal?.removeEventListener('abort',abort); resolve(result); };
+        gate.waiters.add(done); signal?.addEventListener('abort',abort,{once:true});
+      });
+      if(!same) return false;
+    }
+    return !signal?.aborted;
   }
   private finishVerification(same: boolean) {
     const state = this.verification;
     if (!state) return;
     this.verification=undefined;
-    if (!same) { this.localAccess?.invalidate(state.old); this.epoch++; }
-    state.resolve(same);
+    if (!same && state.old) { this.localAccess?.invalidate(state.old); this.epoch++; }
+    for(const done of state.waiters) done(same);
   }
   /**
    * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
@@ -812,12 +836,12 @@ export class TeamworkClient {
     const slot = (file: string) => join(workspaceLocation(dirname(file)), basename(file));
     const scope = `computer:${createHash('sha256').update(JSON.stringify([slot(this.cachePath), slot(tokenFile)])).digest('hex')}`;
     if (this.tokenChanges === 0 && token === this.provided && token === this.token && scope === this.computerScope) return Promise.resolve();
+    this.computerLifetime.abort(); this.computerLifetime = new AbortController();
     this.tokenChanges++;
     const generation = ++this.supervisorGeneration;
-    if (this.localAccess && token && this.token && !this.verification && this.snapshot) {
-      let resolve!: (same: boolean) => void;
-      const promise = new Promise<boolean>(done => { resolve=done; });
-      this.verification = {old:this.snapshot,owner:this.identity?.account,team:this.snapshot.teams.length===1?this.snapshot.teams[0]!.teamId:undefined,promise,resolve};
+    if (this.localAccess && token && !this.verification) {
+      const old=this.liveComputer;
+      this.verification = {old,owner:old?this.identity?.account:undefined,team:old?.teams.length===1?old.teams[0]!.teamId:undefined,waiters:new Set()};
     }
     if (!token) this.finishVerification(false);
     return this.enqueue(async () => {
@@ -834,12 +858,12 @@ export class TeamworkClient {
   async clear() {
     this.finishVerification(false); // Release old requests before waiting for knowledge-copy cleanup.
     if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
-    this.snapshot = undefined;
+    this.snapshot = undefined; this.liveComputer=undefined; this.identity=undefined;
     await rm(this.cachePath, { force: true });
     const { clearKnowledgeCopy } = await import('./knowledge-sync.js');
     await clearKnowledgeCopy(this.knowledgePath, this.knowledgeStatePath);
   }
-  logout() { this.finishVerification(false); this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
+  logout() { this.stopComputerVerification(); this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
   /** Forgets the token here and revokes it at the server that issued it, so a copy of it opens nothing either. */
   private async logoutOnce(server: string) {
     const token = this.token;

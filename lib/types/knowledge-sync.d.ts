@@ -93,13 +93,15 @@ export declare class KnowledgeSync {
     private excluded;
     private lastSuccess?;
     private lastError?;
-    /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
+    /** The revision only indicates that another operation may have changed the on-disk index. */
+    private owner?;
     private revision;
     private flight?;
     private repeat;
     private held;
     private ownership;
     private downloading?;
+    private flightStillGranted?;
     private enqueue;
     private allowed;
     constructor(client: TeamworkClient);
@@ -108,7 +110,7 @@ export declare class KnowledgeSync {
     /** Reads what the last run left on disk, for the account restored with it. */
     restore(): Promise<void>;
     private load;
-    /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
+    /** Local-access installations authorize the identity, not the incidental lifetime of a credential. */
     private ours;
     private writes;
     private current;

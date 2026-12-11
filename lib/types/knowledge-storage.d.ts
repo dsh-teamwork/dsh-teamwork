@@ -7,6 +7,9 @@ export declare function pruneKnowledgeRoot(root: string): Promise<void>;
 export declare function hasHeldKnowledge(state: string): Promise<boolean>;
 export declare function ownedKnowledgeFile(root: string, path: string, proof: string): Promise<boolean>;
 export declare function holdKnowledge(root: string, state: string, paths: Iterable<string>, isOwned: (path: string, repeated: boolean) => Promise<boolean>): Promise<void>;
+/** A verified manifest may reuse an archived file only if the saved index identifies these exact bytes/inode.
+ * A quarantine path or a matching document header by itself is not proof of account or file ownership. */
+export declare function heldKnowledgeFiles(state: string, stamps: Record<string, string>): Promise<Map<string, string>>;
 export declare function clearHeldKnowledge(state: string): Promise<void>;
 /** Without a trustworthy index none of the leaves can be identified as ours. Move the whole tree without traversing it. */
 export declare function recoverKnowledgeTree(root: string, state: string, invalidIndex: boolean): Promise<KnowledgeRecovery | undefined>;

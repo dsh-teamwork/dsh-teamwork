@@ -98,7 +98,7 @@ export declare class Bridge {
      * One unary call under `pairingId`, through the allow-list, and its answer: what the relay's `result` carries, and
      * what a cloud computer's server reads from `POST /api/teamwork/bridge` (`bridgeRoute`).
      */
-    answer(pairingId: string, id: string, method: string, body: unknown): Promise<{
+    answer(pairingId: string, id: string, method: string, body: unknown, signal?: AbortSignal): Promise<{
         status: number;
         body: unknown;
     }>;

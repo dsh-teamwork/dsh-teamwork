@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile, mkdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TeamworkClient, type Snapshot } from '../src/client.js';
 import { LocalAccess } from '../src/local-access.js';
+import { ConfigSync } from '../src/config-sync.js';
+import type { TeamOverlay } from '../src/client.js';
 let dir: string, path: string;
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'access-')); path = join(dir, 'cache.json'); });
 afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
@@ -106,7 +108,7 @@ describe('local team access', () => {
     await elsewhere.useToken('machine-one'); await elsewhere.sync();
     expect(access.policy(elsewhere.rawCurrent(),ws)!.allowed.size).toBe(0);
   });
-  it.each(['same','other','401','500'] as const)('holds previously admitted work until a replacement verifies: %s',async outcome=>{
+  it.each(['same','other','401','403'] as const)('holds previously admitted work until a replacement verifies: %s',async outcome=>{
     const access = new LocalAccess(path); let token='t1'; let signal:AbortSignal|undefined;
     let begin!:()=>void, release!:()=>void; const begun=new Promise<void>(r=>{begin=r;}), held=new Promise<void>(r=>{release=r;});
     const request:typeof fetch=async (url,opt)=>{
@@ -125,6 +127,66 @@ describe('local team access', () => {
     if (/^\d/.test(outcome)) await expect(client.sync()).rejects.toThrow(); else await client.sync();
     expect(await verification).toBe(outcome==='same'); expect(await result).toBe(outcome==='same');
     expect(client.sessionRevision()===epoch).toBe(outcome==='same'); expect(signal?.aborted).toBe(outcome!=='same');
+  });
+  it('seals rather than revokes a known computer on transient verification errors and releases only live waiters',async()=>{
+    const access=new LocalAccess(path); let failed=false;
+    const client=new TeamworkClient(server,path,async()=>failed?new Response(null,{status:503}):Response.json({teams:[snap.teams[0]!]}),access);
+    await client.useToken('initial'); await client.sync(); const owner=client.knowledgeOwner(), revision=client.sessionRevision();
+    expect(owner).toMatch(/^[a-f0-9]{64}$/); const signal=access.signal(client.rawCurrent()!,'a');
+    await client.useToken('renewed'); failed=true; await expect(client.sync()).rejects.toThrow('503');
+    expect(client.teamVerificationPending()).toBe(true); expect(client.knowledgeOwner()).toBeUndefined(); expect(signal.aborted).toBe(false);
+    const canceled=new AbortController(), stopped=client.awaitTeamVerification(canceled.signal), live=client.awaitTeamVerification(); canceled.abort(); expect(await stopped).toBe(false);
+    failed=false; await client.sync(); expect(await live).toBe(true); expect(client.sessionRevision()).toBe(revision); expect(client.knowledgeOwner()).toBe(owner);
+  });
+  it('cancels an obsolete network verification without revoking the pending owner of the replacement',async()=>{
+    const access=new LocalAccess(path); let enter!:()=>void;
+    const began=new Promise<void>(done=>{enter=done;});
+    const client=new TeamworkClient(server,path,async(_url,init)=>{
+      if(new Headers(init?.headers).get('authorization')==='Bearer intermediate') {
+        enter(); await new Promise<void>((_resolve,reject)=>init!.signal!.addEventListener('abort',()=>reject(Error('superseded')),{once:true}));
+      }
+      return Response.json({teams:[snap.teams[0]!]});
+    },access);
+    await client.useToken('first'); await client.sync(); const owner=client.knowledgeOwner(),rev=client.sessionRevision();
+    await client.useToken('intermediate'); const waiting=client.awaitTeamVerification(); const old=client.sync().then(()=>false,()=>true);
+    await began; await client.useToken('newest'); expect(await old).toBe(true); expect(client.teamVerificationPending()).toBe(true);
+    await client.sync(); expect(await waiting).toBe(true); expect(client.knowledgeOwner()).toBe(owner); expect(client.sessionRevision()).toBe(rev);
+  });
+  it('retries a 503 on first boot with no cache and no scheduled sync without reporting success', async()=>{
+    vi.useFakeTimers(); const access=new LocalAccess(path); let attempts=0;
+    const client=new TeamworkClient(server,path,async()=>++attempts===1?new Response(null,{status:503}):Response.json({teams:[snap.teams[0]!]}),access);
+    let done!:()=>void; const settled=new Promise<void>(r=>{done=r;}); const overlay={apply:vi.fn(async()=>{})};
+    const job=new ConfigSync(client,overlay as unknown as TeamOverlay,false,10000,()=>{},async()=>{});
+    try {
+      await client.useToken('cold'); await job.verifyComputer(done);
+      expect(job.status().lastSuccess).toBeUndefined(); expect(overlay.apply).not.toHaveBeenCalled(); expect(client.knowledgeOwner()).toBeUndefined();
+      expect(client.teamVerificationPending()).toBe(true); await vi.advanceTimersByTimeAsync(1000); await settled;
+      expect(attempts).toBe(2); expect(client.teamVerificationPending()).toBe(false); expect(job.status().lastSuccess).toBeDefined();
+    } finally { await job.stop(); vi.useRealTimers(); }
+  });
+  it('never writes an obsolete response to the durable cache even if the transport ignores cancellation',async()=>{
+    const access=new LocalAccess(path); let entered!:()=>void,release!:()=>void;
+    const begun=new Promise<void>(r=>{entered=r;}), late=new Promise<void>(r=>{release=r;});
+    const client=new TeamworkClient(server,path,async(_url,init)=>{
+      if(new Headers(init?.headers).get('authorization')==='Bearer old'){entered();await late;return Response.json({teams:[snap.teams[1]!]});}
+      return Response.json({teams:[snap.teams[0]!]});
+    },access);
+    await client.useToken('confirmed');await client.sync();const original=await readFile(path,'utf8');
+    await client.useToken('old');const stale=client.sync().then(()=>false,()=>true);await begun;
+    const changed=client.useToken('new');release();expect(await stale).toBe(true);await changed;
+    expect(await readFile(path,'utf8')).toBe(original);await client.sync();expect(client.current()?.teams[0]?.teamId).toBe('a');
+  });
+  it('requires live supervisor proof before upgrading a credential-bound legacy computer cache',async()=>{
+    const access=new LocalAccess(path); const client=new TeamworkClient(server,path,async()=>Response.json({teams:[snap.teams[0]!]}),access);
+    await client.useToken('secret'); await client.sync(); const initial=client.knowledgeOwner(), old=JSON.parse(await readFile(path,'utf8'));
+    old.identity.account='unverified:'+old.identity.credential; await writeFile(path,JSON.stringify(old));
+    const restart=new TeamworkClient(server,path,async()=>Response.json({teams:[snap.teams[0]!]}),new LocalAccess(path));
+    await restart.useToken('secret'); await restart.restore(true);
+    expect(restart.knowledgeOwner()).toBeUndefined(); const revision=restart.sessionRevision(); await restart.sync();
+    expect(restart.knowledgeOwner()).toBe(initial); expect(restart.sessionRevision()).toBe(revision);
+    const member=setup('alice','alice-token'); await member.login(); const alice=member.client.knowledgeOwner();
+    const retained=setup('alice','alice-token'); await retained.client.restore(); expect(retained.client.knowledgeOwner()).toBe(alice);
+    const computer=setup('alice','alice-token'); await computer.client.restore(true); expect(computer.client.knowledgeOwner()).toBeUndefined();
   });
   it('allows a cache root alias but rejects redirects below that root', async () => {
     const home = join(dir,'actual'), alias = join(dir,'alias'), outside = join(dir,'elsewhere');

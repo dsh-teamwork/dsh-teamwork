@@ -71,7 +71,7 @@ const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
 let teamEndpoint = 'http://localhost:3000', teamServer;
 {
-  let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate;
+  let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate, documentFetches=0;
 
   const publications = [];
   teamServer = createServer(async (req, res) => {
@@ -85,9 +85,9 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
       if (req.method === 'POST') {
         let raw=''; for await (const chunk of req) raw+=chunk;
         const next=JSON.parse(raw); computerToken=next.token; teams=next.teams;
-        let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false};
+        let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false,failOnce:next.failOnce,failed:false};
       } else if (req.method === 'DELETE') { rotation?.release(); rotation=undefined; }
-      json(200,{observed:rotation?.observed??false}); return;
+      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false,documentFetches}); return;
     }
     if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
@@ -95,12 +95,16 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     }
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
     if (req.headers.authorization !== (cloudOnly ? 'Bearer '+computerToken : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
-    if (cloudOnly && req.url==='/api/knowledge' && knowledgeGate) {
-      const manifest={teams:teams.map(t=>({teamId:t.teamId,teamName:t.teamName,spaces:[]}))};
-      knowledgeGate.observed=true; await knowledgeGate.gate; json(200,manifest); return;
+    if (cloudOnly && req.url==='/api/knowledge') {
+      const manifest={teams:teams.map(t=>({teamId:t.teamId,teamName:t.teamName,spaces:t.teamId===snapshot.teamId?[{id:'s1',name:'Handbook',documents:[{id:'renewal',title:'Renewal',version:1,folders:[],reviewBy:'',attachments:[]}]}]:[]}))};
+      if(knowledgeGate){knowledgeGate.observed=true; await knowledgeGate.gate;} json(200,manifest); return;
+    }
+    if(cloudOnly && req.url?.startsWith('/api/teams/host-smoke/knowledge/documents/renewal')) {
+      documentFetches++; json(200,{id:'renewal',title:'Renewal',version:1,text:'Committed knowledge.'});return;
     }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
+      if(rotation?.failOnce&&!rotation.failed){rotation.failed=true;json(503,{error:'temporarily_unavailable'});return;}
       if (rotation) { rotation.observed=true; await rotation.gate; }
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
       json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;

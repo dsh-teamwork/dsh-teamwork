@@ -1,9 +1,12 @@
+import { VerificationWaits, type WaitStop } from './verification-waits.js';
 import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
 import { Bridge, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
 import { creationWorkspace, sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.js';
 
 const object = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
+const stopped=(why:WaitStop,dispatched=false)=>why==='denied'?denied():why==='cancelled'?{status:499,body:{error:'request_cancelled'}}:
+  {status:503,body:{error:'team_verification_pending',retryable:!dispatched}};
 const denied = () => ({ status: 403, body: { error: 'workspace_not_allowed' } });
 const scoped = new Set(['session/prompt','session/state','session/page','session/cancel','session/rename','session/updateQueue',
   'workspace/pinSession','workspace/unpinSession','workspace/archiveSession','workspace/unarchiveSession',
@@ -27,7 +30,7 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
 }
 
 type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; modelTeam?:(id:string)=>string|undefined;
-  teamVerificationPending?:()=>boolean; awaitTeamVerification?:()=>Promise<boolean>};
+  teamVerificationPending?:()=>boolean; awaitTeamVerification?:(signal?:AbortSignal)=>Promise<boolean>};
 type WaitingFrame = {pair:string; stream:string; grant:StreamGrant; frame:Record<string,unknown>; bytes:number};
 type Hold = {frames:WaitingFrame[]; bytes:number; reopen:Map<StreamGrant,{pair:string;stream:string}>};
 /** The relay and the cloud unary route both dispatch through answer(). Sessionless global APIs are not workspace-authorized. */
@@ -38,8 +41,10 @@ export class WorkspaceBridge extends Bridge {
   private epoch = 0;
   private readonly relaySend: BridgeOptions['send'];
   private hold?:Hold;
+  private waits:VerificationWaits;
   constructor(private readonly gate:GateOptions) {
     super({...gate,send:frame=>this.publish(frame)});
+    this.waits=new VerificationWaits(()=>!!gate.teamVerificationPending?.(),s=>gate.awaitTeamVerification?.(s)??Promise.resolve(false));
     this.modelTeam=gate.modelTeam; this.grants=new Map(); this.policy=gate.remoteWorkspaces; this.relaySend=gate.send;
   }
   private async verified() {
@@ -98,24 +103,39 @@ export class WorkspaceBridge extends Bridge {
       this.grants.get(pair)?.delete(stream);this.signalEnd(pair,stream,true);
     }
   }
-  override async answer(pairing: string, id: string, method: string, body: unknown) {
-    if(this.gate.teamVerificationPending?.()) return denied();
+  override async answer(pairing:string,id:string,method:string,body:unknown,signal?:AbortSignal) {
+    const req=object(object(object(body).args).request), session=typeof req.sessionId==='string'?req.sessionId:undefined;
+    if(method==='session/cancel' && session) this.waits.cancel(e=>e.pair===pairing && e.promptSession===session);
+    if(signal?.aborted)return stopped('cancelled');
+    if(this.gate.teamVerificationPending?.()) {
+      const epoch=this.epoch;
+      return this.waits.wait({pair:pairing,...(method==='session/prompt'?{promptSession:session}:{})},body,signal,
+        ()=>this.epoch===epoch?this.authorizedAnswer(pairing,id,method,body,signal):denied(),why=>stopped(why));
+    }
+    return this.authorizedAnswer(pairing,id,method,body,signal);
+  }
+  private async authorizedAnswer(pairing:string,id:string,method:string,body:unknown,signal?:AbortSignal) {
+    const resume=async()=>this.waits.wait<WaitStop|undefined>({pair:pairing},null,signal,()=>undefined,why=>why);
+
     const policy = this.policy(), epoch = this.epoch;
     if (!policy) {
-      const answer = await super.answer(pairing, id, method, body);
-      if(this.gate.teamVerificationPending?.() && !await this.verified()) return denied();
+      const answer = await super.answer(pairing, id, method, body,signal);
+      if(this.gate.teamVerificationPending?.()) {const why=await resume();if(why)return stopped(why,true);}
       return this.epoch === epoch && this.policy() === undefined ? answer : denied();
     }
     const req0 = object(object(body).args), req = object(req0.request);
     if (method === '$events/result') {
       if (!takeInteraction(this.grants.get(pairing)?.values() ?? [], policy, body)) return denied();
-      return super.answer(pairing,id,method,body);
+      const answer=await super.answer(pairing,id,method,body,signal);
+      if(this.gate.teamVerificationPending?.()){const why=await resume();if(why)return stopped(why,true);}
+      return this.epoch===epoch&&!signal?.aborted?answer:denied();
     }
     // The native run endpoint only takes an ID, then resolves its mutable target inside a later host transaction.
     // A catalog lookup here would not authorize the target that actually receives the reminder.
     if (method === 'schedule/run') return denied();
     if (method === 'schedule/history' || method === 'schedule/edit') {
-      const cat = await super.answer(pairing,id,'schedule/catalog',{args:{}});
+      const cat = await super.answer(pairing,id,'schedule/catalog',{args:{}},signal);
+      if(this.gate.teamVerificationPending?.()){const why=await resume();if(why)return stopped(why);}
       const entries = object(object(cat.body).result).value, snap=this.policy();
       const entry = Array.isArray(entries) && entries.find(e=>object(e).id===req.id);
       if (!snap || this.epoch!==epoch || !entry || !taskVisible(snap,entry)) return denied();
@@ -124,7 +144,9 @@ export class WorkspaceBridge extends Bridge {
         if(typeof updated!=='string' || (req.expectedUpdatedAt!==undefined && req.expectedUpdatedAt!==updated) || (patch.target!==undefined&&!scheduleLocation(snap,patch.target)))return denied();
         body={args:{request:{...req,expectedUpdatedAt:updated}}};
       }
-      const answer=await super.answer(pairing,id,method,body), latest=this.policy();
+      const answer=await super.answer(pairing,id,method,body,signal);
+      if(this.gate.teamVerificationPending?.()){const why=await resume();if(why)return stopped(why,true);}
+      const latest=this.policy();
       if(!latest||this.epoch!==epoch||!taskVisible(latest,entry))return denied();
       const result=object(object(answer.body).result), v=object(result.value);
       if(!result.ok)return denied();
@@ -140,8 +162,8 @@ export class WorkspaceBridge extends Bridge {
       // Never forward a reusable blank session id or a second folder supplied by the caller.
       body = { args: { request: { workspaceId: creationWorkspace(policy, req), ...(typeof req.agentPreset === 'string' ? { agentPreset: req.agentPreset } : {}) } } };
     }
-    const response = await super.answer(pairing, id, method, method==='session/modelCatalog'?{args:{}}:body);
-    if(this.gate.teamVerificationPending?.() && !await this.verified()) return denied();
+    const response = await super.answer(pairing, id, method, method==='session/modelCatalog'?{args:{}}:body,signal);
+    if(this.gate.teamVerificationPending?.()) {const why=await resume();if(why)return stopped(why,true);}
     const now = this.policy();
     if (this.epoch !== epoch || !now || !admitted(now, method, body)) return denied();
     const raw = object(object(response.body).result), v=object(raw.value);
@@ -167,12 +189,27 @@ export class WorkspaceBridge extends Bridge {
   }
   override handle(frame: Forwarded) {
     if (frame.t !== 'mux') {
-      if (frame.t !== 'call') this.grants.delete(frame.pairingId);
+      if (frame.t !== 'call') {this.waits.cancel(e=>e.pair===frame.pairingId);this.grants.delete(frame.pairingId);}
       return super.handle(frame);
     }
     const policy = this.policy();
     const message = object(frame.body), stream = message.streamId;
-    if(this.gate.teamVerificationPending?.() && message.type==='open') {if(typeof stream==='string')this.signalEnd(frame.pairingId,stream);return;}
+    if(typeof stream!=='string')return;
+    if (this.waits.hasStream(frame.pairingId,stream)) {
+      if(message.type==='cancel'||message.type==='end') this.waits.cancel(e=>e.pair===frame.pairingId&&e.stream===stream);
+      return;
+    }
+    if(this.gate.teamVerificationPending?.() && message.type==='open') {
+      const pair=frame.pairingId, epoch=this.epoch;
+      if(this.grants.get(pair)?.has(stream))return;
+      void this.waits.wait({pair,stream},frame.body,undefined,()=>{
+        if(this.epoch===epoch)this.handle(frame);else this.signalEnd(pair,stream);
+      },why=>{
+        if(why==='retry')this.relaySend({t:'mux',pairingId:pair,body:{type:'error',streamId:stream,error:{code:'dsh_unreachable',message:'team_verification_pending',details:{retryable:true}}}});
+        else if(why==='denied')this.signalEnd(pair,stream);
+      });
+      return;
+    }
     if (!policy) return super.handle(frame);
     if (typeof stream !== 'string') return;
     const streams = this.grants.get(frame.pairingId) ?? new Map<string,StreamGrant>();
@@ -188,7 +225,7 @@ export class WorkspaceBridge extends Bridge {
     super.handle(frame);
   }
   override dropAll() {
-    this.epoch++;this.hold=undefined;
+    this.epoch++;this.hold=undefined;this.waits.cancel(()=>true,'denied');
     for (const [pair,streams] of this.grants) for (const stream of streams.keys()) this.signalEnd(pair,stream);
     this.grants.clear();super.dropAll();
   }
