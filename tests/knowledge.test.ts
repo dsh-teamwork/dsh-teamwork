@@ -555,7 +555,9 @@ test('the tool proposes to the synced document\'s team without front matter, and
     const exec = { agent: { session: { header: { id: 'session-1', cwd: dir } } }, signal: new AbortController().signal };
     const copy = await readFile(join(dir, 'teamwork-knowledge', 'Core', 'Handbook', 'A.md'), 'utf8');
     const sent = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'Add a step', content: copy.replace('# v1', '# v1\n\nA step') }, exec);
-    expect(sent).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 1 });
+    expect(sent).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 1, url: `${client.endpoint}/teams/t1/knowledge/proposals/p1` });
+    // The agent is handed where the member reads the proposal, to pass on.
+    expect(tool.output.render({}, sent)[0].text).toContain(`Its link is ${client.endpoint}/teams/t1/knowledge/proposals/p1`);
     expect(s.proposals).toEqual([expect.objectContaining({ baseVersion: 1, text: '# v1\n\nA step', note: 'Add a step', actor: 'agent', sessionId: 'session-1' })]);
     expect(tool.output.presentationMeta({}, sent)).toEqual({ teamworkKnowledgeProposal: sent });
     expect(tool.output.render({}, sent)[0].text).toMatch(/an editor of its space reviews the difference/);
@@ -572,7 +574,7 @@ test('the tool proposes to the synced document\'s team without front matter, and
     // In a space that takes the editor's agent's changes directly, the server saves the version at once, and the answer says so.
     s.space.direct = true;
     const saved = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 2, note: 'Direct', content: '# v3' }, exec);
-    expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, saved: true, version: 3 });
+    expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, url: `${client.endpoint}/teams/t1/knowledge/d1`, saved: true, version: 3 });
     expect(tool.output.render({}, saved)[0].text).toMatch(/as version 3[\s\S]*in the document now/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
@@ -784,7 +786,7 @@ test('the tool uploads attachments under their file names before proposing, and 
     await writeFile(join(dir, 'out', 'chart.png'), 'png');
     await writeFile(join(dir, 'spec.pdf'), 'pdf');
     const sent = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'Add a chart', content: '# v1\n\n![[chart.png]] [[spec.pdf]]', attachments: ['out/chart.png', join(dir, 'spec.pdf')] }, exec);
-    expect(sent).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 1, attachments: ['chart.png', 'spec.pdf'] });
+    expect(sent).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 1, url: `${client.endpoint}/teams/t1/knowledge/proposals/p1`, attachments: ['chart.png', 'spec.pdf'] });
     expect([...s.files]).toEqual([['d1/chart.png', 'png'], ['d1/spec.pdf', 'pdf']]);
     // The text is sent as it was given: it is what names the attachments.
     expect(s.proposals).toEqual([expect.objectContaining({ text: '# v1\n\n![[chart.png]] [[spec.pdf]]' })]);
@@ -901,7 +903,7 @@ test('the tool proposes a new document, made at once where the space takes the c
   const exec = { agent: { session: { header: { id: 'session-7', cwd: '/tmp' } } }, signal: new AbortController().signal };
   const proposed = await tool.execute({ action: 'create', space: 'Runbooks', folders: ['Ops'], title: 'Rollbacks', note: 'From the incident', content: '# Rollbacks\n' }, exec);
   expect(sent[0]).toEqual(['t1', expect.objectContaining({ spaceId: 's1', folders: ['Ops'], title: 'Rollbacks', text: '# Rollbacks\n', note: 'From the incident', sessionId: 'session-7' })]);
-  expect(proposed).toEqual({ teamId: 't1', documentId: '', title: 'Rollbacks', proposalId: 'p1', created: true });
+  expect(proposed).toEqual({ teamId: 't1', documentId: '', title: 'Rollbacks', proposalId: 'p1', created: true, url: `${client.endpoint}/teams/t1/knowledge/proposals/p1` });
   expect(tool.output.render({}, proposed)[0].text).toMatch(/does not exist yet: an editor of its space accepts or declines it/);
   expect(tool.output.presentationMeta({}, proposed)).toEqual({ teamworkKnowledgeProposal: proposed });
   state = 'accepted';
@@ -918,6 +920,7 @@ describe('the agent manages a document as its member', () => {
   function managing(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {
     const asked: unknown[][] = [];
     const client = {
+      endpoint: 'https://teamwork.example',
       current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }, { teamId: 'b', teamName: 'B' }] }),
       teamApi: async (method: string, path: string, _query: string, body: unknown, acting: unknown) => { asked.push([method, path, body, acting]); return answer(method, path, body); },
     };
@@ -976,7 +979,7 @@ describe('the agent manages a document as its member', () => {
     expect(tool().output.render({}, resolved)[0].text).toContain('Resolved comment c1');
     expect(await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1', resolved: false }, exec)).toMatchObject({ done: 'reopen' });
     const back = await tool().execute({ action: 'undelete', documentId: 'd1' }, exec);
-    expect(back).toEqual({ teamId: 'a', documentId: 'd1', title: 'Runbook', done: 'undelete' });
+    expect(back).toEqual({ teamId: 'a', documentId: 'd1', title: 'Runbook', done: 'undelete', url: 'https://teamwork.example/teams/a/knowledge/d1' });
     expect(tool().output.render({}, back)[0].text).toContain('from the archive');
     const accepted = await tool().execute({ action: 'decide', proposalId: 'p1', decision: 'accept', teamId: 'a' }, exec);
     expect(accepted).toMatchObject({ done: 'accept', version: 5, title: 'Runbook', proposalId: 'p1' });

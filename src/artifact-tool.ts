@@ -15,6 +15,7 @@ import { hostname } from 'node:os';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
+import { artifactUrl } from './console-links.js';
 import type { PresetContext } from './preset-context.js';
 
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
@@ -90,11 +91,6 @@ export function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string 
   if (!presetTeam || !snapshot?.teams.some(team => team.teamId === presetTeam)) throw new Error('Use an enabled team preset to access Teamwork.');
   if (requested !== undefined && requested !== presetTeam) throw new Error(`This session's preset belongs to team ${presetTeam}`);
   return presetTeam;
-}
-
-/** Where a member opens an artifact in the console: the team's Artifacts, the artifact selected. Only who may read it can. */
-export function artifactUrl(server: string, teamId: string, artifactId: string) {
-  return `${server}/teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(artifactId)}`;
 }
 
 /**

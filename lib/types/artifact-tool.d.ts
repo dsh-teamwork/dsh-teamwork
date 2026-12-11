@@ -77,8 +77,6 @@ export declare function approvalText(ask: NonNullable<ReturnType<typeof artifact
 };
 /** An explicit team is an assertion, never an alternate source of authority. */
 export declare function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined): string;
-/** Where a member opens an artifact in the console: the team's Artifacts, the artifact selected. Only who may read it can. */
-export declare function artifactUrl(server: string, teamId: string, artifactId: string): string;
 /**
  * The files an artifact holds: `content` as the kind's one entry file, or every file under `directory`, which must
  * resolve inside the session's folder after following links. Hidden files and anything past the limits are refused
