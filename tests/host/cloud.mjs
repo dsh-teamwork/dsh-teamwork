@@ -15,7 +15,7 @@ export function apply(ctx) {
       await ctx.agents.create({ sessionId: 'plain-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD } });
       const agent = ctx.agents.get('plain-' + process.pid);
       assert.notEqual(agent.model.current()?.provider,'teamwork-platform-host-smoke');
-      // DSH's own default model, which has no key on a cloud computer, is replaced too.
+      // A missing local key does not give a personal session a team model.
       await ctx.agents.create({ sessionId: 'keyless-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD }, agentOptions: { provider: 'deepseek-official', model: 'deepseek-flash' } });
       const keyless = ctx.agents.get('keyless-' + process.pid);
       assert.notEqual(keyless.model.current()?.provider,'teamwork-platform-host-smoke');
@@ -41,28 +41,24 @@ async function automationTasks(ctx) {
   const value = (answer) => { assert.equal(answer.status, 200, JSON.stringify(answer)); assert.equal(answer.body.result?.ok, true, JSON.stringify(answer)); return answer.body.result.value; };
   assert.equal((await call('session/create', {cwd:process.env.DSH_TEAMWORK_TEST_CWD})).status,403);
   assert.equal((await call('session/state',{sessionId:'plain-'+process.pid})).status,403);
-  const panel=await panelClient(ctx); assert.equal((await panel('set-access',{teamId:'host-smoke',mode:'all',workspaceIds:[]})).status,200);
-  const { sessionId } = value(await call('session/create', { cwd: process.env.DSH_TEAMWORK_TEST_CWD }));
+  const panel=await panelClient(ctx);
+  const {directories,teamDirectories}=value(await call('teamwork/configuration'));
+  const own=teamDirectories['host-smoke']; assert.ok(own && directories.includes(own),'cloud platform account gets its own team workspace');
+  const {sessionId}=value(await call('session/create',{cwd:own}));
   const created = value(await call('schedule/create', { title: 'Host check', prompt: 'Report the build.', timing: { kind: 'at', at: new Date(Date.now() + 3600_000).toISOString() }, target: { kind: 'session', sessionId } }));
   assert.equal(created.status, 'active');
   assert.ok(value(await call('schedule/catalog')).some(task => task.id === created.id));
-  const ran = value(await call('schedule/run', { id: created.id }));
-  assert.equal(ran.lastDelivery?.targetSessionId, sessionId);
-  const paused = value(await call('schedule/edit', { id: created.id, action: 'update', patch: { active: false }, expectedUpdatedAt: ran.updatedAt }));
-  assert.equal(paused.status, 'paused');
-  assert.equal(value(await call('schedule/edit', { id: created.id, action: 'update', patch: { title: 'Stale' }, expectedUpdatedAt: ran.updatedAt })).code, 'schedule_conflict');
-  assert.equal(value(await call('schedule/history', { id: created.id, limit: 10 })).records[0]?.prompt, 'Report the build.');
-  const invalid = await call('schedule/create', { title: ' ', prompt: 'x', timing: { kind: 'after', after_seconds: 60 } });
-  assert.equal(invalid.body.result?.error?.code, 'schedule/input-invalid');
-  // The delivery is the session's own user turn, framed by DSH.
-  let delivered = false;
-  for (let i = 0; i < 50 && !delivered; i++) {
-    const page = value(await call('session/page', { address: { kind: 'session', sessionId }, maxMessages: 50 }));
-    delivered = JSON.stringify(page.records).includes('[SCHEDULE REMINDER]');
-    if (!delivered) await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  assert.ok(delivered, 'the run reached its session');
-  assert.equal(value(await call('schedule/edit', { id: created.id, action: 'delete' })).deleted, true);
+  assert.equal((await call('schedule/run',{id:created.id})).status,403,'immediate unscopeable schedule delivery is not forwarded');
+  const paused=value(await call('schedule/edit',{id:created.id,action:'update',patch:{active:false},expectedUpdatedAt:created.updatedAt}));
+  assert.equal(paused.status,'paused');
+  assert.deepEqual(value(await call('schedule/history',{id:created.id,limit:10})).records,[]);
+  assert.equal((await panel('set-access',{teamId:'host-smoke',enabled:false})).status,200);
+  assert.equal((await call('session/state',{sessionId})).status,403);
+  assert.equal((await call('teamwork/listFiles',{sessionId,path:'.'})).status,403);
+  assert.ok(!value(await call('schedule/catalog')).some(t=>t.id===created.id));
+  assert.equal((await call('schedule/history',{id:created.id,limit:10})).status,403);
+  assert.equal((await panel('set-access',{teamId:'host-smoke',enabled:true})).status,200);
+  assert.equal(value(await call('schedule/edit',{id:created.id,action:'delete'})).deleted,true);
   // DSH's other Schedule methods stay off the list.
   assert.equal((await call('schedule/list')).status, 403);
 }

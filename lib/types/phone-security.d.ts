@@ -15,7 +15,7 @@ export declare class PhoneKeys {
     peer(scope: string, id: string): Promise<{
         key: string;
         name: string;
-        kind?: "web" | "ios" | "android" | undefined;
+        kind?: "ios" | "android" | "web" | undefined;
     }>;
     private updates;
     private update;
@@ -53,14 +53,14 @@ export declare class PhoneSecurity {
     offerCode(expiresAt: string): void;
     publicKey(): Promise<string>;
     status(id: string): {
-        deviceKind?: "web" | "ios" | "android" | undefined;
+        deviceKind?: "ios" | "android" | "web" | undefined;
         deviceName?: string | undefined;
         safetyCode: string | undefined;
         phoneConfirmed: boolean;
     };
     details(id: string): Promise<{
         status?: "pending" | undefined;
-        deviceKind?: "web" | "ios" | "android" | undefined;
+        deviceKind?: "ios" | "android" | "web" | undefined;
         deviceName?: string | undefined;
         verified: boolean;
         safetyCode: string | undefined;

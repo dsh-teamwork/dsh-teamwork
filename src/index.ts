@@ -1326,7 +1326,7 @@ export async function apply(ctx: Context, config: Config) {
       return () => { servingViews = undefined; views.clear(); files.clear(); disposeViews(); disposeFiles(); };
     });
   });
-  const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) });
+  const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) }, () => servingViews?.() ?? null);
   // The panel's routes exist only where a browser reaches the host (DSH web and desktop), like the panel itself.
   ctx.inject(['connection'], (scoped) => {
     const { connection } = scoped as unknown as { connection: { fetch: { register(route: FetchRoute): () => Promise<void> } } };
@@ -1421,8 +1421,10 @@ export async function apply(ctx: Context, config: Config) {
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
           const p = activePreset(agent);
-          if (!p) throw new Error(say('access.presetUnavailable'));
-          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => t.teamId === p.teamId) };
+          // Selecting a published preset is the same entry as DSH's native preset picker, not an operation on team data.
+          const choosingPreset = (action === 'new' || action === 'use') && !!id && findConfig(client.current(), id)?.kind === 'preset';
+          if (!p && !choosingPreset) throw new Error(say('access.presetUnavailable'));
+          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => choosingPreset || t.teamId === p?.teamId) };
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {
             const found = child.get('tools');

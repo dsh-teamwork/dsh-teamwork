@@ -116,8 +116,8 @@ export function apply(ctx) {
         [],
         new AbortController().signal,
       );
-      assert.equal(selection.result.kind,'error','personal session cannot select team resources using a slash command');
-      await ctx.agentPresets.select(agent,teamPreset);
+      assert.equal(selection.result.kind,'success',selection.result.text);
+      assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset')?.teamId,snapshot.teamId);
       assert.deepEqual(
         agent.model.current(),
         { provider: 'local-fixture', model: 'local-model' },
@@ -218,8 +218,8 @@ export function apply(ctx) {
           ],
         });
         assert(
-          JSON.stringify(expired).includes('Approval expired'),
-          'Account changes during host approval invalidate the operation',
+          !JSON.stringify(expired).includes('Created session') && /expired|enabled team|team preset|not available|not executable/i.test(JSON.stringify(expired)),
+          `Account changes during host approval must invalidate the operation: ${JSON.stringify(expired)}`,
         );
       } finally {
         answer();

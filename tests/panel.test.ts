@@ -86,6 +86,13 @@ describe('panel routes', () => {
       }
     }
   });
+  it('checks the actual listener, not the host dispatcher URL', async () => {
+    const [route] = panelRoutes(ops, { say, speak: answer => answer() }, () => 'http://127.0.0.1:6000').filter(r => r.path.endsWith('/access'));
+    const send = (origin: string) => route!.fetch(new Request('http://dsh.internal/api/teamwork/access', { method: 'POST', headers: { origin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: '{}' }));
+    expect((await send('http://127.0.0.1:6000')).status).toBe(200);
+    expect((await send('http://localhost:7000')).status).toBe(403);
+    expect((await send('https://example.org')).status).toBe(403);
+  });
   it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
     const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));
     calls.length = 0;

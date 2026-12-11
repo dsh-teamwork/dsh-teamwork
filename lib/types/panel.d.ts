@@ -768,5 +768,5 @@ export interface RouteVoice {
     speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
-export declare function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[];
+export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map

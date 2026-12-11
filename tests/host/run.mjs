@@ -61,7 +61,7 @@ await mkdir(home); const registryUrl = `http://127.0.0.1:${registry.address().po
 const fixtureProfile = join(home, 'profiles', 'web');
 await mkdir(fixtureProfile, { recursive: true });
 await writeFile(join(fixtureProfile, 'pnpm-workspace.yaml'), 'allowBuilds:\n  "@google/genai": false\n  protobufjs: false\n');
-// One team; the host scripts write it to the cache as `{ teams: [snapshot] }`.
+// Initial platform configuration; suites synchronize it using the signed-in host.
 const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member', configs: [
   { id: 'review', kind: 'preset', name: 'Review', version: 1, data: { systemPrompt: 'Review {{literal_team_token}}.' } },
   { id: 'fixture', kind: 'plugin', name: 'Fixture', version: 1, data: { package: '@teamwork-test/fixture', version: '1.0.0', description: 'Local install fixture' } },
@@ -84,7 +84,7 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
-      json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
+      json(200, { ...(cloudOnly ? { accountId:'fixture-member' } : {}), teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
     }
     if (req.method === 'PATCH' && req.url === '/api/teams/host-smoke/knowledge/documents/example') { json(req.headers['teamwork-actor'] === 'person' && !req.headers['teamwork-session'] ? 200 : 403, { edited:true }); return; }
     if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {

@@ -17,7 +17,7 @@ export function apply(ctx) {
       let agent=ctx.agents.get(id);
       const execute = text=>ctx.commands.execute(agent,text,[],new AbortController().signal);
       let info=await execute('/teamwork info');assert.equal(info.result.kind,'error','stale generation cannot use team resources');
-      agent=await create('current-v2',agentPreset);
+      assert.equal((await execute('/teamwork use review')).result.kind,'success','explicit selection may upgrade a blank session');
       assert.equal(ctx.agentPresets.serviceFor(agent,'teamworkPreset').version,2);
       agent.session.append('turn/start',{turn:1});
       const locked=await execute('/teamwork use review');assert.equal(locked.result.kind,'error');assert.match(locked.result.text,/This session has started/);
@@ -36,7 +36,7 @@ export function apply(ctx) {
       // A preset depends on no plugin (platform ADR 0105): the team's plugins are listed on their own, and none blocks a preset.
       preset.version=4;preset.data.requiredTools=[];await save();agent=await create('current-v4',agentPreset);
       const teamPlugins=await execute('/teamwork plugins');assert.equal(teamPlugins.result.kind,'success');assert.match(teamPlugins.result.text,/not installed/);assert.match(teamPlugins.result.text,/teamwork install fixture/);
-      assert.equal((await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal)).result.kind,'error');
+      assert.equal((await ctx.commands.execute(fresh,'/teamwork use review',[],new AbortController().signal)).result.kind,'success');
       // The session runs on a team model it chose itself; a preset never chose one for it.
       snapshot.configs.push({id:'m1',kind:'model',modelId:'m1', name:'Flash',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}});await save();
       assert.equal((await execute('/teamwork use m1')).result.kind,'success');

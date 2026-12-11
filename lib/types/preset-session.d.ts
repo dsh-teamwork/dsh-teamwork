@@ -47,7 +47,7 @@ export declare function modeChosen(events: readonly {
     type: string;
 }[], lastTurn: number): boolean;
 export declare function toolReport(preset: Pick<PresetContext, 'requiredTools' | 'optionalTools'>, lookup: (name: string) => 'available' | 'conditional' | 'missing' | 'unknown'): {
-    state: "unknown" | "missing" | "available" | "conditional";
+    state: "missing" | "unknown" | "available" | "conditional";
     name: string;
     required: boolean;
 }[];

@@ -641,7 +641,7 @@ export interface RouteVoice {
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
 
 
-export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
+export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[] {
   const { say } = voice;
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
@@ -675,11 +675,22 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice): FetchRoute[] {
       return voice.speak(async () => {
         const origin = request.headers.get('origin');
         const site = request.headers.get('sec-fetch-site');
-        if ((name === 'access' || name === 'set-access') && (!origin || origin !== new URL(request.url).origin
-          || !['127.0.0.1', '[::1]', 'localhost'].includes(new URL(request.url).hostname))) return json({ error: say('request.invalid') }, 403);
+        const settings = name === 'access' || name === 'set-access';
+        if (settings) {
+          // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
+          const base = hostOrigin ? hostOrigin() : new URL(request.url).origin;
+          let local = false;
+          try {
+            const expected = new URL(base ?? ''), actual = new URL(origin ?? '');
+            const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(host);
+            local = loopback(actual.hostname) && loopback(expected.hostname) && actual.origin === origin &&
+              actual.protocol === expected.protocol && actual.port === expected.port;
+          } catch { /* missing or malformed origins are never local authority */ }
+          if (!local) return json({ error: say('request.invalid') }, 403);
+        }
         if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
           || (site && site !== 'same-origin')
-          || (origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
+          || (!settings && origin && site !== 'same-origin' && origin !== new URL(request.url).origin)) {
           return json({ error: say('request.invalid') }, 403);
         }
         let body: Record<string, unknown> = {};

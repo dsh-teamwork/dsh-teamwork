@@ -70,7 +70,7 @@ export function apply(ctx) {
    await syncTeams(ctx, [snapshot]);
    const updated = await ctx.agentPresets.list(); assert(updated.some(p => p.id === 'team:host-smoke:review' && p.name === '[Host smoke] Updated review'));
    assert(updated.some(p => p.id === 'local-review'));
-   const use = await execute('/teamwork use review'); assert.equal(use.result.kind, 'error', 'Old generation cannot operate as the new preset');
+   const use = await execute('/teamwork use review'); assert.equal(use.result.kind, 'success', use.result.text);
    assert.deepEqual(agent.model.current(), hostModel, 'Choosing a preset leaves the session model as it is');
    assert.equal((await execute('/teamwork login')).result.kind, 'error', '/teamwork no longer signs in');
    const login = await teamworkRoute('login', {});
