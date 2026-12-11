@@ -43,7 +43,7 @@ describe('the team commands, for the CLI and /teamwork alike', () => {
     expect((await run(api, 'members --team t1')).lines).toEqual(['@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
     const added = await run(api, 'knowledge add --team t1 --space s1 --folder f2 --title Runbook --file new.md --note Why');
     expect(sent.at(-1)!.body).toEqual({ spaceId: 's1', folders: ['Ops', 'On call'], title: 'Runbook', text: 'Body', note: 'Why' });
-    expect(added.lines).toEqual(['Proposed Runbook (pending); an editor of the space decides. Proposal p1.']);
+    expect(added.lines).toEqual(['Proposed Runbook (pending); an editor of the space decides. Proposal p1: https://teamwork.example/teams/t1/knowledge/proposals/p1']);
   });
 
   it('takes the team the caller means when --team is left out, and asks for it when none is plain', async () => {
@@ -79,9 +79,12 @@ describe('the team commands, for the CLI and /teamwork alike', () => {
       'POST teams/t1/artifacts': { id: 'a1', version: 1, title: 'Deck' },
     });
     expect((await run(api, 'knowledge propose d1 --base-version 3 --file change.md --note "Longer window"')).lines)
-      .toEqual(['Proposed (pending); an editor of the space decides. Proposal p1.']);
+      .toEqual(['Proposed (pending); an editor of the space decides. Proposal p1: https://teamwork.example/teams/t1/knowledge/proposals/p1']);
     expect(sent[0]!.body).toEqual({ baseVersion: 3, text: '# Refunds\n\n45 days.\n', note: 'Longer window' });
-    await run(api, 'artifact create --title Deck --directory deck');
+    // Each answer carries where the member opens what was made, for the agent to hand on.
+    const made = await run(api, 'artifact create --title Deck --directory deck');
+    expect(made.lines[0]).toBe('Published Deck as artifact a1, version 1: https://teamwork.example/teams/t1/artifacts/a1');
+    expect(made.result).toMatchObject({ id: 'a1', url: 'https://teamwork.example/teams/t1/artifacts/a1' });
     const form = sent[1]!.body as FormData;
     expect(form).toBeInstanceOf(FormData);
     expect(JSON.parse(String(form.get('meta')))).toEqual({ title: 'Deck', kind: 'html', note: '' });

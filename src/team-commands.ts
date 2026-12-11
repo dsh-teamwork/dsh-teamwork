@@ -9,6 +9,7 @@
  */
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
+import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
 import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
 
 /** A mistake in the command or a refusal, said as it is, without a stack. */
@@ -239,7 +240,10 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const text = await readText(flags, api.cwd);
         const proposal = await api.call('POST', `teams/${path(team)}/knowledge/documents/${path(arg)}/proposals`,
           { baseVersion: count(flags, 'base-version'), text, note: need(flags, 'note') }) as { id: string; state: string };
-        return done(proposal, [`Proposed (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
+        const url = proposal.state === 'accepted' ? knowledgeDocumentUrl(api.server, team, arg) : knowledgeProposalUrl(api.server, team, proposal.id);
+        return done({ ...proposal, url }, [proposal.state === 'accepted'
+          ? `Saved to document ${arg}: ${url}`
+          : `Proposed (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}: ${url}`]);
       }
       if (sub === 'add') {
         const team = await teamOf(api, flags);
@@ -250,9 +254,10 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         // leaves it for an editor of the space everywhere else (platform ADR 0092).
         const proposal = await api.call('POST', `teams/${path(team)}/knowledge/proposals`,
           { spaceId, folders, title: need(flags, 'title'), text, note: need(flags, 'note') }) as { id: string; state: string; documentId: string; documentTitle: string };
-        return done(proposal, [proposal.state === 'accepted'
-          ? `Added ${proposal.documentTitle} (document ${proposal.documentId}).`
-          : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}.`]);
+        const url = proposal.state === 'accepted' ? knowledgeDocumentUrl(api.server, team, proposal.documentId) : knowledgeProposalUrl(api.server, team, proposal.id);
+        return done({ ...proposal, url }, [proposal.state === 'accepted'
+          ? `Added ${proposal.documentTitle} (document ${proposal.documentId}): ${url}`
+          : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}: ${url}`]);
       }
       throw new CommandError(`${api.name} knowledge spaces | search | read | propose | add`);
     }
@@ -266,12 +271,14 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const kind = flags.kind ?? 'html';
         if (kind !== 'html' && kind !== 'svg') throw new CommandError('--kind is html or svg.');
         const made = await api.call('POST', `teams/${path(team)}/artifacts`, artifactForm({ title: need(flags, 'title'), kind, note }, files)) as { id: string; version: number; title: string };
-        return done(made, [`Published ${made.title} as artifact ${made.id}, version ${made.version}; only you see it until you share it in the console.`]);
+        const url = artifactUrl(api.server, team, made.id);
+        return done({ ...made, url }, [`Published ${made.title} as artifact ${made.id}, version ${made.version}: ${url}`, 'Only you see it until you share it there.']);
       }
       const current = await api.call('GET', `teams/${path(team)}/artifacts/${path(arg!)}`) as { kind: string };
       const made = await api.call('POST', `teams/${path(team)}/artifacts/${path(arg!)}/versions`,
         artifactForm({ kind: current.kind, note, baseVersion: count(flags, 'base-version'), ...(flags.title ? { title: flags.title } : {}) }, files)) as { id: string; version: number };
-      return done(made, [`Published version ${made.version} of artifact ${made.id}.`]);
+      const url = artifactUrl(api.server, team, made.id);
+      return done({ ...made, url }, [`Published version ${made.version} of artifact ${made.id}: ${url}`]);
     }
     case 'loop': {
       // An agent's part in a loop (platform docs/tech/loops.md): read, and keep drafts its member sends. Every step

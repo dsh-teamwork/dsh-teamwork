@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { KnowledgeError, MAX_ATTACHMENT, type TeamworkClient } from './client.js';
 import { stripFrontMatter, withFrontMatter, type KnowledgeSync } from './knowledge-sync.js';
 import { artifactTeam } from './artifact-tool.js';
+import { knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
 import type { PresetContext } from './preset-context.js';
 
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
@@ -227,6 +228,47 @@ export interface KnowledgeToolOptions {
   preset?: (agent: Agent) => PresetContext | undefined;
 }
 
+/** What the tool's result says to the agent, before the link it adds. */
+function knowledgeText(value: unknown): string {
+  const found = (value as { results?: { documentId: string; version: number; title: string; heading: string; snippet: string; synced: boolean }[] }).results;
+  if (found) return (found.length
+    ? found.map(r => `- "${r.title}" document ${r.documentId}, version ${r.version}${r.synced ? ', in the synced copy' : ''}${r.heading ? ` › ${r.heading}` : ''}: ${r.snippet}`).join('\n')
+    : 'No document matches.');
+  if ((value as { read?: boolean }).read) return ((value as { text: string }).text);
+  const managed = value as { done?: string; title?: string; documentId: string; version?: number; commentId?: string; space?: string; folder?: string; reading?: string; readers?: string[]; editors?: string[] };
+  if (managed.done === 'access') return (
+    `Space ${managed.space} is now read by ${managed.reading === 'team' ? 'the whole team' : `its members only${managed.readers?.length ? `, readers ${managed.readers.join(', ')}` : ''}`}; its editors: ${managed.editors?.join(', ') || 'none named'}. Tell the member so.`);
+  if (managed.done?.startsWith('folder-')) return ({
+    'folder-create': `Made the folder ${managed.folder} in space ${managed.space}. Tell the member so.`,
+    'folder-rename': `Renamed the folder; it is now ${managed.folder} in space ${managed.space}. Tell the member so.`,
+    'folder-delete': `Deleted the empty folder ${managed.folder} in space ${managed.space}. Tell the member so.`,
+  }[managed.done] ?? `Done: ${managed.done}.`);
+  if (managed.done) return ({
+    comment: `Commented on "${managed.title}" (document ${managed.documentId}) as comment ${managed.commentId}. Tell the member so.`,
+    rename: `Renamed document ${managed.documentId} to "${managed.title}". Tell the member so.`,
+    move: `Moved "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
+    restore: `Restored "${managed.title}" (document ${managed.documentId}): its text is now that of the version you named, as version ${managed.version}; every version is kept. Tell the member so.`,
+    delete: `Deleted "${managed.title}" (document ${managed.documentId}): it is archived, still readable to its readers, and an editor of its space can restore it any time. Tell the member so.`,
+    resolve: `Resolved comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
+    reopen: `Reopened comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
+    undelete: `Restored "${managed.title}" (document ${managed.documentId}) from the archive, back where it was. Tell the member so.`,
+    accept: `Accepted proposal ${(value as { proposalId?: string }).proposalId}: its text is now version ${managed.version} of "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
+    decline: `Declined proposal ${(value as { proposalId?: string }).proposalId} to "${managed.title}" (document ${managed.documentId}); its author is told why. Tell the member so.`,
+  }[managed.done] ?? `Done: ${managed.done}.`);
+  const made = value as { created?: boolean; saved?: boolean; title: string; documentId: string; proposalId: string };
+  if (made.created) return (made.saved
+    ? `Made the document "${made.title}" (document ${made.documentId}, version 1). The space takes an editor's agent's changes directly, so it exists now, and the space's owner is told and can undo it. It reaches the synced copy on the next sync. Tell the member so.`
+    : `Proposed the new document "${made.title}" as proposal ${made.proposalId}. It does not exist yet: an editor of its space accepts or declines it. Tell the member so.`);
+  const v = value as { documentId: string; title?: string; proposalId?: string; baseVersion?: number; saved?: boolean; stale?: boolean; version?: number; text?: string; attachments?: string[] };
+  const attached = v.attachments?.length ? ` Attached ${v.attachments.join(', ')}.` : '';
+  const text = v.stale
+    ? `Not proposed: document ${v.documentId} is at version ${v.version} now, not the version your change started from. Its current text follows. Reapply your change to it, then propose again with baseVersion ${v.version}.\n\n${v.text}`
+    : v.saved
+      ? `Saved your change to "${v.title}" (document ${v.documentId}) as version ${v.version}.${attached} The space takes an editor's agent's changes directly, so it is in the document now, and the space's owner is told and can undo it. Tell the member so.`
+      : `Proposed a change to "${v.title}" (document ${v.documentId}, on version ${v.baseVersion}) as proposal ${v.proposalId}.${attached} It is not in the document yet: an editor of its space reviews the difference and accepts or declines it. Tell the member so.`;
+  return text;
+}
+
 export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions) {
   const { client, knowledge, preset } = options;
 
@@ -265,7 +307,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     const path = `${base}/documents/${encodeURIComponent(args.documentId)}`;
     const about = `document ${args.documentId}`;
     const doc = await ask<{ title: string; spaceId: string; version: number }>(agent, 'GET', path, undefined, signal, about);
-    const out = { teamId: team, documentId: args.documentId, title: doc.title, done: args.action };
+    const out = { teamId: team, documentId: args.documentId, title: doc.title, done: args.action, url: knowledgeDocumentUrl(client.endpoint, team, args.documentId) };
     switch (args.action) {
       case 'comment': {
         const made = await ask<{ id: string }>(agent, 'POST', `${path}/comments`, { parentId: args.replyTo ?? '', version: doc.version, quote: args.replyTo ? '' : args.quote ?? '', anchor: '', body: args.body }, signal, about);
@@ -298,7 +340,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     const team = teamOf(agent, args.documentId, args.teamId);
     const about = `deleted document ${args.documentId}`;
     const doc = await ask<{ title: string }>(agent, 'POST', `teams/${encodeURIComponent(team)}/knowledge/deleted/${encodeURIComponent(args.documentId)}/restore`, {}, signal, about);
-    return { teamId: team, documentId: args.documentId, title: doc.title, done: 'undelete' };
+    return { teamId: team, documentId: args.documentId, title: doc.title, done: 'undelete', url: knowledgeDocumentUrl(client.endpoint, team, args.documentId) };
   }
 
   /** A space the member reads, by name or id, with its team; and the team's knowledge path. */
@@ -364,7 +406,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     const about = `proposal ${args.proposalId}`;
     try {
       const got = await ask<{ documentId: string; documentTitle: string; version: number }>(agent, 'POST', path, args.decision === 'decline' ? { reason: args.reason ?? '' } : {}, signal, about);
-      return { teamId: team, documentId: got.documentId, title: got.documentTitle, proposalId: args.proposalId, done: args.decision, ...(args.decision === 'accept' ? { version: got.version } : {}) };
+      return { teamId: team, documentId: got.documentId, title: got.documentTitle, proposalId: args.proposalId, done: args.decision, url: knowledgeDocumentUrl(client.endpoint, team, got.documentId), ...(args.decision === 'accept' ? { version: got.version } : {}) };
     } catch (error) {
       if (error instanceof Error && /\(409 knowledge_stale\)/.test(error.message))
         throw new Error(`Not accepted: ${about} starts from a version that is no longer current, so it cannot be accepted as it is. Decline it with a reason, or tell the member`);
@@ -458,43 +500,9 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           additionalProperties: false,
         },
         render: (_args, value) => {
-          const found = (value as { results?: { documentId: string; version: number; title: string; heading: string; snippet: string; synced: boolean }[] }).results;
-          if (found) return [{ type: 'text', text: found.length
-            ? found.map(r => `- "${r.title}" document ${r.documentId}, version ${r.version}${r.synced ? ', in the synced copy' : ''}${r.heading ? ` › ${r.heading}` : ''}: ${r.snippet}`).join('\n')
-            : 'No document matches.' }];
-          if ((value as { read?: boolean }).read) return [{ type: 'text', text: (value as { text: string }).text }];
-          const managed = value as { done?: string; title?: string; documentId: string; version?: number; commentId?: string; space?: string; folder?: string; reading?: string; readers?: string[]; editors?: string[] };
-          if (managed.done === 'access') return [{ type: 'text', text:
-            `Space ${managed.space} is now read by ${managed.reading === 'team' ? 'the whole team' : `its members only${managed.readers?.length ? `, readers ${managed.readers.join(', ')}` : ''}`}; its editors: ${managed.editors?.join(', ') || 'none named'}. Tell the member so.` }];
-          if (managed.done?.startsWith('folder-')) return [{ type: 'text', text: {
-            'folder-create': `Made the folder ${managed.folder} in space ${managed.space}. Tell the member so.`,
-            'folder-rename': `Renamed the folder; it is now ${managed.folder} in space ${managed.space}. Tell the member so.`,
-            'folder-delete': `Deleted the empty folder ${managed.folder} in space ${managed.space}. Tell the member so.`,
-          }[managed.done] ?? `Done: ${managed.done}.` }];
-          if (managed.done) return [{ type: 'text', text: {
-            comment: `Commented on "${managed.title}" (document ${managed.documentId}) as comment ${managed.commentId}. Tell the member so.`,
-            rename: `Renamed document ${managed.documentId} to "${managed.title}". Tell the member so.`,
-            move: `Moved "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
-            restore: `Restored "${managed.title}" (document ${managed.documentId}): its text is now that of the version you named, as version ${managed.version}; every version is kept. Tell the member so.`,
-            delete: `Deleted "${managed.title}" (document ${managed.documentId}): it is archived, still readable to its readers, and an editor of its space can restore it any time. Tell the member so.`,
-            resolve: `Resolved comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
-            reopen: `Reopened comment ${managed.commentId} on "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
-            undelete: `Restored "${managed.title}" (document ${managed.documentId}) from the archive, back where it was. Tell the member so.`,
-            accept: `Accepted proposal ${(value as { proposalId?: string }).proposalId}: its text is now version ${managed.version} of "${managed.title}" (document ${managed.documentId}). Tell the member so.`,
-            decline: `Declined proposal ${(value as { proposalId?: string }).proposalId} to "${managed.title}" (document ${managed.documentId}); its author is told why. Tell the member so.`,
-          }[managed.done] ?? `Done: ${managed.done}.` }];
-          const made = value as { created?: boolean; saved?: boolean; title: string; documentId: string; proposalId: string };
-          if (made.created) return [{ type: 'text', text: made.saved
-            ? `Made the document "${made.title}" (document ${made.documentId}, version 1). The space takes an editor's agent's changes directly, so it exists now, and the space's owner is told and can undo it. It reaches the synced copy on the next sync. Tell the member so.`
-            : `Proposed the new document "${made.title}" as proposal ${made.proposalId}. It does not exist yet: an editor of its space accepts or declines it. Tell the member so.` }];
-          const v = value as { documentId: string; title?: string; proposalId?: string; baseVersion?: number; saved?: boolean; stale?: boolean; version?: number; text?: string; attachments?: string[] };
-          const attached = v.attachments?.length ? ` Attached ${v.attachments.join(', ')}.` : '';
-          const text = v.stale
-            ? `Not proposed: document ${v.documentId} is at version ${v.version} now, not the version your change started from. Its current text follows. Reapply your change to it, then propose again with baseVersion ${v.version}.\n\n${v.text}`
-            : v.saved
-              ? `Saved your change to "${v.title}" (document ${v.documentId}) as version ${v.version}.${attached} The space takes an editor's agent's changes directly, so it is in the document now, and the space's owner is told and can undo it. Tell the member so.`
-              : `Proposed a change to "${v.title}" (document ${v.documentId}, on version ${v.baseVersion}) as proposal ${v.proposalId}.${attached} It is not in the document yet: an editor of its space reviews the difference and accepts or declines it. Tell the member so.`;
-          return [{ type: 'text', text }];
+          const text = knowledgeText(value);
+          const url = (value as { url?: string }).url;
+          return [{ type: 'text', text: url && !(value as { stale?: boolean }).stale ? `${text} Its link is ${url}: give the member this link to open it.` : text }];
         },
         // Only a sent proposal is a card in the conversation; a stale answer is the agent's to act on.
         presentationMeta: (_args, value) => ((value as { stale?: boolean; results?: unknown; read?: boolean; done?: string }).stale || (value as { results?: unknown }).results || (value as { read?: boolean }).read || (value as { done?: string }).done ? null : { teamworkKnowledgeProposal: value }),
@@ -514,7 +522,8 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
               spaceId: space.id, folders: ask.folders, title: ask.title, text, note: ask.note, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '',
             }, exec.signal);
             const saved = proposal.state === 'accepted';
-            return { teamId: space.teamId, documentId: proposal.documentId, title: proposal.documentTitle, proposalId: proposal.id, created: true, ...(saved ? { saved, version: proposal.version } : {}) };
+            const url = saved ? knowledgeDocumentUrl(client.endpoint, space.teamId, proposal.documentId) : knowledgeProposalUrl(client.endpoint, space.teamId, proposal.id);
+            return { teamId: space.teamId, documentId: proposal.documentId, title: proposal.documentTitle, proposalId: proposal.id, created: true, url, ...(saved ? { saved, version: proposal.version } : {}) };
           } catch (error) {
             if (!(error instanceof KnowledgeError)) throw error;
             if (error.code === 'knowledge_name_taken') throw new Error(`Not proposed: a document titled "${ask.title}" is already in that folder. Propose a change to it instead, or choose another title`);
@@ -573,7 +582,8 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             baseVersion: args.baseVersion, text, note: args.note, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '',
           }, exec.signal);
           const saved = proposal.state === 'accepted';
-          return { teamId: synced.teamId, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, ...(saved ? { saved, version: proposal.version } : {}), ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
+          const url = saved ? knowledgeDocumentUrl(client.endpoint, synced.teamId, args.documentId) : knowledgeProposalUrl(client.endpoint, synced.teamId, proposal.id);
+          return { teamId: synced.teamId, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, url, ...(saved ? { saved, version: proposal.version } : {}), ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
         } catch (error) {
           if (!(error instanceof KnowledgeError)) throw error;
           if (error.code === 'knowledge_stale') {
