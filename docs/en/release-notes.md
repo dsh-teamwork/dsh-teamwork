@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.31.2
 
 - On consoles that filter computers by team, a personal DSH appears only for teams its owner has joined and enabled on this computer. Team switches and membership sync update the existing connection without reconnecting. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer.
 
