@@ -89,6 +89,7 @@ export const api = {
   authorize: (code: string) => call('authorize', { code }),
   sync: () => call('sync'),
   syncKnowledge: () => call<void>('knowledge-sync'),
+  acknowledgeKnowledgeRecovery: (id: string) => call<void>('knowledge-recovery-ack', { id }),
   logout: () => call('logout'),
   signOutPreview: () => call<PanelSignOutPreview>('sign-out-preview'),
   chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),

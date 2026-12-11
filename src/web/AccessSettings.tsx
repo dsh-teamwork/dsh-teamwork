@@ -1,25 +1,60 @@
-import { useEffect, useState } from 'react';
-import { Button, DetailSection } from '@dsh-teamwork/ui';
-import type { PanelAccess, PanelAccessChange, PanelAccessMode } from '../panel.js';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Button, DetailSection, Select, SettingRow, Switch } from '@dsh-teamwork/ui';
+import { localPanelOrigin, type PanelAccess, type PanelAccessChange, type PanelAccessMode } from '../panel.js';
 import { api } from './api.js';
 import { useT } from './messages.js';
 
-export const localAccessPanel = () => typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-type Team = PanelAccess['teams'][number];
-type Run = (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
-export function AccessSettings({ run }: { run: Run }) {
-  const t = useT();
-  const [data, setData] = useState<PanelAccess>(), [error, setError] = useState(false), [attempt, retry] = useState(0), [busy, lock] = useState(false);
-  useEffect(() => { let active = true; setError(false); api.readAccess().then(result => { if (active) setData(result); }, () => { if (active) setError(true); }); return () => { active = false; }; }, [attempt]);
-  const save = async (change: PanelAccessChange) => { lock(true); try { await run(async () => setData(await api.setAccess(change)), t('access.saved')); } finally { lock(false); } };
-  return <div className="twui-stack"><p className="twui-muted">{t('access.hint')}</p>{error ? <div role="alert">{t('access.failed')} <Button onClick={() => retry(n => n + 1)}>{t('common.retry')}</Button></div> : !data ? <p role="status">{t('settings.loading')}</p> : !data.teams.length ? <p>{t('access.none')}</p> : data.teams.map(team => <TeamAccess key={JSON.stringify([team.id, team.enabled, team.mode, team.workspaceIds])} team={team} busy={busy} save={save} />)}</div>;
+export function accessSurface(href: string | undefined = typeof location !== 'undefined' ? location.href : undefined) {
+  if (!href) return 'hidden';
+  const page = new URL(href);
+  if (localPanelOrigin(page)) return 'local';
+  return page.protocol === 'dsh-app:' && page.host === 'app' && !page.username && !page.password ? 'desktop' : 'hidden';
 }
-function TeamAccess({ team, busy, save }: { team: Team; busy: boolean; save(change: PanelAccessChange): Promise<void> }) {
-  const t = useT(); const [mode, setMode] = useState<PanelAccessMode>(team.mode), [ids, setIds] = useState(team.workspaceIds);
-  const dirty = mode !== team.mode || (mode === 'selected' && (ids.length !== team.workspaceIds.length || ids.some(id => !team.workspaceIds.includes(id))));
-  return <DetailSection title={team.name}><div className="twui-stack"><label><input type="checkbox" checked={team.enabled} disabled={busy} onChange={e => void save({ teamId: team.id, enabled: e.target.checked })} /> {t('access.enabled')}</label>
-    {team.enabled && <><label className="twui-stack">{t('access.scope')}<select disabled={busy} value={mode} onChange={e => setMode(e.target.value as PanelAccessMode)}>{(['team','selected','all'] as const).map(value => <option key={value} value={value}>{t(`access.${value}`)}</option>)}</select></label>
-      {mode === 'selected' && (!team.workspaces.length ? <p className="twui-muted">{t('access.empty')}</p> : team.workspaces.map(w => <label key={w.id} style={{ overflowWrap: 'anywhere' }}><input type="checkbox" disabled={busy} checked={ids.includes(w.id)} onChange={e => setIds(e.target.checked ? [...ids,w.id] : ids.filter(id => id !== w.id))} /> {w.title} <small className="twui-muted">{w.path}</small></label>))}
-      <div><Button disabled={busy || !dirty} onClick={() => void save({ teamId: team.id, mode, workspaceIds: mode === 'selected' ? ids : [] })}>{t('access.save')}</Button></div></>}
-  </div></DetailSection>;
+type Remote = NonNullable<PanelAccess['remote']>;
+type Run = (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
+
+export function useLocalAccess(run: Run) {
+  const t = useT(), surface = accessSurface();
+  const [data, setData] = useState<PanelAccess>(), [error, setError] = useState(false), [attempt, retry] = useState(0), [busy, lock] = useState(false);
+  useEffect(() => {
+    if (surface !== 'local') return;
+    let active = true;
+    setError(false);
+    void (async () => { try { const result = await api.readAccess(); if (active) setData(result); } catch { if (active) setError(true); } })();
+    return () => { active = false; };
+  }, [attempt, surface]);
+  async function save(change: PanelAccessChange) {
+    if (surface !== 'local' || !data?.remote || busy) return;
+    lock(true);
+    try { await run(async () => setData(await api.setAccess(change)), t('access.saved')); } finally { lock(false); }
+  }
+  return {surface, data, error, busy, retry: () => retry(n => n + 1), save};
+}
+export function AccessNotice({access}: { access: ReturnType<typeof useLocalAccess> }) {
+  const t = useT();
+  if (access.surface === 'desktop') return <p className="twui-muted">{t('access.desktop')}</p>;
+  return access.error ? <p role="alert">{t('access.failed')} <Button size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : null;
+}
+export function RemoteAccessSettings({ run, children }: { run: Run; children?: ReactNode }) {
+  const t = useT(), access = useLocalAccess(run);
+  const remote = access.data?.remote;
+  if (!children && !remote && !access.error && access.surface !== 'desktop') return null;
+  return <DetailSection title={t('phones.security')}>
+    {children}
+    <AccessNotice access={access} />
+    {remote && <RemoteSettings key={JSON.stringify(remote)} remote={remote} busy={access.busy} save={access.save} />}
+  </DetailSection>;
+}
+function RemoteSettings({ remote, busy, save }: { remote: Remote; busy: boolean; save(change: PanelAccessChange): Promise<void> }) {
+  const t = useT(); const [mode, setMode] = useState<PanelAccessMode>(remote.mode), [ids, setIds] = useState(remote.workspaceIds);
+  const dirty = mode !== remote.mode || (mode === 'selected' && (ids.length !== remote.workspaceIds.length || ids.some(id => !remote.workspaceIds.includes(id))));
+  return <div className="twui-stack twui-remote-scope">
+    <strong>{t('access.scope')}</strong>
+    <p className="twui-muted">{t('access.remoteHint')}</p>
+    <Select label={t('access.scope')} disabled={busy} value={mode} onChange={value => setMode(value as PanelAccessMode)}
+      options={(['team','selected','all'] as const).map(value => ({value, label: t(`access.${value}`)}))} />
+    {mode === 'selected' && (!remote.workspaces.length ? <p className="twui-muted">{t('access.empty')}</p> : <ul className="twui-setting-rows">{remote.workspaces.map(w =>
+      <SettingRow key={w.id} title={w.title} description={w.path}><Switch label={`${w.title} · ${w.path}`} disabled={busy} checked={ids.includes(w.id)} onChange={checked => setIds(checked ? [...ids,w.id] : ids.filter(id => id !== w.id))} /></SettingRow>)}</ul>)}
+    <div><Button size="sm" disabled={busy || !dirty} onClick={() => void save({ mode, workspaceIds: mode === 'selected' ? ids : [] })}>{t('access.save')}</Button></div>
+  </div>;
 }

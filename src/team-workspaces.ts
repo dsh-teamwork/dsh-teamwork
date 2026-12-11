@@ -1,8 +1,37 @@
+/** Dedicated team directories live below the cache directory at workspaces/teams/<ownership key>.
+ * Legacy *.workspaces.seen.json discovery markers are not read, migrated, or used to grant access. */
 import { randomBytes } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, relative } from 'node:path';
 import { z } from 'zod';
+
+/** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
+export function workspaceLocation(path: string): string {
+  const absolute = resolve(path);
+  try { return realpathSync.native(absolute); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || dirname(absolute) === absolute) throw error;
+    // A dangling link is not a missing directory that may be provisioned.
+    try { if (lstatSync(absolute).isSymbolicLink()) throw Error('Broken workspace link'); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    return resolve(workspaceLocation(dirname(absolute)), relative(dirname(absolute), absolute));
+  }
+}
+export function sameWorkspace(a: string, b: string) {
+  try { return relative(workspaceLocation(a), workspaceLocation(b)) === ''; } catch { return false; }
+}
+/** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
+export function ownedWorkspacePath(cache: string, key: string): string | undefined {
+  try {
+    let path = workspaceLocation(dirname(cache));
+    for (const part of ['workspaces', 'teams', key]) {
+      path = resolve(path, part);
+      try { const stat = lstatSync(path); if (!stat.isDirectory() || stat.isSymbolicLink()) return undefined; }
+      catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return undefined; }
+    }
+    return path;
+  } catch { return undefined; }
+}
 
 const fileSchema = z.record(z.string(), z.string());
 
@@ -13,7 +42,7 @@ export function startDirectories(started: string, workspaces: { path: string }[]
 }
 
 export const teamWorkspacesPath = (cachePath: string) => cachePath.replace(/(\.json)?$/, '.workspaces.json');
-/** Atomic private JSON, shared by the member's choices and the discovery marker. */
+/** Write the member's directory choices atomically. */
 async function writePrivateJson(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
@@ -39,7 +68,7 @@ export class TeamWorkspaces {
     const result: Record<string, string> = {};
     for (const id of teamIds) {
       const choice = saved[id];
-      const path = choice !== undefined && directories.includes(choice) ? choice : fallback;
+      const path = (choice === undefined ? undefined : directories.find(directory => sameWorkspace(directory, choice))) ?? fallback;
       if (path !== undefined) result[id] = path;
     }
     return result;
@@ -91,9 +120,10 @@ export class TeamWorkspaceProvisioner {
         try {
           const path = this.pathFor(team.teamId);
           if (!path) continue;
-          const existing = registry.list().find(w => resolve(w.path) === path);
+          const existing = registry.list().find(w => sameWorkspace(w.path, path));
           if (!existing) {
             await mkdir(path, { recursive: true, mode: 0o700 });
+            if (this.pathFor(team.teamId) !== path) continue;
             const workspace = await registry.create(path, team.teamName || team.teamId);
             await registry.insertBefore(workspace.id);
           }

@@ -4,11 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
 import { api, setRequestLocale } from '../../src/web/api.js';
+import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
 import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -35,6 +36,22 @@ let root: ReturnType<typeof createRoot>;
 let scenario = 0;
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
+test('only the local web panel edits access; the packaged desktop window explains its limitation without reading the API', async () => {
+  for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/']) expect(accessSurface(url)).toBe('hidden');
+  expect(accessSurface('http://[::1]:6000/')).toBe('local');
+  vi.stubGlobal('location', new URL('dsh-app://app/'));
+  try {
+    const elem = document.createElement('div'); root = createRoot(elem);
+    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
+    expect(elem.textContent).toMatch(/desktop window|桌面窗口/i);
+    expect(elem.querySelector('button,input,select')).toBeNull();
+    vi.stubGlobal('location', new URL('https://team.example/'));
+    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
+    expect(elem.textContent).toBe('');
+    expect(api.setAccess).not.toHaveBeenCalled();
+    expect(api.readAccess).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkPanel host={host} />); });
@@ -1355,7 +1372,7 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} close={close} />); });
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(document.querySelector('.twui-account-identity')?.textContent).toContain(profile.email);
   expect(document.querySelector('button[role="switch"]')).toBeNull();
   expect(document.body.textContent).not.toContain('切换账号');
@@ -1369,29 +1386,71 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
-test('team access saves the chosen workspace only on confirmation and disables a team independently', async () => {
-  const team = { id: 'a', name: 'Alpha', enabled: true, mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
-  vi.mocked(api.readAccess).mockResolvedValue({teams:[team]});
-  vi.mocked(api.setAccess).mockImplementation(async change => ({teams:[{...team,...change}]}));
-  await mount(); await settings('团队访问');
-  const scope = [...document.querySelectorAll('select')].find(s => s.labels?.[0]?.textContent?.includes('网页和手机可访问的工作区'))!;
-  await act(async () => { scope.value = 'selected'; scope.dispatchEvent(new Event('change', {bubbles:true})); });
-  const check = (text: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find(i => i.labels?.[0]?.textContent?.includes(text))!;
-  await act(async () => check('Design').click());
+test('the device saves one workspace scope for both teams and their switches remain independent', async () => {
+  const teams = [{ id: 'a', name: 'Alpha', enabled: true }, { id: 'b', name: 'Beta', enabled: true }];
+  const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
+  let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
+  vi.mocked(api.readAccess).mockImplementation(async () => data);
+  vi.mocked(api.setAccess).mockImplementation(async change => data = 'teamId' in change
+    ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
+    : {...data, remote:{...remote,...change}});
+  await mount(); await settings('账号与服务器');
+  const switches = () => [...document.querySelectorAll<HTMLButtonElement>('.twui-account-page button.twui-switch[role="switch"]')];
+  expect(switches().map(b => b.getAttribute('aria-label'))).toEqual([expect.stringContaining('Alpha'),expect.stringContaining('Beta')]);
+  expect(document.querySelector('.twui-account-page input[type=checkbox], .twui-account-page select')).toBeNull();
+  for (const enabled of [false,true]) {
+    await act(async () => switches()[0].click());
+    expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled});
+    expect(switches().map(b => b.getAttribute('aria-checked'))).toEqual([String(enabled),'true']);
+  }
+  await click('设备与远程访问');
+  const security = [...document.querySelectorAll('section')].find(el => el.querySelector(':scope > div > h3')?.textContent === '安全')!;
+  const trigger = () => security.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+  const choices = ['仅已启用团队的工作区','已启用团队的工作区及指定工作区','全部可访问工作区'];
+  for (const [index, mode] of [[1,'selected'],[2,'all'],[0,'team']] as const) {
+    const calls = vi.mocked(api.setAccess).mock.calls.length;
+    await act(async () => trigger().click());
+    const options = [...security.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+    expect(options.map(el => el.textContent)).toEqual(choices);
+    await act(async () => options[index].click());
+    if (mode === 'selected') await act(async () => security.querySelector<HTMLButtonElement>('.twui-switch[aria-label*="Design"]')!.click());
+    expect(security.querySelector('select,input[type=checkbox]')).toBeNull();
+    expect(vi.mocked(api.setAccess).mock.calls).toHaveLength(calls);
+    await click('保存工作区范围');
+    expect(api.setAccess).toHaveBeenLastCalledWith({mode,workspaceIds:mode === 'selected' ? ['w'] : []});
+    expect(trigger().textContent).toContain(choices[index]);
+  }
+});
+test('no remote controls are offered without a verified personal account', async () => {
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a', name:'Alpha', enabled:true}], remote:null});
+  await mount(); await settings('账号与服务器');
+  const teamSwitch = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label*="Alpha"]');
+  if (teamSwitch) { expect(teamSwitch.disabled).toBe(true); await act(async () => teamSwitch.click()); }
+  await click('设备与远程访问');
+  expect(document.body.textContent).not.toContain('保存工作区范围');
   expect(api.setAccess).not.toHaveBeenCalled();
-  await click('保存工作区范围');
-  expect(api.setAccess).toHaveBeenCalledWith({teamId:'a',mode:'selected',workspaceIds:['w']});
-  expect(check('Design').checked).toBe(true);
-  await act(async () => check('在这台 DSH 使用此团队').click());
-  expect(api.setAccess).toHaveBeenLastCalledWith({teamId:'a',enabled:false});
-  expect(check('在这台 DSH 使用此团队').checked).toBe(false);
-  expect(check('Design')).toBeUndefined();
+});
+test('a personal account with no teams can still configure its computer-wide scope', async () => {
+  vi.mocked(api.state).mockResolvedValue({...state, teams:[]});
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[], remote:{mode:'selected', workspaceIds:[], workspaces:[]}});
+  await mount(); await settings('设备与远程访问');
+  expect(document.body.textContent).toContain('没有其他可开放的工作区');
+  expect(document.querySelector('.twui-remote-scope [aria-haspopup="listbox"]')).not.toBeNull();
+});
+
+test('dismissing a knowledge recovery notice acknowledges only the displayed batch', async () => {
+  const recovery = { directory:'/saved-knowledge', id:'cdf1b4a6-c8aa-481a-881c-53710497fb86' };
+  vi.mocked(api.state).mockResolvedValue({...state,knowledge:{...state.knowledge,recovery}});
+  vi.mocked(api.acknowledgeKnowledgeRecovery).mockImplementation(async () => {vi.mocked(api.state).mockResolvedValue(state);});
+  await mount(); await settings('账号与服务器'); expect(document.body.textContent).toContain('原知识文件已保存在这里');
+  await click('不再提示'); expect(api.acknowledgeKnowledgeRecovery).toHaveBeenCalledWith(recovery.id);
+  expect(document.body.textContent).not.toContain('原知识文件已保存在这里');
 });
 
 test('account settings group identity, teams, sync and server, with logout last', async () => {
   await mount(); await settings('账号与服务器');
   const page = document.querySelector('.twui-account-page')!;
-  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '团队访问', '自定义导航栏']);
+  expect([...document.querySelectorAll('[role="tab"]')].map(tab => tab.textContent)).toEqual(['账号与服务器', '设备与远程访问', '自定义导航栏']);
   expect(page.lastElementChild?.classList.contains('twui-sign-out')).toBe(true);
   const identity = page.querySelector('.twui-account-profile')!;
   expect(identity.closest('.twui-card')).toBeNull();
@@ -1436,7 +1495,7 @@ test.each(['account', 'devices'] as const)('settings loading skeleton matches th
   await act(async () => { root.render(<TeamworkSettings host={host} close={() => {}} />); });
   const loading = document.querySelector('.twui-settings-loading')!;
   expect(loading.getAttribute('aria-busy')).toBe('true');
-  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(4);
+  expect(loading.querySelectorAll('[role="tab"]')).toHaveLength(3);
   expect(loading.querySelector('.twui-setting-skeleton-row')).not.toBeNull();
   expect(loading.querySelector('.twui-account-identity') !== null).toBe(section === 'account');
   const nextTab = loading.querySelectorAll<HTMLButtonElement>('[role="tab"]')[section === 'account' ? 1 : 0]!;

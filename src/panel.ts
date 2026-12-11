@@ -13,6 +13,11 @@ import type { PluginState } from './plugin-status.js';
 import { pickLocale, type Locale } from './locale.js';
 export type { PluginState };
 
+/** Only a loopback HTTP(S) origin can identify a local settings page. */
+export function localPanelOrigin(url: URL): boolean {
+  return (url.protocol === 'http:' || url.protocol === 'https:') && ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+}
+
 export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
 
 export interface PanelPlugin {
@@ -434,13 +439,14 @@ export interface PanelKnowledgeFiles { path: string; origin: string | null; expi
 export interface PanelKnowledgeCopy { version: number; text: string }
 
 /** How the copy stands, for the panel and `teamwork dsh status`: `lastError` carries no credentials. */
-export interface KnowledgeStatus { documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
+export interface KnowledgeStatus { recovery?: { directory: string; id: string }; documents: number; lastSuccess?: string; lastError?: string; spaces: KnowledgeSpace[] }
 
 /** The knowledge copy's lines in `teamwork dsh status`. */
 export function knowledgeLines(k: KnowledgeStatus) {
   const skipped = k.spaces.filter(space => !space.synced);
   return [
     `Knowledge: ${k.documents} document${k.documents === 1 ? '' : 's'}${k.lastSuccess ? `, last synced ${k.lastSuccess}` : ''}${skipped.length ? `; not syncing ${skipped.map(space => space.name).join(', ')}` : ''}`,
+    ...(k.recovery ? [`Recovered knowledge files: ${k.recovery.directory}`] : []),
     ...(k.lastError ? [k.lastError] : []),
   ];
 }
@@ -493,8 +499,12 @@ export interface PanelProfile {
 
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export type PanelAccessMode = 'team' | 'selected' | 'all';
-export interface PanelAccess { teams: { id: string; name: string; enabled: boolean; mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] }[] }
-export type PanelAccessChange = { teamId: string; enabled: boolean } | { teamId: string; mode: PanelAccessMode; workspaceIds: string[] };
+export interface PanelAccess {
+  teams: { id: string; name: string; enabled: boolean }[];
+  /** Only a verified personal account can configure remote workspaces on this computer. */
+  remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
+}
+export type PanelAccessChange = { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
   setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -510,6 +520,7 @@ export interface PanelOps {
   sync(): Promise<void>;
   /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
   syncKnowledge(): Promise<void>;
+  acknowledgeKnowledgeRecovery(id: string): Promise<void>;
   logout(): Promise<void>;
   /** What signing out would remove from and keep on this computer, for the confirmation. */
   signOutPreview(): Promise<PanelSignOutPreview>;
@@ -678,13 +689,12 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
         const settings = name === 'access' || name === 'set-access';
         if (settings) {
           // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
-          const base = hostOrigin ? hostOrigin() : new URL(request.url).origin;
           let local = false;
           try {
-            const expected = new URL(base ?? ''), actual = new URL(origin ?? '');
-            const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(host);
-            local = loopback(actual.hostname) && loopback(expected.hostname) && actual.origin === origin &&
-              actual.protocol === expected.protocol && actual.port === expected.port;
+            const listener = hostOrigin?.();
+            const expected = new URL(listener ?? request.url), actual = new URL(origin ?? '');
+            local = localPanelOrigin(actual) && localPanelOrigin(expected) && actual.origin === origin &&
+              (listener ? actual.protocol === expected.protocol && actual.port === expected.port : actual.origin === expected.origin);
           } catch { /* missing or malformed origins are never local authority */ }
           if (!local) return json({ error: say('request.invalid') }, 403);
         }
@@ -748,13 +758,13 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('state', (body) => ops.state(session(body))),
     post('access', () => ops.readAccess()),
     post('set-access', body => {
-      const teamId = text(body.teamId, 'field.team');
-      if (typeof body.enabled === 'boolean' && Object.keys(body).length === 2) return ops.setAccess({ teamId, enabled: body.enabled });
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) throw new Error(say('request.invalid'));
+      if (typeof body.enabled === 'boolean' && 'teamId' in body) return ops.setAccess({ teamId: text(body.teamId, 'field.team'), enabled: body.enabled });
       const { mode, workspaceIds } = body;
-      if (Object.keys(body).length !== 3 || (mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
-        || workspaceIds.some(id => typeof id !== 'string' || !id.length || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
+      if ((mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
+        || workspaceIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
         || (mode !== 'selected' && workspaceIds.length)) throw new Error(say('request.invalid'));
-      return ops.setAccess({ teamId, mode, workspaceIds });
+      return ops.setAccess({ mode, workspaceIds });
     }),
     post('sidebar', body => { if (!ops.saveSidebar) throw new Error(say('request.failed')); return ops.saveSidebar(body.preferences); }),
     post('profile', () => ops.profile()),
@@ -771,6 +781,10 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('login', (body) => ops.login(body.manual === true)),
     post('authorize', (body) => ops.authorize(text(body.code, 'field.code'))),
     post('sync', () => ops.sync()),
+    post('knowledge-recovery-ack', body => {
+      if (typeof body.id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(body.id)) throw new Error(say('request.invalid'));
+      return ops.acknowledgeKnowledgeRecovery(body.id);
+    }),
     post('knowledge-sync', () => ops.syncKnowledge()),
     post('logout', () => ops.logout()),
     post('sign-out-preview', () => ops.signOutPreview()),

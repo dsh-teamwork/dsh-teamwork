@@ -1,3 +1,8 @@
+/** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
+export declare function workspaceLocation(path: string): string;
+export declare function sameWorkspace(a: string, b: string): boolean;
+/** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
+export declare function ownedWorkspacePath(cache: string, key: string): string | undefined;
 /** The directories a session may start in: where DSH was started, then its workspaces, each once and in that order. */
 export declare function startDirectories(started: string, workspaces: {
     path: string;

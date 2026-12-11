@@ -19,7 +19,7 @@ import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js'
 import { HomeKnowledge, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
-import { AccessSettings, localAccessPanel } from './AccessSettings.js';
+import { AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSettings.js';
 import { SidebarSettings } from './SidebarSettings.js';
 import { credentialsFor, serverName, withoutSecrets } from './mcp-template.js';
 
@@ -29,7 +29,7 @@ const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, 
 const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
-type Section = 'account' | 'devices' | 'sidebar' | 'access';
+type Section = 'account' | 'devices' | 'sidebar';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
 const REFRESH_MS = 5000;
@@ -469,12 +469,10 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
             <Tabs<Section> label={t('settings.sections')} value={section} onChange={openSettings} items={[
               { id: 'account', label: t('settings.account') },
               { id: 'devices', label: t('settings.devices'), ...(pending ? { count: pending } : {}) },
-              ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
           { id: 'sidebar', label: t('sidebar.title') },
             ]} />
             {section === 'account' && <AccountSettings state={state} profile={profile} error={profileError} retry={() => setProfileAttempt(n => n + 1)} run={run} browse={id => follow.current(id, true)} />}
             {section === 'devices' && <Phones state={state} run={run} />}
-        {section === 'access' && localAccessPanel() && <AccessSettings key={`${state.server}:${state.authRevision}`} run={run} />}
         {section === 'sidebar' && <SidebarSettings state={state} />}
           </>)
           : !state.teams.length ? noTeam
@@ -537,12 +535,10 @@ export function TeamworkSettings({ host: dsh, close }: { host: Host; close(): vo
         <Tabs<Section> label={t('settings.sections')} value={section} onChange={setSection} items={[
           { id: 'account', label: t('settings.account') },
           { id: 'devices', label: t('settings.devices'), ...(state.phones.some(p => p.status === 'pending') ? { count: state.phones.filter(p => p.status === 'pending').length } : {}) },
-          ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
           { id: 'sidebar', label: t('sidebar.title') },
         ]} />
         {section === 'account' && <AccountSettings state={state} profile={profile} error={error} retry={retryProfile} run={run} browse={id => { if (profile) try { localStorage.setItem(teamKey(state.server, profile.id), id); } catch { /* The open panel still receives the selection. */ } browseRequests.request(id, true); close(); dsh.layout?.selectPanel(PANEL_ID); }} />}
         {section === 'devices' && <Phones state={state} run={run} />}
-        {section === 'access' && localAccessPanel() && <AccessSettings key={`${state.server}:${state.authRevision}`} run={run} />}
         {section === 'sidebar' && <SidebarSettings state={state} />}
       </>;
   return (
@@ -755,16 +751,24 @@ function KnowledgeSearch({ state, team, dsh, run }: { state: PanelState; team: s
 
 
 
-/** Memberships belong to the account; local team choices live on its home page. */
-function AccountTeams({ state, browse }: { state: PanelState; browse(id: string): void }) {
-  const t = useT();
-  return <DetailSection title={t('nav.teams')} count={state.teams.length || undefined}>
-    {state.teams.length ? <div className="twui-account-team-list">{state.teams.map(x => <div key={x.id} className="twui-item twui-account-team-row">
-      <TeamIcon team={x} size={32} />
-      <div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong><Badge tone={x.role === 'admin' ? 'brand' : 'neutral'}>{role(t, x.role)}</Badge></div>
-      <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>
-    </div>)}</div>
-      : <p className="twui-muted">{t('account.noTeams')}</p>}
+/** Local membership rows also include teams switched off on this computer. */
+function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: string): void; run: Run }) {
+  const t = useT(), access = useLocalAccess(run);
+  const teams = access.data?.teams ?? state.teams;
+  const membership = new Map(state.teams.map(team => [team.id, team]));
+  return <DetailSection title={t('nav.teams')} count={teams.length || undefined}>
+    {access.data?.remote && teams.length > 0 && <p className="twui-muted">{t('access.hint')}</p>}
+    {teams.length ? <div className="twui-account-team-list">{teams.map(x => {
+      const detail = membership.get(x.id), local = access.data?.teams.find(team => team.id === x.id);
+      return <div key={x.id} className="twui-item twui-account-team-row">
+        <TeamIcon team={detail ?? x} size={32} />
+        <div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
+        {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
+        {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}
+          onChange={enabled => void access.save({teamId:x.id, enabled})} />}
+      </div>;
+    })}</div> : <p className="twui-muted">{t('account.noTeams')}</p>}
+    <AccessNotice access={access} />
   </DetailSection>;
 }
 
@@ -778,6 +782,9 @@ function AccountSync({ state, run }: { state: PanelState; run: Run }) {
         <Button size="sm" icon="refresh" busy={busy || state.sync.running} onClick={async () => { setBusy(true); try { await run(() => api.sync(), t('sync.done')); } finally { setBusy(false); } }}>{t('sync.refresh')}</Button>
       </SettingRow>
     </ul>
+    {state.knowledge.recovery && <SettingRow title={t('knowledge.recovered')} description={<LocalDirectoryPath path={state.knowledge.recovery.directory} />}>
+      <Button size="sm" onClick={() => void run(() => api.acknowledgeKnowledgeRecovery(state.knowledge.recovery!.id))}>{t('knowledge.ackRecovery')}</Button>
+    </SettingRow>}
     {state.sync.lastError && <Notice tone="warning">{state.sync.lastError}</Notice>}
   </DetailSection>;
 }
@@ -1018,7 +1025,7 @@ function AccountSettings({ state, profile, error, retry, run, browse }: {
       </a>
     </div>}
     </section>
-    <AccountTeams state={state} browse={browse} />
+    <AccountTeams key={`${state.server}:${state.authRevision}`} state={state} browse={browse} run={run} />
     <AccountSync state={state} run={run} />
     <SignOutAction run={run} />
   </div>;
@@ -2302,7 +2309,6 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
     <Tabs<Section> label={t('settings.sections')} value={section} onChange={onSection} items={[
       { id: 'account', label: t('settings.account') },
       { id: 'devices', label: t('settings.devices') },
-      ...(localAccessPanel() ? [{ id: 'access' as const, label: t('access.title') }] : []),
           { id: 'sidebar', label: t('sidebar.title') },
     ]} />
     <div className="twui-account-page" aria-hidden="true">
@@ -2311,7 +2317,7 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
         <DetailSection title={t('nav.teams')}>{rows(2)}</DetailSection>
         <DetailSection title={t('syncCard.title')}>{rows(1)}</DetailSection>
         <div className="twui-sign-out"><div className="twui-sign-out-actions"><Skeleton width={100} height={34} /></div></div>
-      </> : section === 'access' ? <DetailSection title={t('access.title')}>{rows(2)}</DetailSection> : section === 'sidebar' ? <DetailSection title={t('sidebar.title')}>{rows(3)}</DetailSection> : <>
+      </> : section === 'sidebar' ? <DetailSection title={t('sidebar.title')}>{rows(3)}</DetailSection> : <>
         <PageHeader title={t('phones.title')} description={t('phones.body')} />
         <DetailSection title={t('phones.paired')}>{rows(2)}</DetailSection>
         <DetailSection title={t('phones.security')}>{rows(1)}</DetailSection>
@@ -2569,12 +2575,12 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
           onConfirm={async () => { if (await perform(`revoke:${revoking.id}`, () => api.revokePhone(revoking.id), t('phones.unpaired'))) setRevoking(undefined); }} />
       )}
 
-      {state.ownerPinEnabled !== undefined && <DetailSection title={t('phones.security')}>
-        <ul className="twui-setting-rows">
+      <RemoteAccessSettings key={`${state.server}:${state.authRevision}`} run={run}>
+        {state.ownerPinEnabled !== undefined && <ul className="twui-setting-rows">
           <OwnerPin enabled={state.ownerPinEnabled} busy={busy} perform={perform} />
           {state.nativeWeb && <NativeWeb state={state.nativeWeb} busy={busy} perform={perform} />}
-        </ul>
-      </DetailSection>}
+        </ul>}
+      </RemoteAccessSettings>
     </div>
   );
 }

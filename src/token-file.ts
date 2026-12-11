@@ -9,19 +9,23 @@ import { unwatchFile, watchFile } from 'node:fs';
  */
 export function watchTokenFile(path: string, onToken: (token: string | undefined) => Promise<void>, onError: (error: Error) => void, intervalMs = 1000) {
   let last: string | undefined | null = null;
-  let flight = Promise.resolve();
+  let reads = Promise.resolve();
+  let stopped = false;
   const read = () => {
-    flight = flight.then(async () => {
+    let delivered: Promise<void> | undefined;
+    const reading = reads.then(async () => {
       let token: string | undefined;
       try { token = (await readFile(path, 'utf8')).trim() || undefined; }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') onError(error as Error); token = undefined; }
-      if (token === last) return;
+      if (stopped || token === last) return;
       last = token;
-      await onToken(token);
+      // Observe the next replacement even while the previous credential is being verified online.
+      delivered = onToken(token).catch(error => onError(error as Error));
     }).catch(error => onError(error as Error));
-    return flight;
+    reads = reading;
+    return reading.then(() => delivered);
   };
   const listener = () => void read();
   watchFile(path, { interval: intervalMs, persistent: false }, listener);
-  return { ready: read(), stop: () => unwatchFile(path, listener) };
+  return { ready: read(), stop: () => { stopped = true; unwatchFile(path, listener); } };
 }

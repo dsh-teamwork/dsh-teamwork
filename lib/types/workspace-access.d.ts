@@ -11,8 +11,7 @@ export type RemoteWorkspaceChoice = {
 export declare function remoteWorkspacePolicy(workspaces: RemoteWorkspacePolicy['workspaces'], teams: readonly {
     enabled: boolean;
     workspaceId?: string;
-    choice?: RemoteWorkspaceChoice;
-}[]): RemoteWorkspacePolicy;
+}[], choice?: RemoteWorkspaceChoice): RemoteWorkspacePolicy;
 /** Native Web forwards the complete owner interface including access settings. Even all workspaces is not this grant. */
 export declare function nativeWebAvailable(nativeWebEnabled: boolean, workspacePolicyEnforced: boolean): boolean;
 //# sourceMappingURL=workspace-access.d.ts.map

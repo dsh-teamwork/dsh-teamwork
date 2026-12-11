@@ -37,6 +37,16 @@ describe('a token the host provides in a file', () => {
     } finally { watcher.stop(); }
   });
 
+  it('reports the next rotation before the previous online verification settles', async () => {
+    const dir = await mkdtemp(join(tmpdir(),'token-file-')), path=join(dir,'token');
+    await writeFile(path,'first'); const seen: (string|undefined)[]=[];
+    let release!: () => void; const verifying=new Promise<void>(done=>{release=done;});
+    const watcher=watchTokenFile(path,async token=>{seen.push(token); if(token==='first') await verifying;},error=>{throw error;},20);
+    try {
+      await until(()=>seen.length===1); await writeFile(path,'second'); await until(()=>seen.length===2);
+      expect(seen).toEqual(['first','second']);
+    } finally { release(); await watcher.ready; watcher.stop(); }
+  });
   it('treats a missing file as no token', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'token-file-'));
     const seen: (string | undefined)[] = [];

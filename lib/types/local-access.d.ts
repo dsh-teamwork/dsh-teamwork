@@ -9,19 +9,23 @@ type Workspace = {
 /** Persistent grants are namespaced by the verified principal, not by a display name or a login token. */
 export declare class LocalAccess {
     readonly cachePath: string;
+    private confirmed;
     private managed;
     private signals;
     private owners;
     private data;
-    private queue;
+    private damaged;
     private views;
     constructor(cachePath: string);
     private get path();
     load(): Promise<void>;
-    bind(snapshot: Snapshot, server: string, account: string): void;
+    private persist;
+    bind(snapshot: Snapshot, server: string, account: string, onlineComputer?: boolean): void;
     private key;
     signal(s: Snapshot, id: string): AbortSignal;
-    private get;
+    invalidate(s: Snapshot): void;
+    private enabled;
+    private choice;
     filter(s: Snapshot): Snapshot;
     workspacePath(s: Snapshot | undefined, id: string): string | undefined;
     /** An unowned or legacy managed directory must never become an extra grant. */
@@ -31,7 +35,7 @@ export declare class LocalAccess {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];
     } | undefined;
-    read(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): PanelAccess;
+    read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess;
     set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<void>;
 }
 export {};

@@ -1,3 +1,4 @@
+import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment, wireAttachment } from './session-attachment.js';
 /**
  * The phone's side of this DSH (the server's
  * `docs/tech/relay.md`, "The allow-list"). The relay hands this
@@ -19,7 +20,7 @@
  * this bridge through `bridgeRoute`, behind DSH's own sign-in.
  */
 import { z } from 'zod';
-import { PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
+import { phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
 import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
@@ -151,6 +152,8 @@ export interface BridgeOptions {
   session?: PhoneSessionOps;
   /** DSH's own attachment store, absent on a host too old to provide it. */
   attachments?: AttachmentStoreReader;
+  /** The same passive history service used by DSH's conversation view, for hot or cold sessions. */
+  sessionHistory?: () => AttachmentHistory | undefined;
   /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
   marks?: () => SessionMarks | undefined;
   /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -158,6 +161,8 @@ export interface BridgeOptions {
 }
 
 interface Link {
+  /** At most one active ranged preview per connection. Never grants workspace/session access. */
+  preview?: {session:string; key:string; owned:MessageAttachment};
   /** This pairing's answering identity at DSH, minted on first use. */
   cookie?: Promise<string>;
   mux?: WebSocket;
@@ -194,6 +199,8 @@ export class Bridge {
     return link;
   }
 
+  protected forgetPreview(pairingId:string) { const link=this.links.get(pairingId); if (link) link.preview=undefined; }
+
   private drop(pairingId: string) {
     const link = this.links.get(pairingId);
     if (!link) return;
@@ -212,15 +219,15 @@ export class Bridge {
    * One unary call under `pairingId`, through the allow-list, and its answer: what the relay's `result` carries, and
    * what a cloud computer's server reads from `POST /api/teamwork/bridge` (`bridgeRoute`).
    */
-  async answer(pairingId: string, id: string, method: string, body: unknown): Promise<{ status: number; body: unknown }> {
+  async answer(pairingId: string, id: string, method: string, body: unknown, signal?:AbortSignal): Promise<{ status: number; body: unknown }> {
     const frame = { pairingId, id, method, body };
     let output!: (status: number, body: unknown) => void;
     const answered = new Promise<{ status: number; body: unknown }>((resolve) => { output = (status, body) => resolve({ status, body }); });
-    void this.run(frame, output);
+    void this.run(frame, output, signal);
     return answered;
   }
 
-  private async run(frame: { pairingId: string; id: string; method: string; body: unknown }, output: (status: number, body: unknown) => void) {
+  private async run(frame: { pairingId: string; id: string; method: string; body: unknown }, output: (status: number, body: unknown) => void, signal?:AbortSignal) {
     const candidate = (frame.body as { args?: { request?: unknown } } | null)?.args?.request;
     const identity = frame.method === 'session/prompt' ? z.object({ sessionId: z.string().min(1).max(256), requestId: z.string().min(1).max(256) }).safeParse(candidate) : null;
     const key = identity?.success ? JSON.stringify([frame.pairingId, identity.data.sessionId, identity.data.requestId]) : null;
@@ -236,14 +243,23 @@ export class Bridge {
     const origin = this.origin();
     if (!origin) return answer(503, { error: 'no_web_server' });
     const link = this.link(frame.pairingId);
-    const send = async (method: string, body: unknown) => (this.options.request ?? fetch)(`${origin}/api/${method}`, {
+    const send = async (method: string, body: unknown) => {
+      const cookie = await this.cookie(link, origin);
+      signal?.throwIfAborted();
+      if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
+      return this.fetchHost(`${origin}/api/${method}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: await this.cookie(link, origin) },
+      headers: { 'content-type': 'application/json', cookie }, signal,
       body: JSON.stringify({ type: 'client-request', rpcId: frame.id, method, payload: body }),
       redirect: 'manual',
-    });
+    });};
     const post = async (method = frame.method, body = frame.body) => {
+      // DSH 0.2.3-alpha.4 moved this parameterless read to models/catalog. Keep the paired client contract.
       let response = await send(method, body);
+      if (method === 'session/modelCatalog' && response.status === 404) {
+        method = 'models/catalog';
+        response = await send(method, body);
+      }
       // Admission checks and forwarded calls renew a stale identity once.
       if (response.status === 401) { link.cookie = undefined; response = await send(method, body); }
       return response;
@@ -267,7 +283,7 @@ export class Bridge {
           if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
           value = this.uploads.start(frame.pairingId, data, async (stream, signal) => {
             const query = new URLSearchParams({ sessionId: data.sessionId, name: data.name });
-            const response = await (this.options.request ?? fetch)(`${origin}/api/session/uploadFileBinary?${query}`, {
+            const response = await this.fetchHost(`${origin}/api/session/uploadFileBinary?${query}`, {
               method: 'POST', headers: { cookie, 'content-type': 'application/octet-stream' },
               body: stream as unknown as BodyInit, signal, redirect: 'manual', ...{ duplex: 'half' },
             });
@@ -298,15 +314,7 @@ export class Bridge {
           }).strict(),
           'teamwork/readAttachment': z.object({
             sessionId, offset: z.number().int().nonnegative(),
-            attachment: z.discriminatedUnion('kind', [
-              z.object({ kind: z.literal('file'), attachmentId: z.string().min(1).max(256), name: z.string().min(1).max(255), bytes: z.number().int().nonnegative() }).strict(),
-              z.object({
-                kind: z.literal('image'), attachmentId: z.string().min(1).max(256), name: z.string().max(255), bytes: z.number().int().nonnegative(),
-                mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
-                width: z.number().int().positive(), height: z.number().int().positive(),
-                originalDimensions: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }).strict().optional(),
-              }).strict(),
-            ]),
+            attachment: wireAttachment,
           }).strict(),
           'teamwork/readFile': z.object({
             sessionId, path: z.string().min(1).max(4096), offset: z.number().int().nonnegative().optional(),
@@ -319,7 +327,7 @@ export class Bridge {
         };
         const schema = schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
-        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: MessageAttachment }>;
+        const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
@@ -330,9 +338,18 @@ export class Bridge {
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
         if (frame.method === 'teamwork/readAttachment') {
           if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
-          const value = await this.attachments.read(input.data.attachment!, input.data.offset!).catch((error: unknown) => {
+          const claimed = input.data.attachment!;
+          const session=input.data.sessionId!, offset=input.data.offset!;
+          const key=JSON.stringify([claimed.kind,claimed.attachmentId,claimed.bytes,claimed.kind==='image'?claimed.mediaType:null]);
+          const prior=link.preview;
+          const owned=offset>0 && prior?.session===session && prior.key===key ? prior.owned
+            : await resolveSessionAttachment(this.options.sessionHistory?.(), session, claimed);
+          if (!owned || this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+          const value = await this.attachments.read(owned, input.data.offset!).catch((error: unknown) => {
             throw error instanceof PhoneSessionError ? error : new PhoneSessionError('not_found');
           });
+          if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
+          link.preview=offset+Buffer.byteLength(value.data,'base64')<value.size ? {session,key,owned} : undefined;
           return answer(200, { result: { ok: true, value } });
         }
         // A session's files, read only and under its working directory (src/phone-files.ts).
@@ -404,10 +421,15 @@ export class Bridge {
       const body = text ? parseJson(text) : null;
       answer(response.status, frame.method === 'session/list' && response.ok ? this.marked(body) : body);
     } catch (error) {
-      if (error instanceof PhoneSessionError) return answer(200, { result: { ok: false, error: { code: `teamwork/${error.code}` } } });
-      link.cookie = undefined;
-      this.options.log?.('A phone request could not reach DSH', error);
-      answer(502, { error: 'dsh_unreachable' });
+      if (error instanceof PhoneSessionError) return answer(200, phoneFailure(error));
+      if (signal?.aborted) return answer(499, {error:'request_cancelled'});
+      if (error instanceof HostTransportError) {
+        link.cookie = undefined;
+        this.options.log?.('A phone request could not reach DSH', error.cause ?? error);
+        return answer(502, {error:'dsh_unreachable'});
+      }
+      this.options.log?.('A remote DSH operation failed', error);
+      answer(200, phoneFailure(new PhoneSessionError('unavailable')));
     }
   }
 
@@ -476,6 +498,7 @@ export class Bridge {
       for (const text of link.queued.splice(0)) mux.send(text);
     });
     mux.addEventListener('message', (event) => {
+      if (this.links.get(pairingId)!==link || link.mux!==mux) return;
       const message = serverMuxSchema.safeParse(parseJson(String(event.data)));
       if (!message.success) return;
       if (message.data.type === 'end' || message.data.type === 'error') link.streams.delete(message.data.streamId);
@@ -519,14 +542,20 @@ export class Bridge {
     return launch ? new URL(launch).origin : undefined;
   }
 
+  /** Mark only failed transport calls, never failures in a plugin operation using the same request. */
+  private async fetchHost(url:string, init:RequestInit) {
+    try { return await (this.options.request ?? fetch)(url,init); }
+    catch(error) { if(init.signal?.aborted) throw error; throw new HostTransportError('DSH request failed',{cause:error}); }
+  }
+
   /** `/connect` with DSH's launch token and `interactions=answer`: an identity that may answer questions and approvals. */
   private cookie(link: Link, origin: string) {
     link.cookie ??= (async () => {
       const token = new URL(this.options.launchUrl()!).searchParams.get('token');
-      if (!token) throw new Error('DSH gave no launch token');
-      const response = await (this.options.request ?? fetch)(`${origin}/connect?token=${encodeURIComponent(token)}&interactions=answer`, { redirect: 'manual' });
+      if (!token) throw new HostTransportError('DSH gave no launch token');
+      const response = await this.fetchHost(`${origin}/connect?token=${encodeURIComponent(token)}&interactions=answer`, { redirect: 'manual' });
       const cookie = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
-      if (!cookie) throw new Error(`DSH refused the launch token (${response.status})`);
+      if (!cookie) throw new HostTransportError(`DSH refused the launch token (${response.status})`);
       return cookie;
     })();
     const pending = link.cookie;
@@ -534,6 +563,8 @@ export class Bridge {
     return pending;
   }
 }
+
+class HostTransportError extends Error {}
 
 function parseJson(text: string): unknown {
   try {
@@ -688,7 +719,7 @@ export function bridgeRoute(bridge: Bridge): FetchRoute {
     requestBody: 'buffered',
     async fetch(request) {
       const input = routeCallSchema.safeParse(parseJson(await request.text()));
-      const answer = input.success ? await bridge.answer(CLOUD_PAIRING, input.data.id, input.data.method, input.data.body) : { status: 400, body: { error: 'invalid_request' } };
+      const answer = input.success ? await bridge.answer(CLOUD_PAIRING, input.data.id, input.data.method, input.data.body, request.signal) : { status: 400, body: { error: 'invalid_request' } };
       return new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     },
   };

@@ -738,7 +738,7 @@ export declare class TeamworkClient {
     }>;
     private syncOnce;
     /** The cached configuration, and the sign-in kept for this server, as the last run left them. */
-    restore(): Promise<{
+    restore(computerOnly?: boolean): Promise<{
         teams: {
             teamId: string;
             teamName: string;
@@ -1036,12 +1036,26 @@ export declare class TeamworkClient {
     } | undefined;
     /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
     private provided;
+    private computerScope?;
+    private tokenChanges;
+    private liveComputer?;
+    private computerLifetime;
+    computerVerificationSignal(): AbortSignal;
+    stopComputerVerification(): void;
+    /** Only account-bound member caches or a live singleton computer snapshot can claim a knowledge copy. */
+    knowledgeOwner(): string | undefined;
+    private supervisorGeneration;
+    private appliedGeneration;
+    private verification?;
+    teamVerificationPending(): boolean;
+    awaitTeamVerification(signal?: AbortSignal): Promise<boolean>;
+    private finishVerification;
     /**
      * Takes a token the host's supervisor provides instead of a browser sign-in (`tokenFile`, docs/development.md).
      * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the
      * same computer; signing in from none, or out to none, moves it and drops the cached configuration on the way out.
      */
-    useToken(token: string | undefined): Promise<void>;
+    useToken(token: string | undefined, tokenFile?: string): Promise<void>;
     /** Drops the configuration and the knowledge copy, which belong to the account that synced them. */
     clear(): Promise<void>;
     logout(): Promise<void>;

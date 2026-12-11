@@ -2,10 +2,13 @@
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
 
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'preset_unavailable' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export class PhoneSessionError extends Error {
-  constructor(readonly code: PhoneFailure, message: string = code) { super(message); }
+  constructor(readonly code: PhoneFailure, message: string = code, readonly reason?: 'access.modelTeam' | 'access.presetUnavailable') { super(message); }
 }
+/** Only explicit, localized access refusals carry detail; never serialize underlying provider or host exceptions. */
+export const phoneFailure = (error: PhoneSessionError) => ({result:{ok:false,error:{code:`teamwork/${error.code}`,
+  ...(error.reason ? {message:error.message,details:{code:error.reason}} : {})}}});
 export interface PhoneModel { provider: string; model: string; reasoningEffort?: string }
 export interface PhoneSessionOps {
   configuration(sessionId?: string): Promise<unknown>;

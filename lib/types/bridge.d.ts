@@ -1,3 +1,4 @@
+import { type AttachmentHistory } from './session-attachment.js';
 /**
  * The phone's side of this DSH (the server's
  * `docs/tech/relay.md`, "The allow-list"). The relay hands this
@@ -72,6 +73,8 @@ export interface BridgeOptions {
     session?: PhoneSessionOps;
     /** DSH's own attachment store, absent on a host too old to provide it. */
     attachments?: AttachmentStoreReader;
+    /** The same passive history service used by DSH's conversation view, for hot or cold sessions. */
+    sessionHistory?: () => AttachmentHistory | undefined;
     /** The pin and archive sets `session/list` marks each item with, under `teamwork`; none while DSH has no registry. */
     marks?: () => SessionMarks | undefined;
     /** The DSH workspace registered at exactly this folder, if any (see `session/create` in `call`). */
@@ -88,13 +91,14 @@ export declare class Bridge {
     /** The relay connection ended: every phone is gone with it. */
     dropAll(): void;
     private link;
+    protected forgetPreview(pairingId: string): void;
     private drop;
     private call;
     /**
      * One unary call under `pairingId`, through the allow-list, and its answer: what the relay's `result` carries, and
      * what a cloud computer's server reads from `POST /api/teamwork/bridge` (`bridgeRoute`).
      */
-    answer(pairingId: string, id: string, method: string, body: unknown): Promise<{
+    answer(pairingId: string, id: string, method: string, body: unknown, signal?: AbortSignal): Promise<{
         status: number;
         body: unknown;
     }>;
@@ -117,6 +121,8 @@ export declare class Bridge {
     private closeStreams;
     private fail;
     private origin;
+    /** Mark only failed transport calls, never failures in a plugin operation using the same request. */
+    private fetchHost;
     /** `/connect` with DSH's launch token and `interactions=answer`: an identity that may answer questions and approvals. */
     private cookie;
 }

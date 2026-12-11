@@ -79,6 +79,8 @@ export interface RelayLinkOptions {
   dshVersion?: string;
   /** This plugin's own version, as the relay records it beside the DSH version (platform ADR 0061). */
   pluginVersion?: string;
+  /** Verified memberships enabled on this computer; an unknown snapshot grants no team. */
+  teams?: () => readonly string[];
   webAvailable?: () => Promise<boolean>;
   onWebDial?: (url: URL, id: string, lifetime: AbortSignal) => void;
   request?: typeof fetch;
@@ -105,6 +107,9 @@ export class RelayLink {
   /** Bumped by every refresh and stop, so a late callback of an older run changes nothing. */
   private run = 0;
   private hostId?: string;
+  private publishTeams?: () => void;
+  updateTeams() { if (this.state === 'connected') this.publishTeams?.(); }
+  private teams() { return [...new Set(this.options.teams?.() ?? [])].sort(); }
   /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
   private refusal?: number;
   /**
@@ -175,6 +180,7 @@ export class RelayLink {
   }
 
   private halt() {
+    this.publishTeams = undefined;
     this.failRequests();
     this.socketLifetime?.abort();
     this.socketLifetime = undefined;
@@ -203,7 +209,7 @@ export class RelayLink {
   }
 
   private async connect(run: number) {
-    const token = this.options.token();
+    const endpoint = this.options.endpoint(), token = this.options.token();
     if (!token) return this.set('off');
     let url: string;
     try {
@@ -231,7 +237,18 @@ export class RelayLink {
     this.socket = socket;
     const lifetime = this.socketLifetime = new AbortController();
     socket.addEventListener('close', () => lifetime.abort(), { once: true });
-    socket.addEventListener('open', () => socket.send(JSON.stringify(hello)));
+    let lastTeams: string;
+    const current = () => this.socket === socket && run === this.run && this.options.endpoint() === endpoint && this.options.token() === token;
+    socket.addEventListener('open', () => {
+      if (!current()) return;
+      const teams = this.teams();
+      socket.send(JSON.stringify({...hello,teams})); lastTeams = JSON.stringify(teams);
+    });
+    this.publishTeams = () => {
+      if (!current() || socket.readyState !== 1) return;
+      const teams = this.teams(), key = JSON.stringify(teams);
+      if (key !== lastTeams) { socket.send(JSON.stringify({t:'teams',teams})); lastTeams = key; }
+    };
     let heard = Date.now();
     const heartbeat = () => {
       const beat = setInterval(() => {
@@ -264,7 +281,8 @@ export class RelayLink {
         this.attempt = 0;
         this.standby = false;
         heartbeat();
-        return this.set('connected');
+        this.set('connected');
+        return this.updateTeams();
       }
       const reply = replySchema.safeParse(frame);
       if (reply.success) {

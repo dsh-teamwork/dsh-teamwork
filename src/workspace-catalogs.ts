@@ -1,5 +1,5 @@
 import { creationWorkspace, sessionAllowed, type RemoteWorkspacePolicy as Policy } from './remote-workspaces.js';
-import { isTeamProvider, teamIdOf } from './platform-models.js';
+import { isTeamProvider } from './platform-models.js';
 const obj=(v:unknown):Record<string,unknown>=>v && typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 export function scheduleLocation(p:Policy,target:unknown) {
   const t=obj(target), c=obj(t.create);
@@ -11,11 +11,15 @@ export function taskVisible(p:Policy,input:unknown) {
   if(!scheduleLocation(p,t)||!Array.isArray(involved))return false;
   return involved.every(s=>sessionAllowed(p,s)||(t.kind==='new_once'&&s===t.sessionId&&!p.workspaces.some(w=>w.sessionIds.includes(String(s))))) && (!row.lastDelivery||sessionAllowed(p,delivery.targetSessionId));
 }
-export function visibleModelCatalog(input:unknown,team:string|undefined) {
-  const v=obj(input), ok=(id:unknown)=>typeof id==='string'&&(!isTeamProvider(id)||teamIdOf(id)===team);
+export function visibleModelCatalog(input:unknown, permitted:(provider:string,model?:string)=>boolean = id=>!isTeamProvider(id)) {
+  const v=obj(input), ok=(id:unknown,model?:string)=>typeof id==='string' && permitted(id,model);
   if(!Array.isArray(v.groups)||!Array.isArray(v.routableProviders)||!Array.isArray(v.failures)) return undefined;
-  const groups=v.groups.filter(g=>ok(obj(g).id)), first=obj(groups[0]), models=first.models;
-  const fallback=Array.isArray(models)&&models.length?{provider:first.id,model:obj(models[0]).id}:undefined;
-  // An empty catalogue has no selectable default; never disclose the hidden former default.
-  return {groups,routableProviders:v.routableProviders.filter(ok),failures:v.failures.filter(f=>ok(obj(f).id)),default:ok(obj(v.default).provider)?v.default:fallback??null};
+  const groups=v.groups.flatMap(item=>{
+    const group=obj(item);if(!ok(group.id)||!Array.isArray(group.models))return [];
+    const models=group.models.filter(m=>typeof obj(m).id==='string'&&ok(group.id,obj(m).id as string));
+    return models.length ? [{...group,models}] : [];
+  });
+  const first=obj(groups[0]), models=first.models, def=obj(v.default);
+  const fallback=Array.isArray(models)&&models.length?{provider:first.id,model:obj(models[0]).id}:null;
+  return {groups,routableProviders:v.routableProviders.filter(id=>ok(id)),failures:v.failures.filter(f=>ok(obj(f).id)),default:typeof def.model==='string'&&ok(def.provider,def.model)?v.default:fallback};
 }

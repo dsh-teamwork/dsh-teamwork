@@ -93,12 +93,15 @@ export declare class KnowledgeSync {
     private excluded;
     private lastSuccess?;
     private lastError?;
-    /** The client's session revision `state` belongs to; another revision's copy was cleared with its sign-in. */
+    /** The revision only indicates that another operation may have changed the on-disk index. */
+    private owner?;
     private revision;
     private flight?;
     private repeat;
-    private pending;
+    private held;
+    private ownership;
     private downloading?;
+    private flightStillGranted?;
     private enqueue;
     private allowed;
     constructor(client: TeamworkClient);
@@ -107,13 +110,14 @@ export declare class KnowledgeSync {
     /** Reads what the last run left on disk, for the account restored with it. */
     restore(): Promise<void>;
     private load;
-    /** Whether what this holds is the signed-in account's; another revision's was cleared with its sign-in. */
+    /** Local-access installations authorize the identity, not the incidental lifetime of a credential. */
     private ours;
+    private writes;
     private current;
     /** Stop in-flight downloads before waiting for earlier writes. Revocation never needs the platform. */
     restrictAccess(): Promise<void>;
-    /** Remove only recorded files, and only their now-empty parent folders. */
-    private sweep;
+    private reconcileKnowledgeAccess;
+    acknowledgeRecovery(id: string): Promise<void>;
     /** How the copy stands for the signed-in account. */
     status(): KnowledgeStatus;
     /**
@@ -127,6 +131,7 @@ export declare class KnowledgeSync {
      * member has not chosen, a new one included, is synced.
      */
     chooseSpace(spaceId: string, synced: boolean): Promise<void>;
+    private summary?;
     /** How many documents the copy holds for the signed-in account. */
     count(): number;
     /** The synced document `id`: its team, version and path in the copy. */
@@ -150,13 +155,15 @@ export declare class KnowledgeSync {
         folder: string;
         documents: number;
     }[];
+    /** Resolve a guide only when handing its directory to a session; never traverse individual documents here. */
+    guideFolder(teamId: string): string | undefined;
     private readState;
     private writeState;
-    /** Puts a file written beside the tree at `path` in it, replacing what is there; read-only, as every file of the copy. */
-    private place;
     /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */
     sync(signal?: AbortSignal): Promise<void>;
     /** Brings the copy in step with the server; a failed item keeps its previous version. */
     private run;
 }
+/** Sign-out and endpoint changes never own the complete knowledge directory. */
+export declare function clearKnowledgeCopy(root: string, statePath: string): Promise<void>;
 //# sourceMappingURL=knowledge-sync.d.ts.map

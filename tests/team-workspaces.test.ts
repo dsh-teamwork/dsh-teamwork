@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, realpath, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,15 @@ describe('team workspaces', () => {
     if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o600);
   });
 
+  it('resolves a saved alias to the registered path instead of the fallback, without registering it twice', async () => {
+    const { cachePath, workspaces } = await store(), registry = dshRegistry();
+    const actual = join(cachePath,'..','physical'), alias = join(cachePath,'..','alias');
+    await mkdir(actual); await symlink(actual, alias, 'junction'); await workspaces.set('a',alias);
+    registry.items.push({id:'w',path:alias});
+    await new TeamWorkspaceProvisioner(workspaces,()=>actual,vi.fn()).provision([{teamId:'a',teamName:'A'}],registry);
+    expect(registry.create).not.toHaveBeenCalled();
+    expect(await workspaces.defaults(['a'], [actual, '/start'], '/start')).toEqual({a:actual});
+  });
   it('lets an automatic default fill only an unset team', async () => {
     const { workspaces } = await store();
     await workspaces.set('a', '/manual');

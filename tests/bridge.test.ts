@@ -20,7 +20,7 @@ class FakeSocket {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined; attachments?: AttachmentStoreReader } = {}) {
+function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: boolean; session?: PhoneSessionOps; denied?: boolean; waitPrompt?: Promise<void>; upload?: boolean; workspaceAt?: (path: string) => string | undefined; attachments?: AttachmentStoreReader; sessionEvents?: (id:string) => readonly {type:string; data:unknown}[] } = {}) {
   FakeSocket.made = [];
   const sent: any[] = [];
   const asked: Array<{ url: string; init?: RequestInit }> = [];
@@ -29,6 +29,7 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
   const request = (async (url: string, init?: RequestInit) => {
     asked.push({ url, init });
     if (url.includes('/connect?')) return new Response(null, { status: 302, headers: { 'set-cookie': `dsh=peer-${++minted}; Path=/; HttpOnly` } });
+    if(options.failRequest?.()) throw new Error('socket unavailable');
     if (url.includes('/session/uploadFileBinary') && options.upload) {
       let bytes = 0; for await (const chunk of init!.body as unknown as AsyncIterable<Uint8Array>) bytes += chunk.length;
       return new Response(JSON.stringify({ ok: true, value: { receiptId: 'receipt', file: { attachmentId: 'hash', name: 'file.txt', bytes } } }));
@@ -45,6 +46,7 @@ function bridge(options: { web?: boolean; expire?: boolean; session?: PhoneSessi
     WebSocket: FakeSocket as unknown as typeof WebSocket,
     session: options.session,
     attachments: options.attachments,
+    sessionHistory: () => ({ observeSession: async id => ({header:{id},events:options.sessionEvents?.(id) ?? [],[Symbol.dispose]() {}}) }),
     workspaceAt: options.workspaceAt,
   });
   return { b, sent, asked };
@@ -166,7 +168,8 @@ describe('the phone bridge', () => {
       readFileStream: async function* () { yield new Uint8Array([97, 98, 99]); },
     };
     const session: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
-    const { b, sent, asked } = bridge({ session, attachments });
+    const { kind, ...ref } = attachment;
+    const { b, sent, asked } = bridge({ session, attachments, sessionEvents: id => id === 's1' ? [{type:'user/message', data:{source:{kind:'user'},content:[{type:kind, attachment:ref}]}}] : [] });
     const answer = await b.answer('p', 'a', 'teamwork/readAttachment', { args: { request: { sessionId: 's1', attachment, offset: 0 } } });
     expect(answer.body).toEqual({ result: { ok: true, value: { size: 3, offset: 0, data: 'YWJj' } } });
     expect(asked.filter(call => call.url.includes('/api/')).map(call => call.url)).toEqual(['http://127.0.0.1:3080/api/session/state']);
@@ -318,6 +321,19 @@ describe('the phone bridge', () => {
       { type: 'image', mediaType: 'image/png', data: 'YWJj', name: 'picture.png' },
     ]);
     b.dropAll();
+  });
+
+  it('keeps a pairing on ordinary operation exceptions and refreshes it only after a transport failure',async()=>{
+    let offline=false;
+    const session:PhoneSessionOps={fileRoot:async()=>'',selectPermission:async()=>({}),accepted:()=>false,configuration:async()=>({}),selectModel:async()=>({}),check:async()=>{throw new Error('internal data must stay local');}};
+    const {b,asked}=bridge({session,failRequest:()=>offline});
+    const send=()=>b.answer('paired','test','session/prompt',{args:{request:{sessionId:'one'}}});
+    const reads=()=>asked.filter(item=>item.url.includes('/connect?')).length;
+    expect(await send()).toEqual({status:200,body:{result:{ok:false,error:{code:'teamwork/unavailable'}}}});
+    expect((await send()).status).toBe(200);expect(reads()).toBe(1);
+    offline=true;expect(await send()).toEqual({status:502,body:{error:'dsh_unreachable'}});
+    offline=false;expect((await send()).status).toBe(200);expect(reads()).toBe(2);
+    expect(asked.some(item=>item.url.endsWith('/session/prompt'))).toBe(false);
   });
 
   it('returns a preflight refusal without submitting the prompt', async () => {

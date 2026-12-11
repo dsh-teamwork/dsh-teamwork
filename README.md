@@ -87,8 +87,7 @@ ends confirm.
   session when it was this computer's.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
   (start sessions with team presets, what waits for you, the open session),
-  Artifacts, Knowledge, Presets, Plugins, Skills, MCP servers and My usage; the account, teams and devices
-  are a Teamwork page in DSH's own settings window.
+  Artifacts, Knowledge, Presets, Plugins, Skills, MCP servers and My usage; DSH’s Teamwork settings page has three tabs: **Account and server**, **Devices and remote access** and **Customize navigation**.
 
 Publishing and recommendation happen inside the selected team. A publication
 becomes available to its members; it installs nothing on their computers, and
@@ -102,9 +101,13 @@ share publishes only after the final preview is confirmed. A session using an en
 can also publish a complete preset to that team; persona-only native presets can be
 converted without dropping custom plugin behavior.
 
-In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session still needs a preset issued by that team to work with its knowledge base or publish to it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
-DSH’s native model menu remains shared: selecting another team’s model does not grant permission to run it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
+If you have no teams and have not saved a scope, no workspaces are accessible remotely and the native DSH Web entry is hidden. Under **Devices and remote access → Security**, select specific workspaces or choose **All accessible workspaces**, then save. Selecting specific workspaces restores access only to those workspaces, not to native DSH Web.
+
+Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again.
+
+On this computer, you can choose a model from any enabled team without switching presets. Choosing a model does not grant access to that team’s knowledge or let the session publish for it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
 
 ## Install
 

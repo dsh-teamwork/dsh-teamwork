@@ -4,8 +4,8 @@ import { say, speaking } from '../src/messages.js';
 
 const calls: Array<[string, unknown[]]> = [];
 const ops: PanelOps = {
-  readAccess: async () => ({ teams: [] }),
-  setAccess: async change => { calls.push(['set-access', [change]]); return { teams: [] }; },
+  readAccess: async () => ({ teams: [], remote: null }),
+  setAccess: async change => { calls.push(['set-access', [change]]); return { teams: [], remote: null }; },
   summary: async () => ({ points: '0', budget: { remaining: null, state: "unlimited", resetAt: null, tokenLimited: false, exhausted: false } }),
   profile: async () => ({ id: 'user', email: 'user@example.com', name: null, image: null, locale: 'en' }),
   updateProfile: async input => { calls.push(['profile', [input]]); return { id: 'user', email: 'user@example.com', image: null, ...input }; },
@@ -13,6 +13,7 @@ const ops: PanelOps = {
   login: async () => ({ url: 'https://teamwork.example.com/plugin?challenge=abc', automatic: true }),
   authorize: async (code) => { calls.push(['authorize', [code]]); },
   sync: async () => { throw new Error('Sync failed'); },
+  acknowledgeKnowledgeRecovery: async id => { calls.push(['knowledge-recovery-ack', [id]]); },
   syncKnowledge: async () => { calls.push(['knowledge-sync', []]); },
   logout: async () => {},
   signOutPreview: async () => ({ teams: [], knowledgeDocuments: 0, archives: null }),
@@ -93,23 +94,39 @@ describe('panel routes', () => {
     expect((await send('http://localhost:7000')).status).toBe(403);
     expect((await send('https://example.org')).status).toBe(403);
   });
+  it('requires an exact loopback HTTP(S) origin without a webServer; the desktop proxy strips Origin', async () => {
+    const routes = panelRoutes(ops, { say, speak: answer => answer() }, () => null);
+    for (const route of routes.filter(r => /\/(set-)?access$/.test(r.path))) {
+      const send = (base: string, origin?: string) => route.fetch(new Request(base + route.path, { method: 'POST', headers: {
+        ...(origin ? {origin} : {}), 'content-type':'application/json', 'x-forwarded-host':'localhost:6000'
+      }, body: JSON.stringify({teamId:'a',enabled:true}) }));
+      expect((await send('http://localhost:6000', 'http://localhost:6000')).status).toBe(200);
+      for (const [base, origin] of [ ['http://localhost:6000',undefined], ['http://localhost:6000','dsh-app://app'],
+        ['http://localhost:6000','http://127.0.0.1:6000'], ['http://localhost:6000','http://localhost:7000'],
+        ['http://dsh.internal','http://localhost:6000'], ['https://remote.example','https://remote.example'],
+        ['ftp://localhost','ftp://localhost'] ] as const) expect((await send(base, origin)).status).toBe(403);
+    }
+  });
   it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
     const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));
     calls.length = 0;
     expect((await send('access', {})).status).toBe(200);
     expect((await send('access', {}, 'https://example.org')).status).toBe(403);
     expect((await send('set-access', {teamId:'a', enabled:true}, undefined, 'https://example.org')).status).toBe(403);
-    for (const bad of [{enabled:true, mode:'all'}, {mode:'all', workspaceIds:['w']}, {mode:'selected',workspaceIds:['w','w']}, {mode:'selected',workspaceIds:[false]}]) {
-      expect((await send('set-access',{teamId:'a', ...bad})).status).toBe(400);
+    for (const bad of [null, [], {}, {teamId:'a'}, {enabled:true}, {teamId:'', enabled:false}, {teamId:'a',enabled:'yes'},
+      {teamId:'a',enabled:true, mode:'all'}, {teamId:'a',mode:'selected', workspaceIds:['w']}, {teamId:'a',enabled:false,extra:true},
+      {mode:'all',workspaceIds:[],extra:true}, {mode:'all'}, {mode:'other',workspaceIds:[]}, {mode:'team',workspaceIds:['w']},
+      {mode:'all',workspaceIds:['w']}, {mode:'selected',workspaceIds:['w','w']}, {mode:'selected',workspaceIds:[false]}]) {
+      expect((await send('set-access',bad)).status).toBe(400);
     }
     expect(calls).toHaveLength(0);
-    for (const change of [{teamId:'a',enabled:false}, {teamId:'b',mode:'selected',workspaceIds:['w']}]) {
+    for (const change of [{teamId:'a',enabled:false}, {mode:'team',workspaceIds:[]}, {mode:'selected',workspaceIds:['w']}, {mode:'all',workspaceIds:[]}]) {
       expect((await send('set-access',change)).status).toBe(200);
       expect(calls.at(-1)).toEqual(['set-access',[change]]);
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-recovery-ack', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 

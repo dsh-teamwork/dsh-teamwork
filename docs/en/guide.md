@@ -53,14 +53,24 @@ with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowled
 and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
 **MCP servers**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
-The settings (account and server, teams, devices and remote access) are a
+The three settings tabs — **Account and server**, **Devices and remote access** and **Customize navigation** — are on a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
 sections; **Teamwork settings** in the panel opens that window at it. Should a
 DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
-In local Teamwork settings, **Team access** starts with each team enabled. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session must use a preset issued by that team to act for it. The web console and mobile app default to the team workspace; on this computer you can allow additional workspaces per team or all accessible workspaces.
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. On consoles that filter computers by team, your computer appears only in teams you belong to and have enabled here. Changes are reported on the existing connection. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer. Editing a document yourself in the panel uses your member permissions, without a preset. A session still needs a preset issued by that team to work with its knowledge base or publish to it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
+
+If you have no teams and have not saved a scope, no workspaces are accessible remotely and the native DSH Web entry is hidden. Under **Devices and remote access → Security**, select specific workspaces or choose **All accessible workspaces**, then save. Selecting specific workspaces restores access only to those workspaces, not to native DSH Web.
+
+When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
+
+Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again. If the service is temporarily unavailable, the computer retries verification without clearing presets or synced knowledge. Phone operations wait briefly; a verification timeout is marked retryable only if the operation was not dispatched. If a prompt was already sent, check the session before sending it again.
+
+If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
+
+The local HTTP(S) settings page can change these permissions. DSH Desktop 0.2.2-rc.5 does not forward a verifiable window origin, so its embedded page explains the limitation instead of offering controls that cannot save.
 
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
@@ -75,7 +85,7 @@ workspace titled with the team's name and saved as that team's default. A choice
 the member already made is never replaced, and an existing workspace is not
 moved when the team is renamed or the naming rule changes. If creation or
 registration fails, the fallback stays in place and a later sync retries.
-Change it in Teamwork's **Teams** settings, for the team the panel shows, from
+For the team shown in the panel, go to **Home → On this computer** and choose from
 DSH's own workspace menu, where **Add workspace…** offers any folder. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a
 folder that is not a workspace is listed under Ungrouped.
@@ -144,7 +154,7 @@ Required tools must be available; optional missing tools are warnings. A team
 preset depends on no plugin, skill or MCP server: install those on their own
 pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
-names no model, as DSH's own presets do: choosing one keeps the session's model.
+names no model, as DSH's own presets do: choosing one keeps the session's model. In any workspace, you can use models from any team enabled on this computer, even with no preset or with another team’s preset. Disabling a team removes its models from the list and prevents existing sessions from calling them. That choice does not change which team’s knowledge the session can access or which team it can publish for.
 
 ## Presets, plugins, skills and MCP servers
 
@@ -309,15 +319,15 @@ cannot.
 
 ## Knowledge
 
-Your team's knowledge, the documents (pages) kept under **Knowledge** in the
-console, reaches your agents without being pointed at it. Each sync, the plugin
-keeps a read-only copy of every document you may read in `teamwork-knowledge`
-beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge` by default), one
-folder per team and space, and tells every session where it is. A session
-with a team's preset reads only that team's folder, and its agent cannot change
-another team's document; any other session reads every team's, and names the
-team an answer comes from. The agent
-searches it, cites the document and heading an answer rests on as
+To work with the documents under **Knowledge** in the console, start a session
+with a preset from a team enabled on this computer, such as its team assistant.
+That session receives knowledge instructions and the `teamwork_knowledge` tool
+for that team only. Sessions using DSH’s own presets or no preset receive neither.
+
+On each sync, the plugin keeps a read-only copy of the documents you may read
+in `teamwork-knowledge` beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge`
+by default), organized by team and space. The agent searches its team’s folder,
+cites the document and heading an answer rests on as
 `knowledge:{documentId}@{version}#{heading}`, and says so when two documents
 disagree or when the knowledge does not hold the answer. When a document's space
 reviews its documents and the document is past its review date, the agent says
@@ -411,7 +421,7 @@ session. A change from another computer shows that computer's name.
 
 Below the home, the page shows the shown team's spaces on this computer, when they
 last synced, and whether the last sync failed, which leaves agents reading the
-copy they had. In Teamwork's **Teams** settings, turn a space's switch off to stop syncing it:
+copy they had. Under **Home → On this computer**, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.
 Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
 

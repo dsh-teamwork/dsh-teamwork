@@ -27,9 +27,11 @@ export class ConfigSync {
     if (this.flight) return this.flight;
     this.flight = (async () => {
       try {
-        try { await this.client.sync(); } finally { await this.overlay.apply(this.client.current()); }
+        try { await this.client.sync(); } finally { if (!this.client.teamVerificationPending()) await this.overlay.apply(this.client.current()); }
+        if (this.client.teamVerificationPending()) return;
         this.lastSuccess = new Date().toISOString(); this.lastError = undefined;
         await this.synced();
+        if (this.client.teamVerificationPending()) return;
         await this.knowledge().catch(() => { /* reported by the knowledge sync */ });
       } catch (error) {
         // Do not expose arbitrary transport errors, which can contain credentials.
@@ -38,6 +40,40 @@ export class ConfigSync {
       }
     })().finally(() => { this.flight = undefined; });
     return this.flight;
+  }
+  private cancelComputerRetry?: () => void;
+  /** The supervisor can rotate while an old ConfigSync is waiting on knowledge. Verify independently,
+   * and recheck transient failures even on computers with scheduled sync turned off. */
+  async verifyComputer(settled: () => void | Promise<void>): Promise<void> {
+    if (this.stopped) return;
+    const signal=this.client.computerVerificationSignal();
+    this.cancelComputerRetry?.();
+    let timer:ReturnType<typeof setTimeout>|undefined, delay=1000;
+    const cancel=()=>{clearTimeout(timer); signal.removeEventListener('abort',cancel); if(this.cancelComputerRetry===cancel)this.cancelComputerRetry=undefined;};
+    this.cancelComputerRetry=cancel; signal.addEventListener('abort',cancel,{once:true});
+    const current=()=>!this.stopped && !signal.aborted && this.cancelComputerRetry===cancel;
+    const attempt=async()=>{
+      if (!current()) return;
+      try { await this.client.sync(); } catch {
+        if(!current()) return;
+        if(this.client.authenticated()) {
+          this.lastError='The computer credential could not be verified yet. Verification will retry automatically.';
+          timer=setTimeout(()=>{void attempt().catch(()=>{});},delay); timer.unref?.(); delay=Math.min(60000,delay*2); return;
+        }
+      }
+      if(!current()) return;
+      cancel();
+      // An explicit refusal clears the credential; do not publish another last-success time for it.
+      if(this.client.authenticated()){ this.lastSuccess=new Date().toISOString(); this.lastError=undefined; }
+      else this.lastError='The platform refused the computer credential.';
+      await this.overlay.apply(this.client.current());
+      if(signal.aborted || this.stopped)return;
+      await this.synced();
+      if(signal.aborted || this.stopped)return;
+      await settled();
+      if(!signal.aborted && !this.stopped && this.client.authenticated()) await this.knowledge().catch(()=>{});
+    };
+    await attempt();
   }
   start() {
     if (!this.enabled || this.stopped || this.timer) return;
@@ -50,6 +86,8 @@ export class ConfigSync {
   }
   async stop() {
     this.stopped = true;
+    this.cancelComputerRetry?.();
+    this.client.stopComputerVerification();
     clearTimeout(this.timer); this.timer = undefined;
     await this.flight?.catch(() => {});
   }

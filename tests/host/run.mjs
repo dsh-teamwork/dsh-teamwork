@@ -71,20 +71,51 @@ const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
 let teamEndpoint = 'http://localhost:3000', teamServer;
 {
-  let teams = [];
+  let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate, documentFetches=0;
+
+  let betaCalls=0;
   const publications = [];
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    if (cloudOnly && req.url === '/__test/hold-knowledge') {
+      if (req.method==='POST') { let release; const gate=new Promise(done=>{release=done;}); knowledgeGate={gate,release,observed:false}; }
+      else if (req.method==='DELETE') { knowledgeGate?.release(); knowledgeGate=undefined; }
+      json(200,{observed:knowledgeGate?.observed??false}); return;
+    }
+    if (cloudOnly && req.url === '/__test/rotation') {
+      if (req.method === 'POST') {
+        let raw=''; for await (const chunk of req) raw+=chunk;
+        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams;
+        let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false,failOnce:next.failOnce,failed:false};
+      } else if (req.method === 'DELETE') { rotation?.release(); rotation=undefined; }
+      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false,documentFetches}); return;
+    }
     if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
       teamServer.failNextSync = true; json(200, {}); return;
     }
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
-    if (req.headers.authorization !== (cloudOnly ? 'Bearer host-written-token' : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
+    if (req.headers.authorization !== (cloudOnly ? 'Bearer '+computerToken : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
+    if (cloudOnly && req.url==='/api/knowledge') {
+      const manifest={teams:teams.map(t=>({teamId:t.teamId,teamName:t.teamName,spaces:t.teamId===snapshot.teamId?[{id:'s1',name:'Handbook',documents:[{id:'renewal',title:'Renewal',version:1,folders:[],reviewBy:'',attachments:[]}]}]:[]}))};
+      if(knowledgeGate){knowledgeGate.observed=true; await knowledgeGate.gate;} json(200,manifest); return;
+    }
+    if(cloudOnly && req.url?.startsWith('/api/teams/host-smoke/knowledge/documents/renewal')) {
+      documentFetches++; json(200,{id:'renewal',title:'Renewal',version:1,text:'Committed knowledge.'});return;
+    }
+    if (req.url === '/__test/beta-calls') { json(200,{calls:betaCalls}); return; }
+    if (req.method==='POST' && req.url==='/api/llm/teams/second-team/chat/completions') {
+      let raw='';for await(const chunk of req)raw+=chunk;
+      if(JSON.parse(raw).model!=='beta-model'){json(400,{error:'wrong_model'});return;}
+      betaCalls++;res.writeHead(200,{'content-type':'text/event-stream'});
+      res.end('data: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{role:'assistant',content:'OK'},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');return;
+    }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
+      if(rotation?.failOnce&&!rotation.failed){rotation.failed=true;json(503,{error:'temporarily_unavailable'});return;}
+      if (rotation) { rotation.observed=true; await rotation.gate; }
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
-      json(200, { ...(cloudOnly ? { accountId:'fixture-member' } : {}), teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
+      json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
     }
     if (req.method === 'PATCH' && req.url === '/api/teams/host-smoke/knowledge/documents/example') { json(req.headers['teamwork-actor'] === 'person' && !req.headers['teamwork-session'] ? 200 : 403, { edited:true }); return; }
     if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {
