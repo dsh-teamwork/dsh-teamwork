@@ -319,15 +319,15 @@ cannot.
 
 ## Knowledge
 
-Your team's knowledge, the documents (pages) kept under **Knowledge** in the
-console, reaches your agents without being pointed at it. Each sync, the plugin
-keeps a read-only copy of every document you may read in `teamwork-knowledge`
-beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge` by default), one
-folder per team and space, and tells every session where it is. A session
-with a team's preset reads only that team's folder, and its agent cannot change
-another team's document; any other session reads every team's, and names the
-team an answer comes from. The agent
-searches it, cites the document and heading an answer rests on as
+To work with the documents under **Knowledge** in the console, start a session
+with a preset from a team enabled on this computer, such as its team assistant.
+That session receives knowledge instructions and the `teamwork_knowledge` tool
+for that team only. Sessions using DSH’s own presets or no preset receive neither.
+
+On each sync, the plugin keeps a read-only copy of the documents you may read
+in `teamwork-knowledge` beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge`
+by default), organized by team and space. The agent searches its team’s folder,
+cites the document and heading an answer rests on as
 `knowledge:{documentId}@{version}#{heading}`, and says so when two documents
 disagree or when the knowledge does not hold the answer. When a document's space
 reviews its documents and the document is past its review date, the agent says
