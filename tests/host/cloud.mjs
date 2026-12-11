@@ -20,8 +20,8 @@ export function apply(ctx) {
       const keyless = ctx.agents.get('keyless-' + process.pid);
       assert.notEqual(keyless.model.current()?.provider,'teamwork-platform-host-smoke');
       await automationTasks(ctx);
-      await reportResult({ passed: true, checks: ['personal cloud sessions never borrow team models', 'restricted remote creation and old session denied before explicit all-workspaces grant',
-        'automation tasks are created, run, paused, read and deleted through the bridge, and a delivery lands in its session'] });
+      await reportResult({ passed: true, checks: ['personal cloud sessions never borrow team models', 'remote creation and old session denied outside team workspace',
+        'scoped schedule operations and revocation of files, old sessions and task history'] });
     } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
   }, 3000);
   ctx.effect(() => () => clearTimeout(timer));
