@@ -24,11 +24,11 @@ describe('desktop web relay', () => {
     const request = Buffer.from(
       'GET /api/remote.mux?z=%20&a=1 HTTP/1.1\r\nhOsT: remote\r\n' +
       'cOoKiE: attacker=1\r\nCookie: duplicate=1\r\nOrigin: https://remote.test\r\n' +
-      'Authorization: Bearer remote\r\nUpgrade: websocket',
+      'Authorization: Bearer remote\r\nX-Teamwork-Remote-Web: off\r\nUpgrade: websocket',
     );
     expect(rewriteWebRequest(request, launch, 'local=identity').toString()).toBe(
       'GET /api/remote.mux?z=%20&a=1 HTTP/1.1\r\nUpgrade: websocket\r\n' +
-      'Origin: http://127.0.0.1:4000\r\nHost: 127.0.0.1:4000\r\nCookie: local=identity\r\n\r\n',
+      'Origin: http://127.0.0.1:4000\r\nx-teamwork-remote-web: 1\r\nHost: 127.0.0.1:4000\r\nCookie: local=identity\r\n\r\n',
     );
   });
 

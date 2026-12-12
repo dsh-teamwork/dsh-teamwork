@@ -1346,12 +1346,21 @@ export async function apply(ctx: Context, config: Config) {
       return () => { servingViews = undefined; views.clear(); files.clear(); disposeViews(); disposeFiles(); };
     });
   });
-  const routes = panelRoutes(panel, { say, speak: (answer, locale) => speaking(locale ?? panelLocale(), answer) }, () => servingViews?.() ?? null);
+  const routeVoice = { say, speak: <T>(answer: () => T, locale?: Parameters<typeof speaking>[0]) => speaking(locale ?? panelLocale(), answer) };
+  const listener = () => servingViews?.() ?? null;
+  const routes = panelRoutes(panel, routeVoice, listener);
   // The panel's routes exist only where a browser reaches the host (DSH web and desktop), like the panel itself.
   ctx.inject(['connection'], (scoped) => {
-    const { connection } = scoped as unknown as { connection: { fetch: { register(route: FetchRoute): () => Promise<void> } } };
+    const { connection } = scoped as unknown as { connection: {
+      fetch: { register(route: FetchRoute): () => Promise<void> };
+      allowsRemoteAuthorities?: boolean; browserPeer?: object; admit?(request: Request): { peer?: object };
+    } };
+    // Only exact routes on Connection receive this authority; the local CLI and remote bridges do not.
+    const httpRoutes = panelRoutes(panel, routeVoice, listener, (request, expected) =>
+      !config.tokenFile && (scoped.get('profileContext') as {name?: string} | undefined)?.name === 'desktop' && connection.allowsRemoteAuthorities === false &&
+      request.headers.get('host') === expected.host && !!connection.browserPeer && connection.admit?.(request).peer === connection.browserPeer);
     // A cloud computer's server makes a phone's calls here instead of through the relay (src/bridge.ts).
-    for (const route of config.tokenFile ? [...routes, bridgeRoute(bridge)] : routes) scoped.effect(() => { const dispose = connection.fetch.register(route); return () => { void dispose(); }; });
+    for (const route of config.tokenFile ? [...httpRoutes, bridgeRoute(bridge)] : httpRoutes) scoped.effect(() => { const dispose = connection.fetch.register(route); return () => { void dispose(); }; });
   });
   // The host's own MCP servers (a cloud computer's browser, over CDP), registered with DSH's MCP manager for as long as
   // this plugin runs; the owner's own servers in Settings are left as they are. Only a host that provides the token

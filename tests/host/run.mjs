@@ -7,6 +7,8 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
+const trustedRemote = process.argv.includes('--desktop-trusted');
+const desktopOnly = trustedRemote || process.argv.includes('--desktop');
 const presetsOnly = process.argv.includes('--presets');
 const assistantOnly = process.argv.includes('--assistant');
 // A cloud computer's plugin: a host-written token file, no sign-in of its own.
@@ -146,7 +148,7 @@ await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registr
 // keeps every run isolated, and the download assertion needs that fresh store.
 const pnpmHome = process.env.DSH_TEAMWORK_TEST_PNPM_HOME ?? join(work, 'pnpm-home');
 const xdgCache = process.env.DSH_TEAMWORK_TEST_XDG_CACHE_HOME ?? join(work, 'cache');
-const env = { ...process.env, DSH_HOME: home, PNPM_HOME: pnpmHome, XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: xdgCache, npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), DSH_TEAMWORK_TEST_ARCHIVE: localArchive, DSH_TEAMWORK_TEST_CACHE: cache, DSH_TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, DSH_TEAMWORK_TEST_RESULT: result, DSH_TEAMWORK_TEST_CWD: work, DSH_TEAMWORK_TEST_SERVER: teamEndpoint };
+const env = { ...process.env, DSH_HOME: home, DSH_TEAMWORK_TEST_PROFILE: desktopOnly ? 'desktop' : 'web', DSH_TEAMWORK_TEST_TRUSTED_REMOTE: String(trustedRemote), PNPM_HOME: pnpmHome, XDG_DATA_HOME: join(work, 'data'), XDG_CACHE_HOME: xdgCache, npm_config_ignore_workspace_root_check: 'true', npm_config_cache: join(work, 'npm-cache'), npm_config_store_dir: join(work, 'pnpm-store'), DSH_TEAMWORK_TEST_ARCHIVE: localArchive, DSH_TEAMWORK_TEST_CACHE: cache, DSH_TEAMWORK_TEST_SNAPSHOT: expectedSnapshot, DSH_TEAMWORK_TEST_RESULT: result, DSH_TEAMWORK_TEST_CWD: work, DSH_TEAMWORK_TEST_SERVER: teamEndpoint };
 if (cloudOnly) await writeFile(join(work, 'token'), 'host-written-token');
 let child, logs = '';
 let success = false;
@@ -156,14 +158,14 @@ try {
   logs += installed.stdout + installed.stderr;
   const profileManifest = JSON.parse(await readFile(join(home, 'profiles/web/package.json'), 'utf8'));
   if (!profileManifest.dependencies?.['@dsh-teamwork/dsh-teamwork']) throw new Error('CLI did not install the packaged Teamwork plugin');
-  child = spawn(process.execPath, [resolve(cli), 'web', '--patch', patch, '--host', '127.0.0.1', '--port', '0', '--no-open'], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  child = spawn(process.execPath, desktopOnly ? [join(repo, 'tests/host/desktop-profile.mjs'), patch] : [resolve(cli), 'web', '--patch', patch, '--host', '127.0.0.1', '--port', '0', '--no-open'], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   child.stdout.on('data', d => { logs += d; }); child.stderr.on('data', d => { logs += d; });
   const deadline = Date.now() + 180000;
   while (Date.now() < deadline) {
     try {
       const report = JSON.parse(await readFile(result, 'utf8'));
       if (!report.passed) throw new Error(report.error);
-      if (!presetsOnly && !assistantOnly && !cloudOnly && !downloads) throw new Error('Package manager did not download the fixture tarball');
+      if (!desktopOnly && !presetsOnly && !assistantOnly && !cloudOnly && !downloads) throw new Error('Package manager did not download the fixture tarball');
       console.log(JSON.stringify({ ...report, pluginInstalled: true, tarballDownloads: downloads }, null, 2)); success = true; break;
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (child.exitCode !== null) throw new Error(`DSH exited: ${child.exitCode}`);

@@ -1,6 +1,7 @@
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 const { call: socketCall } = await import(new URL('../../lib/dsh-commands.js', import.meta.url));
 const { controlSocketPath } = await import(new URL('../../lib/control-socket.js', import.meta.url));
 const teamworkRoute = (route, body) => socketCall(controlSocketPath(process.env.DSH_TEAMWORK_TEST_CACHE), route, body);
-export const inject = ['dshTeamwork', 'agentPresets', 'agents', 'commands', 'pluginManager'];
+export const inject = ['dshTeamwork', 'agentPresets', 'agents', 'commands', 'pluginManager', 'workspaceRegistry', 'connection', 'webServer', 'profileContext'];
 export function apply(ctx) {
  const timer = setTimeout(async () => {
   try {
@@ -17,6 +18,42 @@ export function apply(ctx) {
    const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await syncTeams(ctx, [snapshot]);
+   // Desktop's proxy removes Origin and Sec-Fetch-Site and adds its local session cookie.
+   // Exercise its forwarded request shape over the listener rather than calling route handlers directly.
+   const desktop = await panelClient(ctx, {desktop:true}), browser = await panelClient(ctx);
+   const access = async (client, route, change = {}) => {
+     const response = await client(route, change), body = await response.json();
+     assert.equal(response.status, 200, JSON.stringify(body)); return body;
+   };
+   const sample = join(process.env.DSH_TEAMWORK_TEST_CWD, 'desktop-workspace'); await mkdir(sample);
+   const workspace = await ctx.workspaceRegistry.create(sample, 'Desktop workspace');
+   const initial = await access(browser, 'access');
+   assert.equal(initial.teams.find(t=>t.id===snapshot.teamId)?.enabled, true);
+   const desktopProfile = process.env.DSH_TEAMWORK_TEST_PROFILE === 'desktop';
+   assert.equal(ctx.profileContext.name, process.env.DSH_TEAMWORK_TEST_PROFILE);
+   const trustedRemote = process.env.DSH_TEAMWORK_TEST_TRUSTED_REMOTE === 'true';
+   if (!desktopProfile || trustedRemote) {
+     if (trustedRemote) assert.equal(ctx.connection.allowsRemoteAuthorities, true);
+     for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['set-access',{mode:'selected',workspaceIds:[workspace.id]}]]) {
+       const denied = await desktop(route, body); assert.equal(denied.status,403);
+       assert.match((await denied.json()).error, /local browser|本机浏览器/);
+     }
+     assert.deepEqual(await access(browser, 'access'), initial);
+     if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access and both changes with a local-browser instruction']}); return; }
+   }
+   const owner = desktopProfile ? desktop : browser;
+   await access(owner, 'set-access', {teamId:snapshot.teamId, enabled:false});
+   const disabledAccess = await access(browser, 'access');
+   assert.equal(disabledAccess.teams.find(t=>t.id===snapshot.teamId)?.enabled, false);
+   await access(owner, 'set-access', {mode:'selected', workspaceIds:[workspace.id]});
+   const selected = await access(browser, 'access');
+   assert.deepEqual(selected.teams, disabledAccess.teams);
+   assert.equal(selected.remote.mode, 'selected'); assert.deepEqual(selected.remote.workspaceIds, [workspace.id]);
+   if (desktopProfile) {
+     await reportResult({passed:true, checks:['desktop profile confirmed', 'desktop-forwarded team switch read back in browser', 'desktop-forwarded selected workspace scope read back in browser']}); return;
+   }
+   await access(owner, 'set-access', {teamId:snapshot.teamId, enabled:true});
+   await access(owner, 'set-access', {mode:initial.remote.mode, workspaceIds:initial.remote.workspaceIds});
    const releaseLocal = await ctx.agentPresets.register({ id: 'local-review', name: '[Host smoke] Review', plugins: [] });
    const originalRoster = await ctx.agentPresets.list();
    assert(originalRoster.some(p => p.id === 'team:host-smoke:review'));
@@ -82,7 +119,7 @@ export function apply(ctx) {
    for (const preset of originalRoster.filter(p => !p.id.startsWith('team:host-smoke:'))) assert(remaining.some(p => p.id === preset.id), `Lost local preset ${preset.id}`);
    assert((await ctx.pluginManager.listBundles()).some(b => b.name === '@teamwork-test/fixture'), 'Logout must not uninstall a user-approved plugin');
    await releaseLocal();
-   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', 'loopback sign-in listener', 'preset registration', 'session model selection', 'literal additive team prompt', 'install confirmation', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'preset update', 'local preset preservation', 'logout cleanup', 'installed plugin preserved after logout'] });
+   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', `${ctx.profileContext.name} team switch`, `${ctx.profileContext.name} selected workspace scope`, 'loopback sign-in listener', 'preset registration', 'session model selection', 'literal additive team prompt', 'install confirmation', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'preset update', 'local preset preservation', 'logout cleanup', 'installed plugin preserved after logout'] });
   } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
  }, 3000);
  ctx.effect(() => () => clearTimeout(timer));

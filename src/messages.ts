@@ -11,6 +11,7 @@ import { pickLocale, translator, type Locale } from './locale.js';
 
 const en = {
   'request.invalid': 'The request could not be read.',
+  'request.localSettings': 'Open DSH in a local browser on this computer to manage access settings.',
   'request.failed': 'The action did not complete.',
   'request.missing': '{field} is missing.',
   'field.team': 'Team',
@@ -89,6 +90,7 @@ const en = {
 
 const zhCN: Record<keyof typeof en, string> = {
   'request.invalid': '请求格式无效。',
+  'request.localSettings': '请在这台电脑的本机浏览器中打开 DSH，再管理访问设置。',
   'request.failed': '操作没有完成。',
   'request.missing': '缺少{field}。',
   'field.team': '团队',

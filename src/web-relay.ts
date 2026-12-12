@@ -1,3 +1,4 @@
+import { REMOTE_PANEL_HEADER } from './panel.js';
 import { randomBytes } from 'node:crypto';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { connect as tcp } from 'node:net';
@@ -101,9 +102,9 @@ export function rewriteWebRequest(header: Buffer, launch: URL, cookie: string): 
   if (headers.some(value => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+:/.test(value))) {
     throw new Error('Invalid upstream request header');
   }
-  const cleaned = headers.filter(value => !/^(host|cookie|origin|authorization):/i.test(value));
+  const cleaned = headers.filter(value => !/^(host|cookie|origin|authorization):/i.test(value) && value.slice(0, value.indexOf(':')).toLowerCase() !== REMOTE_PANEL_HEADER);
   if (headers.some(value => /^origin:/i.test(value))) cleaned.push('Origin: ' + launch.origin);
-  cleaned.push('Host: ' + launch.host, 'Cookie: ' + cookie);
+  cleaned.push(REMOTE_PANEL_HEADER + ': 1', 'Host: ' + launch.host, 'Cookie: ' + cookie);
   return Buffer.from([line, ...cleaned, '', ''].join('\r\n'), 'latin1');
 }
 

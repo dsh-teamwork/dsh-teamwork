@@ -35,22 +35,28 @@ Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
-afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.useRealTimers(); });
-test('only the local web panel edits access; the packaged desktop window explains its limitation without reading the API', async () => {
-  for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/']) expect(accessSurface(url)).toBe('hidden');
+afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+test('remote and lookalike origins do not request access settings', async () => {
+  for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
   expect(accessSurface('http://[::1]:6000/')).toBe('local');
+  vi.stubGlobal('location', new URL('https://team.example/'));
+  const elem = document.createElement('div'); root = createRoot(elem);
+  await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
+  expect(elem.textContent).toBe('');
+  expect(api.readAccess).not.toHaveBeenCalled();
+  expect(api.setAccess).not.toHaveBeenCalled();
+});
+test('desktop shows the actual host refusal, offers retry and never writes on read', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'));
-  try {
-    const elem = document.createElement('div'); root = createRoot(elem);
-    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
-    expect(elem.textContent).toMatch(/desktop window|桌面窗口/i);
-    expect(elem.querySelector('button,input,select')).toBeNull();
-    vi.stubGlobal('location', new URL('https://team.example/'));
-    await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
-    expect(elem.textContent).toBe('');
-    expect(api.setAccess).not.toHaveBeenCalled();
-    expect(api.readAccess).not.toHaveBeenCalled();
-  } finally { vi.unstubAllGlobals(); }
+  vi.mocked(api.readAccess).mockRejectedValueOnce(new Error('Host rejected this session')).mockResolvedValueOnce({teams:[],remote:{mode:'team',workspaceIds:[],workspaces:[]}});
+  const elem = document.createElement('div'); root = createRoot(elem);
+  await act(async () => root.render(<RemoteAccessSettings run={vi.fn()} />));
+  expect(elem.querySelector('[role=alert]')?.textContent).toContain('Host rejected this session');
+  expect(elem.querySelector('.twui-remote-scope')).toBeNull();
+  await act(async () => elem.querySelector('button')!.click());
+  expect(elem.querySelector('[role=alert]')).toBeNull();
+  expect(elem.querySelector('.twui-remote-scope')).not.toBeNull();
+  expect(api.setAccess).not.toHaveBeenCalled();
 });
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -1386,7 +1392,8 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
-test('the device saves one workspace scope for both teams and their switches remain independent', async () => {
+test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace scope for both teams and keeps team switches independent', async url => {
+  vi.stubGlobal('location', new URL(url));
   const teams = [{ id: 'a', name: 'Alpha', enabled: true }, { id: 'b', name: 'Beta', enabled: true }];
   const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
   let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
@@ -1420,6 +1427,17 @@ test('the device saves one workspace scope for both teams and their switches rem
     expect(api.setAccess).toHaveBeenLastCalledWith({mode,workspaceIds:mode === 'selected' ? ['w'] : []});
     expect(trigger().textContent).toContain(choices[index]);
   }
+});
+test('a desktop write refusal keeps the last confirmed team setting and shows the reason', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'));
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a',name:'Alpha',enabled:true}],remote:{mode:'team',workspaceIds:[],workspaces:[]}});
+  vi.mocked(api.setAccess).mockRejectedValue(new Error('Host declined this change'));
+  await mount(); await settings('账号与服务器');
+  const teamSwitch = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label*="Alpha"]')!;
+  await act(async () => teamSwitch().click());
+  expect(teamSwitch().getAttribute('aria-checked')).toBe('true');
+  expect(document.body.textContent).toContain('Host declined this change');
+  expect(api.setAccess).toHaveBeenCalledTimes(1);
 });
 test('no remote controls are offered without a verified personal account', async () => {
   vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a', name:'Alpha', enabled:true}], remote:null});

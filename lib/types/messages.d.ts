@@ -8,6 +8,7 @@
 import { type Locale } from './locale.js';
 declare const en: {
     'request.invalid': string;
+    'request.localSettings': string;
     'request.failed': string;
     'request.missing': string;
     'field.team': string;
