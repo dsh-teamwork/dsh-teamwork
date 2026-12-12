@@ -610,6 +610,8 @@ export const ROUTE_PREFIX = '/api/teamwork';
 // The native Web tunnel sets it on the one request each tunnel carries, replacing any inbound value (src/web-relay.ts).
 // Presence can only deny; it never grants access.
 export const REMOTE_PANEL_HEADER = 'x-teamwork-remote-web';
+// What only this computer's owner may change: access, the PIN, native Web and phones. A browser must send a loopback
+// Origin on the listener's own protocol and port; a request with no Origin needs its carrier's word (`localCaller`).
 const localManagement = new Set(['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
 
 
@@ -656,7 +658,16 @@ export interface RouteVoice {
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
 
 
-export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, desktopOwner?: (request: Request, listener: URL) => boolean): FetchRoute[] {
+/**
+ * Whether a request with no Origin is DSH Desktop's own window: a Desktop profile whose listener is on loopback and
+ * trusts no remote authority, reached under that listener's own Host. Connection has admitted it as the owner; native
+ * Web, the one remote path onto such a listener, marks what it forwards and is refused before this is asked.
+ */
+export function desktopWindowRequest(request: Request, listener: URL | null, host: { desktop: boolean; remoteAuthorities: boolean | undefined }) {
+  return host.desktop && host.remoteAuthorities === false && !!listener && localPanelOrigin(listener) && request.headers.get('host') === listener.host;
+}
+
+export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, localCaller?: (request: Request, listener: URL | null) => boolean): FetchRoute[] {
   const { say } = voice;
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
@@ -691,7 +702,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
         const origin = request.headers.get('origin');
         const site = request.headers.get('sec-fetch-site');
         if (localManagement.has(name) && request.headers.has(REMOTE_PANEL_HEADER)) return json({ error: say('request.localSettings') }, 403);
-        const settings = name === 'access' || name === 'set-access';
+        const settings = localManagement.has(name);
         if (settings) {
           // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
           let local = false;
@@ -699,7 +710,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
             const listener = hostOrigin?.();
             const expected = new URL(listener ?? request.url);
             if (origin === null) {
-              local = !!listener && localPanelOrigin(expected) && !site && desktopOwner?.(request, expected) === true;
+              local = !site && localCaller?.(request, listener ? expected : null) === true;
             } else {
               const actual = new URL(origin);
               local = localPanelOrigin(actual) && localPanelOrigin(expected) && actual.origin === origin &&

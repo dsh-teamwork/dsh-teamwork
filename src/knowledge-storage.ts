@@ -73,7 +73,9 @@ export async function recoverKnowledgeTree(root:string,state:string,invalidIndex
   if(!hasTree && !invalidIndex && !hasHeld)return;
 
   const base=root+'.recovery'; if(!await directory(base))await mkdir(base,{recursive:true,mode:0o700});
+  let last=0;for(const entry of await readdir(base,{withFileTypes:true}))if(entry.isDirectory()&&batch.test(entry.name))last=Math.max(last,await sequence(join(base,entry.name)));
   const id=randomUUID(), destination=join(base,id);await mkdir(destination,{mode:0o700});
+  await writeFile(join(destination,SEQUENCE),String(last+1),{flag:'wx',mode:0o600});
   // Never delete or merge with an earlier recovery. Relative names and personal files are preserved as-is.
   if(hasTree)await rename(root,join(destination,'files'));
   if(invalidIndex)await rename(state,join(destination,'index'));
@@ -87,15 +89,22 @@ export type KnowledgeRecovery={id:string;directory:string};
 const notices=new Map<string,KnowledgeRecovery>();
 export const currentKnowledgeRecovery=(root:string)=>notices.get(root);
 const batch=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+// A batch's place in line. File systems stamp creation in coarse ticks, or not at all, so batches made back to back
+// often share a birth time; batches from before this marker count as 0 and fall back to it.
+const SEQUENCE='.sequence';
+async function sequence(path:string){
+  try{const n=Number(await readFile(join(path,SEQUENCE),'utf8'));return Number.isSafeInteger(n)&&n>0?n:0;}
+  catch(e){if(missing(e))return 0;throw e;}
+}
 export async function previousKnowledgeRecovery(root:string):Promise<KnowledgeRecovery|undefined>{
   const directoryPath=root+'.recovery';if(!await directory(directoryPath)){notices.delete(root);return;}
   // Acknowledgement is per recovery batch, not a date or a global dismiss flag. Old batches remain untouched.
   const entries=await readdir(directoryPath,{withFileTypes:true});const pending=[];
   for(const entry of entries){if(!entry.isDirectory()||!batch.test(entry.name))continue;
     const path=join(directoryPath,entry.name); if(await info(join(path,'.acknowledged')))continue;
-    pending.push({id:entry.name,created:(await info(path))!.birthtimeNs});
+    pending.push({id:entry.name,order:await sequence(path),created:(await info(path))!.birthtimeNs});
   }
-  pending.sort((a,b)=>a.created===b.created?b.id.localeCompare(a.id):b.created>a.created?1:-1);
+  pending.sort((a,b)=>a.order!==b.order?b.order-a.order:a.created===b.created?b.id.localeCompare(a.id):b.created>a.created?1:-1);
   const notice=pending.length?{directory:directoryPath,id:pending[0]!.id}:undefined;
   if(notice)notices.set(root,notice);else notices.delete(root);return notice;
 }

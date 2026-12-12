@@ -1154,6 +1154,23 @@ test.each(['same','different'] as const)('a credential change at the final commi
   }finally{vi.restoreAllMocks();await rm(dir,{recursive:true,force:true});}
 });
 
+// File systems stamp creation in coarse ticks (or not at all), so recoveries made back to back often share a birth
+// time: the newest batch must still be the one reported, and acknowledging an older one must not hide it.
+test('the newest recovery batch is the notice even when batches share a creation time', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'teamwork-recovery-order-'));
+  const root = join(dir, 'knowledge'), state = join(dir, 'state.json');
+  const ids: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    await mkdir(root, { recursive: true }); await writeFile(join(root, 'note'), String(i));
+    const made = await knowledgeStorage.recoverKnowledgeTree(root, state, false);
+    ids.push(made!.id);
+    expect((await knowledgeStorage.previousKnowledgeRecovery(root))?.id, `recovery ${i}`).toBe(made!.id);
+  }
+  await expect(knowledgeStorage.acknowledgeKnowledgeRecovery(root, ids[0]!)).rejects.toThrow(/changed/);
+  await knowledgeStorage.acknowledgeKnowledgeRecovery(root, ids.at(-1)!);
+  expect(await knowledgeStorage.previousKnowledgeRecovery(root)).toBeUndefined();
+});
+
 test('clean sign-out leaves personal files in place across restore; recovery notices persist independently until explicitly acknowledged',async()=>{
   const s=server(()=>manifest([{id:'d1',title:'Guide',version:1}]));s.texts.set('d1',['managed']);const {dir,client}=await signedIn(s.request,['t1']);
   try{let k=new KnowledgeSync(client);await k.restore();await k.sync();const mine=join(k.root,'personal.txt');await writeFile(mine,'private');await client.logout();

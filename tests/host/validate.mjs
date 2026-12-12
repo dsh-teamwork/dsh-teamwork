@@ -1,7 +1,7 @@
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import { readFile, mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -32,22 +32,23 @@ export function apply(ctx) {
    const desktopProfile = process.env.DSH_TEAMWORK_TEST_PROFILE === 'desktop';
    assert.equal(ctx.profileContext.name, process.env.DSH_TEAMWORK_TEST_PROFILE);
    const trustedRemote = process.env.DSH_TEAMWORK_TEST_TRUSTED_REMOTE === 'true';
-   // DSH 0.3 admits each browser login as its own Peer and keeps connection.browserPeer for in-process callers,
-   // so the desktop-owner check in src/index.ts cannot hold there: Desktop stays fail-closed until DSH offers a
-   // verifiable local-window identity. 0.2 admits the shared browserPeer, and Desktop may edit.
-   const { version: dshVersion } = JSON.parse(await readFile(join(dirname(process.env.DSH_CLI), '..', 'package.json'), 'utf8'));
-   const perLoginPeers = !/^0\.[0-2]\./.test(dshVersion);
-   if (!desktopProfile || trustedRemote || perLoginPeers) {
+   // Native Web marks every request it forwards; the marked Desktop shape is refused in every profile.
+   const relayed = await panelClient(ctx, {desktop:true, headers:{'x-teamwork-remote-web':'1'}});
+   for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['owner-pin',{pin:null}]]) {
+     const denied = await relayed(route, body); assert.equal(denied.status,403);
+     assert.match((await denied.json()).error, /local browser|本机浏览器/);
+   }
+   if (!desktopProfile || trustedRemote) {
      if (trustedRemote) assert.equal(ctx.connection.allowsRemoteAuthorities, true);
-     for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['set-access',{mode:'selected',workspaceIds:[workspace.id]}]]) {
+     for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['set-access',{mode:'selected',workspaceIds:[workspace.id]}],['owner-pin',{pin:null}],['native-web',{enabled:false}]]) {
        const denied = await desktop(route, body); assert.equal(denied.status,403);
        assert.match((await denied.json()).error, /local browser|本机浏览器/);
      }
      assert.deepEqual(await access(browser, 'access'), initial);
-     if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access and both changes with a local-browser instruction']}); return; }
-     if (desktopProfile) { await reportResult({passed:true,checks:[`desktop on DSH ${dshVersion} refuses desktop access and both changes with a local-browser instruction`]}); return; }
+     if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access, both changes, the PIN and native Web with a local-browser instruction']}); return; }
    }
    const owner = desktopProfile ? desktop : browser;
+   for (const [route,body] of [['owner-pin',{pin:null}],['native-web',{enabled:false}]]) await access(owner, route, body);
    await access(owner, 'set-access', {teamId:snapshot.teamId, enabled:false});
    const disabledAccess = await access(browser, 'access');
    assert.equal(disabledAccess.teams.find(t=>t.id===snapshot.teamId)?.enabled, false);

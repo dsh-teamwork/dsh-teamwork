@@ -176,11 +176,14 @@ test.skipIf(process.platform === 'win32')('guided pairing waits for the phone an
 
 // Through the socket the command reaches the panel's own routes, whose guard admits only a JSON request: the socket
 // carries the command's content type on, or every command would be refused as malformed.
+// The socket is its owner's alone, so src/index.ts lets it make local-management requests, which carry no Origin.
+const ownerSocket = () => true;
+
 test.skipIf(process.platform === 'win32')('the command passes the real panel routes’ request check', async () => {
   const home = await mkdtemp(join(tmpdir(), 'tw-real-'));
   const savedPins: Array<string | null> = [];
   const ops = { setOwnerPin: async (pin: string | null) => { savedPins.push(pin); }, state: async () => ({ server: 'https://teamwork.example.com', authenticated: true, teams: [], sync: { auto: true, running: false }, relay: 'connected', phones: [] }) } as unknown as PanelOps;
-  const close = await serveControlSocket(controlSocketPath(join(home, 'dsh-teamwork', 'cache.json')), panelRoutes(ops, { say, speak: (answer) => speaking('en', answer) }), () => {});
+  const close = await serveControlSocket(controlSocketPath(join(home, 'dsh-teamwork', 'cache.json')), panelRoutes(ops, { say, speak: (answer) => speaking('en', answer) }, undefined, ownerSocket), () => {});
   try {
     const out: string[] = [], err: string[] = [];
     const code = await run(['status'], socketIn(home), (l) => out.push(l), (l) => err.push(l)).catch((e: Error) => { err.push(e.message); return 1; });
@@ -210,7 +213,7 @@ test.skipIf(process.platform === 'win32')('native Web is switched and shown from
     },
     state: async () => ({ server: 'https://teamwork.example.com', authenticated: true, teams: [], sync: { auto: true, running: false }, relay: 'connected', phones: [], nativeWeb }),
   } as unknown as PanelOps;
-  const close = await serveControlSocket(controlSocketPath(join(home, 'dsh-teamwork', 'cache.json')), panelRoutes(ops, { say, speak: (answer) => speaking('en', answer) }), () => {});
+  const close = await serveControlSocket(controlSocketPath(join(home, 'dsh-teamwork', 'cache.json')), panelRoutes(ops, { say, speak: (answer) => speaking('en', answer) }, undefined, ownerSocket), () => {});
   const out: string[] = [], err: string[] = [];
   const command = (...args: string[]) => run(args, socketIn(home), l => out.push(l), l => err.push(l)).catch((e: Error) => { err.push(e.message); return 1; });
   try {
