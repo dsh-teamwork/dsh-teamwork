@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { panelRoutes, ROUTE_PREFIX, type PanelOps } from '../src/panel.js';
+import { desktopWindowRequest, panelRoutes, ROUTE_PREFIX, type PanelOps } from '../src/panel.js';
 import { say, speaking } from '../src/messages.js';
 
 const calls: Array<[string, unknown[]]> = [];
@@ -107,23 +107,35 @@ describe('panel routes', () => {
         ['ftp://localhost','ftp://localhost'] ] as const) expect((await send(base, origin)).status).toBe(403);
     }
   });
-  it('admits a verified local desktop owner only on its actual listener and refuses all relay management', async () => {
-    const send = (name: string, admitted: boolean, listener: string, more: Record<string, string> = {}) => {
-      const route = panelRoutes(ops, { say, speak: answer => answer() }, () => listener, () => admitted).find(r => r.path === `${ROUTE_PREFIX}/${name}`)!;
+  it('holds every local-management route to one rule: a loopback browser, or a carrier that vouches for a request without Origin', async () => {
+    const send = (name: string, vouched: boolean, listener: string, more: Record<string, string> = {}) => {
+      const route = panelRoutes(ops, { say, speak: answer => answer() }, () => listener, () => vouched).find(r => r.path === `${ROUTE_PREFIX}/${name}`)!;
       return route.fetch(new Request('http://dsh.internal' + route.path, { method: 'POST', headers: { 'content-type': 'application/json', ...more }, body: '{"teamId":"a","enabled":true}' }));
     };
     const local = 'http://127.0.0.1:6000';
-    for (const name of ['access', 'set-access']) {
-      expect((await send(name, true, local)).status).toBe(200);
-      expect((await send(name, false, local)).status).toBe(403);
-      expect((await send(name, true, 'https://remote.example')).status).toBe(403);
-      expect((await send(name, true, local, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
-      expect((await send(name, true, local, { origin: 'dsh-app://app' })).status).toBe(403);
-    }
+    // A refusal is 403; anything else means the request reached the operation (which may still reject the body).
     for (const name of ['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']) {
-      expect((await send(name, true, local, { 'x-teamwork-remote-web': '1', origin: local })).status).toBe(403);
+      expect((await send(name, true, local)).status, name).not.toBe(403);
+      expect((await send(name, false, local, { origin: local, 'sec-fetch-site': 'same-origin' })).status, name).not.toBe(403);
+      expect((await send(name, false, local)).status, name).toBe(403);
+      expect((await send(name, true, local, { 'sec-fetch-site': 'cross-site' })).status, name).toBe(403);
+      expect((await send(name, true, local, { origin: 'dsh-app://app' })).status, name).toBe(403);
+      expect((await send(name, true, 'https://remote.example', { origin: 'https://remote.example', 'sec-fetch-site': 'same-origin' })).status, name).toBe(403);
+      expect((await send(name, true, local, { 'x-teamwork-remote-web': '1' })).status, name).toBe(403);
+      expect((await send(name, true, local, { 'x-teamwork-remote-web': '1', origin: local })).status, name).toBe(403);
     }
-    expect((await send('state', true, local, { 'x-teamwork-remote-web': '1' })).status).toBe(200);
+    expect((await send('state', false, local, { 'x-teamwork-remote-web': '1' })).status).toBe(200);
+  });
+  it('treats a request without Origin as the Desktop window only on a loopback Desktop listener that trusts no remote authority', () => {
+    const request = (host: string) => new Request('http://dsh.internal/', { headers: { host } });
+    const listener = new URL('http://127.0.0.1:6000'), desktop = { desktop: true, remoteAuthorities: false };
+    expect(desktopWindowRequest(request('127.0.0.1:6000'), listener, desktop)).toBe(true);
+    expect(desktopWindowRequest(request('127.0.0.1:6000'), listener, { ...desktop, desktop: false })).toBe(false);
+    expect(desktopWindowRequest(request('127.0.0.1:6000'), listener, { ...desktop, remoteAuthorities: true })).toBe(false);
+    expect(desktopWindowRequest(request('127.0.0.1:6000'), listener, { ...desktop, remoteAuthorities: undefined })).toBe(false);
+    expect(desktopWindowRequest(request('127.0.0.1:6000'), null, desktop)).toBe(false);
+    expect(desktopWindowRequest(request('127.0.0.1:6001'), listener, desktop)).toBe(false);
+    expect(desktopWindowRequest(request('remote.example'), new URL('https://remote.example'), desktop)).toBe(false);
   });
   it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
     const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));

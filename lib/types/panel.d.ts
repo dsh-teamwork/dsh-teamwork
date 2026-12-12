@@ -778,5 +778,14 @@ export interface RouteVoice {
     speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
-export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, desktopOwner?: (request: Request, listener: URL) => boolean): FetchRoute[];
+/**
+ * Whether a request with no Origin is DSH Desktop's own window: a Desktop profile whose listener is on loopback and
+ * trusts no remote authority, reached under that listener's own Host. Connection has admitted it as the owner; native
+ * Web, the one remote path onto such a listener, marks what it forwards and is refused before this is asked.
+ */
+export declare function desktopWindowRequest(request: Request, listener: URL | null, host: {
+    desktop: boolean;
+    remoteAuthorities: boolean | undefined;
+}): boolean;
+export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, localCaller?: (request: Request, listener: URL | null) => boolean): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map
