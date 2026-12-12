@@ -20,11 +20,11 @@ export async function syncTeams(ctx, teams, {computer = false} = {}) {
   await ctx.dshTeamwork.sync();
 }
 
-export async function panelClient(ctx) {
+export async function panelClient(ctx, { desktop = false } = {}) {
   const web = ctx.get('webServer');
   const origin = new URL(web.getOrigin()).origin;
   const entered = await fetch(launchUrl(ctx, web), {redirect:'manual'});
   const cookie = entered.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
   assert.ok(cookie, 'owner browser sign-in');
-  return async (route, body) => { const resp = await fetch(`${origin}/api/teamwork/${route}`, {method:'POST',headers:{origin, cookie,'sec-fetch-site':'same-origin','content-type':'application/json'}, body:JSON.stringify(body)}); if (resp.status === 403) console.warn('Panel request refused',route,origin,await resp.clone().text()); return resp; };
+  return async (route, body) => { const resp = await fetch(`${origin}/api/teamwork/${route}`, {method:'POST',headers:{...(desktop ? {} : {origin, 'sec-fetch-site':'same-origin'}), cookie,'content-type':'application/json'}, body:JSON.stringify(body)}); if (resp.status === 403) console.warn('Panel request refused',route,origin,await resp.clone().text()); return resp; };
 }

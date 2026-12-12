@@ -107,6 +107,24 @@ describe('panel routes', () => {
         ['ftp://localhost','ftp://localhost'] ] as const) expect((await send(base, origin)).status).toBe(403);
     }
   });
+  it('admits a verified local desktop owner only on its actual listener and refuses all relay management', async () => {
+    const send = (name: string, admitted: boolean, listener: string, more: Record<string, string> = {}) => {
+      const route = panelRoutes(ops, { say, speak: answer => answer() }, () => listener, () => admitted).find(r => r.path === `${ROUTE_PREFIX}/${name}`)!;
+      return route.fetch(new Request('http://dsh.internal' + route.path, { method: 'POST', headers: { 'content-type': 'application/json', ...more }, body: '{"teamId":"a","enabled":true}' }));
+    };
+    const local = 'http://127.0.0.1:6000';
+    for (const name of ['access', 'set-access']) {
+      expect((await send(name, true, local)).status).toBe(200);
+      expect((await send(name, false, local)).status).toBe(403);
+      expect((await send(name, true, 'https://remote.example')).status).toBe(403);
+      expect((await send(name, true, local, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+      expect((await send(name, true, local, { origin: 'dsh-app://app' })).status).toBe(403);
+    }
+    for (const name of ['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']) {
+      expect((await send(name, true, local, { 'x-teamwork-remote-web': '1', origin: local })).status).toBe(403);
+    }
+    expect((await send('state', true, local, { 'x-teamwork-remote-web': '1' })).status).toBe(200);
+  });
   it('limits access settings to local same-origin requests and separates team and workspace edits', async () => {
     const send = (route: string, body: unknown, host = 'http://127.0.0.1:6000', origin = host) => routes.get(`${ROUTE_PREFIX}/${route}`)!.fetch(new Request(host + ROUTE_PREFIX + '/' + route, {method: 'POST', headers: {origin, 'content-type': 'application/json'}, body: JSON.stringify(body)}));
     calls.length = 0;

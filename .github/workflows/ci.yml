@@ -46,6 +46,8 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/dsh-runtime/node_modules/.bin:$PATH"
           node tests/host/run.mjs
+          node tests/host/run.mjs --desktop
+          node tests/host/run.mjs --desktop-trusted
           node tests/host/run.mjs --presets
           node tests/host/run.mjs --assistant
           node tests/host/run.mjs --cloud

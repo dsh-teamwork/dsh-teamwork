@@ -763,6 +763,7 @@ export interface PanelOps {
     revokePhone(id: string): Promise<void>;
 }
 export declare const ROUTE_PREFIX = "/api/teamwork";
+export declare const REMOTE_PANEL_HEADER = "x-teamwork-remote-web";
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
 export interface FetchRoute {
     path: string;
@@ -772,10 +773,10 @@ export interface FetchRoute {
 }
 /** The host's words the routes themselves use, and the request scope that sets their language. */
 export interface RouteVoice {
-    say(key: 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
+    say(key: 'request.localSettings' | 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
     /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
     speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
-export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[];
+export declare function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, desktopOwner?: (request: Request, listener: URL) => boolean): FetchRoute[];
 //# sourceMappingURL=panel.d.ts.map

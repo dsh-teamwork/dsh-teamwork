@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button, DetailSection, Select, SettingRow, Switch } from '@dsh-teamwork/ui';
 import { localPanelOrigin, type PanelAccess, type PanelAccessChange, type PanelAccessMode } from '../panel.js';
 import { api } from './api.js';
+import { describe } from './request-error.js';
 import { useT } from './messages.js';
 
 export function accessSurface(href: string | undefined = typeof location !== 'undefined' ? location.href : undefined) {
@@ -15,16 +16,17 @@ type Run = (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
 
 export function useLocalAccess(run: Run) {
   const t = useT(), surface = accessSurface();
-  const [data, setData] = useState<PanelAccess>(), [error, setError] = useState(false), [attempt, retry] = useState(0), [busy, lock] = useState(false);
+  const [data, setData] = useState<PanelAccess>(), [error, setError] = useState<null | {reason: unknown}>(null), [attempt, retry] = useState(0), [busy, lock] = useState(false);
   useEffect(() => {
-    if (surface !== 'local') return;
+    if (surface === 'hidden') return;
     let active = true;
-    setError(false);
-    void (async () => { try { const result = await api.readAccess(); if (active) setData(result); } catch { if (active) setError(true); } })();
+    setError(null);
+    setData(undefined);
+    void (async () => { try { const result = await api.readAccess(); if (active) setData(result); } catch (reason) { if (active) setError({reason}); } })();
     return () => { active = false; };
   }, [attempt, surface]);
   async function save(change: PanelAccessChange) {
-    if (surface !== 'local' || !data?.remote || busy) return;
+    if (surface === 'hidden' || !data?.remote || busy) return;
     lock(true);
     try { await run(async () => setData(await api.setAccess(change)), t('access.saved')); } finally { lock(false); }
   }
@@ -32,13 +34,13 @@ export function useLocalAccess(run: Run) {
 }
 export function AccessNotice({access}: { access: ReturnType<typeof useLocalAccess> }) {
   const t = useT();
-  if (access.surface === 'desktop') return <p className="twui-muted">{t('access.desktop')}</p>;
-  return access.error ? <p role="alert">{t('access.failed')} <Button size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : null;
+  if (access.surface === 'hidden') return null;
+  return access.error ? <p role="alert">{t('access.failed')} {describe(t, access.error.reason)} <Button size="sm" onClick={access.retry}>{t('common.retry')}</Button></p> : null;
 }
 export function RemoteAccessSettings({ run, children }: { run: Run; children?: ReactNode }) {
   const t = useT(), access = useLocalAccess(run);
-  const remote = access.data?.remote;
-  if (!children && !remote && !access.error && access.surface !== 'desktop') return null;
+  const remote = access.surface !== 'hidden' && access.data?.remote;
+  if (!children && !remote && !access.error) return null;
   return <DetailSection title={t('phones.security')}>
     {children}
     <AccessNotice access={access} />

@@ -70,7 +70,7 @@ Publishing a new version of a preset does not interrupt sessions already using i
 
 If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
 
-The local HTTP(S) settings page can change these permissions. DSH Desktop 0.2.2-rc.5 does not forward a verifiable window origin, so its embedded page explains the limitation instead of offering controls that cannot save.
+You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer. Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
 
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
@@ -505,7 +505,7 @@ changing servers are refused, `apiEndpoint` names the server, and the phone
 relay is never opened.
 Do not duplicate the package's `insert` entry in a profile.
 
-To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings in the Teamwork panel, or, on a server, run `teamwork dsh web on` (`teamwork dsh web off` stops it, and `teamwork dsh status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. While it is on, the panel shows whether it is in use; **Disconnect all**, or `teamwork dsh web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
+To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings on the computer itself, or, on a server, run `teamwork dsh web on` (`teamwork dsh web off` stops it, and `teamwork dsh status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. The remote Native DSH Web interface cannot change the device PIN, manage phone pairings or change the remote access switch. While it is on, the panel shows whether it is in use; **Disconnect all**, or `teamwork dsh web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
 
 ## Data and device access
 

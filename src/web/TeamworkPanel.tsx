@@ -7,7 +7,8 @@ import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
-import { api, HostUnreachable, setRequestLocale } from './api.js';
+import { api, setRequestLocale } from './api.js';
+import { describe } from './request-error.js';
 import { navSignals, refreshAttention, useAttention, useMarkSeen, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
@@ -56,14 +57,6 @@ const toolText: Record<ToolState, [PanelMessage, Tone]> = {
 const host = (server: string) => server.replace(/^https?:\/\//, '');
 const missingTools = (preset: PanelPreset) => preset.tools.filter((t) => t.required && (t.state === 'missing' || t.state === 'unknown'));
 const role = (t: Translate, value: 'admin' | 'member') => t(value === 'admin' ? 'common.admin' : 'common.member');
-
-/** An error's words for the member: the host words its own; a request that never reached it is worded here. */
-function describe(t: Translate, error: unknown) {
-  if (error instanceof HostUnreachable) {
-    return error.reason === 'offline' ? t('error.offline') : error.reason === 'not-loaded' ? t('error.notLoaded') : t('error.status', { status: error.status ?? '' });
-  }
-  return (error as Error).message;
-}
 
 function synced(t: Translate, iso: string | undefined) {
   if (!iso) return t('sync.never');

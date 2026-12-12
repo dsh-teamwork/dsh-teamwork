@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.31.3
+
+- On a personal computer using a loopback address with no trusted remote addresses configured, DSH Desktop now lets you enable or disable teams and choose which workspaces are accessible remotely. Opening Native DSH Web remotely does not grant permission to change either setting.
+- Native DSH Web now forwards each browser request over its own connection, so no remote request can reach the settings reserved for this computer.
+
 ## 0.31.2
 
 - On consoles that filter computers by team, a personal DSH appears only for teams its owner has joined and enabled on this computer. Team switches and membership sync update the existing connection without reconnecting. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer.

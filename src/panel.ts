@@ -607,6 +607,10 @@ export interface PanelOps {
 }
 
 export const ROUTE_PREFIX = '/api/teamwork';
+// The native Web tunnel sets it on the one request each tunnel carries, replacing any inbound value (src/web-relay.ts).
+// Presence can only deny; it never grants access.
+export const REMOTE_PANEL_HEADER = 'x-teamwork-remote-web';
+const localManagement = new Set(['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
 
 
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
@@ -645,14 +649,14 @@ const json = (value: unknown, status = 200) =>
 
 /** The host's words the routes themselves use, and the request scope that sets their language. */
 export interface RouteVoice {
-  say(key: 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
+  say(key: 'request.localSettings' | 'request.invalid' | 'request.failed' | 'request.missing' | 'profile.nameTooLong' | 'profile.badLocale' | RouteField, values?: Record<string, string>): string;
   /** Runs one request in the panel's language, using the browser's resolved locale when supplied. */
   speak<T>(answer: () => T, locale?: Locale): T;
 }
 type RouteField = 'field.team' | 'field.code' | 'field.server' | 'field.session' | 'field.config' | 'field.plugin' | 'field.version' | 'field.device' | 'field.key' | 'field.email' | 'field.workspace' | 'field.space' | 'field.artifact' | 'field.document';
 
 
-export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null): FetchRoute[] {
+export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () => string | null, desktopOwner?: (request: Request, listener: URL) => boolean): FetchRoute[] {
   const { say } = voice;
   const text = (value: unknown, field: RouteField) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error(say('request.missing', { field: say(field) }));
@@ -686,17 +690,23 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
       return voice.speak(async () => {
         const origin = request.headers.get('origin');
         const site = request.headers.get('sec-fetch-site');
+        if (localManagement.has(name) && request.headers.has(REMOTE_PANEL_HEADER)) return json({ error: say('request.localSettings') }, 403);
         const settings = name === 'access' || name === 'set-access';
         if (settings) {
           // The Host's fetch dispatcher may normalize request.url. Trust its listening origin, not a forwarded header.
           let local = false;
           try {
             const listener = hostOrigin?.();
-            const expected = new URL(listener ?? request.url), actual = new URL(origin ?? '');
-            local = localPanelOrigin(actual) && localPanelOrigin(expected) && actual.origin === origin &&
-              (listener ? actual.protocol === expected.protocol && actual.port === expected.port : actual.origin === expected.origin);
+            const expected = new URL(listener ?? request.url);
+            if (origin === null) {
+              local = !!listener && localPanelOrigin(expected) && !site && desktopOwner?.(request, expected) === true;
+            } else {
+              const actual = new URL(origin);
+              local = localPanelOrigin(actual) && localPanelOrigin(expected) && actual.origin === origin &&
+                (listener ? actual.protocol === expected.protocol && actual.port === expected.port : actual.origin === expected.origin);
+            }
           } catch { /* missing or malformed origins are never local authority */ }
-          if (!local) return json({ error: say('request.invalid') }, 403);
+          if (!local) return json({ error: say('request.localSettings') }, 403);
         }
         if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json'
           || (site && site !== 'same-origin')
