@@ -14,6 +14,11 @@
  *   teamwork dsh web on | off             let the Teamwork server open this DSH's whole Web interface for the account
  *                                         signed in here (native DSH Web), or stop it
  *   teamwork dsh web disconnect           end every native Web session open now; the switch stays on
+ *   teamwork dsh access                   teams on this DSH and the workspaces web and mobile may open, with ids
+ *   teamwork dsh access team <id> on | off
+ *                                         use a team on this DSH, or stop (membership stays)
+ *   teamwork dsh access workspaces team | all | selected <id>...
+ *                                         the workspaces web and mobile may open, for every team on this DSH
  *   teamwork dsh logout                   sign out
  *   teamwork dsh device pair [--guided]   a pairing code, and a QR code for the DSH Teamwork phone app; a browser
  *                                         types the code in My DSH
@@ -210,8 +215,38 @@ const usage = [
   'usage: teamwork dsh server [url] | login [--browser] | authorize <code> | status | sync | logout',
   '       teamwork dsh pin set | clear',
   '       teamwork dsh web on | off | disconnect',
+  '       teamwork dsh access | access team <id> on | off | access workspaces team | all | selected <id>...',
   '       teamwork dsh device pair [--guided] | list | accept <id> | reject <id> | revoke <id>',
 ].join('\n');
+
+type AccessMode = 'team' | 'selected' | 'all';
+/** The panel's access settings (`PanelAccess` in src/panel.ts), as the route returns them. */
+type AccessState = {
+  teams: { id: string; name: string; enabled: boolean }[];
+  remote: { mode: AccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
+};
+const accessModes: Record<AccessMode, string> = {
+  team: 'enabled teams\u2019 workspaces only',
+  selected: 'enabled teams\u2019 workspaces and the selected workspaces',
+  all: 'all accessible workspaces',
+};
+/** The panel's access settings in words, with the ids the access commands take. */
+export function describeAccess(access: AccessState) {
+  const lines = ['Teams on this DSH:'];
+  if (!access.teams.length) lines.push('  none');
+  for (const team of access.teams) lines.push(`  ${team.enabled ? 'on ' : 'off'}  ${team.name} (${team.id})`);
+  if (!access.remote) {
+    lines.push(access.teams.length
+      ? 'Workspaces on web and mobile: this is a team-managed computer, limited to its team workspace'
+      : 'Workspaces on web and mobile: not available until this DSH is signed in as its owner (teamwork dsh status)');
+    return lines.join('\n');
+  }
+  lines.push(`Workspaces on web and mobile: ${accessModes[access.remote.mode]}`);
+  const selected = new Set(access.remote.workspaceIds);
+  for (const workspace of access.remote.workspaces) lines.push(`  [${selected.has(workspace.id) ? 'x' : ' '}] ${workspace.title} \u2014 ${workspace.path} (${workspace.id})`);
+  if (!access.remote.workspaces.length) lines.push('  no other workspaces to choose from');
+  return lines.join('\n');
+}
 
 /** Runs one command against the DSH on socketPath, writing to out and err; returns the exit code. */
 export async function run(args: string[], socketPath: string, out: (line: string) => void, err: (line: string) => void, input: TerminalInput = process.stdin) {
@@ -274,6 +309,16 @@ export async function run(args: string[], socketPath: string, out: (line: string
       out(action === 'on'
         ? 'Native DSH Web is on: the Teamwork server can open this DSH\'s whole Web interface, settings and plugins included, for the account signed in here. teamwork dsh web off stops it; signing out or changing server turns it off too.'
         : 'Native DSH Web is off.');
+      return 0;
+    }
+    case 'access': {
+      if (args.length === 1) { out(describeAccess((await call(socketPath, 'access')) as AccessState)); return 0; }
+      let change: { teamId: string; enabled: boolean } | { mode: AccessMode; workspaceIds: string[] };
+      if (action === 'team' && args.length === 4 && (args[3] === 'on' || args[3] === 'off')) change = { teamId: value!, enabled: args[3] === 'on' };
+      else if (action === 'workspaces' && args.length === 3 && (value === 'team' || value === 'all')) change = { mode: value, workspaceIds: [] };
+      else if (action === 'workspaces' && value === 'selected' && args.length >= 4) change = { mode: 'selected', workspaceIds: [...new Set(args.slice(3))] };
+      else { err(usage); return 2; }
+      out(describeAccess((await call(socketPath, 'set-access', change)) as AccessState));
       return 0;
     }
     case 'status': out(describeState(await state(socketPath))); return 0;
