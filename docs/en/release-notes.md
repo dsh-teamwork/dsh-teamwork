@@ -4,6 +4,7 @@
 
 - On a personal computer using a loopback address with no trusted remote addresses configured, DSH Desktop now lets you enable or disable teams and choose which workspaces are accessible remotely. Opening Native DSH Web remotely does not grant permission to change either setting.
 - Native DSH Web now forwards each browser request over its own connection, so no remote request can reach the settings reserved for this computer.
+- When the local knowledge copy is recovered more than once in quick succession, the recovery notice now always names the newest recovery folder, so dismissing an older notice can no longer hide a newer one.
 - The device PIN, Native DSH Web and phone pairings follow the same rule as team and workspace access: DSH Desktop can change them on a personal loopback computer, and once a trusted remote address is configured they can be changed only in a browser on that computer or with `teamwork dsh` commands.
 
 ## 0.31.2
