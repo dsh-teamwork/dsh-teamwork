@@ -167,7 +167,8 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     try {
       for (const pin of ['1234', '2345', null]) {
         const response = await routes.get('/api/teamwork/owner-pin')!.fetch(new Request('http://localhost/api/teamwork/owner-pin', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin }),
+          // The PIN is local management: a loopback browser, as the panel sends it.
+          method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ pin }),
         }));
         expect(response.status).toBe(200);
         expect(closeChannels).toHaveBeenCalled();
