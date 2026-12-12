@@ -1,7 +1,7 @@
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import { readFile, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -32,7 +32,12 @@ export function apply(ctx) {
    const desktopProfile = process.env.DSH_TEAMWORK_TEST_PROFILE === 'desktop';
    assert.equal(ctx.profileContext.name, process.env.DSH_TEAMWORK_TEST_PROFILE);
    const trustedRemote = process.env.DSH_TEAMWORK_TEST_TRUSTED_REMOTE === 'true';
-   if (!desktopProfile || trustedRemote) {
+   // DSH 0.3 admits each browser login as its own Peer and keeps connection.browserPeer for in-process callers,
+   // so the desktop-owner check in src/index.ts cannot hold there: Desktop stays fail-closed until DSH offers a
+   // verifiable local-window identity. 0.2 admits the shared browserPeer, and Desktop may edit.
+   const { version: dshVersion } = JSON.parse(await readFile(join(dirname(process.env.DSH_CLI), '..', 'package.json'), 'utf8'));
+   const perLoginPeers = !/^0\.[0-2]\./.test(dshVersion);
+   if (!desktopProfile || trustedRemote || perLoginPeers) {
      if (trustedRemote) assert.equal(ctx.connection.allowsRemoteAuthorities, true);
      for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['set-access',{mode:'selected',workspaceIds:[workspace.id]}]]) {
        const denied = await desktop(route, body); assert.equal(denied.status,403);
@@ -40,6 +45,7 @@ export function apply(ctx) {
      }
      assert.deepEqual(await access(browser, 'access'), initial);
      if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access and both changes with a local-browser instruction']}); return; }
+     if (desktopProfile) { await reportResult({passed:true,checks:[`desktop on DSH ${dshVersion} refuses desktop access and both changes with a local-browser instruction`]}); return; }
    }
    const owner = desktopProfile ? desktop : browser;
    await access(owner, 'set-access', {teamId:snapshot.teamId, enabled:false});
