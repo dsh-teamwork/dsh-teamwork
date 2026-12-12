@@ -21,9 +21,16 @@ export function apply(ctx) {
    // Desktop's proxy removes Origin and Sec-Fetch-Site and adds its local session cookie.
    // Exercise its forwarded request shape over the listener rather than calling route handlers directly.
    const desktop = await panelClient(ctx, {desktop:true}), browser = await panelClient(ctx);
+   // DEBUG(alpha): echo what the host's dispatcher hands a route, to explain a refusal seen only in CI.
+   ctx.connection.fetch.register({ path: '/api/teamwork/__debug', methods: ['POST'], requestBody: 'buffered', fetch: async (request) => {
+     let listener; try { listener = ctx.webServer.getOrigin(); } catch (error) { listener = 'throws: ' + error.message; }
+     const headers = Object.fromEntries([...request.headers].filter(([k]) => k !== 'cookie'));
+     return new Response(JSON.stringify({ url: request.url, headers, listener, profile: ctx.profileContext?.name, allowsRemoteAuthorities: ctx.connection.allowsRemoteAuthorities }), { headers: { 'content-type': 'application/json' } });
+   } });
    const access = async (client, route, change = {}) => {
      const response = await client(route, change), body = await response.json();
-     assert.equal(response.status, 200, JSON.stringify(body)); return body;
+     if (response.status !== 200) { const echo = await (await client('__debug', {})).text(); assert.fail(`${route} ${response.status} ${JSON.stringify(body)} debug=${echo}`); }
+     return body;
    };
    const sample = join(process.env.DSH_TEAMWORK_TEST_CWD, 'desktop-workspace'); await mkdir(sample);
    const workspace = await ctx.workspaceRegistry.create(sample, 'Desktop workspace');
