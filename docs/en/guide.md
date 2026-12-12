@@ -70,7 +70,7 @@ Publishing a new version of a preset does not interrupt sessions already using i
 
 If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
 
-You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer. Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
+You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer, or on a server run `teamwork dsh access` (below). Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
 
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
@@ -119,6 +119,7 @@ teamwork dsh login                # then: authorize <code>
 teamwork dsh status
 teamwork dsh device pair --guided # also: list, accept <id>, reject <id>, revoke <id>
 teamwork dsh web on               # native DSH Web (below); also: off, disconnect
+teamwork dsh access               # teams and workspace access; also: team <id> on|off, workspaces team|all|selected <id>...
 ```
 
 It reaches the running DSH through a socket in the plugin's directory in the DSH
@@ -445,7 +446,7 @@ or `--directory` is read from the session's folder. Configuration IDs come from
 no turn yet, the result shows above the input.
 
 Signing in and out, sync, status and the PIN are not commands: use the Teamwork
-panel, or `teamwork dsh login | authorize | status | sync | logout | pin` from a
+panel, or `teamwork dsh login | authorize | status | sync | logout | pin | access` from a
 shell on this computer ([Without a browser](#without-a-browser)).
 
 | Command | Purpose |
@@ -466,7 +467,7 @@ shell on this computer ([Without a browser](#without-a-browser)).
 | `/teamwork cancel` | Request native cancellation; keep the inbox and existing file changes. |
 | `/teamwork retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
 
-Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel. On a DSH that has any trusted remote address configured, the PIN, Native DSH Web and phone pairings can be changed only in a browser on that computer or with the `teamwork dsh` commands, as with team and workspace access.
+Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel. On a DSH that has any trusted remote address configured, the PIN, Native DSH Web, phone pairings and team and workspace access can be changed only in a browser on that computer or with the `teamwork dsh` commands.
 
 Continue and retry do not jump ahead of queued input. A confirmation expires
 when its session, model, configuration or login binding changes. Logout leaves

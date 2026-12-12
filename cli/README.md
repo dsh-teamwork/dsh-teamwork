@@ -21,7 +21,7 @@ teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish | export
 teamwork mcp list | install | uninstall | publish
 teamwork loop list | read | drafts | open | reply
-teamwork dsh server | login | authorize | status | sync | logout | pin | web | device
+teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
 
 - `src/main.ts` is every command; `src/bin.ts` runs one. `knowledge`,

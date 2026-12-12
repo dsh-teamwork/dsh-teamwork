@@ -33,7 +33,7 @@
 
 本地知识索引丢失或损坏时，Teamwork 会把原目录（含个人文件）完整保存在知识副本旁的恢复目录，「账号与服务器」的同步设置会提示位置。点「不再提示」不会删除恢复文件。正常退出登录后留下的个人文件仍在原处，不会在重启时被当作损坏的副本迁移。重新同步可生成干净的副本，个人文件可从恢复目录取回。
 
-只有在个人电脑上使用回环地址（例如 `127.0.0.1`），并且未将任何远程地址设为受信任地址时，才能直接在 DSH 桌面版的 Teamwork 面板修改授权。其他情况下，请在这台电脑的本机浏览器中打开 DSH 设置页。通过「原生 DSH Web」远程打开同一界面，也不能更改这些授权；需要调整时，请回到电脑本机操作。
+只有在个人电脑上使用回环地址（例如 `127.0.0.1`），并且未将任何远程地址设为受信任地址时，才能直接在 DSH 桌面版的 Teamwork 面板修改授权。其他情况下，请在这台电脑的本机浏览器中打开 DSH 设置页；服务器上可运行 `teamwork dsh access`（见下文）。通过「原生 DSH Web」远程打开同一界面，也不能更改这些授权；需要调整时，请回到电脑本机操作。
 
 同步后的每个团队在这台电脑上都有一个**默认工作区**：在面板里用该团队的预设、从手机 App 或网页控制台为该团队新建的会话都会在这个文件夹打开，除非成员在已授权范围内另选。以下默认目录规则只决定本地启动位置，不会将个人目录自动对远端开放。此功能首次运行时已经在本机缓存里的团队保持原回退规则：未设置时使用 DSH 的默认工作区，没有就用 DSH 的第一个工作区；一个工作区都没有时，才是 DSH 启动时所在的目录。之后通过成功配置同步新发现的团队，会自动在 DSH home 的 `dsh-teamwork/workspaces/{清理后的团队名}-{teamId最后8位}/` 创建目录（自定义 `cachePath` 时在其所在目录的 `workspaces/` 下），以团队名称注册为 DSH 工作区，并设为该团队的默认工作区；成员已经作出的选择不会被覆盖，已经创建的工作区也不会因团队改名或命名规则升级而移动。创建或注册失败时保留原回退目录，后续同步会重试。在当前团队的**首页 → 本机团队设置**中仍可用 DSH 自己的工作区菜单修改，其中的**添加工作区…**可以选择任意文件夹。在工作区里新建的会话会列在 DSH 侧边栏的该工作区下；不在工作区里的文件夹中新建的会话列在 Ungrouped 下。
 
@@ -51,6 +51,7 @@ teamwork dsh login                # 之后：authorize <code>
 teamwork dsh status
 teamwork dsh device pair --guided # 另有 list、accept <id>、reject <id>、revoke <id>
 teamwork dsh web on               # 原生 DSH Web（见下文）；另有 off、disconnect
+teamwork dsh access               # 团队开关和工作区访问范围；另有 team <id> on|off、workspaces team|all|selected <id>...
 ```
 
 它通过 DSH home 里插件目录下的一个 socket 连接正在运行的 DSH（见下文），只有该用户能打开。支持 Linux 和 macOS。
@@ -125,7 +126,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 `/teamwork` 用于在 DSH 命令输入框（不是系统 shell）中处理团队内容。其中的 `members`、`knowledge`、`artifact` 和 `loop` 命令与 [Teamwork CLI](../../cli/README.md) 的写法和选项相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改以修改建议提交，只有在直接接受 agent 修改的空间里才立即生效；协作事项只保存为草稿，由你在面板中发出。只属于一个团队、或会话使用某个团队的预设时，可以省略 `--team`；相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork list` 查看；`/teamwork help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
 
-登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin`（见[没有浏览器时](#没有浏览器时)）。
+登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin | access`（见[没有浏览器时](#没有浏览器时)）。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -145,7 +146,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 | `/teamwork cancel` | 请求原生取消，保留待处理输入与已产生的文件修改。 |
 | `/teamwork retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
 
-个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。与团队和工作区授权一样，只要这台 DSH 配置了任何受信任的远程地址，设备 PIN、「原生 DSH Web」和手机配对就只能在这台电脑的本机浏览器中，或用 `teamwork dsh` 命令修改。
+个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。只要这台 DSH 配置了任何受信任的远程地址，设备 PIN、「原生 DSH Web」、手机配对以及团队和工作区授权就只能在这台电脑的本机浏览器中，或用 `teamwork dsh` 命令修改。
 
 继续和重试不会插队；会话、模型、配置或登录身份变化会使确认失效。退出不卸载明确安装过的插件，这些插件的安装包也会保留，因为 DSH 之后重装或修复插件时还要读取它；本机会话记录也不会删除。被移除成员的下一次服务端请求将被拒绝。
 

@@ -242,3 +242,54 @@ test.skipIf(process.platform === 'win32')('native Web is switched and shown from
     expect(out.at(-1)).toContain('Native Web: off — needs DSH Web on this machine (dsh web)');
   } finally { await close(); await rm(home, { recursive: true, force: true }); }
 });
+
+// `teamwork dsh access` is the panel's team switches and workspace scope for a DSH on a server, through the same routes.
+test.skipIf(process.platform === 'win32')('team switches and the workspace scope are read and set from the command line', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'tw-access-'));
+  type Change = { teamId: string; enabled: boolean } | { mode: 'team' | 'selected' | 'all'; workspaceIds: string[] };
+  const changes: Change[] = [];
+  let access = {
+    teams: [{ id: 'team-a', name: 'Alpha', enabled: true }, { id: 'team-b', name: 'Beta', enabled: false }],
+    remote: { mode: 'team' as 'team' | 'selected' | 'all', workspaceIds: [] as string[], workspaces: [
+      { id: 'ws-1', title: 'Site', path: '/srv/site' }, { id: 'ws-2', title: 'Docs', path: '/srv/docs' }] } as null | { mode: 'team' | 'selected' | 'all'; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] },
+  };
+  const ops = {
+    readAccess: async () => access,
+    setAccess: async (change: Change) => {
+      changes.push(change);
+      if ('teamId' in change) {
+        if (!access.teams.some(t => t.id === change.teamId)) throw new Error('That team is not on this DSH.');
+        access = { ...access, teams: access.teams.map(t => t.id === change.teamId ? { ...t, enabled: change.enabled } : t) };
+      } else access = { ...access, remote: { ...access.remote!, mode: change.mode, workspaceIds: change.workspaceIds } };
+      return access;
+    },
+  } as unknown as PanelOps;
+  const close = await serveControlSocket(controlSocketPath(join(home, 'dsh-teamwork', 'cache.json')), panelRoutes(ops, { say, speak: (answer) => speaking('en', answer) }, undefined, ownerSocket), () => {});
+  const out: string[] = [], err: string[] = [];
+  const command = (...args: string[]) => run(args, socketIn(home), l => out.push(l), l => err.push(l)).catch((e: Error) => { err.push(e.message); return 1; });
+  try {
+    expect(await command('access')).toBe(0);
+    expect(out.at(-1)).toBe([
+      'Teams on this DSH:', '  on   Alpha (team-a)', '  off  Beta (team-b)',
+      'Workspaces on web and mobile: enabled teams\u2019 workspaces only',
+      '  [ ] Site \u2014 /srv/site (ws-1)', '  [ ] Docs \u2014 /srv/docs (ws-2)',
+    ].join('\n'));
+    expect(await command('access', 'team', 'team-b', 'on')).toBe(0);
+    expect(out.at(-1)).toContain('  on   Beta (team-b)');
+    expect(await command('access', 'workspaces', 'selected', 'ws-2', 'ws-2')).toBe(0);
+    expect(out.at(-1)).toContain('and the selected workspaces');
+    expect(out.at(-1)).toContain('  [x] Docs');
+    expect(await command('access', 'workspaces', 'all')).toBe(0);
+    expect(changes).toEqual([{ teamId: 'team-b', enabled: true }, { mode: 'selected', workspaceIds: ['ws-2'] }, { mode: 'all', workspaceIds: [] }]);
+    for (const bad of [['access', 'team', 'team-a'], ['access', 'team', 'team-a', 'maybe'], ['access', 'workspaces'], ['access', 'workspaces', 'selected'], ['access', 'workspaces', 'some'], ['access', 'everything']]) {
+      expect(await command(...bad), bad.join(' ')).toBe(2);
+    }
+    expect(changes).toHaveLength(3);
+    // The host's own refusal comes back in its words.
+    expect(await command('access', 'team', 'nobody', 'off')).toBe(1);
+    expect(err.at(-1)).toContain('That team is not on this DSH.');
+    access = { ...access, remote: null };
+    expect(await command('access')).toBe(0);
+    expect(out.at(-1)).toContain('team-managed computer');
+  } finally { await close(); await rm(home, { recursive: true, force: true }); }
+});

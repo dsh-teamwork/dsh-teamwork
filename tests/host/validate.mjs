@@ -38,6 +38,12 @@ export function apply(ctx) {
      const denied = await relayed(route, body); assert.equal(denied.status,403);
      assert.match((await denied.json()).error, /local browser|本机浏览器/);
    }
+   // `teamwork dsh access` reaches the same settings through the owner-only control socket, in every profile, even
+   // where the Desktop window is refused because a remote authority is trusted.
+   assert.equal((await teamworkRoute('set-access', {teamId:snapshot.teamId, enabled:false})).teams.find(t=>t.id===snapshot.teamId)?.enabled, false);
+   assert.equal((await access(browser, 'access')).teams.find(t=>t.id===snapshot.teamId)?.enabled, false);
+   await teamworkRoute('set-access', {teamId:snapshot.teamId, enabled:true});
+   assert.deepEqual(await teamworkRoute('access', {}), initial);
    if (!desktopProfile || trustedRemote) {
      if (trustedRemote) assert.equal(ctx.connection.allowsRemoteAuthorities, true);
      for (const [route,body] of [['access',{}],['set-access',{teamId:snapshot.teamId,enabled:false}],['set-access',{mode:'selected',workspaceIds:[workspace.id]}],['owner-pin',{pin:null}],['native-web',{enabled:false}]]) {
@@ -45,7 +51,7 @@ export function apply(ctx) {
        assert.match((await denied.json()).error, /local browser|本机浏览器/);
      }
      assert.deepEqual(await access(browser, 'access'), initial);
-     if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access, both changes, the PIN and native Web with a local-browser instruction']}); return; }
+     if (trustedRemote) { await reportResult({passed:true,checks:['desktop trusting a remote authority refuses desktop access, both changes, the PIN and native Web with a local-browser instruction', 'teamwork dsh access switches a team through the control socket']}); return; }
    }
    const owner = desktopProfile ? desktop : browser;
    for (const [route,body] of [['owner-pin',{pin:null}],['native-web',{enabled:false}]]) await access(owner, route, body);
