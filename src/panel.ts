@@ -607,7 +607,8 @@ export interface PanelOps {
 }
 
 export const ROUTE_PREFIX = '/api/teamwork';
-// The native Web tunnel replaces any inbound value. Presence can only deny; it never grants access.
+// The native Web tunnel sets it on the one request each tunnel carries, replacing any inbound value (src/web-relay.ts).
+// Presence can only deny; it never grants access.
 export const REMOTE_PANEL_HEADER = 'x-teamwork-remote-web';
 const localManagement = new Set(['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
 

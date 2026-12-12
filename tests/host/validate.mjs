@@ -49,11 +49,12 @@ export function apply(ctx) {
    const selected = await access(browser, 'access');
    assert.deepEqual(selected.teams, disabledAccess.teams);
    assert.equal(selected.remote.mode, 'selected'); assert.deepEqual(selected.remote.workspaceIds, [workspace.id]);
-   if (desktopProfile) {
-     await reportResult({passed:true, checks:['desktop profile confirmed', 'desktop-forwarded team switch read back in browser', 'desktop-forwarded selected workspace scope read back in browser']}); return;
-   }
    await access(owner, 'set-access', {teamId:snapshot.teamId, enabled:true});
    await access(owner, 'set-access', {mode:initial.remote.mode, workspaceIds:initial.remote.workspaceIds});
+   assert.deepEqual(await access(browser, 'access'), initial);
+   if (desktopProfile) {
+     await reportResult({passed:true, checks:['desktop profile confirmed', 'desktop-forwarded team switch read back in browser', 'desktop-forwarded selected workspace scope read back in browser', 'desktop-forwarded settings restored']}); return;
+   }
    const releaseLocal = await ctx.agentPresets.register({ id: 'local-review', name: '[Host smoke] Review', plugins: [] });
    const originalRoster = await ctx.agentPresets.list();
    assert(originalRoster.some(p => p.id === 'team:host-smoke:review'));

@@ -34,6 +34,31 @@ export declare class WebTunnels {
 export declare function loopbackWebURL(url: URL): boolean;
 export declare function pageCookie(launch: URL, lifetime: AbortSignal): Promise<string>;
 export declare function rewriteWebRequest(header: Buffer, launch: URL, cookie: string): Buffer;
+/**
+ * Exactly one request per tunnel. Only the first request's head is rewritten (the remote marker, Host and Cookie
+ * above), so a second request on the same connection would reach DSH as the remote sent it. After the first
+ * request's body every later byte is dropped; an upgrade's bytes flow only once DSH has answered 101.
+ */
+export declare class TunnelRequest {
+    private launch;
+    private cookie;
+    private head;
+    private state;
+    private remaining;
+    private line;
+    private held;
+    private answer;
+    constructor(launch: URL, cookie: string);
+    /** Whether the request's head has arrived and been rewritten. */
+    get started(): boolean;
+    /** The remote's bytes to send on to DSH. Throws on a request it refuses to forward. */
+    request(chunk: Buffer): Buffer;
+    /** DSH's answer to an upgrade: a 101 opens the tunnel both ways, anything else ends what the remote may send. */
+    response(chunk: Buffer): void;
+    /** Bytes the remote sent ahead of a 101, once it has arrived. */
+    release(): Buffer;
+    private body;
+}
 /** One HTTP connection, or one upgraded WebSocket, to the current DSH instance. */
 export declare function connectWebRelay(launchURL: string, dataURL: URL, id: string, lifetime: AbortSignal, tunnels?: WebTunnels): Promise<void>;
 //# sourceMappingURL=web-relay.d.ts.map

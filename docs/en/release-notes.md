@@ -3,7 +3,7 @@
 ## 0.31.3
 
 - On a personal computer using a loopback address with no trusted remote addresses configured, DSH Desktop now lets you enable or disable teams and choose which workspaces are accessible remotely. Opening Native DSH Web remotely does not grant permission to change either setting.
-- 个人电脑使用回环地址、且未配置受信任的远程地址时，现在可以直接在 DSH 桌面版启用或停用团队，并选择允许远程访问的工作区。通过「原生 DSH Web」远程打开同一界面，不能更改这两项授权。
+- Native DSH Web now forwards each browser request over its own connection, so no remote request can reach the settings reserved for this computer.
 
 ## 0.31.2
 
