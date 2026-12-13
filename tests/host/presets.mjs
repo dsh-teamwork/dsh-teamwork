@@ -62,7 +62,7 @@ export function apply(ctx) {
       await syncTeams(ctx,[snapshot,beta]);
       const betaPreset='team:second-team:beta-review';
 
-      const web=await panelClient(ctx); const native=await web('native-web',{enabled:true}); assert.notEqual(native.status,200,'full native web cannot be opened while workspace restrictions apply');
+      const web=await panelClient(ctx); const native=await web('native-web',{enabled:true}); assert.equal(native.status,200,JSON.stringify(await native.json())); assert.equal((await web('native-web',{enabled:false})).status,200);
       const betaAgent=await create('beta',betaPreset), personal=await create('personal',ctx.agentPresets.config.default);
       for(const current of [agent,personal]) {
         const list=(await ctx.commands.execute(current,'/teamwork list',[],new AbortController().signal)).result;

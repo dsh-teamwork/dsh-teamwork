@@ -136,6 +136,9 @@ export class LocalAccess {
       return { enabled: this.enabled(snapshot, team.teamId), id: team.teamId, name: team.teamName, workspaceId: owner ? owner.id : undefined };
     });
   }
+  isPersonalTeamOwner(s: Snapshot | undefined): boolean {
+    return !!s?.teams.length && !this.damaged && this.owners.has(s) && !this.managed.has(s);
+  }
   policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]) {
     if (this.damaged || !snapshot || !this.owners.has(snapshot) || (this.managed.has(snapshot) && !this.confirmed.has(snapshot))) return { allowed: new Set<string>(), workspaces };
     if (this.managed.has(snapshot)) {

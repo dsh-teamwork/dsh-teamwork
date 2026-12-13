@@ -31,6 +31,7 @@ export declare class LocalAccess {
     /** An unowned or legacy managed directory must never become an extra grant. */
     private extra;
     private rows;
+    isPersonalTeamOwner(s: Snapshot | undefined): boolean;
     policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];

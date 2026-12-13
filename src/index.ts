@@ -434,7 +434,8 @@ export async function apply(ctx: Context, config: Config) {
   // The owner's native Web switch (src/web-relay.ts), and what keeps it from working while on.
   const nativeWeb = NativeWebSwitch.beside(config.cachePath);
   const webTunnels = new WebTunnels();
-  const workspacePermitsNativeWeb = () => nativeWebAvailable(true, remoteWorkspaceAccess() !== undefined);
+  // The platform grants the owner interface to the host's own account, not its teammates.
+  const workspacePermitsNativeWeb = () => localAccess.isPersonalTeamOwner(client.rawCurrent()) || nativeWebAvailable(true, remoteWorkspaceAccess() !== undefined);
   const nativeWebBlocked = async (): Promise<'workspace' | 'pin' | 'web' | undefined> =>
     await pins.enabled() ? 'pin' : !launchUrl ? 'web' : !workspacePermitsNativeWeb() ? 'workspace' : undefined;
   /**
