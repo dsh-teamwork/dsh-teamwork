@@ -467,10 +467,15 @@ export async function apply(ctx: Context, config: Config) {
     const list = workspaces?.list() ?? [];
     return (list.find(workspace => workspace.title === 'default-workspace') ?? list[0])?.path ?? directories()[0];
   };
-  const teamDirectories = () => teamWorkspaces.defaults((client.current()?.teams ?? []).map(team => team.teamId), directories(), fallbackDirectory());
+  const resolveTeamDirectories = (ids: string[]) => {
+    const snapshot = client.rawCurrent();
+    return teamWorkspaces.defaults(ids, directories(), fallbackDirectory(), id =>
+      snapshot?.teams.some(team => team.teamId === id) ? localAccess.workspacePath(snapshot, id) : undefined);
+  };
+  const teamDirectories = () => resolveTeamDirectories((client.current()?.teams ?? []).map(team => team.teamId));
   const readAccountAccess = async () => {
     const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
-    const defaults = await teamWorkspaces.defaults(access.teams.map(team=>team.id), directories(), fallbackDirectory());
+    const defaults = await resolveTeamDirectories(access.teams.map(team=>team.id));
     return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
   };
   const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {

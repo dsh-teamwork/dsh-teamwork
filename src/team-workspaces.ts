@@ -64,13 +64,13 @@ export class TeamWorkspaces {
     ));
   }
 
-  /** Every listed team's default among `directories`: its saved choice, else `fallback`. */
-  async defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined): Promise<Record<string, string>> {
+  /** Every listed team's default among `directories`: its saved choice, registered dedicated folder, then the shared fallback. */
+  async defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>> {
     const saved = await this.load();
     const result: Record<string, string> = {};
     for (const id of teamIds) {
-      const choice = saved[id];
-      const path = (choice === undefined ? undefined : directories.find(directory => sameWorkspace(directory, choice))) ?? fallback;
+      const registered = (choice?: string) => choice === undefined ? undefined : directories.find(directory => sameWorkspace(directory, choice));
+      const path = registered(saved[id]) ?? registered(dedicated?.(id)) ?? fallback;
       if (path !== undefined) result[id] = path;
     }
     return result;

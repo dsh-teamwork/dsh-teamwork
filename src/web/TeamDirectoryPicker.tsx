@@ -26,9 +26,11 @@ export function TeamDirectoryPicker({host, start, close, select}: {host:Host;sta
         try { const next = await host.uiWorkspace.listDirectory(path,signal); if (!signal.aborted) setListing(next); return; }
         catch (reason) {
           if (signal.aborted) return;
-          if (target.initial && code(reason)==='directory-picker/unavailable' && (reason as {rpcError?:{data?:{capability?:string}}}).rpcError?.data?.capability==='native') {
+          // Desktop rejects list with unavailable, without guaranteeing a data.capability field.
+          if (target.initial && code(reason)==='directory-picker/unavailable') {
             const picked=await host.uiWorkspace.pickDirectory(); if (signal.aborted) return;
-            if (picked) await callbacks.current.select(picked); callbacks.current.close(); return;
+            if (!picked || await callbacks.current.select(picked)) callbacks.current.close();
+            return;
           }
           const up = parent(path);
           if (!target.initial || code(reason)!=='directory-picker/unreadable' || !up) throw reason;

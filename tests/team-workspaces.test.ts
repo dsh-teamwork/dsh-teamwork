@@ -41,6 +41,14 @@ describe('team workspaces', () => {
     expect(await workspaces.defaults(['a', 'b'], ['/manual', '/automatic'], '/start')).toEqual({ a: '/manual', b: '/automatic' });
   });
 
+  it('recovers registered team folders after upgrade without overwriting manual choices', async () => {
+    const { workspaces } = await store();
+    await workspaces.set('a', '/old');
+    await workspaces.set('b', '/manual');
+    expect(await workspaces.defaults(['a','b','c','d'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
+      .toEqual({a:'/a', b:'/manual', c:'/c', d:'/shared'});
+  });
+
   it('falls back when a chosen one is no longer offered', async () => {
     const { workspaces } = await store();
     await workspaces.set('a', '/gone');

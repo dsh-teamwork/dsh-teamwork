@@ -418,6 +418,15 @@ test('the visible and copyable path update after saving even before the panel re
   await act(async()=>finish({...state,teams:state.teams.map(t=>t.id==='b'?{...t,workspace:'/home/ada/work'}:t)}));
 });
 
+test('desktop uses the native picker even without error metadata and respects cancellation', async () => {
+  vi.mocked(host.uiWorkspace.listDirectory).mockRejectedValue({rpcError:{code:'directory-picker/unavailable'}});
+  vi.mocked(host.uiWorkspace.pickDirectory).mockResolvedValueOnce(null).mockResolvedValueOnce('/home/ada/work');
+  await mount(); await settingsOf('Beta');
+  await click('更改目录'); expect(api.setWorkspace).not.toHaveBeenCalled();
+  await click('更改目录'); expect(api.setWorkspace).toHaveBeenCalledWith('b','/home/ada/work');
+  expect(host.uiWorkspace.pickDirectory).toHaveBeenCalledTimes(2);
+});
+
 test('changes only the browsed team default, including a newly registered folder; cancel preserves it', async () => {
   let current = state;
   vi.mocked(api.state).mockImplementation(async () => current);

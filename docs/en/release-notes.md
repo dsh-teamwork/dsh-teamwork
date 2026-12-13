@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.32.2
+
+- Teams with outdated workspace settings now use their registered dedicated folders before the shared default. Valid personal choices stay in place.
+- Change directory now opens the system folder picker on desktop hosts that do not support browsing.
+
 ## 0.32.1
 
 - Change a team's workspace from its Home page by browsing folders on the computer running DSH. The new path appears as soon as it is saved; no files are moved and remote access permissions do not change.

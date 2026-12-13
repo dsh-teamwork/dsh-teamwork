@@ -14,8 +14,8 @@ export declare class TeamWorkspaces {
     private writes;
     constructor(path: string);
     private load;
-    /** Every listed team's default among `directories`: its saved choice, else `fallback`. */
-    defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined): Promise<Record<string, string>>;
+    /** Every listed team's default among `directories`: its saved choice, registered dedicated folder, then the shared fallback. */
+    defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>>;
     /** Saves a team's default; the caller has checked the team and that `path` is one of the offered directories. */
     set(teamId: string, path: string): Promise<void>;
     /** Saves an automatic default only while the member has not chosen one; returns whether it wrote the choice. */
