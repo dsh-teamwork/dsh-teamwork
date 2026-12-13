@@ -16,3 +16,8 @@ test('keeps the Windows drive and full directory names when they fit', () => {
   const expected = 'C:\\…\\Workspaces\\Project';
   expect(fit(path, expected.length)).toBe(expected);
 });
+
+test('keeps both ends of a long hash directory in a narrow address bar',()=>{
+  const result=fit('/home/user/teams/'+'1'.repeat(32)+'2'.repeat(32),30);
+  expect(result.length).toBeLessThanOrEqual(30);expect(result).toMatch(/^\/home\/…\/1+…2+$/);
+});

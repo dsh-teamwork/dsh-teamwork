@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.32.1
+
+- Change a team's workspace from its Home page by browsing folders on the computer running DSH. The new path appears as soon as it is saved; no files are moved and remote access permissions do not change.
+- My teams now shows a copyable local workspace path beneath each team name. Long paths retain their beginning and end.
+
 ## 0.32.0
 
 - New team folders use the team name and an ID prefix. Renaming a team updates its workspace title without moving files or replacing a title you set yourself. Existing folders and chosen defaults stay in place.

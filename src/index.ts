@@ -468,6 +468,11 @@ export async function apply(ctx: Context, config: Config) {
     return (list.find(workspace => workspace.title === 'default-workspace') ?? list[0])?.path ?? directories()[0];
   };
   const teamDirectories = () => teamWorkspaces.defaults((client.current()?.teams ?? []).map(team => team.teamId), directories(), fallbackDirectory());
+  const readAccountAccess = async () => {
+    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+    const defaults = await teamWorkspaces.defaults(access.teams.map(team=>team.id), directories(), fallbackDirectory());
+    return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
+  };
   const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {
     try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? []); }
     catch { return { allowed: new Set<string>(), workspaces: [] }; }
@@ -1150,7 +1155,7 @@ export async function apply(ctx: Context, config: Config) {
           ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version, ...(c.data.icon ? { icon: c.data.icon } : {}) }] : [])),
       };
     },
-    async readAccess() { return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []); },
+    readAccess: readAccountAccess,
     async setAccess(change) {
       const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change);
       if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
@@ -1160,7 +1165,7 @@ export async function apply(ctx: Context, config: Config) {
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
       if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
-      return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+      return readAccountAccess();
     },
     async setWorkspace(teamId, path) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('workspace.unknownTeam'));

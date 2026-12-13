@@ -637,6 +637,7 @@ export interface PanelAccess {
         id: string;
         name: string;
         enabled: boolean;
+        workspace?: string;
         relocated?: {
             previous: string;
             candidates: {

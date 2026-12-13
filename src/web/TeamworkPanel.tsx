@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, DetailHeader, DetailSection, Disclosure, EmptyState, EntityRow, ErrorState, Field, Icon, type IconName, Input, Item, ItemBody, NavItem, NavSubItem, Notice, PageHeader, Panel, ProviderMark, SectionTitle, Select, SettingRow, Shell, Skeleton, StatusNotice, StepMark, Switch, Table, TableRow, Tabs, Toast, type Tone, Tooltip, UIRoot } from '@dsh-teamwork/ui';
 import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
@@ -12,7 +12,8 @@ import { describe } from './request-error.js';
 import { navSignals, refreshAttention, useAttention, useMarkSeen, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
-import { fitWorkspacePath } from './workspace-path.js';
+import { TeamDirectoryPicker } from './TeamDirectoryPicker.js';
+import { LocalDirectoryPath } from './LocalDirectoryPath.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
 import { ActionMenu, Agent, ago, Byline, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
@@ -138,6 +139,13 @@ function useTeamworkHost(dsh: Host) {
   const state = snapshot && (loadedSession === sessionId ? snapshot : { ...snapshot, session: null });
   const [loadError, setLoadError] = useState<unknown>();
   const request = useRef<Promise<void>>();
+  const workspaceRevision = useRef(0);
+  const saveWorkspace = async (teamId:string, path:string) => {
+    await api.setWorkspace(teamId,path);
+    workspaceRevision.current++;
+    setState(previous => previous && previous.server === state?.server && previous.authRevision === state.authRevision
+      ? {...previous,teams:previous.teams.map(team=>team.id === teamId ? {...team,workspace:path} : team)} : previous);
+  };
   const context = useRef(sessionId);
   context.current = sessionId;
   const [toast, setToast] = useState<{ message: string; tone: 'neutral' | 'danger'; undo?: () => Promise<void> }>();
@@ -151,11 +159,11 @@ function useTeamworkHost(dsh: Host) {
 
   const refresh = useCallback(() => {
     if (request.current) return request.current;
-    const session = context.current;
+    const session = context.current, revision = workspaceRevision.current;
     request.current = (async () => {
       try {
         const next = await api.state(session);
-        if (context.current === session) { setLoadedSession(session); setState(next); setLoadError(undefined); }
+        if (context.current === session && revision === workspaceRevision.current) { setLoadedSession(session); setState(next); setLoadError(undefined); }
       } catch (error) { setLoadError(error); }
       finally { request.current = undefined; }
     })();
@@ -200,7 +208,7 @@ function useTeamworkHost(dsh: Host) {
   // As DSH's lists: an outlined Retry, small beside a notice and full size on a page that failed.
   const retry = <Button size="sm" onClick={() => void refresh()}>{t('common.retry')}</Button>;
   const retryPage = <Button onClick={() => void refresh()}>{t('common.retry')}</Button>;
-  return { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage };
+  return { state, loadError, refresh, locale, t, notify, saveWorkspace, run, toastNode, retry, retryPage };
 }
 
 /** The account's profile, read once signed in and again on `retry`; undefined while it loads. */
@@ -220,7 +228,7 @@ function useProfile(authenticated: boolean | undefined, server: string | undefin
 
 /** The Teamwork screen in DSH's main column: sign-in, or a navigation column and the browsed team's pages. */
 export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initialTeamId?: string }) {
-  const { state, loadError, refresh, locale, t, notify, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
+  const { state, loadError, refresh, locale, t, notify, saveWorkspace, run, toastNode, retry, retryPage } = useTeamworkHost(dsh);
   const inWindow = useSyncExternalStore(settingsWindow.subscribe, settingsWindow.getSnapshot);
   const [navCollapsed, setNavCollapsed] = useState<boolean | undefined>(() => {
     try { const saved = localStorage.getItem('teamwork:sidebar-collapsed'); return saved === null ? undefined : saved === 'true'; } catch { return undefined; }
@@ -485,7 +493,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
               </div>
               <div>
-                {browsed && <TeamHomeSettings key={team} state={state} team={browsed} run={run} />}
+                {browsed && <TeamHomeSettings saveWorkspace={saveWorkspace} dsh={dsh} key={team} state={state} team={browsed} run={run} />}
                 <section className="twui-stack" aria-labelledby="teamwork-home-mobile">
                   <SectionTitle id="teamwork-home-mobile" title={t('home.mobileTitle')} />
                   <Card><div className="twui-stack">
@@ -753,9 +761,12 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
     {access.data?.remote && teams.length > 0 && <p className="twui-muted">{t('access.hint')}</p>}
     {teams.length ? <div className="twui-account-team-list">{teams.map(x => {
       const detail = membership.get(x.id), local = access.data?.teams.find(team => team.id === x.id);
+      const path = detail?.workspace ?? local?.workspace;
       return <div key={x.id} className="twui-item twui-account-team-row">
         <TeamIcon team={detail ?? x} size={32} />
-        <div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
+        <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
+          {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
+        </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
         {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}
           onChange={enabled => void access.save({teamId:x.id, enabled})} />}
@@ -782,14 +793,16 @@ function AccountSync({ state, run }: { state: PanelState; run: Run }) {
   </DetailSection>;
 }
 
-function TeamHomeSettings({ state, team, run }: {
+function TeamHomeSettings({ state, team, dsh, saveWorkspace, run }: {
+  saveWorkspace:typeof api.setWorkspace;
+  dsh: Host;
   state: PanelState; team: PanelState['teams'][number]; run: Run;
 }) {
   const t = useT();
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
     <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
-      {team.workspace && <DetailSection title={t('team.workspaceTitle')}><TeamWorkspace path={team.workspace} run={run} /></DetailSection>}
+      {team.workspace && <TeamWorkspace saveWorkspace={saveWorkspace} team={team} path={team.workspace} dsh={dsh} run={run} />}
       <DetailSection title={t('knowledge.spacesTitle')}><KnowledgeSpaces state={state} team={team.id} run={run} /></DetailSection>
     </div></Card>
   </section>;
@@ -829,47 +842,25 @@ function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string
   </>;
 }
 
-/** Fit a local directory path to the space available without splitting directory names. */
-function LocalDirectoryPath({ path }: { path: string }) {
-  const pathRef = useRef<HTMLElement>(null);
-  const measureRef = useRef<HTMLSpanElement>(null);
-  const [shownPath, setShownPath] = useState(path);
-  useLayoutEffect(() => {
-    const label = pathRef.current;
-    const measure = measureRef.current;
-    if (!label || !measure) return;
-    const update = () => {
-      const width = label.getBoundingClientRect().width;
-      setShownPath(width > 0 ? fitWorkspacePath(path, text => {
-        measure.textContent = text;
-        return measure.getBoundingClientRect().width <= width;
-      }) : path);
-      measure.textContent = '';
-    };
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(label);
-    return () => observer.disconnect();
-  }, [path]);
-  return <code className="twui-home-local-path" title={path} dir="ltr" ref={pathRef}>
-    <span aria-hidden={shownPath !== path || undefined}>{shownPath}</span>
-    {shownPath !== path && <span className="twui-sr-only">{path}</span>}
-    <span ref={measureRef} className="twui-home-path-measure" aria-hidden="true" />
-  </code>;
-}
-
-/** A read-only directory for this team's new sessions. */
-function TeamWorkspace({ path, run }: { path: string; run: Run }) {
-  const t = useT();
+function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:typeof api.setWorkspace; team:PanelState['teams'][number]; path:string; dsh:Host; run:Run }) {
+  const t = useT(); const [open,setOpen] = useState(false);
+  const pick = (selected:string) => run(async()=>{
+    const workspace = workspaceAt(dsh,selected) ?? await dsh.workspaces.create({path:selected});
+    await saveWorkspace(team.id,workspace.path);
+  },t('teams.workspaceSaved'));
   return (
+    <div className="twui-workspace-section"><DetailSection title={t('team.workspaceTitle')}>
     <div className="twui-stack" style={{ gap: 8 }}>
       <div className="twui-home-workspace-line">
+        <div className="twui-home-space-name"><span title={team.name}>{team.name}</span></div>
         <LocalDirectoryPath path={path} />
         <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace />
+        <Button size="sm" variant="secondary" className="twui-workspace-change" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('teams.workspaceChange')}</Button>
       </div>
       <p className="twui-muted">{t('teams.workspaceHint')}</p>
     </div>
+      {open && <TeamDirectoryPicker host={dsh} start={path} close={()=>setOpen(false)} select={pick} />}
+    </DetailSection></div>
   );
 }
 

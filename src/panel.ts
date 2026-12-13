@@ -500,7 +500,7 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export type PanelAccessMode = 'team' | 'selected' | 'all';
 export interface PanelAccess {
-  teams: { id: string; name: string; enabled: boolean; relocated?: {previous:string;candidates:{id:string;path:string}[]} }[];
+  teams: { id: string; name: string; enabled: boolean; workspace?:string; relocated?: {previous:string;candidates:{id:string;path:string}[]} }[];
   /** Only a verified personal account can configure remote workspaces on this computer. */
   remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
 }

@@ -26,15 +26,15 @@ const listeners = new Set<() => void>();
 let sessionsById: Record<string, { id: string; title?: string; displayTitle?: string }> = {};
 const host: Host = {
   layout: { selectPanel: vi.fn() },
-  sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
+  sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { listDirectory:vi.fn(), pickDirectory:vi.fn(), startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
   // DSH's list is a class instance whose methods use `this`, so the panel must not call them detached.
-  workspaces: { list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
+  workspaces: { create:vi.fn(), list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
 };
 // jsdom does not scroll; the knowledge pages scroll the panel back to the top as they change.
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('remote and lookalike origins do not request access settings', async () => {
   for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
@@ -344,8 +344,19 @@ test('switches teams and survives a removed membership without changing the phon
 const settingsOf = async (team: string) => {
   await settings('账号与服务器');
   const row = [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === team)!;
-  await act(async () => { row.querySelector<HTMLButtonElement>('button')!.click(); });
+  await act(async () => { [...row.querySelectorAll('button')].find(b=>b.textContent==='打开工作台')!.click(); });
 };
+
+test('each membership row copies its own full local workspace path',async()=>{
+  const writeText=vi.fn(); Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+  await mount(); await settings('账号与服务器');
+  for(const row of document.querySelectorAll('.twui-account-team-row')) {
+    const path=row.querySelector('code')!.title;
+    expect(path).toBe(row.querySelector('strong')?.textContent==='Beta'?'/home/ada':'/home/ada/work');
+    await act(async()=>row.querySelector<HTMLButtonElement>('button[aria-label="复制工作区路径"]')!.click());
+    expect(writeText).toHaveBeenLastCalledWith(path);
+  }
+});
 
 test('the home header opens the team overview after remote access, without a duplicate settings action', async () => {
   const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -379,21 +390,45 @@ test('the home sidebar opens the published iOS and Android apps', async () => {
   } finally { opened.mockRestore(); }
 });
 
-test('shows the team’s default workspace as a read-only directory that can be copied', async () => {
+test('shows the team’s default workspace as a directory that can be copied or changed', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   await mount(); await settingsOf('Beta');
   const row = document.querySelector('.twui-home-workspace-line')!;
   const path = row.querySelector('.twui-home-local-path')!;
+  expect(row.querySelector('.twui-home-space-name')?.textContent).toBe('Beta');
   expect(path.textContent).toBe('/home/ada');
   expect(path.getAttribute('title')).toBe('/home/ada');
-  expect([...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual(['复制工作区路径']);
-  expect(row.parentElement?.textContent).toContain('默认在此目录打开');
+  expect([...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['复制工作区路径', '更改目录']);
+  expect(row.parentElement?.textContent).toContain('优先使用此目录');
   expect(row.parentElement?.textContent).not.toContain('添加工作区');
   await press('复制工作区路径');
   expect(writeText).toHaveBeenCalledWith('/home/ada');
   expect(document.body.textContent).toContain('已复制工作区路径');
   expect(api.setWorkspace).not.toHaveBeenCalled();
+});
+
+test('the visible and copyable path update after saving even before the panel refresh returns', async () => {
+  await mount(); await settingsOf('Beta');
+  let finish!: (value:PanelState)=>void;
+  vi.mocked(api.state).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  await click('更改目录'); await click('work'); await click('使用此目录');
+  const path = document.querySelector('.twui-home-workspace-line code')!;
+  expect(path.firstElementChild?.textContent).toBe('/home/ada/work'); expect(path.getAttribute('title')).toBe('/home/ada/work');
+  await act(async()=>finish({...state,teams:state.teams.map(t=>t.id==='b'?{...t,workspace:'/home/ada/work'}:t)}));
+});
+
+test('changes only the browsed team default, including a newly registered folder; cancel preserves it', async () => {
+  let current = state;
+  vi.mocked(api.state).mockImplementation(async () => current);
+  vi.mocked(api.setWorkspace).mockImplementation(async (id,path) => { current={...current,teams:current.teams.map(t=>t.id===id?{...t,workspace:path}:t)}; });
+  await mount(); await settingsOf('Beta');
+  await click('更改目录'); await click('取消'); expect(api.setWorkspace).not.toHaveBeenCalled();
+  await click('更改目录'); await click('work'); await click('使用此目录'); expect(api.setWorkspace).toHaveBeenCalledWith('b','/home/ada/work');
+  expect(document.querySelector('.twui-home-local-path')?.getAttribute('title')).toBe('/home/ada/work');
+  await click('更改目录'); await click('Demo'); await click('使用此目录');
+  expect(host.workspaces.create).toHaveBeenCalledWith({path:'/home/ada/Demo'});
+  expect(api.setWorkspace).toHaveBeenLastCalledWith('b','/home/ada/Demo'); expect(api.setAccess).not.toHaveBeenCalled();
 });
 
 test('My usage shows the member’s own use of the browsed team as the console does, in whole points, and their budget', async () => {
@@ -410,7 +445,7 @@ test('My usage shows the member’s own use of the browsed team as the console d
   });
   await mount(); await settingsOf('Alpha');
   // The team's settings keep where it works and what syncs; its usage is a page of the navigation, as in the console.
-  expect(document.body.textContent).toContain('默认工作区');
+  expect(document.body.textContent).toContain('团队工作区');
   expect(document.body.textContent).not.toContain('每日积分');
   expect(api.teamUsage).not.toHaveBeenCalled();
   expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
@@ -697,7 +732,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   const rows = [...document.querySelectorAll('.twui-item')].filter(row => row.querySelector('.twui-badge'));
   expect(rows.map(row => row.querySelector('.twui-item-title')?.textContent)).toEqual(['Alpha', 'Beta']);
   const beta = rows.find(row => row.querySelector('.twui-item-title')?.textContent === 'Beta')!;
-  await act(async () => { beta.querySelector<HTMLButtonElement>('button')!.click(); });
+  await act(async () => { [...beta.querySelectorAll('button')].find(b=>b.textContent==='打开工作台')!.click(); });
   await navTo('首页');
   expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
   expect(document.querySelector('.twui-shell-header')?.textContent).not.toContain('Alpha');

@@ -78,8 +78,7 @@ the phone app or the web console, unless the member picks another permitted work
 New dedicated directories are created under `workspaces/teams/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
 
 If you move or rename the original directory, open its new location as a local DSH workspace. Under **Devices and remote access → Security**, confirm the new location, or use the relink command shown by `teamwork dsh access`. Until confirmed the team cannot access the moved folder. When moving between volumes, include hidden files so the computer can recognize the directory. A copy cannot take over while the original directory is still present.
-For the team shown in the panel, go to **Home → On this computer** and choose from
-DSH's own workspace menu, where **Add workspace…** offers any folder. A session
+For the team shown in the panel, go to **Home → On this computer → Team workspace** and select **Change directory**. Browse folders on the computer running DSH and confirm the directory. No workspace needs to be added first. This changes the default for new sessions without moving files or changing remote access. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a
 folder that is not a workspace is listed under Ungrouped.
 
