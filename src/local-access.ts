@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute, sep } from 'node:path';
 import { z } from 'zod';
 import type { Snapshot } from './client.js';
@@ -18,8 +18,17 @@ const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/);
 const remote = z.object({ mode: z.enum(['team', 'selected', 'all']), workspaceIds: z.array(z.string()) }).strict();
 const legacy = z.record(keySchema, remote.extend({ enabled: z.boolean() }).strict());
-const store = z.object({ version: z.literal(1), teams: z.record(keySchema, z.boolean()), owners: z.record(keySchema, remote.extend({ explicit: z.boolean() }).strict()), pending: legacy }).strict();
+const store = z.object({ version: z.literal(1), teams: z.record(keySchema, z.boolean()), owners: z.record(keySchema, remote.extend({ explicit: z.boolean() }).strict()), pending: legacy, directories: z.record(keySchema, z.object({ leaf: z.string(), absolute: z.string().optional(), identity: z.string().optional(), marker: z.string().uuid().optional(), title: z.string().nullable() }).strict()).optional() }).strict();
 type Store = z.infer<typeof store>;
+function directoryIdentity(path: string | undefined) {
+  if (!path) return undefined;
+  try { const st = lstatSync(path,{bigint:true}); return st.isDirectory() && !st.isSymbolicLink() && st.ino ? `${st.dev}:${st.ino}` : undefined; } catch { return undefined; }
+}
+// A copied marker is a hint for the local owner's picker, never a remote access credential.
+function marked(path:string, marker:string | undefined) {
+  if (!marker) return false;
+  try { const st = lstatSync(resolve(path,`.teamwork-workspace-${marker}`)); return st.isFile() && st.size === 0; } catch { return false; }
+}
 const initial = { mode: 'team' as const, workspaceIds: [] as string[] };
 const empty = (): Store => ({ version: 1, teams: {}, owners: {}, pending: {} });
 type Workspace = {
@@ -109,7 +118,7 @@ export class LocalAccess {
       delete pending[k];
     }
     const next = previous?.explicit ? previous : { explicit: false, mode: all ? 'all' as const : selected.size ? 'selected' as const : 'team' as const, workspaceIds: all ? [] : [...selected] };
-    this.persist({ version: 1, teams, pending, owners: { ...this.data.owners, [id]: next } });
+    this.persist({ ...this.data, teams, pending, owners: { ...this.data.owners, [id]: next } });
     return next;
   }
   filter(s: Snapshot): Snapshot { let v = this.views.get(s); if (!v) {
@@ -121,12 +130,70 @@ export class LocalAccess {
       return undefined;
     if (!s?.teams.some(t => t.teamId === id))
       throw Error('Unknown team');
-    return ownedWorkspacePath(this.cachePath, this.key(s, id));
+    const key = this.key(s, id), binding = this.data.directories?.[key];
+    const path = binding?.absolute ?? ownedWorkspacePath(this.cachePath, binding?.leaf ?? key);
+    if (!binding) return path;
+    const identity = directoryIdentity(path);
+    return identity && (!binding.identity || binding.identity === identity) && path && (!binding.marker || marked(path,binding.marker)) && canonical(path) === path ? path : undefined;
+  }
+  prepareWorkspace(s: Snapshot | undefined, id: string, registered: readonly {path: string; title?: string}[]) {
+    const legacy = this.workspacePath(s, id);
+    if (!s || this.damaged || !legacy) return undefined;
+    const key = this.key(s,id), team = s.teams.find(t => t.teamId === id)!;
+    const previous = this.data.directories?.[key];
+    const save = (leaf: string, title: string | null) => {
+      const saved = this.data.directories?.[key], path = ownedWorkspacePath(this.cachePath,leaf);
+      const identity = saved?.identity ?? directoryIdentity(path);
+      let marker = saved?.marker;
+      if (!saved && identity && path) {
+        marker = randomUUID();
+        writeFileSync(resolve(path,`.teamwork-workspace-${marker}`),'',{flag:'wx',mode:0o600});
+      }
+      this.persist({ ...this.data, directories: { ...this.data.directories, [key]: { ...saved, identity, marker, leaf, title } } });
+    };
+    if (!previous) {
+      const title = team.teamName.trim() || id, existing = registered.find(w => sameWorkspace(w.path, legacy));
+      if (existsSync(legacy) || existing) save(key, existing && existing.title !== title ? null : title);
+      else {
+        const clean = (value: string) => {
+          const text = value.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/g,'').replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i,'_$1');
+          let result = ''; for (const ch of text) { if (Buffer.byteLength(result + ch) > 72) break; result += ch; } return result;
+        };
+        const name = clean(title) || 'Team', suffix = clean(id) || key;
+        const prefixes = [...new Set([8,16,24,32,40].map(n => suffix.slice(0,n))), `${suffix}-${key.slice(0,8)}`, `${suffix}-${key}`];
+        for (const prefix of prefixes) {
+          const leaf = `${name} - ${prefix}`;
+          if (Object.values(this.data.directories ?? {}).some(d => d.leaf.toLowerCase() === leaf.toLowerCase())) continue;
+          const path = ownedWorkspacePath(this.cachePath,leaf);
+          if (!path) continue;
+          mkdirSync(dirname(path),{recursive:true,mode:0o700});
+          try { mkdirSync(path,{mode:0o700}); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e; }
+          save(leaf,title); break;
+        }
+        if (!this.data.directories?.[key]) throw Error('No unused team directory name');
+      }
+    }
+    const binding = this.data.directories![key]!;
+    return {path:this.workspacePath(s,id), title:binding.title, remember:(title:string|null)=>save(binding.leaf,title)};
   }
   /** An unowned or legacy managed directory must never become an extra grant. */
-  private extra(path: string) {
-    const root = resolve(dirname(this.cachePath), 'workspaces'), p = canonical(path), r = canonical(root);
-    return !inside(r, p) && !inside(p, r) && !inside(root, resolve(path));
+  private extras(registered: readonly Workspace[]) {
+    const root = resolve(dirname(this.cachePath), 'workspaces');
+    const bindings = Object.values(this.data.directories ?? {});
+    const protectedPaths = [canonical(root), ...bindings.flatMap(d=>d.absolute ? [d.absolute] : [])];
+    const missing = bindings.filter(d=>{
+      const path = d.absolute ?? ownedWorkspacePath(this.cachePath,d.leaf);
+      return !path || directoryIdentity(path) !== d.identity || d.marker && !marked(path,d.marker);
+    });
+    const paths = registered.map(w=>({w,path:canonical(w.path)}));
+    if (missing.length) {
+      const checked = new Set<string>();
+      for (const {path} of paths) for (let dir=path;dir!==dirname(dir) && !checked.has(dir);dir=dirname(dir)) {
+        checked.add(dir);
+        if (missing.some(d=>d.marker ? marked(dir,d.marker) : d.identity && d.identity === directoryIdentity(dir))) protectedPaths.push(dir);
+      }
+    }
+    return paths.filter(({w,path})=>!inside(root,resolve(w.path)) && !protectedPaths.some(p=>inside(p,path) || inside(path,p))).map(({w})=>w);
   }
   private rows(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]) {
     if (!snapshot) return [];
@@ -146,18 +213,36 @@ export class LocalAccess {
       const own = path && workspaces.find(w => sameWorkspace(w.path, path));
       return { allowed: new Set(own ? [own.id] : []), workspaces };
     }
-    const extras = new Set(workspaces.filter(w => this.extra(w.path)).map(w => w.id));
+    const extras = new Set(this.extras(workspaces).map(w => w.id));
     const choice = this.choice(snapshot);
     if (!snapshot.teams.length && choice.mode === 'all' && 'explicit' in choice && choice.explicit && extras.size === workspaces.length) return undefined;
     const rows = this.rows(snapshot, workspaces);
     const eligible = workspaces.filter(w => extras.has(w.id) || rows.some(t => t.workspaceId === w.id));
     return { allowed: remoteWorkspacePolicy(eligible, rows, choice).allowed, workspaces };
   }
+  private relocated(s: Snapshot, id:string, ws: readonly Workspace[]) {
+    const binding = this.data.directories?.[this.key(s,id)];
+    if (!binding || this.workspacePath(s,id)) return undefined;
+    const root = canonical(resolve(dirname(this.cachePath),'workspaces')), teams = resolve(root,'teams');
+    const candidates = ws.filter(w=>{
+      const path = canonical(w.path);
+      const identity = directoryIdentity(path);
+      if (!identity || path !== resolve(w.path) || inside(path,root)) return false;
+      if (inside(root,path) && (dirname(path) !== teams || /^[a-f0-9]{64}$/i.test(relative(teams,path)) && relative(teams,path) !== binding.leaf)) return false;
+      if (binding.marker ? !marked(path,binding.marker) : binding.identity !== identity) return false;
+      return !Object.entries(this.data.directories ?? {}).some(([key,other]) => {
+        if (key === this.key(s,id)) return false;
+        const assigned = other.absolute ?? resolve(teams,other.leaf);
+        return other.identity === identity || marked(path,other.marker) || inside(assigned,path) || inside(path,assigned);
+      });
+    }).map(({id,path})=>({id,path}));
+    return {previous:binding.absolute ?? resolve(teams,binding.leaf), candidates};
+  }
   read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess {
     if (!s || !this.owners.has(s) || this.damaged) return { teams: [], remote: null };
-    const teams = s.teams.map(t => ({ id: t.teamId, name: t.teamName, enabled: this.enabled(s, t.teamId) }));
+    const teams = s.teams.map(t => ({ id: t.teamId, name: t.teamName, enabled: this.enabled(s, t.teamId), ...(!this.managed.has(s) && { relocated:this.relocated(s,t.teamId,ws) }) }));
     if (this.managed.has(s)) return { teams, remote: null };
-    const workspaces = ws.filter(w => this.extra(w.path)).map(({ id, title, path }) => ({ id, title, path }));
+    const workspaces = this.extras(ws).map(({ id, title, path }) => ({ id, title, path }));
     const ids = new Set(workspaces.map(w => w.id));
     const { mode, workspaceIds } = this.choice(s);
     return { teams, remote: { mode, workspaceIds: workspaceIds.filter(id => ids.has(id)), workspaces } };
@@ -165,6 +250,13 @@ export class LocalAccess {
   async set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange) {
     const access = this.read(s, ws);
     if (!s || !access.remote) throw Error('Access settings require a verified member identity');
+    if ('relocatedId' in change) {
+      const moved = this.relocated(s,change.teamId,ws), target = moved?.candidates.find(w=>w.id === change.relocatedId);
+      if (!target) throw Error('Select the original team directory at its new location');
+      const key = this.key(s,change.teamId), binding = this.data.directories![key]!;
+      this.persist({...this.data,directories:{...this.data.directories,[key]:{...binding,absolute:canonical(target.path),identity:directoryIdentity(target.path),title:ws.find(w=>w.id === target.id)?.title === binding.title ? binding.title : null}}});
+      return {from:moved!.previous,to:target.path};
+    }
     if ('enabled' in change) {
       if (!access.teams.some(t => t.id === change.teamId)) throw Error('Unknown team');
       const key = this.key(s, change.teamId);

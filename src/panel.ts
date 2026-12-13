@@ -500,11 +500,11 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export type PanelAccessMode = 'team' | 'selected' | 'all';
 export interface PanelAccess {
-  teams: { id: string; name: string; enabled: boolean }[];
+  teams: { id: string; name: string; enabled: boolean; relocated?: {previous:string;candidates:{id:string;path:string}[]} }[];
   /** Only a verified personal account can configure remote workspaces on this computer. */
   remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
 }
-export type PanelAccessChange = { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
+export type PanelAccessChange = {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
   setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -781,6 +781,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('set-access', body => {
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) throw new Error(say('request.invalid'));
       if (typeof body.enabled === 'boolean' && 'teamId' in body) return ops.setAccess({ teamId: text(body.teamId, 'field.team'), enabled: body.enabled });
+      if (typeof body.relocatedId === 'string' && 'teamId' in body) return ops.setAccess({teamId:text(body.teamId,'field.team'),relocatedId:body.relocatedId});
       const { mode, workspaceIds } = body;
       if ((mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
         || workspaceIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length

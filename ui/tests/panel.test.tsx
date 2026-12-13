@@ -1398,7 +1398,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
   const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
   let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
   vi.mocked(api.readAccess).mockImplementation(async () => data);
-  vi.mocked(api.setAccess).mockImplementation(async change => data = 'teamId' in change
+  vi.mocked(api.setAccess).mockImplementation(async change => data = 'relocatedId' in change ? data : 'enabled' in change
     ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
     : {...data, remote:{...remote,...change}});
   await mount(); await settings('账号与服务器');
@@ -1447,6 +1447,15 @@ test('no remote controls are offered without a verified personal account', async
   await click('设备与远程访问');
   expect(document.body.textContent).not.toContain('保存工作区范围');
   expect(api.setAccess).not.toHaveBeenCalled();
+});
+test('the local owner reconnects a moved team folder without editing the allowed workspaces', async () => {
+  const team = {id:'team-a',name:'Alpha',enabled:true};
+  const remote={mode:'team' as const,workspaceIds:[],workspaces:[]};
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[{...team,relocated:{previous:'/old',candidates:[{id:'w',path:'/new'}]}}],remote});
+  vi.mocked(api.setAccess).mockResolvedValue({teams:[team],remote});
+  await mount(); await settings('设备与远程访问'); expect(document.body.textContent).toContain('在原位置找不到团队目录： /old');
+  await click('使用这个位置 · /new'); expect(api.setAccess).toHaveBeenCalledWith({teamId:'team-a',relocatedId:'w'});
+  expect(document.body.textContent).not.toContain('在原位置找不到团队目录');
 });
 test('a personal account with no teams can still configure its computer-wide scope', async () => {
   vi.mocked(api.state).mockResolvedValue({...state, teams:[]});

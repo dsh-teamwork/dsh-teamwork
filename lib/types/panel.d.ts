@@ -637,6 +637,13 @@ export interface PanelAccess {
         id: string;
         name: string;
         enabled: boolean;
+        relocated?: {
+            previous: string;
+            candidates: {
+                id: string;
+                path: string;
+            }[];
+        };
     }[];
     /** Only a verified personal account can configure remote workspaces on this computer. */
     remote: {
@@ -650,6 +657,9 @@ export interface PanelAccess {
     } | null;
 }
 export type PanelAccessChange = {
+    teamId: string;
+    relocatedId: string;
+} | {
     teamId: string;
     enabled: boolean;
 } | {

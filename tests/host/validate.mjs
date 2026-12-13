@@ -1,6 +1,6 @@
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -18,6 +18,13 @@ export function apply(ctx) {
    const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await syncTeams(ctx, [snapshot]);
+   const teamDir = ctx.workspaceRegistry.list().find(w => w.title === snapshot.teamName);
+   assert.ok(teamDir?.path.endsWith(`${snapshot.teamName} - ${snapshot.teamId.slice(0,8)}`));
+   await syncTeams(ctx,[{...snapshot,teamName:'Renamed team'}]);
+   assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'Renamed team');
+   assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.path,teamDir.path);
+   await teamDir.setTitle('My team folder'); await syncTeams(ctx,[snapshot]);
+   assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'My team folder');
    // Desktop's proxy removes Origin and Sec-Fetch-Site and adds its local session cookie.
    // Exercise its forwarded request shape over the listener rather than calling route handlers directly.
    const desktop = await panelClient(ctx, {desktop:true}), browser = await panelClient(ctx);
@@ -124,6 +131,16 @@ export function apply(ctx) {
    const use = await execute('/teamwork use review'); assert.equal(use.result.kind, 'success', use.result.text);
    assert.deepEqual(agent.model.current(), hostModel, 'Choosing a preset leaves the session model as it is');
    assert.equal((await execute('/teamwork login')).result.kind, 'error', '/teamwork no longer signs in');
+   const movedPath=join(process.env.DSH_TEAMWORK_TEST_CWD,'moved team'); await rename(teamDir.path,movedPath);
+   const moved=await ctx.workspaceRegistry.create(movedPath,'Moved team folder'); await syncTeams(ctx,[snapshot]);
+   await assert.rejects(stat(teamDir.path),{code:'ENOENT'});
+   const change={teamId:snapshot.teamId,relocatedId:moved.id};
+   assert.equal((await relayed('set-access',change)).status,403);
+   const warning=(await teamworkRoute('access')).teams.find(t=>t.id===snapshot.teamId).relocated;
+   assert.deepEqual(warning.candidates,[{id:moved.id,path:movedPath}]);
+   const repaired=await teamworkRoute('set-access',change);
+   assert.ok(!repaired.teams.find(t=>t.id===snapshot.teamId).relocated);
+   assert.equal((await teamworkRoute('state')).teams.find(t=>t.id===snapshot.teamId).workspace,movedPath);
    const login = await teamworkRoute('login', {});
    const callback = new URL(login.url).searchParams.get('redirect_uri');
    assert.match(callback ?? '', /^http:\/\/127\.0\.0\.1:\d+\/callback$/, 'Login must listen on loopback inside the real host');

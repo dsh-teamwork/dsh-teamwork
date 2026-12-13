@@ -44,6 +44,9 @@ export function RemoteAccessSettings({ run, children }: { run: Run; children?: R
   return <DetailSection title={t('phones.security')}>
     {children}
     <AccessNotice access={access} />
+    {remote && access.data?.teams.filter(team=>team.relocated).map(team=><SettingRow key={team.id} title={team.name} description={`${t('access.moved')} ${team.relocated!.previous}`}>
+      {team.relocated!.candidates.length ? team.relocated!.candidates.map(w=><Button key={w.id} size="sm" disabled={access.busy} onClick={()=>void access.save({teamId:team.id,relocatedId:w.id})}>{t('access.relink')} · {w.path}</Button>) : <span>{t('access.registerMoved')}</span>}
+    </SettingRow>)}
     {remote && <RemoteSettings key={JSON.stringify(remote)} remote={remote} busy={access.busy} save={access.save} />}
   </DetailSection>;
 }

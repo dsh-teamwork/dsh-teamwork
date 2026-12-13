@@ -75,16 +75,9 @@ You can edit these permissions in the Teamwork panel in DSH Desktop only on a pe
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
 the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
-Teams already in the local cache when this feature first runs keep the old
-fallback: DSH's default workspace, or else DSH's first workspace; only with no
-workspace at all is it the folder DSH was started in. A team first discovered by
-a later successful configuration sync gets
-`dsh-teamwork/workspaces/{cleanedTeamName}-{last8OfTeamId}/` in DSH home (or
-`workspaces/` beside a custom `cachePath`), created and registered as a DSH
-workspace titled with the team's name and saved as that team's default. A choice
-the member already made is never replaced, and an existing workspace is not
-moved when the team is renamed or the naming rule changes. If creation or
-registration fails, the fallback stays in place and a later sync retries.
+New dedicated directories are created under `workspaces/teams/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
+
+If you move or rename the original directory, open its new location as a local DSH workspace. Under **Devices and remote access → Security**, confirm the new location, or use the relink command shown by `teamwork dsh access`. Until confirmed the team cannot access the moved folder. When moving between volumes, include hidden files so the computer can recognize the directory. A copy cannot take over while the original directory is still present.
 For the team shown in the panel, go to **Home → On this computer** and choose from
 DSH's own workspace menu, where **Add workspace…** offers any folder. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a

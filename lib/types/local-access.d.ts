@@ -28,16 +28,28 @@ export declare class LocalAccess {
     private choice;
     filter(s: Snapshot): Snapshot;
     workspacePath(s: Snapshot | undefined, id: string): string | undefined;
+    prepareWorkspace(s: Snapshot | undefined, id: string, registered: readonly {
+        path: string;
+        title?: string;
+    }[]): {
+        path: string | undefined;
+        title: string | null;
+        remember: (title: string | null) => void;
+    } | undefined;
     /** An unowned or legacy managed directory must never become an extra grant. */
-    private extra;
+    private extras;
     private rows;
     isPersonalTeamOwner(s: Snapshot | undefined): boolean;
     policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];
     } | undefined;
+    private relocated;
     read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess;
-    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<void>;
+    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<{
+        from: string;
+        to: string;
+    } | undefined>;
 }
 export {};
 //# sourceMappingURL=local-access.d.ts.map

@@ -29,6 +29,8 @@ export interface TeamWorkspaceCreator {
     list(): {
         id: string;
         path: string;
+        title?: string;
+        setTitle?(title: string): Promise<unknown>;
     }[];
     create(path: string, title?: string): Promise<{
         id: string;
@@ -41,8 +43,13 @@ export declare class TeamWorkspaceProvisioner {
     private readonly choices;
     private readonly pathFor;
     private readonly warn;
+    private readonly prepare?;
     private operations;
-    constructor(choices: TeamWorkspaces, pathFor: (id: string) => string | undefined, warn: (team: TeamWorkspaceTeam, error: unknown) => void);
+    constructor(choices: TeamWorkspaces, pathFor: (id: string) => string | undefined, warn: (team: TeamWorkspaceTeam, error: unknown) => void, prepare?: ((id: string, registry: TeamWorkspaceCreator) => {
+        path?: string;
+        title: string | null;
+        remember: (title: string | null) => void;
+    } | undefined) | undefined);
     provision(teams: readonly TeamWorkspaceTeam[], registry: TeamWorkspaceCreator | undefined): Promise<void>;
 }
 //# sourceMappingURL=team-workspaces.d.ts.map

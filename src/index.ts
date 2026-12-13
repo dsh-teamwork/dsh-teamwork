@@ -456,8 +456,8 @@ export async function apply(ctx: Context, config: Config) {
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
   const teamWorkspaces = new TeamWorkspaces(teamWorkspacesPath(config.cachePath));
   const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(teamWorkspaces, id => localAccess.workspacePath(client.rawCurrent(), id), (team, error) => {
-    ctx.logger.warn('Could not create a workspace for new team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
-  });
+    ctx.logger.warn('Could not synchronize workspace for team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
+  }, (id, registry) => localAccess.prepareWorkspace(client.rawCurrent(), id, registry.list()));
   /**
    * Where a team that has not chosen lands: DSH's own first-use workspace, which DSH recognises by this title
    * (`DEFAULT_WORKSPACE_DIRECTORY`, @deepseek-ai/dsh-api-workspace-controller), else DSH's first workspace, else the
@@ -1152,7 +1152,8 @@ export async function apply(ctx: Context, config: Config) {
     },
     async readAccess() { return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []); },
     async setAccess(change) {
-      const raw=client.rawCurrent(); await localAccess.set(raw,workspaces?.list() ?? [],change);
+      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change);
+      if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
       reconcileAccess();
       if ('enabled' in change) relay.updateTeams();
       if ('mode' in change && await nativeWeb.on()) relay.refresh();

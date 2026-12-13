@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.32.0
+
+- New team folders use the team name and an ID prefix. Renaming a team updates its workspace title without moving files or replacing a title you set yourself. Existing folders and chosen defaults stay in place.
+- If you move a team folder, open its new location as a workspace and confirm it in local device settings or with `teamwork dsh access relink`. The plugin does not create an empty replacement.
+
 ## 0.31.3
 
 - On a personal computer using a loopback address with no trusted remote addresses configured, DSH Desktop now lets you enable or disable teams and choose which workspaces are accessible remotely. Opening Native DSH Web remotely does not grant permission to change either setting.

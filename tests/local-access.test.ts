@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile, mkdir, symlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, mkdir, rename, cp, symlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -188,6 +188,41 @@ describe('local team access', () => {
     const member=setup('alice','alice-token'); await member.login(); const alice=member.client.knowledgeOwner();
     const retained=setup('alice','alice-token'); await retained.client.restore(); expect(retained.client.knowledgeOwner()).toBe(alice);
     const computer=setup('alice','alice-token'); await computer.client.restore(true); expect(computer.client.knowledgeOwner()).toBeUndefined();
+  });
+  it('allocates readable team names without adopting colliding directories and retains the legacy path', async () => {
+    const access = new LocalAccess(join(dir,'cache.json'));
+    const s = {teams:['abcdefgh1','abcdefgh2','legacy'].map(teamId=>({...snap.teams[0]!,teamId,teamName:'鲸/Studio'}))};
+    access.bind(s,server,'member:one');
+    const legacy = access.workspacePath(s,'legacy')!; await mkdir(legacy,{recursive:true});
+    expect(access.prepareWorkspace(s,'legacy',[{path:legacy,title:'my title'}])).toMatchObject({path:legacy,title:null});
+    const first = access.prepareWorkspace(s,'abcdefgh1',[])!.path!;
+    expect(first.endsWith('/鲸_Studio - abcdefgh')).toBe(true);
+    expect(access.prepareWorkspace(s,'abcdefgh2',[])!.path).toBe(first+'2');
+    const fresh = new LocalAccess(join(dir,'cache.json')); await fresh.load();
+    const renamed={teams:s.teams.map(t=>({...t,teamName:'Renamed'}))}; fresh.bind(renamed,server,'member:one');
+    expect(fresh.prepareWorkspace(renamed,'abcdefgh1',[])?.path).toBe(first);
+    const other={teams:s.teams}; fresh.bind(other,server,'member:other');
+    expect(fresh.prepareWorkspace(other,'abcdefgh1',[])?.path).not.toBe(first);
+  });
+  it('requires local confirmation for a cross-volume copy and rejects it while the original exists', async () => {
+    const access=new LocalAccess(join(dir,'cache.json')); access.bind(snap,server,'member:one');
+    const old=access.prepareWorkspace(snap,'a',[])!.path!, to=join(dir,'migrated');
+    await cp(old,to,{recursive:true}); const ws=[{id:'copy',path:to,title:'copy',sessionIds:[]}];
+    await expect(access.set(snap,ws,{teamId:'a',relocatedId:'copy'})).rejects.toThrow();
+    await rm(old,{recursive:true}); await access.set(snap,ws,{mode:'all',workspaceIds:[]});
+    expect(access.policy(snap,ws)?.allowed.size).toBe(0);
+    await access.set(snap,ws,{teamId:'a',relocatedId:'copy'}); expect(access.workspacePath(snap,'a')).toBe(to);
+  });
+  it('requires local reselection of the moved original, never recreates it or grants the replacement', async () => {
+    const access = new LocalAccess(join(dir,'cache.json')); access.bind(snap,server,'member:one');
+    const old = access.prepareWorkspace(snap,'a',[])!.path!, moved = join(dir,'new location');
+    await rename(old,moved); await mkdir(old); const ws = [{id:'m',title:'Moved',path:moved,sessionIds:[]},{id:'x',title:'Replacement',path:old,sessionIds:[]}];
+    expect(access.prepareWorkspace(snap,'a',ws)).toBeUndefined();
+    expect(access.read(snap,ws).teams[0]?.relocated?.candidates).toEqual([{id:'m',path:moved}]);
+    await access.set(snap,ws,{mode:'all',workspaceIds:[]}); expect(access.policy(snap,ws)?.allowed.size).toBe(0);
+    await expect(access.set(snap,ws,{teamId:'a',relocatedId:'x'})).rejects.toThrow();
+    await access.set(snap,ws,{teamId:'a',relocatedId:'m'}); expect(access.workspacePath(snap,'a')).toBe(moved);
+    await access.set(snap,ws,{teamId:'a',enabled:false}); expect(access.policy(snap,ws)?.allowed.size).toBe(0);
   });
   it('allows a cache root alias but rejects redirects below that root', async () => {
     const home = join(dir,'actual'), alias = join(dir,'alias'), outside = join(dir,'elsewhere');

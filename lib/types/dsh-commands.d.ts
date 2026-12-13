@@ -16,6 +16,13 @@ type AccessState = {
         id: string;
         name: string;
         enabled: boolean;
+        relocated?: {
+            previous: string;
+            candidates: {
+                id: string;
+                path: string;
+            }[];
+        };
     }[];
     remote: {
         mode: AccessMode;
