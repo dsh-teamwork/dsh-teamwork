@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.32.5
+
+- Teams now get separate folders even when DSH still lists old folders that no longer exist. On upgrade, Teamwork automatically repairs incomplete folder assignments from 0.32.4 without moving existing folders or changing personal choices.
+
 ## 0.32.4
 
 - New team folders are created directly under `workspaces/`. Existing folders and personal workspace choices stay in place.

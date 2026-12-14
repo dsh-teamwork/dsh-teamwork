@@ -205,6 +205,23 @@ describe('local team access', () => {
     const other={teams:s.teams}; fresh.bind(other,server,'member:other');
     expect(fresh.prepareWorkspace(other,'abcdefgh1',[])?.path).not.toBe(first);
   });
+  it('ignores missing registered folders and repairs incomplete 0.32.4 bindings across restarts', async () => {
+    const access = new LocalAccess(path); access.bind(snap,server,'member:one');
+    const registered = snap.teams.map(t => ({path:access.workspacePath(snap,t.teamId)!}));
+    const key = registered[1]!.path.slice(-64);
+    await writeFile(join(dir,'cache.local-access.json'),JSON.stringify({version:1,teams:{},owners:{},pending:{},directories:{[key]:{leaf:key,title:null}}}));
+    const upgraded = new LocalAccess(path); await upgraded.load(); upgraded.bind(snap,server,'member:one');
+    for (const id of ['a','b']) {
+      const folder = join(dir,'workspaces',`${id} - ${id}`);
+      expect(upgraded.prepareWorkspace(snap,id,registered)?.path).toBe(folder);
+      const restarted = new LocalAccess(path); await restarted.load(); restarted.bind(snap,server,'member:one');
+      expect(restarted.prepareWorkspace(snap,id,registered)?.path).toBe(folder);
+      await rm(folder,{recursive:true});
+      expect(restarted.prepareWorkspace(snap,id,registered)).toBeUndefined();
+      await mkdir(folder);
+      expect(restarted.workspacePath(snap,id)).toBeUndefined();
+    }
+  });
   it('requires local confirmation for a cross-volume copy and rejects it while the original exists', async () => {
     const access=new LocalAccess(join(dir,'cache.json')); access.bind(snap,server,'member:one');
     const old=access.prepareWorkspace(snap,'a',[])!.path!, to=join(dir,'migrated');
