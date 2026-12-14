@@ -59,6 +59,7 @@ import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
+import { selfUpdater } from './self-update.js';
 import { panelLocale, say, speaking } from './messages.js';
 import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
@@ -894,6 +895,7 @@ export async function apply(ctx: Context, config: Config) {
     panelPresetPreviews.clear();
   });
   const panel: PanelOps = {
+    selfUpdate: selfUpdater(() => ctx.get('pluginManager')),
     summary: teamId => client.summary(teamId),
     teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {

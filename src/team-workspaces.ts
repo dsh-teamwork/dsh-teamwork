@@ -1,4 +1,4 @@
-/** New dedicated team directories live below the cache at workspaces/teams/<creation name - ID prefix>.
+/** New dedicated team directories live below the cache at workspaces/<creation name - ID prefix>.
  * Directory ownership is bound separately to the authenticated principal; a displayed name is not a grant.
  * Legacy *.workspaces.seen.json discovery markers are not read, migrated, or used to grant access. */
 import { randomBytes } from 'node:crypto';
@@ -22,11 +22,11 @@ export function sameWorkspace(a: string, b: string) {
   try { return relative(workspaceLocation(a), workspaceLocation(b)) === ''; } catch { return false; }
 }
 /** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
-export function ownedWorkspacePath(cache: string, key: string): string | undefined {
+export function ownedWorkspacePath(cache: string, key: string, layout: 'legacy' | 'flat' = 'legacy'): string | undefined {
   if (!key || key === '.' || key === '..' || /[/\\:\0]/.test(key)) return undefined;
   try {
     let path = workspaceLocation(dirname(cache));
-    for (const part of ['workspaces', 'teams', key]) {
+    for (const part of layout === 'flat' ? ['workspaces', key] : ['workspaces', 'teams', key]) {
       path = resolve(path, part);
       try { const stat = lstatSync(path); if (!stat.isDirectory() || stat.isSymbolicLink()) return undefined; }
       catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return undefined; }

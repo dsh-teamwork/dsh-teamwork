@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.32.4
+
+- New team folders are created directly under `workspaces/`. Existing folders and personal workspace choices stay in place.
+- The local Teamwork home panel now checks for updates. For supported registry installations, review the version change and release notes, then confirm an upgrade through DSH. The panel shows progress and tells you when to restart.
+
 ## 0.32.3
 
 - Teamwork now runs on DSH 0.3.0-rc.1. CI uses that release as its primary host while 0.3 has no stable release, and keeps DSH's `latest` and `alpha` lines covered.

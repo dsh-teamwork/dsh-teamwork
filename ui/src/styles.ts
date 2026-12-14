@@ -823,9 +823,23 @@ export const css = String.raw`
 .twui-footer-name { font-weight: 500; }
 .twui-footer-connection { min-width: 0; max-width: 100%; }
 .twui-footer-connection > svg { flex-shrink: 0; }
-.twui-footer-actions { margin-left: auto; gap: 4px; flex-wrap: nowrap; }
+.twui-footer-actions { margin-left: auto; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .twui-footer-actions .twui-badge { background: transparent; font-size: 11px; height: 20px; padding: 0 4px; }
 .twui-footer-actions .twui-btn { font-size: 11px; height: 24px; padding-inline: 6px; }
+.twui-footer-actions .twui-update { border-radius: 99px; font-variant-numeric: tabular-nums; gap: 5px; }
+.twui-footer-actions .twui-update:is([data-state="available"],[data-state="restart"],[data-state="applied"]) { background: var(--twui-brand); color: var(--twui-brand-fg); padding-inline: 10px; font-weight: 600; }
+.twui-footer-actions .twui-update[data-state="available"]:hover { background: var(--twui-link); }
+.twui-update-dot { width: 6px; height: 6px; background: var(--twui-signal); border-radius: 50%; }
+.twui-update-body { display: grid; gap: 14px; font-size: 13px; line-height: 1.6; }
+.twui-update-body a { justify-self: start; display: inline-flex; gap: 5px; align-items: center; }
+.twui-update-versions { display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--twui-card-fill); border-radius: var(--twui-radius-md); color: var(--twui-fg-muted); font-size: 12px; }
+.twui-update-versions div { flex: 1; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.twui-update-versions strong { display: block; color: var(--twui-fg); font-size: 16px; font-variant-numeric: tabular-nums; }
+.twui-update-versions svg + div strong { color: var(--twui-link); }
+.twui-update-track { height: 4px; border-radius: 4px; background: var(--twui-skeleton); overflow: hidden; }
+.twui-update-track::before { content: ''; display: block; height: 100%; width: 40%; background: var(--twui-link); border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) { .twui-update-track::before { animation: twui-update-slide 1.1s ease-in-out infinite alternate; } }
+@keyframes twui-update-slide { to { transform: translateX(150%); } }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 .twui-nav-team-signal { display: inline-block; margin-left: 6px; vertical-align: 2px; }

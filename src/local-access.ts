@@ -141,15 +141,18 @@ export class LocalAccess {
     if (!s || this.damaged || !legacy) return undefined;
     const key = this.key(s,id), team = s.teams.find(t => t.teamId === id)!;
     const previous = this.data.directories?.[key];
-    const save = (leaf: string, title: string | null) => {
-      const saved = this.data.directories?.[key], path = ownedWorkspacePath(this.cachePath,leaf);
+    const save = (leaf: string, title: string | null, absolute?: string) => {
+      const saved = this.data.directories?.[key];
+      // Leaf-only bindings always refer to the old workspaces/teams layout.
+      absolute ??= saved?.absolute;
+      const path = absolute ?? ownedWorkspacePath(this.cachePath,leaf);
       const identity = saved?.identity ?? directoryIdentity(path);
       let marker = saved?.marker;
       if (!saved && identity && path) {
         marker = randomUUID();
         writeFileSync(resolve(path,`.teamwork-workspace-${marker}`),'',{flag:'wx',mode:0o600});
       }
-      this.persist({ ...this.data, directories: { ...this.data.directories, [key]: { ...saved, identity, marker, leaf, title } } });
+      this.persist({ ...this.data, directories: { ...this.data.directories, [key]: { ...saved, absolute, identity, marker, leaf, title } } });
     };
     if (!previous) {
       const title = team.teamName.trim() || id, existing = registered.find(w => sameWorkspace(w.path, legacy));
@@ -164,11 +167,11 @@ export class LocalAccess {
         for (const prefix of prefixes) {
           const leaf = `${name} - ${prefix}`;
           if (Object.values(this.data.directories ?? {}).some(d => d.leaf.toLowerCase() === leaf.toLowerCase())) continue;
-          const path = ownedWorkspacePath(this.cachePath,leaf);
+          const path = ownedWorkspacePath(this.cachePath,leaf,'flat');
           if (!path) continue;
           mkdirSync(dirname(path),{recursive:true,mode:0o700});
           try { mkdirSync(path,{mode:0o700}); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e; }
-          save(leaf,title); break;
+          save(leaf,title,path); break;
         }
         if (!this.data.directories?.[key]) throw Error('No unused team directory name');
       }
