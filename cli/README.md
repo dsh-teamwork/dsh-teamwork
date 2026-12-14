@@ -26,7 +26,7 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | a
 
 - `src/main.ts` is every command; `src/bin.ts` runs one. `knowledge`,
   `artifact` and `loop` are `src/team-commands.ts` at the root, which DSH's
-  `/teamwork` runs with the same words. `teamwork dsh` is
+  `/teamwork-cli` runs with the same words. `teamwork dsh` is
   `src/dsh-commands.ts` at the root, which reaches the running DSH through the
   plugin's socket (`src/control-socket.ts`) and holds no account of the CLI's.
 - `src/account.ts` signs in through the plugin's flow, asking for a code for

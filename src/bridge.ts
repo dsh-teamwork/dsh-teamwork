@@ -22,6 +22,7 @@ import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment,
 import { z } from 'zod';
 import { phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
+import { commandCatalog, executeCommand } from './phone-commands.js';
 import { AttachmentReader, changeDiff, changeSummary, listDirectory, readDocument, readText, searchFiles, statFile, type AttachmentStoreReader, type MessageAttachment } from './phone-files.js';
 import { PhoneUploads, uploadLimits, uploadSchemas } from './phone-uploads.js';
 import { MAX_MESSAGE } from './secure-channel.js';
@@ -38,6 +39,9 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 
+const SKILL_CALLS = new Set(['teamwork/skillContext', 'teamwork/selectSkillTeam', 'teamwork/invokeSkill', 'teamwork/skillStatus']);
+export const COMPOSER_CALLS = [...SKILL_CALLS, 'teamwork/commandCatalog', 'teamwork/executeCommand'];
+
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
@@ -49,6 +53,7 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   '$events/result',
   ...Object.keys(sessionActionSchemas()),
   ...GOAL_CALLS,
+  ...COMPOSER_CALLS,
   ...SCHEDULE_CALLS,
   // A team's catalogue as this computer has it, read only (the server's ADR 0103).
   'teamwork/catalogue',
@@ -201,6 +206,9 @@ export class Bridge {
 
   protected forgetPreview(pairingId:string) { const link=this.links.get(pairingId); if (link) link.preview=undefined; }
 
+  /** WorkspaceBridge rechecks scope after asynchronous model/preset readiness. */
+  protected composerAllowed(_sessionId: string) { return true; }
+
   private drop(pairingId: string) {
     const link = this.links.get(pairingId);
     if (!link) return;
@@ -304,6 +312,8 @@ export class Bridge {
         const sessionId = z.string().min(1).max(256);
         const id = z.string().min(1).max(64);
         const schemas: Record<string, z.ZodType> = {
+          'teamwork/commandCatalog': commandCatalog,
+          'teamwork/executeCommand': executeCommand,
           'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
           'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME) }).strict(),
           'teamwork/listFiles': z.object({ sessionId, path: z.string().max(4096) }).strict(),
@@ -325,7 +335,8 @@ export class Bridge {
           'teamwork/changeDiff': z.object({ sessionId, seq: z.number().int().nonnegative(), index: z.number().int().nonnegative().max(10_000) }).strict(),
           'teamwork/catalogue': z.object({ teamId: id }).strict(),
         };
-        const schema = schemas[frame.method]
+        // The skill service validates its full strict request after session admission.
+        const schema = SKILL_CALLS.has(frame.method) ? z.object({ sessionId }) : schemas[frame.method]
           ?? z.object({ sessionId, provider: z.string().min(1), model: z.string().min(1), reasoningEffort: z.string().optional() }).strict();
         const input = schema.safeParse(request) as z.ZodSafeParseResult<{ sessionId?: string; path?: string; query?: string; offset?: number; version?: string; seq?: number; index?: number; attachment?: AttachmentClaim }>;
         if (!input.success) throw new PhoneSessionError('invalid_request');
@@ -336,6 +347,27 @@ export class Bridge {
           if (!admission.ok || !body.result?.ok) return answer(admission.status, body);
         }
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+        if (COMPOSER_CALLS.includes(frame.method)) {
+          const id = input.data.sessionId!;
+          const admitted = () => !signal?.aborted && this.links.get(frame.pairingId) === link && this.composerAllowed(id);
+          if (!admitted()) throw new PhoneSessionError('not_found');
+          try {
+            let value: unknown;
+            if (SKILL_CALLS.has(frame.method)) {
+              if (!operations.skillRequest) throw new PhoneSessionError('unavailable');
+              value = await operations.skillRequest(frame.method, request, admitted);
+            } else {
+              if (!operations.commands) throw new PhoneSessionError('unavailable');
+              value = frame.method === 'teamwork/commandCatalog' ? operations.commands.catalog(frame.pairingId, id)
+                : await operations.commands.execute(frame.pairingId, input.data as z.infer<typeof executeCommand>, () => operations.check(id), admitted, signal);
+            }
+            if (!admitted()) throw new PhoneSessionError('not_found');
+            return answer(200, { result: { ok: true, value } });
+          } catch (error) {
+            // Native failures may contain message text, paths or credentials.
+            throw error instanceof PhoneSessionError ? error : new PhoneSessionError('unavailable');
+          }
+        }
         if (frame.method === 'teamwork/readAttachment') {
           if (!this.attachments) return answer(503, { error: 'configuration_unsupported' });
           const claimed = input.data.attachment!;

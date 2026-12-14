@@ -76,13 +76,22 @@ export function apply(ctx) {
       const teamPreset = `team:${snapshot.teamId}:assistant`;
       await ctx.agentPresets.select(publisher, teamPreset);
       nativeTools = await resolveTools(publisher);
-      // `/teamwork` reads the team's content with the CLI's words, through the plugin's sign-in, as the agent.
-      const spaces = await ctx.commands.execute(publisher, '/teamwork knowledge spaces', [], new AbortController().signal);
+      // The legacy grammar is not a model request. The skill must offer migration, even for a retired command.
+      const legacy = await ctx.commands.execute(publisher, '/teamwork status', [], new AbortController().signal);
+      assert.match(legacy.result.text, /\/teamwork-cli help/);
+      if (typeof ctx.tools.include === 'function') {
+        const select = await ctx.commands.execute(agent, '/teamwork', [], new AbortController().signal);
+        assert.equal(select.result.kind, 'success', select.result.text);
+        assert.match(select.result.text, /\/teamwork @[a-f0-9]+ <task>/);
+        assert.match(select.result.text, /local-fixture\/local-model/);
+      }
+      // `/teamwork-cli` reads team content with the CLI's words, through the plugin's sign-in, as the agent.
+      const spaces = await ctx.commands.execute(publisher, '/teamwork-cli knowledge spaces', [], new AbortController().signal);
       assert.equal(spaces.result.kind, 'success', spaces.result.text);
       assert.equal(spaces.result.text, 's1  Handbook  (your change lands directly)');
-      const unknown = await ctx.commands.execute(publisher, '/teamwork status', [], new AbortController().signal);
+      const unknown = await ctx.commands.execute(publisher, '/teamwork-cli status', [], new AbortController().signal);
       assert.equal(unknown.result.kind, 'error');
-      assert.match(unknown.result.text, /Unknown \/teamwork command: status/);
+      assert.match(unknown.result.text, /Unknown \/teamwork-cli command: status/);
       publisher.session.append('turn/start', { turn: 1 });
       publisher.session.append('approval/policy', { policy: 'ask' });
       const approveShare = ctx.on('approval/request', async (req, next) => req.toolName === 'teamwork_share_preset' ? 'allowed-once' : next(), { prepend: true });
@@ -112,7 +121,7 @@ export function apply(ctx) {
       await syncTeams(ctx,[snapshot]);
       const selection = await ctx.commands.execute(
         agent,
-        '/teamwork use assistant',
+        '/teamwork-cli use assistant',
         [],
         new AbortController().signal,
       );
@@ -125,7 +134,7 @@ export function apply(ctx) {
       );
       const freshResult = await ctx.commands.execute(
         agent,
-        '/teamwork new assistant',
+        '/teamwork-cli new assistant',
         [],
         new AbortController().signal,
       );

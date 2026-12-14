@@ -22,7 +22,7 @@ DSH Teamwork 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 
 ![成员在桌面、终端、手机和网页上的 DSH 都接到 Teamwork，再接到各家模型](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.zh-CN.gif)
 
-插件面板和网页控制台都支持英文和简体中文；面板跟随 DSH 的语言。终端 `/teamwork` 命令的输出统一为英文；模型的回复跟随对话语言。截图和动图均来自本地演示团队。
+插件面板和网页控制台都支持英文和简体中文；面板跟随 DSH 的语言。在 DSH 输入 `/teamwork` 可为本次技能任务选择团队。原有命令改用 `/teamwork-cli`，输出统一为英文；模型的回复跟随对话语言。截图和动图均来自本地演示团队。
 
 ## 一个人用
 

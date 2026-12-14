@@ -3,7 +3,7 @@
  * nobody has to copy it (platform repository,
  * docs/adr/0012-the-plugin-gets-its-code-back-on-loopback.md).
  *
- * It listens on 127.0.0.1 only, on a port the system picks, from `/teamwork
+ * It listens on 127.0.0.1 only, on a port the system picks, from `teamwork dsh
  * login` until a code redeems or ten minutes pass. Anything on this machine can
  * deliver a code here, but a code redeems only with the verifier this plugin
  * holds; one that fails leaves the listener open for the real one.

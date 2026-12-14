@@ -17,6 +17,7 @@ export declare class WorkspaceBridge extends Bridge {
     private waits;
     constructor(gate: GateOptions);
     private verified;
+    protected composerAllowed(sessionId: string): boolean;
     private signalEnd;
     private cancelHost;
     private publish;

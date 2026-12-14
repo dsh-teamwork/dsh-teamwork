@@ -1,7 +1,7 @@
 /**
  * The Teamwork sidebar panel's wire: what the browser half (`src/web/`) asks
  * the host half for, and the routes that answer it. The routes run the same
- * functions as the `/teamwork` command, in the host process, so the platform
+ * functions as the `/teamwork-cli` command, in the host process, so the platform
  * token stays here and never reaches the browser. DSH admits only its owner
  * peer to an exact route.
  *

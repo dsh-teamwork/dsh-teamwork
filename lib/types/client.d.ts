@@ -557,7 +557,7 @@ export declare class TeamworkClient {
     /**
      * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
      * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
-     * A FormData body goes as multipart (an artifact's files, from `/teamwork artifact`); any other as JSON.
+     * A FormData body goes as multipart (an artifact's files, from `/teamwork-cli artifact`); any other as JSON.
      */
     teamApi(method: TeamApiMethod, path: string, query: string, body: unknown, acting: Acting, signal?: AbortSignal): Promise<{
         status: number;

@@ -547,7 +547,7 @@ export function registerAssistantTools(
         throw Error('Choose a preset in this team');
       const commands = ctx.get('commands');
       if (!commands) throw Error('Host command service is unavailable');
-      const result = await commands.execute(agent, `/teamwork new ${id}`, [], signal);
+      const result = await commands.execute(agent, `/teamwork-cli new ${id}`, [], signal);
       if (!result) throw Error('Host did not handle session creation');
       if (result.result.kind === 'error') throw Error(result.result.text);
       return { teamId, result: result.result };

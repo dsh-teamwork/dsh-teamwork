@@ -25,7 +25,8 @@ and a team publishes its configuration once for every member's DSH to sync.
 ![Members on desktop, terminal, phone and web reach Teamwork, and Teamwork reaches the model providers](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.en.gif)
 
 The plugin panel and the web console speak English and Simplified Chinese:
-the panel follows DSH's language. Terminal `/teamwork` output is always English; model replies follow the
+the panel follows DSH's language. In DSH, enter `/teamwork` to choose a team for a skill task.
+The previous commands now use `/teamwork-cli` and print in English; model replies follow the
 conversation. Screenshots use a local demonstration team.
 
 ## On your own
