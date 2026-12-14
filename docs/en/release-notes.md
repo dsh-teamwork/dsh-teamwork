@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.33.0
+
+- Use `/teamwork` for an explicit team task. The previous command syntax is available under `/teamwork-cli`. Compatible Web and mobile clients show the selected team on sent messages.
+- Team presets can open an isolated panel for another team without changing the session's model or tool permissions. Creating documents and publishing HTML require a separate confirmation.
+- New workspace folders use the team's filename-safe name. Only conflicts need a suffix. Existing folders stay in place.
+
 ## 0.32.5
 
 - Teams now get separate folders even when DSH still lists old folders that no longer exist. On upgrade, Teamwork automatically repairs incomplete folder assignments from 0.32.4 without moving existing folders or changing personal choices.

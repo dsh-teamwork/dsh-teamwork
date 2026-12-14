@@ -166,16 +166,19 @@ export class LocalAccess {
       if (existsSync(legacy)) save(key, existing && existing.title !== title ? null : title);
       else {
         const clean = (value: string) => {
-          const text = value.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/g,'').replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i,'_$1');
-          let result = ''; for (const ch of text) { if (Buffer.byteLength(result + ch) > 72) break; result += ch; } return result;
+          const text = value.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim();
+          let result = '';
+          for (const ch of text) { if (Buffer.byteLength(result + ch) > 72) break; result += ch; }
+          return result.replace(/[. ]+$/g,'').replace(/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(?= *(?:\.|$))/i,'_$1');
         };
         const name = clean(title) || 'Team', suffix = clean(id) || key;
         const prefixes = [...new Set([8,16,24,32,40].map(n => suffix.slice(0,n))), `${suffix}-${key.slice(0,8)}`, `${suffix}-${key}`];
-        for (const prefix of prefixes) {
-          const leaf = `${name} - ${prefix}`;
+        for (const leaf of [name, ...prefixes.map(prefix => `${name} - ${prefix}`)]) {
+          // Reserve the legacy container even when it does not exist yet.
+          if (leaf.toLowerCase() === 'teams') continue;
           if (Object.values(this.data.directories ?? {}).some(d => d.leaf.toLowerCase() === leaf.toLowerCase())) continue;
           const path = ownedWorkspacePath(this.cachePath,leaf,'flat');
-          if (!path) continue;
+          if (!path || registered.some(w => sameWorkspace(w.path,path))) continue;
           mkdirSync(dirname(path),{recursive:true,mode:0o700});
           try { mkdirSync(path,{mode:0o700}); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e; }
           save(leaf,title,path); break;

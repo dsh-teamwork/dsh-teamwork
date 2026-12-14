@@ -196,14 +196,25 @@ describe('local team access', () => {
     const legacy = access.workspacePath(s,'legacy')!; await mkdir(legacy,{recursive:true});
     expect(access.prepareWorkspace(s,'legacy',[{path:legacy,title:'my title'}])).toMatchObject({path:legacy,title:null});
     const first = access.prepareWorkspace(s,'abcdefgh1',[])!.path!;
-    expect(first).toBe(join(dir,'workspaces','鲸_Studio - abcdefgh'));
-    expect(access.prepareWorkspace(s,'abcdefgh2',[])!.path).toBe(first+'2');
+    expect(first).toBe(join(dir,'workspaces','鲸_Studio'));
+    expect(access.prepareWorkspace(s,'abcdefgh2',[])!.path).toBe(first+' - abcdefgh');
     const fresh = new LocalAccess(join(dir,'cache.json')); await fresh.load();
     const renamed={teams:s.teams.map(t=>({...t,teamName:'Renamed'}))}; fresh.bind(renamed,server,'member:one');
     expect(fresh.prepareWorkspace(renamed,'abcdefgh1',[])?.path).toBe(first);
     expect(fresh.prepareWorkspace(renamed,'legacy',[])?.path).toBe(legacy);
     const other={teams:s.teams}; fresh.bind(other,server,'member:other');
     expect(fresh.prepareWorkspace(other,'abcdefgh1',[])?.path).not.toBe(first);
+  });
+  it('reserves legacy, occupied and Windows device paths and trims truncated names', async () => {
+    const access = new LocalAccess(path);
+    const names = ['Demo','CON.txt','teams','..','x'.repeat(71)+'.more','_con.TXT','Registered'];
+    const s = {teams:names.map((teamName,i)=>({...snap.teams[0]!,teamId:`id${i}`,teamName}))};
+    access.bind(s,server,'member:one');
+    const root = join(dir,'workspaces');
+    await mkdir(join(root,'Demo'),{recursive:true});
+    const registered = [{path:join(root,'Registered')}];
+    const paths = s.teams.map(t=>access.prepareWorkspace(s,t.teamId,registered)?.path);
+    expect(paths).toEqual(['Demo - id0','_CON.txt','teams - id2','Team','x'.repeat(71),'_con.TXT - id5','Registered - id6'].map(n=>join(root,n)));
   });
   it('ignores missing registered folders and repairs incomplete 0.32.4 bindings across restarts', async () => {
     const access = new LocalAccess(path); access.bind(snap,server,'member:one');
@@ -212,7 +223,7 @@ describe('local team access', () => {
     await writeFile(join(dir,'cache.local-access.json'),JSON.stringify({version:1,teams:{},owners:{},pending:{},directories:{[key]:{leaf:key,title:null}}}));
     const upgraded = new LocalAccess(path); await upgraded.load(); upgraded.bind(snap,server,'member:one');
     for (const id of ['a','b']) {
-      const folder = join(dir,'workspaces',`${id} - ${id}`);
+      const folder = join(dir,'workspaces',id);
       expect(upgraded.prepareWorkspace(snap,id,registered)?.path).toBe(folder);
       const restarted = new LocalAccess(path); await restarted.load(); restarted.bind(snap,server,'member:one');
       expect(restarted.prepareWorkspace(snap,id,registered)?.path).toBe(folder);
