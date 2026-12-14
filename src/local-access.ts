@@ -52,6 +52,13 @@ export class LocalAccess {
     const raw: unknown = JSON.parse(await readFile(this.path, 'utf8'));
     const current = typeof raw === 'object' && raw !== null && 'version' in raw;
     this.data = current ? store.parse(raw) : { ...empty(), pending: legacy.parse(raw) };
+    // 0.32.4 could bind a stale DSH entry without ever seeing a folder. Only discard those incomplete bindings.
+    const directories = this.data.directories;
+    if (directories) for (const [key, binding] of Object.entries(directories)) {
+      if (binding.leaf !== key || binding.absolute !== undefined || binding.identity !== undefined || binding.marker !== undefined) continue;
+      const path = ownedWorkspacePath(this.cachePath, key);
+      if (path && !existsSync(path)) delete directories[key];
+    }
     this.damaged = false;
     if (!current && !Object.keys(this.data.pending).length) this.persist(this.data);
   } catch (e) {
@@ -156,7 +163,7 @@ export class LocalAccess {
     };
     if (!previous) {
       const title = team.teamName.trim() || id, existing = registered.find(w => sameWorkspace(w.path, legacy));
-      if (existsSync(legacy) || existing) save(key, existing && existing.title !== title ? null : title);
+      if (existsSync(legacy)) save(key, existing && existing.title !== title ? null : title);
       else {
         const clean = (value: string) => {
           const text = value.normalize('NFC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').trim().replace(/[. ]+$/g,'').replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?=\.|$)/i,'_$1');
