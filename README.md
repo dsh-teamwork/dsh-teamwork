@@ -133,9 +133,9 @@ Replace `web` with your custom profile name where appropriate.
 
 | Requirement | Support |
 | --- | --- |
-| Declared DSH range | `>=0.2.2-rc.3 <0.3.0-0` |
-| CI host versions | `0.2.2-rc.3` and DSH's `next` release; its `alpha` line runs too, weekly as well, to warn early |
-| Node.js | Follow your DSH runtime's requirement; the current RC line requires Node.js 24.9+. Desktop supplies its runtime. |
+| Declared DSH range | `>=0.2.2-rc.3 <0.3.0-0 \|\| 0.3.0-alpha.1 \|\| >=0.3.0-rc.1 <0.4.0-0` |
+| CI host versions | `0.3.0-rc.1` as the primary host, plus DSH's `latest` and `alpha` releases; `alpha` also runs weekly to warn early |
+| Node.js | Follow your DSH runtime's requirement; DSH 0.3 requires Node.js 24.22.3+ (or 26.13.1+). Desktop supplies its runtime. |
 
 CI uses Linux, builds with pnpm 9.15.9 and runs the DSH host with pnpm 11.
 Other host and package-manager combinations

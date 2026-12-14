@@ -5,7 +5,7 @@ on:
     branches: [main, 'feat/**']
   pull_request:
     branches: [main]
-  # DSH moves without us: a weekly run against its next and alpha releases warns before a member upgrades into a break.
+  # DSH moves without us: a weekly run against its latest and alpha releases warns before a member upgrades into a break.
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The peer ranges start at rc.3 (`workspace.picker`), so older hosts are not built against. `next` is the
-        # release members get next; `alpha` is DSH's line ahead of it, run as an early warning that may fail.
-        dsh: [0.2.2-rc.3, next, alpha]
+        # 0.3.0-rc.1 is the primary host while 0.3.0 has no stable release; `latest` keeps the last 0.2 release
+        # covered, and `alpha` is DSH's line ahead of it, run as an early warning that may fail.
+        dsh: [0.3.0-rc.1, latest, alpha]
     continue-on-error: ${{ matrix.dsh == 'alpha' }}
     runs-on: ubuntu-latest
     steps:

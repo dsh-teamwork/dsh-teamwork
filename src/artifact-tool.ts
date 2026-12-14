@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
 import { artifactUrl } from './console-links.js';
 import type { PresetContext } from './preset-context.js';
+import { registerAgentTool } from './agent-tool.js';
 
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
 export const LIMITS = { files: 255, fileBytes: 32 << 20, versionBytes: 64 << 20 };
@@ -253,8 +254,9 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
     const words = approvalText(ask, title);
     return { kind: 'ask' as const, reason: words.en, displayReason: words };
   });
-  ctx.effect(() =>
-    ctx.tools.register({
+  registerAgentTool(
+    ctx,
+    {
       name: 'teamwork_artifact',
       description:
         'Publish an artifact you made for the member to see (a report, a deck, a dashboard, a diagram) to their Teamwork team, where they can open it on any device. Not for agent presets or plugin packages. ' +
@@ -349,6 +351,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           throw error;
         }
       },
-    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) }),
+    },
+    agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
   );
 }

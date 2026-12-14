@@ -91,9 +91,9 @@ function profilePreset(ctx: Context, id: string): NativePresetDefinition | undef
  */
 function hostComposition(ctx: Context): unknown[] {
   const id = ctx.agentPresets.config.default;
-  const preset = profilePreset(ctx, id);
+  const preset = id ? profilePreset(ctx, id) : undefined;
   if (preset) return preset.plugins;
-  ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id);
+  ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id ?? '(none)');
   return [];
 }
 
@@ -268,7 +268,8 @@ export async function apply(ctx: Context, config: Config) {
       .sort((a, b) => a.title.localeCompare(b.title));
   };
   const localPresetDraft = (id: string) => {
-    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    const defaultId = ctx.agentPresets.config.default;
+    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
     if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
     return nativePresetDraft(local, host);
   };
@@ -361,7 +362,8 @@ export async function apply(ctx: Context, config: Config) {
     return next();
   });
   ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, id => {
-    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    const defaultId = ctx.agentPresets.config.default;
+    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
     if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
     return nativePresetDraft(local, host);
   }, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
