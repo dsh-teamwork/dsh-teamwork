@@ -160,7 +160,7 @@ names no model, as DSH's own presets do: choosing one keeps the session's model.
 ## Presets, plugins, skills and MCP servers
 
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
-and **MCP servers**, in that order. Each opens with a grid of cards of
+and **MCP servers**, in that order. The first three open with a grid of cards of
 everything the team shares of that kind, yours included, recommended first,
 as compact cards, three or more to a row: a card carries its name and tags,
 two lines of description, and one line saying what this DSH has of it, who
@@ -174,15 +174,11 @@ one off this DSH alone. Whatever you shared says **Shared by you** and offers
 **Withdraw**: whoever installed it keeps it, and nobody can install it until
 you share it again. Each computer keeps its own installs; on another
 computer, install in its panel; that computer's settings in **My DSH** on the
-web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
-asks for your own credentials behind its card's **Credentials**, which shows the header each is sent in so
-you enter the value alone, and deletes them when you uninstall it; the **MCP servers** entry shows a dot
-while one waits for a credential or for you to confirm where a new version
-sends it.
+web only show what it has installed. DSH asks you to confirm a plugin before installing it.
 
 Share your own from the page of its kind; what you share is published in your
 name, installs nowhere, and the team's admins may recommend it. Sharing asks
-for nothing but a confirmation: a skill, plugin or MCP server you shared
+for nothing but a confirmation: a skill or plugin you shared
 before is updated under its name and description, and a new one takes its
 own.
 
@@ -219,17 +215,17 @@ own.
   recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
   folder here, lists its files under the confirmation, and uploads only once
   you confirm.
-- **MCP servers.** A card on this DSH says whether it is ready, waits for a
-  credential, or waits for you to confirm where a new version sends it;
-  **Credentials** opens both. **Local MCP servers** lists the servers in this
-  DSH's own MCP settings, each saying whether it is connected and whether you
-  shared it, then the team's servers installed here, marked **From the team**,
-  which appear as soon as you install one. A remote one of your own shares
-  from its row: a literal secret in a header is taken out in the panel and
-  becomes a credential each member fills in on their own computer (yours is
-  saved on this DSH), and the server refuses a template that still holds one.
-  A local (stdio) server runs a command on your computer, so it is listed but
-  never shared.
+- **MCP servers.** A team's MCP servers are **connectors**, which the
+  Teamwork service runs and connects with your own account; your credential
+  stays on the service and never reaches this computer. **Team connectors**
+  lists the ones you have in the chosen team, the team's (added by an admin)
+  and yours (added by you, seen by nobody else), each with its state; their
+  tools are in sessions on that team's presets, named `mcp__<name>__<tool>`,
+  and not in sessions on DSH's own presets. **Manage connectors** opens the
+  service's page, where you add and connect them. A self-hosted server runs no
+  connectors, and the page says so. **Local MCP servers** lists the servers in
+  this DSH's own MCP settings, each saying whether it is connected; they are
+  yours alone and are not shared with the team.
 
 A session using an enabled team's preset can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the
@@ -241,8 +237,7 @@ publication, and the result returns its version and sync outcome.
 A sync failure leaves the publication intact but does not claim it is available
 on this DSH yet.
 
-The Teamwork CLI publishes skills and MCP servers too (`teamwork skill
-publish`, `teamwork mcp publish`).
+The Teamwork CLI publishes skills too (`teamwork skill publish`).
 
 Admins manage every item, the team's own and every member's, on the web
 console's four Team management pages, where they recommend a version, withdraw

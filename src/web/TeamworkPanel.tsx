@@ -6,7 +6,7 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelMcpTarget, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
+import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, setRequestLocale } from './api.js';
 import { describe } from './request-error.js';
 import { navSignals, refreshAttention, useAttention, useMarkSeen, waitsOn } from './attention.js';
@@ -22,7 +22,6 @@ import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSettings.js';
 import { SidebarSettings } from './SidebarSettings.js';
-import { credentialsFor, serverName, withoutSecrets } from './mcp-template.js';
 
 /** The team catalogue's kinds, each its own page, in the web console's order. */
 type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
@@ -248,10 +247,6 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
   const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
     .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
-  // An installed team MCP server waiting on the member here, for a credential or to confirm where a version sends it:
-  // the one thing in the catalogue that needs the member to act, so its page's entry carries the amber dot.
-  const [catalog] = useRead(() => team ? api.catalog(team) : Promise.resolve([]), [team, state?.server, state?.authRevision, state?.sync.running]);
-  const mcpWaiting = Array.isArray(catalog) && catalog.some(i => i.kind === 'mcp' && i.installed && (i.mcp?.held || i.mcp?.credentials.some(c => !c.configured)));
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -438,7 +433,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} signal={signals.usage} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
           <hr className="twui-nav-divider" />
-          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'mcp' && mcpWaiting} onClick={() => navigate(x.id)} />)}
+          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} onClick={() => navigate(x.id)} />)}
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
           onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
@@ -639,7 +634,7 @@ function Resources({ state, team, dsh, run, tab, query }: {
     {tab === 'presets' && <PresetsPage key={`presets:${team}`} state={state} team={team} teamName={teamName} dsh={dsh} query={query} run={run} />}
     {tab === 'plugins' && <PluginsPage key={`plugins:${team}`} team={team} teamName={teamName} server={state.server} plugins={state.plugins.filter(p => p.teamId === team)} query={query} run={run} />}
     {tab === 'skills' && <SkillsPage key={`skills:${team}`} state={state} team={team} teamName={teamName} query={query} run={run} />}
-    {tab === 'mcp' && <McpPage key={`mcp:${team}`} team={team} teamName={teamName} server={state.server} query={query} run={run} />}
+    {tab === 'mcp' && <McpPage key={`mcp:${team}`} team={team} server={state.server} query={query} />}
   </>;
 }
 
@@ -659,7 +654,7 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
     {recent && !recent.length && <p className="twui-muted">{t('home.updatesEmpty')}</p>}
     {!!recent?.length && <ul className="twui-home-table">
       {recent.map(config => <li key={config.id}><EntityRow
-        icon={config.kind === 'plugin' ? 'plugin' : config.kind === 'preset' ? 'preset' : config.kind === 'skill' ? 'skill' : 'mcp'}
+        icon={config.kind === 'plugin' ? 'plugin' : config.kind === 'preset' ? 'preset' : 'skill'}
         title={<span><span className="twui-subtle">{t(`home.kind.${config.kind}`)}</span> {config.name} <span className="twui-subtle">v{config.version}</span></span>}
         time={ago(t, config.updatedAt)} /></li>)}
     </ul>}
@@ -1417,7 +1412,7 @@ function LocalTable({ label, children }: { label: string; children: ReactNode })
   return <Table label={label} columns={[t('local.column.name'), t('local.column.detail'), t('local.column.status')]}>{children}</Table>;
 }
 
-const ownIcon = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
+const ownIcon = (icon: string | undefined, mark: 'plugin' | 'skill') => icon ? { media: <img src={icon} alt="" /> } : { icon: mark };
 
 /**
  * The team's catalogue for a resource page, read again whenever what syncs here changes and after every action the
@@ -1467,7 +1462,7 @@ function teamEntries(catalog: PanelCatalogItem[] | null, kind: PanelCatalogItem[
 }
 
 /** A card's mark: the entry's own icon where it has one (drawn as an image, so an SVG runs nothing), else its kind's. */
-const cardTile = (icon: string | undefined, mark: 'plugin' | 'skill' | 'mcp') => icon
+const cardTile = (icon: string | undefined, mark: 'plugin' | 'skill') => icon
   ? <span className="twui-tile twui-tile-media"><img src={icon} alt="" /></span>
   : <span className="twui-tile"><Icon name={mark} size={18} /></span>;
 
@@ -1558,7 +1553,7 @@ function hereActions(t: Translate, item: PanelCatalogItem, team: string, run: Ru
 
 /** A page's grid of team entries, or why it has none. */
 function TeamGrid({ id, kind, catalog, cards, query, children }: {
-  id: string; kind: 'presets' | 'plugins' | 'skills' | 'mcp'; catalog: PanelCatalogItem[] | null; cards: number; query: string; children: ReactNode;
+  id: string; kind: 'presets' | 'plugins' | 'skills'; catalog: PanelCatalogItem[] | null; cards: number; query: string; children: ReactNode;
 }) {
   const t = useT();
   return (
@@ -1666,123 +1661,41 @@ function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogIt
 }
 
 /**
- * The MCP servers page: every server the team shares as a card, its credentials entered here into DSH's own store and
- * never sent to the team (src/team-mcp.ts), a version that moves them held until the member confirms it; then the
- * servers on this computer, where one of the member's own is shared.
+ * The MCP servers page (src/team-connectors.ts): the team's connectors, which the Teamwork service runs with each
+ * member's own account and which reach sessions on this team's presets, linked to the service's page for them where
+ * the server runs connectors; then the servers in this DSH's own MCP settings.
  */
-function McpPage({ team, teamName, server, query, run }: { team: string; teamName: string; server: string; query: string; run: Run }) {
-  const [catalog, act, epoch] = useCatalog(team, '', run);
-  if (catalog === undefined) return <RowsSkeleton count={3} />;
-  const cards = teamEntries(catalog, 'mcp', []).filter(item => found(query, item.name, item.description, item.author));
+function McpPage({ team, server, query }: { team: string; server: string; query: string }) {
+  const t = useT();
+  const [list, reload] = useRead(() => api.localMcp(), [team, server]);
+  if (list === undefined) return <RowsSkeleton count={3} />;
+  const shown = (list?.servers ?? []).filter(item => found(query, item.name, item.url, item.command));
+  const connectors = shown.filter(item => item.team === team), own = shown.filter(item => !item.team);
+  const manage = list?.connectors
+    ? <a className="twui-btn" data-variant="ghost" data-size="sm" href={`${server}/teams/${encodeURIComponent(team)}/connectors`} target="_blank" rel="noopener noreferrer">{t('connectors.manage')}</a>
+    : undefined;
+  const row = (local: PanelLocalMcp) => <TableRow key={`${local.team ?? ''}/${local.name}`} icon="mcp" title={local.name}
+    detail={local.team ? <span>{t(local.owner === 'me' ? 'connectors.mine' : 'connectors.team')}</span>
+      : <span title={local.transport === 'stdio' ? local.command : local.url}>{local.transport === 'stdio' ? local.command : local.url}</span>}
+    status={<Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>} />;
   return <>
-    <TeamGrid id="teamwork-team-mcp" kind="mcp" catalog={catalog} cards={cards.length} query={query}>
-      {cards.map(item => <McpCard key={item.id} item={item} team={team} teamName={teamName} server={server} run={act} />)}
-    </TeamGrid>
-    <LocalMcpServers epoch={epoch} query={query} team={team} teamName={teamName} run={act} entries={(catalog ?? []).filter(item => item.kind === 'mcp')} />
+    {list === null && <Notice tone="warning">{t('mcpLocal.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></Notice>}
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-team-connectors">
+      <SectionTitle id="teamwork-team-connectors" title={t('connectors.title')} action={manage}>{t(list?.connectors ? 'connectors.hint' : 'connectors.unserved')}</SectionTitle>
+      {list?.connectors && (!connectors.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'connectors.empty')}</p>
+        : <LocalTable label={t('connectors.title')}>{connectors.map(row)}</LocalTable>)}
+    </section>
+    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
+      <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
+      {!own.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
+        : <LocalTable label={t('mcpLocal.title')}>{own.map(row)}</LocalTable>}
+    </section>
   </>;
 }
 
-/**
- * The MCP servers on this computer, each with its state: those in DSH's own MCP settings, saying how each stands in
- * the team (shared by the member, matched by server name, in the team as someone else's, or not), then those installed
- * here from a team, which appear as soon as a card installs them. A remote one of the member's own is shared through a
- * preview that takes its secrets out first; a local (stdio) one runs a command on this computer, so it is never shared.
- */
-function LocalMcpServers({ epoch, query, team, teamName, run, entries }: {
-  epoch: number; query: string; team: string; teamName: string; run: Run; entries: PanelCatalogItem[];
-}) {
-  const t = useT();
-  const [items, setItems] = useState<PanelLocalMcp[] | null>();
-  const [sharing, setSharing] = useState<{ server: PanelLocalMcp; target: string }>();
-  useEffect(() => {
-    let active = true;
-    api.localMcp().then(next => { if (active) setItems(next); }, () => { if (active) setItems(null); });
-    return () => { active = false; };
-  }, [epoch]);
-  if (items === undefined) return <RowsSkeleton count={2} />;
-  const shown = (items ?? []).filter(item => found(query, item.name, item.url, item.command));
-  return (
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
-      <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
-      {items === null ? <Notice tone="warning">{t('mcpLocal.failed')}</Notice>
-        : !shown.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
-        : <LocalTable label={t('mcpLocal.title')}>{shown.map(local => {
-          const named = entries.filter(item => item.serverName === serverName(local.name));
-          const mine = named.find(item => item.mine);
-          const standing = localStanding(t, mine);
-          const remote = local.transport === 'streamable-http';
-          const shareable = remote && !local.team && (mine || !named.length);
-          return <TableRow key={`${local.team ?? ''}/${local.name}`} icon="mcp" title={local.name}
-            detail={<span title={remote ? local.url : local.command}>{remote ? local.url : local.command}</span>}
-            status={<>
-              <Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>
-              {local.team ? <Badge tone="brand">{t('catalog.fromTeam')}</Badge>
-                : !remote ? <Badge>{t('mcpLocal.stdio')}</Badge> : shareable ? standing.badge : <Badge tone="success">{t('plugins.inTeam')}</Badge>}
-            </>}
-            actions={shareable && <Button size="sm" icon="plus" onClick={() => setSharing({ server: local, target: mine && !mine.withdrawn ? mine.id : '' })}>{standing.action}</Button>} />;
-        })}</LocalTable>}
-      {sharing && <McpSharePreview key={sharing.server.name} server={sharing.server} target={sharing.target} team={team} teamName={teamName} run={run} onClose={() => setSharing(undefined)} />}
-    </section>
-  );
-}
-
 const mcpLocalTone: Record<PanelLocalMcp['state'], 'success' | 'warning' | 'danger' | 'neutral'> = {
-  connected: 'success', connecting: 'neutral', 'waiting-credentials': 'warning', disabled: 'neutral', failed: 'danger', closed: 'neutral',
+  connected: 'success', connecting: 'neutral', disabled: 'neutral', failed: 'danger', closed: 'neutral',
 };
-
-function McpCard({ item, team, teamName, server, run }: { item: PanelCatalogItem; team: string; teamName: string; server: string; run: Run }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const state = item.mcp;
-  const missing = state?.credentials.filter(c => !c.configured).length ?? 0;
-  const shared = useSharedActions(item, team, teamName, run);
-  const here = hereActions(t, item, team, run);
-  // Credentials are the action while they are wanted (missing, or a held version to confirm), else a menu choice.
-  const credentials: MenuAction | undefined = item.installed && (state?.held || !!state?.credentials.length) ? { label: t('mcp.credentials'), onSelect: () => setOpen(true) } : undefined;
-  const pressing = credentials && (state?.held || missing > 0);
-  return (
-    <TeamCard item={item} server={server} media={cardTile(item.icon, 'mcp')} subtitle={versionOf(t, item)}
-      status={item.installed && (state?.held ? <Badge tone="warning" dot>{t('mcp.held')}</Badge>
-        : missing ? <Badge tone="warning" dot>{t('mcp.missing', { count: missing })}</Badge>
-        : state?.registered ? <Badge tone="success" dot>{t('mcp.ready')}</Badge> : <Badge>{t('mcp.waiting')}</Badge>)}
-      primary={pressing ? actionButton(credentials) : actionButton(shared.follow) || here.primary}
-      menu={[...!pressing && credentials ? [credentials] : [], ...pressing && shared.follow ? [shared.follow] : [], ...shared.menu, ...here.menu]}
-    >
-      {shared.dialog}
-      {open && state && <Confirm title={t('mcp.credentialsTitle', { name: item.name })} cancelLabel={t('common.close')} onCancel={() => setOpen(false)} wide>
-        <div className="twui-stack">
-          {state.held && (
-            <Notice tone="warning">
-              {t('mcp.heldBody', { from: state.held.from, to: state.held.to })}{' '}
-              <Button size="sm" onClick={() => run(() => api.confirmMcp(team, item.id), t('mcp.confirmed'))}>{t('mcp.confirm')}</Button>
-            </Notice>
-          )}
-          {state.credentials.map(c => (
-            <form key={c.ref} className="twui-stack" style={{ gap: 6 }} onSubmit={e => {
-              e.preventDefault();
-              const value = values[c.ref] ?? '';
-              if (!value) return;
-              // The value leaves the field once it is stored; nothing here shows it again.
-              void run(() => api.credential(team, item.id, c.ref, value), t('mcp.saved')).then(() => setValues(v => ({ ...v, [c.ref]: '' })));
-            }}>
-              {/* The reference shows beside its label only when it says something the label does not. */}
-              <span className="twui-subtle" title={c.help || undefined}>
-                {c.label}{c.label.toLowerCase() !== c.ref.toLowerCase() && <> <span className="twui-mono">{c.ref}</span></>} · {t(c.configured ? 'mcp.set' : 'mcp.unset')}
-              </span>
-              {!!c.use.length && <span className="twui-subtle">{t('mcp.sentAs', { header: c.use.map(h => h.replaceAll('{value}', t('mcp.yourValue'))).join('; ') })}</span>}
-              <div className="twui-row" style={{ flexWrap: 'nowrap' }}>
-                <Input style={{ flex: 1, minWidth: 0 }} type="password" autoComplete="off" aria-label={c.label} placeholder={c.help || c.label} value={values[c.ref] ?? ''} onChange={e => setValues(v => ({ ...v, [c.ref]: e.target.value }))} />
-                <Button size="sm" type="submit" disabled={!values[c.ref]}>{t('mcp.save')}</Button>
-                {c.configured && <Button size="sm" variant="ghost" type="button" onClick={() => run(() => api.credential(team, item.id, c.ref, ''), t('mcp.deleted'))}>{t('mcp.delete')}</Button>}
-              </div>
-            </form>
-          ))}
-        </div>
-      </Confirm>}
-    </TeamCard>
-  );
-}
 
 /** How a local preset or skill stands against the member's own team entry of it, and the share action that fits. */
 function localStanding(t: Translate, entry: PanelCatalogItem | undefined) {
@@ -2150,63 +2063,6 @@ function LocalSkillItem({ skill, entry, team, teamName, run }: { skill: PanelLoc
         </div>
       </Confirm>}
     </TableRow>
-  );
-}
-
-/**
- * Shares a remote MCP server from this DSH's own settings with the team in the member's name, asking only for a
- * confirmation: a new entry, or the next version of the member's own the row chose (`target`), whose name,
- * description and credential labels carry over. Its headers become `${credential:REF}` references, every literal secret
- * taken out here before anything is sent; each member who installs it enters their own credentials on their own
- * computer, and the sharer's, taken out here, are kept as this DSH's own once it is shared.
- */
-function McpSharePreview({ server, target: chosen, team, teamName, run, onClose }: {
-  server: PanelLocalMcp; target: string; team: string; teamName: string; run: Run; onClose(): void;
-}) {
-  const t = useT();
-  const [{ headers, removed, values }] = useState(() => withoutSecrets(server.headers));
-  // The member's own entry this updates, once read; until then, and if it is gone, a new one.
-  const [target, setTarget] = useState<PanelMcpTarget>();
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (chosen) void api.mcpTargets(team).then(next => setTarget(next.find(item => item.id === chosen)), () => {});
-  }, []);
-  const credentials = credentialsFor(headers, target?.data.credentials);
-  const name = target?.name ?? serverName(server.name);
-  return (
-    <Confirm
-      title={target ? t('share.updateTitle', { name, version: target.version + 1, team: teamName }) : t('mcpShare.previewTitle', { name, team: teamName })}
-      description={t('mcpShare.previewBody')}
-      confirmLabel={t(target ? 'catalog.update' : 'share.confirm')}
-      cancelLabel={t('common.cancel')}
-      busy={busy}
-      onCancel={onClose}
-      onConfirm={() => {
-        setBusy(true);
-        void run(async () => {
-          const result = await api.shareMcp({ teamId: team, name, data: {
-            serverName: serverName(server.name), transport: 'streamable-http', url: server.url, headers, credentials, description: target?.description ?? '',
-          }, ...(target ? { configId: target.id, baseVersion: target.version } : { baseVersion: 0 }) });
-          // Each value the template now names is stored for it here, where it is installed; a failure leaves the card
-          // asking for it, as before.
-          let kept = 0;
-          if (result.synced) for (const c of credentials) {
-            const value = values[c.ref];
-            if (value) kept += await api.credential(team, result.configId, c.ref, value).then(() => 1, () => 0);
-          }
-          onClose();
-          return { ...result, kept };
-        }, result => [
-          t(!result.synced ? 'share.publishedNotSynced' : target ? 'share.updatedSynced' : 'share.publishedSynced', { version: result.configVersion }),
-          ...result.kept ? [t('mcpShare.keptCredentials', { count: result.kept })] : [],
-        ].join(' ')).finally(() => setBusy(false));
-      }}
-    >
-      <div className="twui-stack">
-        <p className="twui-mono twui-subtle" style={{ margin: 0, overflowWrap: 'anywhere' }}>{server.url}</p>
-        {removed > 0 && <Notice tone="accent">{t('mcpShare.secretsRemoved', { count: removed, names: credentials.map(c => c.label).join(', ') })}</Notice>}
-      </div>
-    </Confirm>
   );
 }
 

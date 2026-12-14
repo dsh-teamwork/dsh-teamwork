@@ -4,7 +4,7 @@ import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, P
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 /**
- * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
+ * A plugin's or skill's icon as the platform reads it from its source (platform ADR 0104): an image data
  * URL, drawn as an image; anything else is dropped.
  */
 export declare const itemIcon: RegExp;
@@ -111,26 +111,6 @@ export declare const snapshotSchema: z.ZodObject<{
             name: z.ZodString;
             version: z.ZodNumber;
             updatedAt: z.ZodOptional<z.ZodString>;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"mcp">;
-            data: z.ZodObject<{
-                serverName: z.ZodString;
-                transport: z.ZodLiteral<"streamable-http">;
-                url: z.ZodString;
-                headers: z.ZodDefault<z.ZodRecord<z.ZodString, z.ZodString>>;
-                credentials: z.ZodDefault<z.ZodArray<z.ZodObject<{
-                    ref: z.ZodString;
-                    label: z.ZodString;
-                    help: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-                description: z.ZodDefault<z.ZodString>;
-                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
-            }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
-            id: z.ZodString;
-            name: z.ZodString;
-            version: z.ZodNumber;
-            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -197,26 +177,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         name: string;
         description: string;
         files: string[];
-        icon?: string | undefined;
-    };
-    id: string;
-    name: string;
-    version: number;
-    builtin?: "team-assistant" | undefined;
-    updatedAt?: string | undefined;
-} | {
-    kind: "mcp";
-    data: {
-        serverName: string;
-        transport: "streamable-http";
-        url: string;
-        headers: Record<string, string>;
-        credentials: {
-            ref: string;
-            label: string;
-            help?: string | undefined;
-        }[];
-        description: string;
         icon?: string | undefined;
     };
     id: string;
@@ -307,26 +267,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             name: string;
             description: string;
             files: string[];
-            icon?: string | undefined;
-        };
-        id: string;
-        name: string;
-        version: number;
-        builtin?: "team-assistant" | undefined;
-        updatedAt?: string | undefined;
-    } | {
-        kind: "mcp";
-        data: {
-            serverName: string;
-            transport: "streamable-http";
-            url: string;
-            headers: Record<string, string>;
-            credentials: {
-                ref: string;
-                label: string;
-                help?: string | undefined;
-            }[];
-            description: string;
             icon?: string | undefined;
         };
         id: string;
@@ -473,10 +413,10 @@ export declare class TeamworkClient {
     webSearchOffered(signal?: AbortSignal): Promise<boolean | undefined>;
     /**
      * The team connectors this member connected, by team (premium docs/tech/connectors.md): each with the address the
-     * server proxies it at, and when it was last connected. An empty record where the server has no connectors (a
-     * self-hosted one answers 404) or the sign-in is refused; undefined when the server could not be asked.
+     * server proxies it at, and when it was last connected. Null where the server runs no connectors (a self-hosted one
+     * answers 404), an empty record where the sign-in is refused, and undefined when the server could not be asked.
      */
-    connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | undefined>;
+    connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | null | undefined>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */
     webSearch(query: string, count: number | undefined, signal?: AbortSignal): Promise<{
         url: string;
@@ -731,26 +671,6 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
         }[];
@@ -820,26 +740,6 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
                     icon?: string | undefined;
                 };
                 id: string;
@@ -935,26 +835,6 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
         }[];
@@ -1022,26 +902,6 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
                     icon?: string | undefined;
                 };
                 id: string;

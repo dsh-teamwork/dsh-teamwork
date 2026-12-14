@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis';
 import { createScope, scopeOf } from '@deepseek-ai/dsh-scope';
 import * as preset from '../src/preset-context.js';
 import type { McpHost } from '../src/preset-context.js';
-import type { TeamMcp } from '../src/team-mcp.js';
+import type { TeamConnectors } from '../src/team-connectors.js';
 
 // Use real Cordis scopes; the host's MCP client is a plugin exposing the scope in which it mounts.
 const fixture = { mounts: new Map<object, string>(), settings: [] as unknown[] };
@@ -14,7 +14,7 @@ const client = { name: 'fixture-mcp', apply(ctx: Context, config: { serverName: 
 }, connectionStatusOf: () => ({ current: () => ({ state: 'connected' }) }) } as unknown as McpHost['client'];
 test('preset mounting keeps identically named connections separate and disposes only their owner', async () => {
   const root = new Context();
-  const callbacks = new Map<string, Parameters<TeamMcp['attachPreset']>[1]>();
+  const callbacks = new Map<string, Parameters<TeamConnectors['attachPreset']>[1]>();
   root.provide('systemPrompt', { section: () => () => {} } as never);
   root.provide('tools', {} as never);
   root.provide('dshTeamwork', { knowledgeGuide: () => '', mcpHost: { client, scopeOf }, attachMcp(team, register) { callbacks.set(team, register); return () => { callbacks.delete(team); }; } });

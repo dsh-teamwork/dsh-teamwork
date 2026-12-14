@@ -7,8 +7,7 @@ what its Teamwork panel does, for a DSH on a server with no browser. The two
 sign-ins stay apart — `teamwork login` is the CLI's own grant, which never
 opens the gateway, and `teamwork dsh login` signs the DSH here in. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
-`docs/adr/0097-what-the-cli-opens.md`, `0099-the-cli-publishes-and-installs-skills.md` and
-`0100-team-mcp-servers-are-templates.md`.
+`docs/adr/0097-what-the-cli-opens.md` and `0099-the-cli-publishes-and-installs-skills.md`.
 
 ```
 teamwork login [--server <url>] [--paste]
@@ -19,7 +18,6 @@ teamwork artifact create | update
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish | export
-teamwork mcp list | install | uninstall | publish
 teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
@@ -34,9 +32,7 @@ teamwork dsh server | login | authorize | status | sync | logout | pin | web | a
   `$XDG_CONFIG_HOME/dsh-teamwork`. It never reads or stores a gateway key.
 - `src/opencode.ts` is the OpenCode target: the Teamwork skill
   (`src/skill.ts`) and a provider per team, merged into `opencode.json` and
-  undone key by key, the team skills installed into its `skills/<name>/`,
-  and the team MCP servers in its `mcp`, each credential read from an
-  environment variable the member sets (`DSH_TEAMWORK_<TEAM>_MCP_<SERVER>_<REF>`).
+  undone key by key, and the team skills installed into its `skills/<name>/`.
   Unit tests: `tests/cli-opencode.test.ts` and `tests/team-skills.test.ts` at
   the root.
 - `teamwork skill export <folder>` writes the Teamwork skill as

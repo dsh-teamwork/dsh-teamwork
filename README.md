@@ -92,12 +92,14 @@ ends confirm.
 Publishing and recommendation happen inside the selected team. A publication
 becomes available to its members; it installs nothing on their computers, and
 nothing but the team assistant reaches a DSH until its member installs it there.
-Each of the panel's **Presets**, **Plugins**, **Skills** and **MCP servers**
-pages lists what this DSH has, more from the team, and your own to share: local
-presets, local plugins (prepared with npm's package-file rules without running
-npm, lifecycle scripts or any subprocess), the skills in DSH's skills folder,
-and a pasted remote MCP server with its secrets taken out in the panel. Each
-share publishes only after the final preview is confirmed. A session using an enabled team's preset
+Each of the panel's **Presets**, **Plugins** and **Skills** pages lists what
+this DSH has, more from the team, and your own to share: local presets, local
+plugins (prepared with npm's package-file rules without running npm, lifecycle
+scripts or any subprocess) and the skills in DSH's skills folder. Each share
+publishes only after the final preview is confirmed. **MCP servers** lists the
+team's connectors, which the Teamwork service runs with your own account so no
+credential reaches your computer, and links to where you connect them; then the
+servers in DSH's own settings. A session using an enabled team's preset
 can also publish a complete preset to that team; persona-only native presets can be
 converted without dropping custom plugin behavior.
 

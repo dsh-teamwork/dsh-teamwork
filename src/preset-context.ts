@@ -1,6 +1,6 @@
 import type { SkillRegistry } from './team-skills.js';
 import type * as McpClient from '@deepseek-ai/dsh-mcp-client';
-import type { TeamMcp } from './team-mcp.js';
+import type { TeamConnectors } from './team-connectors.js';
 import type { Context, Fiber } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 export interface PresetContext {
@@ -17,7 +17,7 @@ export interface PresetContext {
  */
 export interface McpHost { client: typeof McpClient; scopeOf(ctx: Context): unknown }
 /** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
-export interface TeamworkService { attachMcp: TeamMcp['attachPreset']; mcpHost?: McpHost; knowledgeGuide(teamId: string): string; attachSkills?(teamId: string, registry: SkillRegistry): () => void }
+export interface TeamworkService { attachMcp: TeamConnectors['attachPreset']; mcpHost?: McpHost; knowledgeGuide(teamId: string): string; attachSkills?(teamId: string, registry: SkillRegistry): () => void }
 declare module '@deepseek-ai/cordis' { interface Context { teamworkPreset: PresetContext; dshTeamwork: TeamworkService } }
 export const inject = ['systemPrompt'];
 export const Config: z<PresetContext> = z.object({

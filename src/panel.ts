@@ -146,21 +146,23 @@ export interface PanelPresetShareInput {
 
 /** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
 /**
- * A server configured in DSH's own MCP settings on this computer (src/team-mcp.ts), as the MCP page lists it. A remote
- * one carries its address and headers as DSH holds them, a secret included: the page takes every secret out before
- * anything is shared, as it does for a pasted configuration, and keeps it for this DSH's own credential alone.
+ * An MCP server as the panel's MCP page lists it (src/team-connectors.ts): one in DSH's own MCP settings on this
+ * computer, with its address or command, or a team connector the service runs, with its team. No header is read:
+ * a server's secrets stay in DSH.
  */
 export interface PanelLocalMcp {
   name: string;
   transport: 'stdio' | 'streamable-http';
   url: string;
-  headers: Record<string, string>;
-  /** A local (stdio) server's command and arguments; a team server is remote, so this one is never shared. */
+  /** A local (stdio) server's command and arguments. */
   command: string;
-  state: 'connected' | 'connecting' | 'waiting-credentials' | 'disabled' | 'failed' | 'closed';
-  /** The team a server installed here from a team came from: it is the team's already, so it is not shared again. */
+  state: 'connected' | 'connecting' | 'disabled' | 'failed' | 'closed';
+  /** A connector's team, and whether the team's admin added it or the member did. */
   team?: string;
+  owner?: 'team' | 'me';
 }
+/** The panel's MCP page: the servers, and whether the signed-in server runs connectors (it has a page for them). */
+export interface PanelMcpList { servers: PanelLocalMcp[]; connectors: boolean }
 
 export interface PanelLocalSkill {
   id: string;
@@ -195,55 +197,19 @@ export interface PanelSkillShareInput {
   baseVersion: number;
 }
 
-/** A remote MCP server as a team template (platform ADR 0100): headers hold `${credential:REF}`, never a secret. */
-export interface PanelMcpTemplate {
-  serverName: string;
-  transport: 'streamable-http';
-  url: string;
-  headers: Record<string, string>;
-  credentials: { ref: string; label: string; help?: string }[];
-  description: string;
-}
-
-/** One of the member's own MCP servers in a team, which sharing again publishes a new version of. */
-export interface PanelMcpTarget extends PanelPresetTarget {
-  data: PanelMcpTemplate;
-}
-
-export interface PanelMcpShareInput {
-  teamId: string;
-  name: string;
-  data: PanelMcpTemplate;
-  configId?: string;
-  baseVersion: number;
-}
-
-/** A team MCP server's state on this computer (src/team-mcp.ts), for the panel and the settings page. */
-export interface McpState {
-  /**
-   * Each credential the server names, and `use`: the headers that carry it as they are sent, the value itself written
-   * `{value}` and any other reference `<REF>`, so the member sees what the template adds around it (`Bearer `).
-   */
-  credentials: Array<{ ref: string; label: string; help: string; configured: boolean; use: string[] }>;
-  /** A version that sends the credentials somewhere new waits for the member: where they went, and where it would. */
-  held?: { from: string; to: string };
-  /** Registered with DSH, so its tools are in every session here. */
-  registered: boolean;
-}
-
 /** How this computer keeps a team preset or plugin (the server's ADR 0098): following its latest version, or pinned to one. */
 export type PanelKeep = { mode: 'latest' } | { mode: 'pinned'; version: number };
 
 /** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
   id: string;
-  kind: 'preset' | 'plugin' | 'skill' | 'mcp';
+  kind: 'preset' | 'plugin' | 'skill';
   name: string;
   description: string;
   version: number;
   updatedAt?: string;
   avatar?: string;
-  /** A plugin's, skill's or MCP server's own icon, as the platform read it (platform ADR 0104): an image data URL. */
+  /** A plugin's or skill's own icon, as the platform read it (platform ADR 0104): an image data URL. */
   icon?: string;
   /** Who shares it; empty for the team's own. */
   author: string;
@@ -262,12 +228,8 @@ export interface PanelCatalogItem {
   packageVersion?: string;
   /** A skill's name in DSH, as its SKILL.md gives it: what a local skill of the member's matches it by. */
   skillName?: string;
-  /** An MCP server's name in DSH, its tools' namespace: what a server in the member's own DSH settings matches it by. */
-  serverName?: string;
   /** Withdrawn by its author or an admin: it stays where it is installed and installs nowhere new. */
   withdrawn: boolean;
-  /** A team MCP server installed here: its credentials, whether a version waits for the member, and whether DSH has it (src/team-mcp.ts). */
-  mcp?: McpState;
   /** The version this DSH still runs while it syncs the one it is installed at (`installed`), when they differ. */
   running?: number;
 }
@@ -555,7 +517,7 @@ export interface PanelOps {
    * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
    */
   uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
-  /** Withdraws a preset, plugin, skill or MCP server the member shared; anyone's install of it stays. Someone else's is refused. */
+  /** Withdraws a preset, plugin or skill the member shared; anyone's install of it stays. Someone else's is refused. */
   withdraw(teamId: string, id: string): Promise<string>;
   /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
   setPluginEnabled(name: string, enabled: boolean): Promise<string>;
@@ -579,20 +541,12 @@ export interface PanelOps {
   /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
   shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
   discardSkillShare(previewId: string): Promise<void>;
-  /** The servers configured in DSH's own MCP settings on this computer. */
-  localMcp(): Promise<PanelLocalMcp[]>;
-  /** The member's own MCP servers in a team, to publish a new version of one. */
-  mcpTargets(teamId: string): Promise<PanelMcpTarget[]>;
-  /** Publishes an MCP template in the member's name, then syncs; the server refuses one that holds a secret. */
-  shareMcp(input: PanelMcpShareInput): Promise<PanelShareResult>;
+  /** The servers in DSH's own MCP settings on this computer, then the team connectors the service lists. */
+  localMcp(): Promise<PanelMcpList>;
   /** The team's presets and plugins, each with how this computer has it. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
   /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
   here(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
-  /** Stores one credential of a team MCP server installed here in DSH's store, or deletes it with an empty value; the value is never returned. */
-  setCredential(teamId: string, id: string, ref: string, value: string): Promise<void>;
-  /** Accepts where a held version of a team MCP server sends its credentials. */
-  confirmMcp(teamId: string, id: string): Promise<void>;
   /** A fresh pairing code from the relay; earlier unused codes stop working. */
   setOwnerPin(pin: string | null): Promise<void>;
   /** Turns native Web on or off for the account signed in here; on is refused while it is blocked. */
@@ -680,17 +634,6 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     if (keep?.mode === 'latest' && keep.version === undefined) return { mode: 'latest' };
     if (keep?.mode === 'pinned' && Number.isSafeInteger(keep.version) && (keep.version as number) >= 1) return { mode: 'pinned', version: keep.version as number };
     throw new Error(say('request.invalid'));
-  };
-  /** An MCP template as the panel sends it; its rules (an address, no literal secret) are the server's to check. */
-  const mcpTemplate = (value: unknown): PanelMcpTemplate => {
-    const data = value as Partial<PanelMcpTemplate> | undefined;
-    const strings = (record: unknown) => !!record && typeof record === 'object' && Object.values(record).every(v => typeof v === 'string');
-    if (!data || typeof data.serverName !== 'string' || data.transport !== 'streamable-http' || typeof data.url !== 'string' || typeof data.description !== 'string'
-      || !strings(data.headers) || !Array.isArray(data.credentials)
-      || !data.credentials.every(c => !!c && typeof c.ref === 'string' && typeof c.label === 'string' && (c.help === undefined || typeof c.help === 'string')))
-      throw new Error(say('request.invalid'));
-    return { serverName: data.serverName, transport: 'streamable-http', url: data.url, headers: data.headers as Record<string, string>,
-      credentials: data.credentials.map(c => ({ ref: c.ref, label: c.label, ...(c.help ? { help: c.help } : {}) })), description: data.description };
   };
   const post = (name: string, handle: (body: Record<string, unknown>) => unknown): FetchRoute => ({
     path: `${ROUTE_PREFIX}/${name}`,
@@ -892,18 +835,8 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
       return ops.shareSkill(input);
     }),
     post('discard-skill-share', (body) => ops.discardSkillShare(text(body.previewId, 'field.config'))),
-    post('mcp-targets', (body) => ops.mcpTargets(text(body.teamId, 'field.team'))),
-    post('share-mcp', (body) => {
-      if (typeof body.baseVersion !== 'number' || !Number.isInteger(body.baseVersion) || body.baseVersion < 0) throw new Error(say('request.invalid'));
-      const input: PanelMcpShareInput = { teamId: text(body.teamId, 'field.team'), name: text(body.name, 'field.config'), data: mcpTemplate(body.data), baseVersion: body.baseVersion };
-      if ([...input.name].length > 120) throw new Error(say('request.invalid'));
-      if (body.configId !== undefined) input.configId = text(body.configId, 'field.config');
-      return ops.shareMcp(input);
-    }),
     post('catalog', (body) => ops.catalog(text(body.teamId, 'field.team'))),
     post('here', (body) => ops.here(text(body.teamId, 'field.team'), text(body.id, 'field.config'), keepOf(body.keep))),
-    post('credential', (body) => ops.setCredential(text(body.teamId, 'field.team'), text(body.id, 'field.config'), text(body.ref, 'field.config'), typeof body.value === 'string' ? body.value : '')),
-    post('confirm-mcp', (body) => ops.confirmMcp(text(body.teamId, 'field.team'), text(body.id, 'field.config'))),
     post('owner-pin', body => {
       if (body.pin !== null && typeof body.pin !== 'string') throw new Error(say('request.invalid'));
       return ops.setOwnerPin(body.pin);

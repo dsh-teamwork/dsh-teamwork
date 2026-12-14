@@ -115,15 +115,21 @@ lapsed sign-in (401), any other failure with its status.
 ## Team connectors
 
 `src/team-connectors.ts` attaches the remote MCP servers a member connected on the Teamwork service (the
-closed edition's connectors, which the service runs and proxies). After each sync, signing out included,
-the plugin writes its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and
-deletes it on sign-out), then reads `GET /api/connectors`: for each team, the connected connectors' id,
-name, owner, proxy address and `connectedAt`, never a credential. A 404, 401 or 403 means none; a server
-that could not be asked keeps what was attached. Each connector is mounted in that team's preset scope
-only, through the same `attachMcp` as the team's MCP templates, as a streamable-http server whose header is
+closed edition's connectors, which the service runs and proxies); it is the only way a team's MCP server
+reaches DSH, since the team MCP templates are gone. After each sync, signing out included, the plugin writes
+its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and deletes it on
+sign-out), then reads `GET /api/connectors`: for each team, the connected connectors' id, name, owner, proxy
+address and `connectedAt`, never a credential. A 404 means the server runs no connectors (a self-hosted
+one); a 401 or 403 means none; a server that could not be asked keeps what was attached. Each connector is
+mounted in that team's preset scope only, through `attachMcp`, as a streamable-http server whose header is
 `Authorization: Bearer ${credential:TEAMWORK_TOKEN}`, expanded by DSH; an address on another origin than
 the signed-in server is ignored. A connector whose `connectedAt` moves is attached anew, because DSH gives
-up on a server refused from its first request. The panel's MCP list shows the attached ones with their team.
+up on a server refused from its first request.
+
+The panel's MCP page lists the team's connectors, attached or not, each with whose it is and its state, and
+links to the service's Connectors page (`/teams/{teamId}/connectors`) where the server answered the list;
+then the servers in DSH's own MCP settings, read from its MCP manager without their headers. Nothing there
+shares a server or takes a credential: connecting is the service's page.
 
 Team preset scopes mount the host's own `@deepseek-ai/dsh-mcp-client`, and read the scope with the host's
 own `@deepseek-ai/dsh-scope`, both imported through the plugin's loader entry (`hostMcp` in
