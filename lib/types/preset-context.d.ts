@@ -1,4 +1,5 @@
 import type { SkillRegistry } from './team-skills.js';
+import type * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import type { TeamMcp } from './team-mcp.js';
 import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
@@ -17,9 +18,19 @@ export interface PresetContext {
     /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */
     sandbox?: 'read-only';
 }
+/**
+ * The host's own MCP client and scope reader, as the host loads a preset's rows (src/index.ts, `hostMcp`): the copies
+ * a package manager installs beside the plugin for its peer ranges hold another scope symbol and connection cache, so
+ * a server mounted through them would neither see the preset's scope nor keep to it.
+ */
+export interface McpHost {
+    client: typeof McpClient;
+    scopeOf(ctx: Context): unknown;
+}
 /** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
 export interface TeamworkService {
     attachMcp: TeamMcp['attachPreset'];
+    mcpHost?: McpHost;
     knowledgeGuide(teamId: string): string;
     attachSkills?(teamId: string, registry: SkillRegistry): () => void;
 }

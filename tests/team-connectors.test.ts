@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import type { TeamConnector } from '../src/client.js';
+import { TeamConnectors, TOKEN_CREDENTIAL } from '../src/team-connectors.js';
+import type { Credentials, PresetMcpRegister } from '../src/team-mcp.js';
+
+const endpoint = 'https://teamwork.example.com';
+const connector = (id: string, name: string, connectedAt = '2026-12-14T00:00:00Z', url = `${endpoint}/api/mcp/teams/team-1/connectors/${id}`): TeamConnector =>
+  ({ id, name, owner: 'team', url, connectedAt });
+
+function fakes() {
+  const store = new Map<string, string>();
+  const writes: string[] = [];
+  const credentials: Credentials = {
+    describe: async ref => ({ configured: store.has(ref) }),
+    set: async (ref, value) => { writes.push(`set ${ref}`); store.set(ref, value); },
+    unset: async ref => { writes.push(`unset ${ref}`); store.delete(ref); },
+  };
+  const scope = () => {
+    const attached = new Map<string, { url: string; headers: Record<string, string> }>();
+    let registrations = 0;
+    const register: PresetMcpRegister = (name, entry) => {
+      if (attached.has(name)) throw new Error('taken');
+      attached.set(name, entry);
+      registrations++;
+      return () => { attached.delete(name); };
+    };
+    return { attached, register, count: () => registrations };
+  };
+  return { store, writes, credentials, scope };
+}
+
+describe('team connectors', () => {
+  it('attach in their own team\'s preset scope only, with the token by reference', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    const a = f.scope(), b = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    connectors.attachPreset('team-2', b.register);
+    connectors.attach(f.credentials);
+    await connectors.refresh('tok-1', endpoint, async () => ({
+      'team-1': [connector('c1', 'github')],
+      'team-2': [connector('c2', 'github', undefined, `${endpoint}/api/mcp/teams/team-2/connectors/c2`)],
+    }));
+    expect(f.store.get(TOKEN_CREDENTIAL)).toBe('tok-1');
+    expect(a.attached.get('github')).toEqual({ transport: 'streamable-http', url: `${endpoint}/api/mcp/teams/team-1/connectors/c1`, headers: { Authorization: 'Bearer ${credential:TEAMWORK_TOKEN}' } });
+    expect(b.attached.get('github')?.url).toBe(`${endpoint}/api/mcp/teams/team-2/connectors/c2`);
+    expect(JSON.stringify([...a.attached.values(), ...b.attached.values()])).not.toContain('tok-1');
+  });
+
+  it('send the token only to the server that issued it', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    const a = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    connectors.attach(f.credentials);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github', undefined, 'https://elsewhere.example.com/mcp')] }));
+    expect(a.attached.size).toBe(0);
+  });
+
+  it('attach a connector anew when it is connected again, and keep it through an unreachable server', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    const a = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    connectors.attach(f.credentials);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
+    await connectors.refresh('tok-1', endpoint, async () => undefined);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
+    expect(a.count()).toBe(1);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github', '2026-12-15T00:00:00Z')] }));
+    expect(a.count()).toBe(2);
+    expect(a.attached.has('github')).toBe(true);
+    await connectors.refresh('tok-1', endpoint, async () => ({}));
+    expect(a.attached.size).toBe(0);
+  });
+
+  it('write a renewed token once, and take it out of the store on sign-out', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    const a = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    connectors.attach(f.credentials);
+    const list = async () => ({ 'team-1': [connector('c1', 'github')] });
+    await connectors.refresh('tok-1', endpoint, list);
+    await connectors.refresh('tok-1', endpoint, list);
+    await connectors.refresh('tok-2', endpoint, list);
+    expect(f.store.get(TOKEN_CREDENTIAL)).toBe('tok-2');
+    // A renewed token reaches the live connection through the store; nothing is attached again.
+    expect(a.count()).toBe(1);
+    await connectors.refresh(undefined, endpoint, list);
+    await connectors.refresh(undefined, endpoint, list);
+    expect(f.store.has(TOKEN_CREDENTIAL)).toBe(false);
+    expect(a.attached.size).toBe(0);
+    expect(f.writes).toEqual([`set ${TOKEN_CREDENTIAL}`, `set ${TOKEN_CREDENTIAL}`, `unset ${TOKEN_CREDENTIAL}`]);
+  });
+
+  it('attach nothing before DSH\'s credential store is there', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    const a = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
+    expect(a.attached.size).toBe(0);
+    connectors.attach(f.credentials);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
+    expect(a.attached.size).toBe(1);
+    connectors.attach(undefined);
+    expect(a.attached.size).toBe(0);
+  });
+});

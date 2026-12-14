@@ -24,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type { PresetContext } from './preset-context.js';
+import type { McpHost, PresetContext } from './preset-context.js';
 import { PresetStamps, presetStampPath, sameRevision, startingSandbox, modeChosen, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
@@ -44,6 +44,7 @@ import { parseSkill, registerBundledSkills } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
 import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
+import { TeamConnectors } from './team-connectors.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
 import { bridgeRoute } from './bridge.js';
@@ -89,6 +90,18 @@ function profilePreset(ctx: Context, id: string): NativePresetDefinition | undef
  * planning a host session has; a template's required tools are DSH's own. Empty, with a warning, when the profile
  * declares its default some other way: the team preset then carries its context alone.
  */
+/**
+ * The host's MCP client and scope reader for team preset scopes (src/preset-context.ts, `McpHost`), imported through
+ * this plugin's own entry as the host imports a preset's rows. A host that loads it otherwise gets the plugin's copies.
+ */
+async function hostMcp(ctx: Context): Promise<McpHost> {
+  const tree = (ctx.fiber as unknown as { entry?: { parent?: { tree?: { import(name: string): Promise<unknown> } } } }).entry?.parent?.tree;
+  const [client, scope] = tree
+    ? await Promise.all([tree.import('@deepseek-ai/dsh-mcp-client'), tree.import('@deepseek-ai/dsh-scope')]) as [McpHost['client'], { scopeOf: McpHost['scopeOf'] }]
+    : await Promise.all([import('@deepseek-ai/dsh-mcp-client'), import('@deepseek-ai/dsh-scope')]);
+  return { client, scopeOf: scope.scopeOf as McpHost['scopeOf'] };
+}
+
 function hostComposition(ctx: Context): unknown[] {
   const id = ctx.agentPresets.config.default;
   const preset = profilePreset(ctx, id);
@@ -205,6 +218,8 @@ export async function apply(ctx: Context, config: Config) {
     message => ctx.logger.warn('%s', message));
   // Team MCP servers installed here (src/team-mcp.ts) follow the same applies.
   const teamMcp = new TeamMcp(mcpBindingsFile(config.cachePath), message => ctx.logger.warn('%s', message));
+  // Team connectors (src/team-connectors.ts), which the service runs, follow every apply too, signing out included.
+  const connectors = new TeamConnectors(message => ctx.logger.warn('%s', message));
   const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
@@ -216,7 +231,8 @@ export async function apply(ctx: Context, config: Config) {
   }), async () => {
     // A refused route set keeps the previous one; the presets still reconcile.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
-    await Promise.all([teamSkills.apply(client.current()), teamMcp.apply(client.current(), client.rawCurrent())]);
+    await Promise.all([teamSkills.apply(client.current()), teamMcp.apply(client.current(), client.rawCurrent()),
+      connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors())]);
   });
   const restartRequired = new Set<string>();
   const mountedPreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
@@ -617,6 +633,11 @@ export async function apply(ctx: Context, config: Config) {
     void teamMcp.attach(child.get('mcpManager' as never) as McpManager | undefined, child.get('credentials' as never) as Credentials | undefined);
     child.effect(() => () => { void teamMcp.attach(undefined, undefined); });
   });
+  ctx.inject(['credentials'], child => {
+    connectors.attach(child.get('credentials' as never) as Credentials | undefined);
+    void connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors());
+    child.effect(() => () => { connectors.attach(undefined); });
+  });
   ctx.inject(['web'], child => search.attach(child));
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
   ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: activePreset }));
@@ -767,7 +788,11 @@ export async function apply(ctx: Context, config: Config) {
     list: () => client.current(),
     logout,
     knowledgeGuide: teamKnowledgeGuide,
-    attachMcp: teamMcp.attachPreset.bind(teamMcp),
+    mcpHost: await hostMcp(ctx).catch((error: unknown) => { ctx.logger.warn('Team MCP servers are unavailable: %s', (error as Error).message); return undefined; }),
+    attachMcp: (teamId, register, status) => {
+      const templates = teamMcp.attachPreset(teamId, register, status), connected = connectors.attachPreset(teamId, register, status);
+      return () => { templates(); connected(); };
+    },
     attachSkills: (teamId: string, registry: SkillRegistry) => teamSkills.attachTeam(teamId, registry),
   });
   // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
@@ -1025,7 +1050,7 @@ export async function apply(ctx: Context, config: Config) {
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
     localSkills: readLocalSkills,
-    localMcp: async () => teamMcp.local(),
+    localMcp: async () => [...teamMcp.local(), ...connectors.local()],
     async prepareSkillShare(teamId, localId) {
       if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
       const local = (await readLocalSkills()).find(skill => skill.id === localId);

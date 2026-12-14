@@ -14,6 +14,19 @@ export declare const itemIcon: RegExp;
  * when it has none. A server from before the field ignores it.
  */
 export declare function deviceName(computer: string): string | undefined;
+/** `GET /api/teams`, as far as sync reads it: each team's id and icon. */
+declare const connectorSchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    owner: z.ZodEnum<{
+        team: "team";
+        me: "me";
+    }>;
+    url: z.ZodString;
+    connectedAt: z.ZodString;
+}, z.core.$strip>;
+/** One connector a member connected in a team, as the server proxies it. */
+export type TeamConnector = z.infer<typeof connectorSchema>;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
     teams: z.ZodArray<z.ZodObject<{
@@ -458,6 +471,12 @@ export declare class TeamworkClient {
      * self-hosted server has no such route): true, false, or undefined when the server could not be asked.
      */
     webSearchOffered(signal?: AbortSignal): Promise<boolean | undefined>;
+    /**
+     * The team connectors this member connected, by team (premium docs/tech/connectors.md): each with the address the
+     * server proxies it at, and when it was last connected. An empty record where the server has no connectors (a
+     * self-hosted one answers 404) or the sign-in is refused; undefined when the server could not be asked.
+     */
+    connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | undefined>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */
     webSearch(query: string, count: number | undefined, signal?: AbortSignal): Promise<{
         url: string;
@@ -1110,4 +1129,5 @@ export declare class ServerChoice {
     read(): Promise<string | undefined>;
     write(server: string | undefined): Promise<void>;
 }
+export {};
 //# sourceMappingURL=client.d.ts.map

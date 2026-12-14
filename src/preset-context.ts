@@ -1,6 +1,5 @@
 import type { SkillRegistry } from './team-skills.js';
-import * as McpClient from '@deepseek-ai/dsh-mcp-client';
-import { scopeOf } from '@deepseek-ai/dsh-scope';
+import type * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import type { TeamMcp } from './team-mcp.js';
 import type { Context, Fiber } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
@@ -11,8 +10,14 @@ export interface PresetContext {
   /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */
   sandbox?: 'read-only';
 }
+/**
+ * The host's own MCP client and scope reader, as the host loads a preset's rows (src/index.ts, `hostMcp`): the copies
+ * a package manager installs beside the plugin for its peer ranges hold another scope symbol and connection cache, so
+ * a server mounted through them would neither see the preset's scope nor keep to it.
+ */
+export interface McpHost { client: typeof McpClient; scopeOf(ctx: Context): unknown }
 /** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
-export interface TeamworkService { attachMcp: TeamMcp['attachPreset']; knowledgeGuide(teamId: string): string; attachSkills?(teamId: string, registry: SkillRegistry): () => void }
+export interface TeamworkService { attachMcp: TeamMcp['attachPreset']; mcpHost?: McpHost; knowledgeGuide(teamId: string): string; attachSkills?(teamId: string, registry: SkillRegistry): () => void }
 declare module '@deepseek-ai/cordis' { interface Context { teamworkPreset: PresetContext; dshTeamwork: TeamworkService } }
 export const inject = ['systemPrompt'];
 export const Config: z<PresetContext> = z.object({
@@ -71,13 +76,15 @@ export function apply(ctx: Context, config: PresetContext) {
     return (registry && child.dshTeamwork.attachSkills?.(config.teamId, registry)) || (() => {});
   }));
   ctx.inject(['dshTeamwork', 'tools'], child => child.effect(() => {
-    if (!scopeOf(child)) throw new Error('Team MCP connections require an agent preset scope.');
+    const host = child.dshTeamwork.mcpHost;
+    if (!host) return () => {};
+    if (!host.scopeOf(child)) throw new Error('Team MCP connections require an agent preset scope.');
     const fibers = new Map<string, Fiber>();
     return child.dshTeamwork.attachMcp(config.teamId, (name, entry) => {
-      const fiber = child.plugin(McpClient, { ...entry, serverName: name, expandTemplates: true });
+      const fiber = child.plugin(host.client, { ...entry, serverName: name, expandTemplates: true });
       fibers.set(name, fiber);
       return () => { fibers.delete(name); fiber.dispose(); };
-    }, name => { const fiber = fibers.get(name); return fiber && McpClient.connectionStatusOf(fiber)?.current(); });
+    }, name => { const fiber = fibers.get(name); return fiber && host.client.connectionStatusOf(fiber)?.current(); });
   }));
   ctx.provide('teamworkPreset', Object.freeze(structuredClone(config)));
   if (config.builtin === 'team-assistant') ctx.effect(() => ctx.systemPrompt.section({name:'teamwork:assistant', order:90, text:ASSISTANT_GUIDE, interpolate:false}));
