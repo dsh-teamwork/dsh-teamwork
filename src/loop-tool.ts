@@ -14,6 +14,7 @@ import type { TeamworkClient } from './client.js';
 import { artifactTeam } from './artifact-tool.js';
 import type { PresetContext } from './preset-context.js';
 import { loopDraftText, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
+import { registerAgentTool } from './agent-tool.js';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const ref = z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$/, 'document:<id> or artifact:<id>');
@@ -65,8 +66,9 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
     throw new Error(`Not done: ${words[code] ?? `the server refused (${got.status}${code ? ` ${code}` : ''})${issues ? `: ${issues}` : ''}`}`);
   };
 
-  ctx.effect(() =>
-    ctx.tools.register({
+  registerAgentTool(
+    ctx,
+    {
       name: 'teamwork_loop',
       description:
         "The team's loops: requests that need someone's answer (a question, a task, a review or a handoff), each with its owner and the members asked. " +
@@ -148,6 +150,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         const url = loopDraftUrl(client.endpoint, teamId, got.id);
         return { teamId, draftId: got.id, url, ...(got.loop ? { loopId: got.loop.id } : {}), text: loopDraftText(got, url) };
       },
-    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) }),
+    },
+    agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
   );
 }

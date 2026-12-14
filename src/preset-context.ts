@@ -4,6 +4,23 @@ import { scopeOf } from '@deepseek-ai/dsh-scope';
 import type { TeamMcp } from './team-mcp.js';
 import type { Context, Fiber } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+/**
+ * DSH 0.3 moved status out of the MCP package root. Read its compiled status
+ * module through the package manifest, so Node never has to strip TypeScript
+ * from a file under node_modules.
+ */
+const MCP_STATUS_MODULE = pathToFileURL(join(
+  dirname(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-mcp-client/package.json')),
+  'lib/types/status.js',
+)).href;
+type McpStatusHandle = { current(): unknown };
+let mcpConnectionStatus: ((fiber: unknown) => McpStatusHandle | undefined) | undefined;
+void import(MCP_STATUS_MODULE).then((module: { connectionStatusIn?: (fiber: unknown) => McpStatusHandle | undefined }) => {
+  mcpConnectionStatus = module.connectionStatusIn;
+}, () => {});
 export interface PresetContext {
   teamId: string; id: string; name: string; version: number; builtin?: string;
   description: string; instructions: string; outputDescription: string; systemPrompt: string;
@@ -77,7 +94,7 @@ export function apply(ctx: Context, config: PresetContext) {
       const fiber = child.plugin(McpClient, { ...entry, serverName: name, expandTemplates: true });
       fibers.set(name, fiber);
       return () => { fibers.delete(name); fiber.dispose(); };
-    }, name => { const fiber = fibers.get(name); return fiber && McpClient.connectionStatusOf(fiber)?.current(); });
+    }, name => { const fiber = fibers.get(name); return fiber && mcpConnectionStatus?.(fiber)?.current(); });
   }));
   ctx.provide('teamworkPreset', Object.freeze(structuredClone(config)));
   if (config.builtin === 'team-assistant') ctx.effect(() => ctx.systemPrompt.section({name:'teamwork:assistant', order:90, text:ASSISTANT_GUIDE, interpolate:false}));

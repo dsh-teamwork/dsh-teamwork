@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.32.3
+
+- Teamwork now runs on DSH 0.3.0-rc.1. CI uses that release as its primary host while 0.3 has no stable release, and keeps DSH's `latest` and `alpha` lines covered.
+- Team tools keep their per-session preset visibility through DSH 0.3's Agent tool registry, and team MCP servers keep reporting their connection state.
+- The plugin accepts the DSH 0.3 package versions for Cordis, pi-ai, schemastery and Office tools. DSH 0.3 requires Node.js 24.22.3 or newer.
+
 ## 0.32.2
 
 - Teams with outdated workspace settings now use their registered dedicated folders before the shared default. Valid personal choices stay in place.

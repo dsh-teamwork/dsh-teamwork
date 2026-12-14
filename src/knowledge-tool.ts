@@ -25,6 +25,7 @@ import { stripFrontMatter, withFrontMatter, type KnowledgeSync } from './knowled
 import { artifactTeam } from './artifact-tool.js';
 import { knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
 import type { PresetContext } from './preset-context.js';
+import { registerAgentTool } from './agent-tool.js';
 
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export const MAX_TEXT = 1 << 20;
@@ -439,8 +440,9 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     return { kind: 'ask' as const, reason: words.en, displayReason: words };
   });
 
-  ctx.effect(() =>
-    ctx.tools.register({
+  registerAgentTool(
+    ctx,
+    {
       name: 'teamwork_knowledge',
       description:
         "Change one of the team's knowledge documents (pages), which you search and read through this tool. " +
@@ -595,6 +597,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           throw error;
         }
       },
-    }, { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset?.(agent)?.teamId) }),
+    },
+    agent => !!client.current()?.teams.some(team => team.teamId === preset?.(agent)?.teamId),
   );
 }

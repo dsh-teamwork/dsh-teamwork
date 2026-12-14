@@ -9,6 +9,7 @@ import { preparePlugin, type PreparedPlugin } from './local-share.js';
 import { artifactTeam } from './artifact-tool.js';
 import { z } from 'zod';
 import { say } from './messages.js';
+import { registerAgentTool } from './agent-tool.js';
 
 /** Each read's query parameters, as the server names them (api/openapi.yaml in the platform repository). */
 const FILTERS = {
@@ -255,9 +256,9 @@ export function registerAssistantTools(
     ) => Promise<unknown>,
     memberTool = false,
   ) => {
-    ctx.effect(() =>
-      ctx.tools.register(
-        {
+    registerAgentTool(
+      ctx,
+      {
           name,
           description,
           parameters: schema,
@@ -280,9 +281,8 @@ export function registerAssistantTools(
               throw Error('Approval expired because the account or team preset changed');
             return execute(input, exec.agent, exec.signal, binding.teamId);
           },
-        },
-        { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) },
-      ),
+      },
+      agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
     );
   };
   add(
@@ -578,9 +578,9 @@ export function registerAssistantTools(
       return { teamId, result: await install(id, version) };
     },
   );
-  ctx.effect(() =>
-    ctx.tools.register(
-      {
+  registerAgentTool(
+    ctx,
+    {
         name: 'teamwork_query',
         description:
           "Read the team bound to this preset. status: sign-in and team. sync: refresh this computer's copy of the team configuration. configs: the team's models, presets and plugins with ids and versions. members: the team, the caller's role and the members. usage: a member's own calls, an administrator's whole team; filter a period with since and until. budgets: the budgets that apply. submissions: archived review history; administrators can read the team history. history: published versions. providers: administrators only. knowledge: with q, the team documents the caller reads that match, synced to this computer or not; without, what waits for the caller (mentions, their proposals, others' recent changes). artifacts: the caller's own or those shared with them; continue with before. Unknown usage is not zero.",
@@ -653,8 +653,7 @@ export function registerAssistantTools(
             throw new Error('Team changed during operation');
           return { teamId, result };
         },
-      },
-      { when: ({ agent }) => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId) },
-    ),
+    },
+    agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
   );
 }
