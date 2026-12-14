@@ -14,6 +14,8 @@ export interface SkillActionContext {
     signal?: AbortSignal;
     /** True only after the Host consumed approval for these exact arguments and this task. */
     approvedUpdate?: boolean;
+    /** A standalone panel must not disclose the source team's conversation identifier. */
+    isolatedOrigin?: string;
 }
 export declare const skillActionParameters: {
     type: "object";

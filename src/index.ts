@@ -518,7 +518,7 @@ export async function apply(ctx: Context, config: Config) {
         if (String(preset).startsWith('team:') && !fixedTeam) throw new PhoneSessionError('preset_unavailable');
         return {accountId, epoch:client.sessionRevision(), sessionId:String(agent.id), preset:String(preset), fixedTeam,
           provider:model.provider, model:model.model,
-          teams:(client.current()?.teams ?? []).map(t => ({id:t.teamId,name:t.teamName}))};
+          teams:(client.current()?.teams ?? []).map(t => ({id:t.teamId,name:t.teamName,icon:teamIconAddress(t.teamIcon,client.endpoint)}))};
       },
     });
     child.effect(() => { skillService = service; return () => { if (skillService === service) skillService = undefined; }; });
@@ -546,9 +546,9 @@ export async function apply(ctx: Context, config: Config) {
     log: (message, error) => ctx.logger.warn('%s: %s', message, (error as Error | undefined)?.message ?? ''),
     session: {
       commands: phoneCommands(() => ctx.get('commands'), id => sessionAgent(id)),
-      async skillRequest(method, request, admitted) {
+      async skillRequest(method, request, admitted, pairingId, signal) {
         if (!skillService) throw new PhoneSessionError('unavailable');
-        return skillService.request(method,request,admitted);
+        return skillService.request(method,request,admitted,pairingId,signal);
       },
       async configuration(sessionId) {
         const agent = sessionAgent(sessionId);

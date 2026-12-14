@@ -11,7 +11,7 @@ export interface SkillScope {
   epoch: number;
   preset: string;
   fixedTeam?: string;
-  teams: {id: string; name: string}[];
+  teams: {id: string; name: string; icon?: string | null}[];
   provider: string;
   model: string;
 }
@@ -44,8 +44,10 @@ export class SkillBindings {
     const stamp = this.stamp(s);
     const known = previous?.stamp === stamp && teams.some(t => t.id === previous?.teamId);
     const teamId = s.fixedTeam ?? (known ? previous?.teamId : teams.length === 1 ? teams[0]!.id : undefined);
-    const revision = digest([s.accountId, s.epoch, s.sessionId, stamp, previous?.nonce, teams.map(t => t.id).sort()]);
-    return { teams, teamId, revision, fixed: !!s.fixedTeam, modelLabel: `${s.provider}/${s.model}`,
+    // Separate from selectable bindings: these destinations never enter the Agent tool grant.
+    const crossTeams = s.fixedTeam ? s.teams.filter(t => t.id !== s.fixedTeam) : [];
+    const revision = digest([s.accountId, s.epoch, s.sessionId, stamp, previous?.nonce, s.teams.map(t => JSON.stringify([t.id,t.name])).sort()]);
+    return { teams, ...(crossTeams.length ? {crossTeams} : {}), teamId, revision, fixed: !!s.fixedTeam, modelLabel: `${s.provider}/${s.model}`,
       requiresDisclosure: !s.fixedTeam && !known };
   }
 

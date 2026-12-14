@@ -13,7 +13,7 @@ export const phoneFailure = (error: PhoneSessionError) => ({result:{ok:false,err
 export interface PhoneModel { provider: string; model: string; reasoningEffort?: string }
 export interface PhoneSessionOps {
   commands?: ReturnType<typeof phoneCommands>;
-  skillRequest?(method: string, request: unknown, admitted: () => boolean): Promise<unknown>;
+  skillRequest?(method: string, request: unknown, admitted: () => boolean, pairingId: string, signal?: AbortSignal): Promise<unknown>;
   configuration(sessionId?: string): Promise<unknown>;
   selectModel(request: PhoneModel & { sessionId: string }): Promise<unknown>;
   /** Switches a session's permission preset as DSH's `/permission` does (src/phone-permission.ts). */

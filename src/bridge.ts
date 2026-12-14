@@ -39,7 +39,7 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 
-const SKILL_CALLS = new Set(['teamwork/skillContext', 'teamwork/selectSkillTeam', 'teamwork/invokeSkill', 'teamwork/skillStatus']);
+const SKILL_CALLS = new Set(['teamwork/skillContext', 'teamwork/selectSkillTeam', 'teamwork/invokeSkill', 'teamwork/skillStatus', 'teamwork/crossTeamTask']);
 export const COMPOSER_CALLS = [...SKILL_CALLS, 'teamwork/commandCatalog', 'teamwork/executeCommand'];
 
 /** Unary methods a phone may call. A test holds this list. */
@@ -355,7 +355,7 @@ export class Bridge {
             let value: unknown;
             if (SKILL_CALLS.has(frame.method)) {
               if (!operations.skillRequest) throw new PhoneSessionError('unavailable');
-              value = await operations.skillRequest(frame.method, request, admitted);
+              value = await operations.skillRequest(frame.method, request, admitted, frame.pairingId, signal);
             } else {
               if (!operations.commands) throw new PhoneSessionError('unavailable');
               value = frame.method === 'teamwork/commandCatalog' ? operations.commands.catalog(frame.pairingId, id)

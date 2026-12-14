@@ -29,7 +29,7 @@ describe('local workspace grants', () => {
   });
   it('scopes command and skill requests to one authorized root session before connecting', async () => {
     const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=>undefined});
-    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/skillContext','teamwork/selectSkillTeam','teamwork/invokeSkill','teamwork/skillStatus']) {
+    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/skillContext','teamwork/selectSkillTeam','teamwork/invokeSkill','teamwork/skillStatus','teamwork/crossTeamTask']) {
       for (const req of [{sessionId:'s-b'}, {}, {sessionId:'s-a',target:'s-b'}, {sessionId:'s-a',subagent:'x'}]) {
         expect((await bridge.answer('p','x',method,call(req))).status).toBe(403);
       }

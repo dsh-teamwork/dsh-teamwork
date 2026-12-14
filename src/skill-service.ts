@@ -12,6 +12,7 @@ import { SkillBindings, type SkillScope } from './skill-binding.js';
 import { SkillReceipts } from './skill-receipts.js';
 import { installSkillTurns } from './skill-turn.js';
 import { askSkillUpdate } from './skill-approval.js';
+import { crossTeamPanel } from './skill-cross-team.js';
 
 // Kept out of the ambient skills directory: native user invocation scans inside a message too.
 const instructions = `# Teamwork — this explicit task only
@@ -46,6 +47,7 @@ export function installSkillService(ctx:Context, options:Options) {
   const receipts = new SkillReceipts(join(options.directory,'writes'));
   const requests = join(options.directory,'requests');
   const live = new Map<Agent, Grant>();
+  const panel = crossTeamPanel(options.client, new SkillReceipts(join(options.directory,'panel-writes')), bindings);
   const tools = new Map<Agent, Definition>();
   const valid = (agent:Agent, grant:Grant) => {
     if (options.lookup(String(agent.id)) !== agent) return false;
@@ -124,7 +126,16 @@ export function installSkillService(ctx:Context, options:Options) {
     return {invocationId:saved.invocationId as string,state:current?.invocationId === saved.invocationId ? current!.state : saved.ended ? 'ended' : 'unknown'};
   }
 
-  async function request(method:string, raw:unknown, admitted:()=>boolean) {
+  async function request(method:string, raw:unknown, admitted:()=>boolean, pairingId?:string, signal?:AbortSignal) {
+    if (method === 'teamwork/crossTeamTask') {
+      if (!pairingId) throw new PhoneSessionError('not_found');
+      return panel(raw, pairingId, id => {
+        const agent = options.lookup(id);
+        if (!agent || !admitted() || signal?.aborted) throw new PhoneSessionError('not_found');
+        if (live.has(agent) || agent.status !== 'idle' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length) throw new PhoneSessionError('busy');
+        return {agent,scope:options.scope(agent)};
+      }, signal);
+    }
     const schema = method === 'teamwork/skillContext' ? session : method === 'teamwork/selectSkillTeam' ? select :
       method === 'teamwork/invokeSkill' ? invoke : method === 'teamwork/skillStatus' ? status : undefined;
     const input = schema?.safeParse(raw);
@@ -150,7 +161,9 @@ export function installSkillService(ctx:Context, options:Options) {
     if (previous) return previous;
     await options.ready(agent);
     if (!admitted() || options.lookup(sessionId) !== agent) throw new PhoneSessionError('not_found');
-    if (!bindings.accepts(options.scope(agent),action.teamId,action.bindingRevision)) throw new PhoneSessionError('preset_changed');
+    const currentScope = options.scope(agent);
+    const team = currentScope.teams.find(item => item.id === action.teamId);
+    if (!bindings.accepts(currentScope,action.teamId,action.bindingRevision) || !team) throw new PhoneSessionError('preset_changed');
     const concurrent = prior(agent,scope,action.requestId,digest);
     if (concurrent) return concurrent;
     if (live.has(agent) || agent.status !== 'idle' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length) throw new PhoneSessionError('busy');
@@ -159,7 +172,7 @@ export function installSkillService(ctx:Context, options:Options) {
     mkdirSync(requests,{recursive:true,mode:0o700});
     writeFileSync(requestFile(scope,action.requestId),JSON.stringify({invocationId:grant.invocationId,digest}),{flag:'wx',mode:0o600});
     live.set(agent,grant);
-    try { turns.submit(agent,action.prompt,grant); }
+    try { turns.submit(agent,action.prompt,grant,team); }
     catch { live.delete(agent); throw new PhoneSessionError('unavailable'); }
     return {invocationId:grant.invocationId,state:grant.state};
   }

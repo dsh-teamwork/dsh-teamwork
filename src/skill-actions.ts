@@ -21,6 +21,8 @@ export interface SkillActionContext {
   signal?: AbortSignal;
   /** True only after the Host consumed approval for these exact arguments and this task. */
   approvedUpdate?: boolean;
+  /** A standalone panel must not disclose the source team's conversation identifier. */
+  isolatedOrigin?: string;
 }
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/);
@@ -92,7 +94,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
   const parsed = argsSchema.safeParse(input);
   if (!parsed.success) throw new Error('Invalid or unsupported Teamwork action or fields');
   const args = parsed.data;
-  const origin = { computer: hostname().slice(0, 64), sessionId };
+  const origin = { computer: hostname().slice(0, 64), sessionId: ctx.isolatedOrigin ?? sessionId };
   const base = `teams/${encodeURIComponent(id.parse(teamId))}`;
   const endpoint = client.endpoint;
   const timeout = AbortSignal.timeout(60_000);

@@ -12,7 +12,11 @@ interface SkillTurnOptions<T> {
 /** Only an authenticated, root-session user action may call submit. Neither slash text,
  * session history nor a model-supplied identifier can create a live grant. */
 export declare function installSkillTurns<T>(ctx: Context, options: SkillTurnOptions<T>): {
-    submit: (agent: Agent, prompt: string, payload: T) => string;
+    submit: (agent: Agent, prompt: string, payload: T, team?: {
+        id: string;
+        name: string;
+        icon?: string | null;
+    }) => string;
     current: (agent: Agent) => T | undefined;
     claimed: (agent: Agent) => T | undefined;
     revoke: (agent: Agent, reason?: string) => void;

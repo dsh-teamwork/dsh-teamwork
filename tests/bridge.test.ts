@@ -60,7 +60,7 @@ describe('the phone bridge', () => {
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
       'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
-      'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
+      'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
       'teamwork/selectSkillTeam', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
@@ -88,7 +88,7 @@ describe('the phone bridge', () => {
       expect((await b.answer('p','bad','teamwork/executeCommand',{args:{request:body}})).body).toMatchObject({ result:{error:{code:'teamwork/invalid_request'}} });
     }
     const denied = bridge({session,denied:true});
-    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/invokeSkill','teamwork/skillContext','teamwork/skillStatus','teamwork/selectSkillTeam']) {
+    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/invokeSkill','teamwork/skillContext','teamwork/skillStatus','teamwork/selectSkillTeam','teamwork/crossTeamTask']) {
       const data = method === 'teamwork/executeCommand' ? execute : request;
       expect((await denied.b.answer('p','deny',method,{args:{request:data}})).body).toMatchObject({result:{error:{code:'session/not-found'}}});
     }

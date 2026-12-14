@@ -95,6 +95,12 @@ it.skipIf(!runtime)('runs members through the real service but denies the same m
     const invocation = { teamId, bindingRevision: binding.revision, requestId: 'r1', prompt: 'List team members' };
     await request('invokeSkill', invocation);
     await agent.whenIdle();
+    expect(agent.session.snapshotEvents()).toContainEqual(expect.objectContaining({
+      type: 'user/message', data: expect.objectContaining({
+        source: expect.objectContaining({kind: 'user', rpcId: expect.stringMatching(/^teamwork-skill:/)}),
+        teamwork: {id: teamId, name: 'Local', icon: null}, content: [{type: 'text', text: invocation.prompt}],
+      }),
+    }));
     expect(errors).toEqual([]);
     expect(teamApi).toHaveBeenCalledTimes(1);
     expect(teamApi).toHaveBeenCalledWith('GET', 'teams/t1', '', undefined, expect.objectContaining({ actor: 'agent', sessionId }), expect.any(AbortSignal));

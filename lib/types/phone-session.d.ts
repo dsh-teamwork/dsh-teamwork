@@ -28,7 +28,7 @@ export interface PhoneModel {
 }
 export interface PhoneSessionOps {
     commands?: ReturnType<typeof phoneCommands>;
-    skillRequest?(method: string, request: unknown, admitted: () => boolean): Promise<unknown>;
+    skillRequest?(method: string, request: unknown, admitted: () => boolean, pairingId: string, signal?: AbortSignal): Promise<unknown>;
     configuration(sessionId?: string): Promise<unknown>;
     selectModel(request: PhoneModel & {
         sessionId: string;

@@ -10,19 +10,31 @@ interface Options {
     ready(agent: Agent): Promise<void>;
 }
 export declare function installSkillService(ctx: Context, options: Options): {
-    request: (method: string, raw: unknown, admitted: () => boolean) => Promise<{
-        invocationId: string;
-        state: string;
+    request: (method: string, raw: unknown, admitted: () => boolean, pairingId?: string, signal?: AbortSignal) => Promise<{
+        text: string;
+        confirmation: `${string}-${string}-${string}-${string}-${string}`;
     } | {
-        teams: {
-            id: string;
-            name: string;
-        }[];
+        text: string;
+        confirmation?: undefined;
+    } | {
         teamId: string | undefined;
         revision: string;
         fixed: boolean;
         modelLabel: string;
         requiresDisclosure: boolean;
+        crossTeams?: {
+            id: string;
+            name: string;
+            icon?: string | null;
+        }[] | undefined;
+        teams: {
+            id: string;
+            name: string;
+            icon?: string | null;
+        }[];
+    } | {
+        invocationId: string;
+        state: string;
     }>;
     native: (agent: Agent, raw: string, signal: AbortSignal) => Promise<string>;
     restricted: (agent: Agent) => boolean;

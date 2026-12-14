@@ -47,14 +47,19 @@ export function installSkillTurns<T>(ctx: Context, options: SkillTurnOptions<T>)
     if (entry) end(agent, entry, reason);
   }
 
-  function submit(agent: Agent, prompt: string, payload: T): string {
+  function submit(agent: Agent, prompt: string, payload: T, team?: { id: string; name: string; icon?: string | null }): string {
     if (!prompt.trim()) throw new Error('invalid_prompt');
     if (disposed || !options.instructions.trim() || !agent.inbox || typeof agent.followup !== 'function') throw new Error('unsupported');
     if (!valid(agent, payload)) throw new Error('not_authorized');
     if (entries.has(agent) || agent.status !== 'idle' || agent.inbox.nextStep.length || agent.inbox.nextTurn.length) throw new Error('busy');
     // A negative marker only: a durable inbox replay after restart must not fall through to ordinary chat.
     // It can never grant authority; only a live entry with the exact message ID can do so.
-    const message = createUserMessage({ source: { kind: 'user', rpcId: `teamwork-skill:${randomUUID()}` }, content: [{ type: 'text', text: prompt }] });
+    // Persist a display snapshot, never the grant, instructions or current binding.
+    const message = createUserMessage({
+      source: { kind: 'user', rpcId: `teamwork-skill:${randomUUID()}` },
+      ...(team && { teamwork: { id: team.id, name: team.name, icon: team.icon ?? null } }),
+      content: [{ type: 'text', text: prompt }],
+    });
     const abort = () => end(agent, entry, 'cancelled');
     const entry: Entry<T> = {
       payload, messageId: message.id, prompt, active: false, abort,
