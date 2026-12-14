@@ -667,6 +667,11 @@ export type PanelAccessChange = {
     mode: PanelAccessMode;
     workspaceIds: string[];
 };
+export type UpdateState = {
+    current: string;
+    target?: string;
+    status: 'current' | 'available' | 'unsupported' | 'incompatible' | 'failed' | 'upgradeFailed' | 'restart' | 'applied' | 'unknown';
+};
 export interface PanelOps {
     readAccess(): Promise<PanelAccess>;
     setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -718,6 +723,7 @@ export interface PanelOps {
     install(id: string, version: string): Promise<string>;
     /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
     replacePlugin(id: string, version: string): Promise<string>;
+    selfUpdate(target?: string, refresh?: boolean): Promise<UpdateState>;
     /**
      * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
      * (`teamId` and `id`), its install record; with no such bundle it only drops the record.

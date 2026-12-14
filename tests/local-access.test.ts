@@ -196,11 +196,12 @@ describe('local team access', () => {
     const legacy = access.workspacePath(s,'legacy')!; await mkdir(legacy,{recursive:true});
     expect(access.prepareWorkspace(s,'legacy',[{path:legacy,title:'my title'}])).toMatchObject({path:legacy,title:null});
     const first = access.prepareWorkspace(s,'abcdefgh1',[])!.path!;
-    expect(first.endsWith('/鲸_Studio - abcdefgh')).toBe(true);
+    expect(first).toBe(join(dir,'workspaces','鲸_Studio - abcdefgh'));
     expect(access.prepareWorkspace(s,'abcdefgh2',[])!.path).toBe(first+'2');
     const fresh = new LocalAccess(join(dir,'cache.json')); await fresh.load();
     const renamed={teams:s.teams.map(t=>({...t,teamName:'Renamed'}))}; fresh.bind(renamed,server,'member:one');
     expect(fresh.prepareWorkspace(renamed,'abcdefgh1',[])?.path).toBe(first);
+    expect(fresh.prepareWorkspace(renamed,'legacy',[])?.path).toBe(legacy);
     const other={teams:s.teams}; fresh.bind(other,server,'member:other');
     expect(fresh.prepareWorkspace(other,'abcdefgh1',[])?.path).not.toBe(first);
   });

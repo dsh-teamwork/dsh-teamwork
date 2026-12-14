@@ -505,6 +505,7 @@ export interface PanelAccess {
   remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
 }
 export type PanelAccessChange = {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
+export type UpdateState = { current: string; target?: string; status: 'current' | 'available' | 'unsupported' | 'incompatible' | 'failed' | 'upgradeFailed' | 'restart' | 'applied' | 'unknown' };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
   setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -550,6 +551,7 @@ export interface PanelOps {
   install(id: string, version: string): Promise<string>;
   /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
   replacePlugin(id: string, version: string): Promise<string>;
+  selfUpdate(target?: string, refresh?: boolean): Promise<UpdateState>;
   /**
    * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
    * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
@@ -612,7 +614,7 @@ export const ROUTE_PREFIX = '/api/teamwork';
 export const REMOTE_PANEL_HEADER = 'x-teamwork-remote-web';
 // What only this computer's owner may change: access, the PIN, native Web and phones. A browser must send a loopback
 // Origin on the listener's own protocol and port; a request with no Origin needs its carrier's word (`localCaller`).
-const localManagement = new Set(['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
+const localManagement = new Set(['self-update', 'access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
 
 
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
@@ -844,6 +846,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('use', async (body) => ({ message: await ops.use(text(body.sessionId, 'field.session'), text(body.id, 'field.config')) })),
     post('install', async (body) => ({ message: await ops.install(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
     post('replace-plugin', async (body) => ({ message: await ops.replacePlugin(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
+    post('self-update', body => ops.selfUpdate(body.target === undefined ? undefined : text(body.target, 'field.version'), body.refresh === true)),
     post('local-plugins', () => ops.localPlugins()),
     post('uninstall-plugin', async (body) => ({ message: await ops.uninstallPlugin(
       body.teamId === null || body.teamId === undefined ? null : text(body.teamId, 'field.team'),

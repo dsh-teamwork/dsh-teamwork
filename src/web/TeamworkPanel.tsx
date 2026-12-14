@@ -21,7 +21,7 @@ import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js'
 import { HomeKnowledge, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
-import { AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSettings.js';
+import { accessSurface, AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSettings.js';
 import { SidebarSettings } from './SidebarSettings.js';
 import { credentialsFor, serverName, withoutSecrets } from './mcp-template.js';
 
@@ -608,6 +608,64 @@ function NavFoot({ profile, detail, onProfile, settings }: {
 }
 
 /** The home page's thin status bar: its server, a point budget when one applies, sync state and refresh. */
+function TeamworkVersion() {
+  const t = useT();
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof api.selfUpdate>>>();
+  const [pending, setPending] = useState<'checking' | 'installing'>();
+  const [open, setOpen] = useState(false);
+  const check = useCallback(async (target?: string, refresh = false) => {
+    setPending(target ? 'installing' : 'checking');
+    try { setInfo(await api.selfUpdate(target, refresh)); }
+    catch { setInfo(prev => ({ current: prev?.current ?? '', status: target ? 'unknown' : 'failed' })); }
+    finally { setPending(undefined); }
+  }, []);
+  useEffect(() => { void check(); }, [check]);
+  useEffect(() => {
+    if (open || pending || info?.status === 'restart') return;
+    const timer = window.setInterval(() => { if (!document.hidden) void check(); }, 3600_000);
+    return () => window.clearInterval(timer);
+  }, [open, pending, info, check]);
+  const status = pending ?? info?.status ?? 'checking';
+  const available = status === 'available';
+  const failed = status === 'failed' || status === 'upgradeFailed' || status === 'unknown';
+  const quiet = status === 'current' || status === 'unsupported';
+  const label = t(`update.${status}`, { version: info?.target ?? '' });
+  const current = info?.current ? `v${info.current}` : '';
+  const action = available ? t('update.action') : failed || status === 'current' ? t('update.retry') : undefined;
+  return <>
+    <span aria-live="polite" aria-atomic="true">
+      <Button size="sm" variant="ghost" className="twui-update" data-state={status} aria-haspopup="dialog"
+        title={`Teamwork ${current} · ${label}`} busy={!!pending} onClick={() => {
+          setOpen(true);
+          if (status === 'current' || status === 'failed') void check(undefined, true);
+        }}>
+        {available && <span className="twui-update-dot" aria-hidden="true" />}
+        {(failed || status === 'incompatible') && <Icon name="warning" size={14} />}
+        {status === 'applied' && <Icon name="check" size={14} />}
+        {quiet ? current : failed ? t('update.attention') : status === 'incompatible' ? t('update.blocked') : label}
+        {available && <Icon name="chevronRight" size={14} />}
+      </Button>
+    </span>
+    {open && <Confirm title={`Teamwork · ${label}`} confirmLabel={action}
+      cancelLabel={available ? t('update.later') : t('common.close')} onCancel={() => setOpen(false)}
+      onConfirm={action ? () => void check(available ? info?.target : undefined, true) : undefined}>
+      <div className="twui-update-body" role="status">
+        {current && <div className="twui-update-versions">
+          <div>{t('update.installed')}<strong>{current}</strong></div>
+          {info?.target && <><Icon name="arrowRight" size={18} /><div>{t('update.target')}<strong>v{info.target}</strong></div></>}
+        </div>}
+        {pending && <div className="twui-update-track" role="progressbar" aria-label={label} />}
+        {available && <span>{t('update.confirm')}</span>}
+        {status === 'installing' && <span>{t('update.wait')}</span>}
+        {pending && <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>{t('update.background')}</Button>}
+        {status === 'restart' && <span>{t('update.restartHelp')}</span>}
+        {failed && <span>{t('update.recover')}</span>}
+        {!pending && <a className="twui-link" href="https://github.com/dsh-teamwork/dsh-teamwork/blob/main/docs/en/release-notes.md" target="_blank" rel="noopener noreferrer">{t('update.notes')} <Icon name="external" size={13} /></a>}
+      </div>
+    </Confirm>}
+  </>;
+}
+
 function HomeFooter({ state, budget, spent, run, openConnection }: {
   state: PanelState; budget: PanelSummary['budget'] | null | undefined | false; spent?: string; run: Run; openConnection(): void;
 }) {
@@ -629,6 +687,7 @@ function HomeFooter({ state, budget, spent, run, openConnection }: {
       </Badge></span>
       <Button variant="ghost" size="sm" icon="refresh" aria-label={t('sync.refresh')} busy={busy || state.sync.running}
         onClick={async () => { setBusy(true); await run(() => api.sync(), t('sync.done')); setBusy(false); }}>{t('sync.refresh')}</Button>
+      {accessSurface() !== 'hidden' && <TeamworkVersion />}
     </div>
   </>;
 }
