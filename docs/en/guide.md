@@ -217,7 +217,7 @@ own.
   team connector of the same name. Each that waits on you has a button that
   opens it on the service's page and puts a dot on
   **Connectors**. Their tools are in sessions on that team's presets, named
-  `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. **Manage
+  `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. An agent's call to a connector tool its server does not mark read-only, such as merging a pull request, waits for your approval; under full access or Auto your session's own policy decides. **Manage
   connectors** opens the service's page, where you add and connect them. A self-hosted server runs no
   connectors, and the page says so. **Local MCP servers** lists the servers in
   this DSH's own MCP settings, each saying whether it is connected; they are

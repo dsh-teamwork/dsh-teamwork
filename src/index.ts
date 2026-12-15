@@ -43,6 +43,7 @@ import { knowledgeGuide } from './preset-context.js';
 import { parseSkill, registerBundledSkills } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
+import { registerConnectorApproval } from './connector-approval.js';
 import { TeamConnectors, type Credentials, type McpManager } from './team-connectors.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
@@ -691,6 +692,11 @@ export async function apply(ctx: Context, config: Config) {
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: ordinaryPreset }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: ordinaryPreset }));
+  // What an agent does through a team connector waits for the member unless the server marks it read-only.
+  ctx.inject(['tools'], child => registerConnectorApproval(child, {
+    connectors: agent => { const teamId = activePreset(agent as Agent)?.teamId; return teamId ? connectors.connected(teamId) : []; },
+    token: () => client.authenticated() ? client.platformCredential() : undefined,
+  }));
   /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
   const modelProblem = (selection: { provider: string; model: string }) => {
     const model = isTeamProvider(selection.provider) ? teamModel(client.current(), teamIdOf(selection.provider), selection.model) : undefined;

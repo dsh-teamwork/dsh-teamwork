@@ -3,7 +3,7 @@ import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import {readFile, writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['credentials','dshTeamwork','llm','agents','agentPresets','commands','connection','webServer','sessionPersistence','sessionQuery','attachments'];
+export const inject = ['tools','credentials','dshTeamwork','llm','agents','agentPresets','commands','connection','webServer','sessionPersistence','sessionQuery','attachments'];
 export function apply(ctx) {
   const timer = setTimeout(async()=>{
     try {
@@ -71,6 +71,16 @@ export function apply(ctx) {
       const sessionsBefore=(await test("/__test/connector-sessions")).sessions;
       await test('/__test/connectors',{connectedAt:'2026-12-15T00:00:00Z'}); await save();
       await waitFor(async()=>(await test("/__test/connector-sessions")).sessions>sessionsBefore,'the connector attached anew');
+      // A connector tool its server does not mark read-only waits for the member's approval; a read-only one runs.
+      const asked=[], answer=ctx.on('approval/request',request=>{asked.push(request.toolName);return 'rejected';},true);
+      const call=async name=>(await ctx.tools.execute({calls:[{type:'tool-call',id:`call-${name}`,name,arguments:JSON.stringify({text:'hi'})}],signal:new AbortController().signal,agent:teamSession})).results[0];
+      teamSession.session.append('turn/start',{turn:1});
+      await waitFor(async()=>/mcp__stub__peek/.test(await tools(teamSession)),'the reattached connector\'s tools');
+      const peek=await call('mcp__stub__peek');
+      assert.deepEqual(asked,[],'a read-only connector tool asks nothing');assert.match(JSON.stringify(peek),/peek: hi/);
+      const echo=await call('mcp__stub__echo');
+      assert.deepEqual(asked,['mcp__stub__echo'],'a connector tool not marked read-only asks the member');assert.doesNotMatch(JSON.stringify(echo),/echo: hi/);
+      teamSession.session.append('turn/end',{turn:1,reason:{kind:'aborted',reason:{kind:'user'}}});answer();
       const beta={teamId:'second-team',teamName:'Second team',role:'member',configs:[{id:'beta-review',kind:'preset',name:'Review',version:1,data:{}},{id:'beta-model',kind:'model',modelId:'beta-model',name:'Beta model',version:1,data:{provider:'deepseek',model:'deepseek-chat',contextWindow:131072}}]};
       await syncTeams(ctx,[snapshot,beta]);
       const betaPreset='team:second-team:beta-review';
@@ -103,7 +113,7 @@ export function apply(ctx) {
       const disabled=await panel('set-access',{teamId:'host-smoke',enabled:false});assert.equal(disabled.status,200);
       const after=await disabled.json(); assert.equal(after.remote.mode,'all'); assert.equal(after.teams.find(t=>t.id==='host-smoke').enabled,false);
       assert.equal(await use(agent,'m1'),'error','old team session cannot reuse a disabled model'); assert.equal(await use(personal,'m1'),'error'); assert.equal((await edit()).status,400,'person panel also obeys team switch'); assert.equal(await use(betaAgent,'beta-model'),'success');
-      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','old preset remains usable until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections use enabled models','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command','team connectors only in team preset sessions','token by reference in the credential store','reconnected connector attached anew']});
+      await reportResult({passed:true,checks:['native scoped preset details','optional tool warning','existing generation preserved','old preset remains usable until explicitly reselected','new session mounts latest version','started session locked','new session uses latest preset','team preset composes the host default tools','obsolete generation refuses selection without mutation','session tool inventory','missing plugin installation guidance','session overview and login readiness','personal and cross-team model selections use enabled models','member panel edits without a preset','disabled team blocks old session and panel without affecting second team','durable cancellation outcome and explicit retry','native cancellation command','team connectors only in team preset sessions','token by reference in the credential store','reconnected connector attached anew','connector write tools wait for approval']});
     } catch(error) {await reportResult({passed:false,error:String(error),stack:error.stack});}
   },3000);
   ctx.effect(()=>()=>clearTimeout(timer));

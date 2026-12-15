@@ -127,7 +127,8 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
       if (message.id === undefined) { res.writeHead(202); res.end(); return; }
       const reply = result => json(200, { jsonrpc: '2.0', id: message.id, result });
       if (message.method === 'initialize') { teamServer.connectorSessions=(teamServer.connectorSessions??0)+1; reply({ protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'stub', version: '1.0.0' } }); return; }
-      if (message.method === 'tools/list') { reply({ tools: [{ name: 'echo', description: 'Echoes its text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] }); return; }
+      if (message.method === 'tools/list') { reply({ tools: [{ name: 'echo', description: 'Echoes its text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }, { name: 'peek', description: 'Reads its text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, annotations: { readOnlyHint: true } }] }); return; }
+      if (message.method === 'tools/call') { reply({ content: [{ type: 'text', text: `${message.params.name}: ${message.params.arguments?.text ?? ''}` }] }); return; }
       json(200, { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Method not found' } }); return;
     }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }

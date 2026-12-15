@@ -123,6 +123,9 @@ export class TeamConnectors {
     return { servers: [...own, ...team], connectors: this.served };
   }
 
+  /** The connectors a team's preset scope attaches: those the member has connected in that team. */
+  connected(teamId: string) { return (this.teams[teamId] ?? []).filter(connector => connector.state === 'connected'); }
+
   private detachAll() {
     for (const scope of this.scopes) { for (const entry of scope.registrations.values()) entry.dispose(); scope.registrations.clear(); }
   }
@@ -130,7 +133,7 @@ export class TeamConnectors {
   private reconcile() {
     if (!this.credentials || typeof this.written !== 'string') return;
     for (const scope of this.scopes) {
-      const wanted = new Map((this.teams[scope.teamId] ?? []).filter(connector => connector.state === 'connected').map(connector => [connector.id, connector]));
+      const wanted = new Map(this.connected(scope.teamId).map(connector => [connector.id, connector]));
       for (const [id, entry] of scope.registrations) {
         const now = wanted.get(id);
         if (now && (now.connectedAt ?? '') === entry.at && now.name === entry.name) continue;

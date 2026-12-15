@@ -129,6 +129,15 @@ mounted in that team's preset scope only, through `attachMcp`, as a streamable-h
 the signed-in server is ignored. A connector whose `connectedAt` moves is attached anew, because DSH gives
 up on a server refused from its first request.
 
+DSH runs every MCP tool without asking: it drops a tool's annotations, so a server's `readOnlyHint` never
+reaches its approval. `src/connector-approval.ts` asks instead: its `tools/pre-execute` hook matches a call's
+`mcp__{name}__{tool}` against the connected connectors of the agent's team preset and, after the rest of the
+policy allows it, asks the member before any tool the server does not mark `readOnlyHint: true`. It learns that
+with an MCP handshake of its own through the proxy (initialize, `tools/list` up to ten pages, the session
+ended), read once a connector and connection; a server it cannot read is asked about, and read again next
+time. A session whose approval policy is `never` (full access, Auto, whose reviewer already reviews every
+call) keeps its policy, since an ask there would only refuse the call.
+
 The panel's Connectors page lists the team's connectors, attached or not, each with whose it is and its state, and
 links to the service's Connectors page (`/teams/{teamId}/connectors`) where the server answered the list;
 then the servers in DSH's own MCP settings, read from its MCP manager without their headers. Nothing there

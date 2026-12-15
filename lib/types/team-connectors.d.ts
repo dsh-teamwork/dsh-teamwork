@@ -79,6 +79,17 @@ export declare class TeamConnectors {
         servers: PanelLocalMcp[];
         connectors: boolean;
     };
+    /** The connectors a team's preset scope attaches: those the member has connected in that team. */
+    connected(teamId: string): {
+        id: string;
+        name: string;
+        title: string;
+        owner: "team" | "me";
+        url: string;
+        state: "connected" | "connect" | "reconnect" | "held_out";
+        connectedAt?: string | undefined;
+        icon?: string | undefined;
+    }[];
     private detachAll;
     private reconcile;
 }
