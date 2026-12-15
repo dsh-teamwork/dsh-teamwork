@@ -222,7 +222,7 @@ own.
   by an admin) and yours (added by you, seen by nobody else), with its owner
   and your state: ready, not connected, sign-in expired, or kept out by a
   team connector of the same name. Each that waits on you has a button that
-  opens it on the service's page; the last two also put a dot on
+  opens it on the service's page and puts a dot on
   **Connectors**. Their tools are in sessions on that team's presets, named
   `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. **Manage
   connectors** opens the service's page, where you add and connect them. A self-hosted server runs no

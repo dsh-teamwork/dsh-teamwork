@@ -1666,7 +1666,7 @@ function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogIt
 }
 
 /** Whether a connector keeps its tools from the member's sessions until they act on the service's page. */
-const waitingConnector = (item: PanelLocalMcp) => item.access === 'reconnect' || item.access === 'held_out';
+const waitingConnector = (item: PanelLocalMcp) => item.access !== undefined && item.access !== 'connected';
 
 /**
  * The Connectors page (src/team-connectors.ts): every connector the member sees in this team, which the Teamwork
