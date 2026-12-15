@@ -53,7 +53,7 @@ export function deviceName(computer: string): string | undefined {
 }
 /** `GET /api/teams`, as far as sync reads it: each team's id and icon. */
 const connectorSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), name: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/), title: z.string().max(200),
-  owner: z.enum(['team', 'me']), url: z.string().url(), state: z.enum(['connected', 'connect', 'reconnect', 'held_out']), connectedAt: z.string().optional() });
+  owner: z.enum(['team', 'me']), url: z.string().url(), state: z.enum(['connected', 'connect', 'reconnect', 'held_out']), connectedAt: z.string().optional(), icon });
 const connectorsSchema = z.object({ teams: z.record(z.string(), z.array(connectorSchema)) });
 /**
  * One connector a member sees in a team, as the server proxies it, with their state in it: only a `connected` one is

@@ -120,15 +120,16 @@ reaches DSH, since the team MCP templates are gone. After each sync, signing out
 its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and deletes it on
 sign-out), then reads `GET /api/connectors?team=…`, naming every team of the last sync: for each, every connector the
 member sees there with its id, name, title, owner, proxy address and the member's `state` (`connected` with its
-`connectedAt`, `connect`, `reconnect` or `held_out`), never a credential. Only a `connected` one is attached;
-the panel's Connectors page lists them all. A 404 means the server runs no connectors (a self-hosted
+`connectedAt`, `connect`, `reconnect` or `held_out`) and its `icon`, an image data URL or none, never a
+credential. Only a `connected` one is attached; the panel's Connectors page lists them all, each with its icon
+on the light plate provider marks use. A 404 means the server runs no connectors (a self-hosted
 one); a 401 or 403 means none; a server that could not be asked keeps what was attached. Each connector is
 mounted in that team's preset scope only, through `attachMcp`, as a streamable-http server whose header is
 `Authorization: Bearer ${credential:TEAMWORK_TOKEN}`, expanded by DSH; an address on another origin than
 the signed-in server is ignored. A connector whose `connectedAt` moves is attached anew, because DSH gives
 up on a server refused from its first request.
 
-The panel's MCP page lists the team's connectors, attached or not, each with whose it is and its state, and
+The panel's Connectors page lists the team's connectors, attached or not, each with whose it is and its state, and
 links to the service's Connectors page (`/teams/{teamId}/connectors`) where the server answered the list;
 then the servers in DSH's own MCP settings, read from its MCP manager without their headers. Nothing there
 shares a server or takes a credential: connecting is the service's page.

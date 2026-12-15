@@ -167,6 +167,8 @@ export interface PanelLocalMcp {
   id?: string;
   title?: string;
   access?: 'connected' | 'connect' | 'reconnect' | 'held_out';
+  /** A connector's icon as an image data URL: its brand's mark, or what the service read from its server and site. */
+  icon?: string;
 }
 /** The panel's Connectors page: the servers, and whether the signed-in server runs connectors (it has a page for them). */
 export interface PanelMcpList { servers: PanelLocalMcp[]; connectors: boolean }

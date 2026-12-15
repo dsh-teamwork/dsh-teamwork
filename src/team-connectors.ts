@@ -117,7 +117,7 @@ export class TeamConnectors {
     const team = Object.entries(this.teams).flatMap(([teamId, connectors]) => connectors.map((connector): PanelLocalMcp => {
       const scope = [...this.scopes].find(scope => scope.teamId === teamId && scope.registrations.has(connector.id));
       return { name: connector.name, transport: 'streamable-http', url: '', command: '', team: teamId, owner: connector.owner,
-        id: connector.id, title: connector.title, access: connector.state,
+        id: connector.id, title: connector.title, access: connector.state, icon: connector.icon,
         state: scope ? stateOf(scope.status?.(connector.name)) : 'closed' };
     }));
     return { servers: [...own, ...team], connectors: this.served };

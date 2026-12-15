@@ -1700,6 +1700,7 @@ function ConnectorsPage({ team, server, query }: { team: string; server: string;
       {list?.connectors && (!connectors.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'connectors.empty')}</p>
         : <Table label={t('connectors.title')} columns={[t('local.column.name'), t('connectors.column.owner'), t('local.column.status')]}>
           {connectors.map(item => <TableRow key={item.id ?? item.name} icon="mcp" title={item.title ?? item.name}
+            media={item.icon && <img className="twui-plated" src={item.icon} alt="" />}
             detail={<span>{t(item.owner === 'me' ? 'connectors.mine' : 'connectors.team')}</span>} status={status(item)} actions={action(item)} />)}
         </Table>)}
     </section>

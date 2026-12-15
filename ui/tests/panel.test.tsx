@@ -477,7 +477,7 @@ test('My usage says so when the usage cannot be read, and why', async () => {
 test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, my usage, then each kind of resource', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', 'MCP 服务器'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', '连接器'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
@@ -900,21 +900,24 @@ test('skills share the plugin cards: the author withdraws their own, a local ski
   expect(api.withdraw).toHaveBeenCalledWith('a', 'mine');
 });
 
-test('the MCP page lists the team’s connectors, linked to the service’s page, then this DSH’s own servers, sharing none', async () => {
+test('the Connectors page lists the team’s connectors, linked to the service’s page, then this DSH’s own servers, sharing none', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
   vi.mocked(api.localMcp).mockResolvedValue({ connectors: true, servers: [
     { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', command: '', state: 'connected' },
     { name: 'files', transport: 'stdio', url: '', command: 'npx files-mcp', state: 'disabled' },
-    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting' },
+    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
     { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'me', state: 'closed' },
     { name: 'sentry', transport: 'streamable-http', url: '', command: '', team: 'b', owner: 'team', state: 'connected' },
   ] });
-  await mount(); await click('Choose'); await navTo('MCP servers');
+  await mount(); await click('Choose'); await navTo('Connectors');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const connectors = document.querySelector('section[aria-labelledby="teamwork-team-connectors"]')!;
   const row = (section: Element, name: string) => [...section.querySelectorAll('.twui-table-row')].find(r => r.textContent?.includes(name))!;
   // Only this team's connectors, each saying whose it is.
   expect(row(connectors, 'github').textContent).toContain('The team’s');
+  // A connector's icon is its mark, on the light plate; one with none keeps the kind's.
+  expect(row(connectors, 'github').querySelector('img.twui-plated')!.getAttribute('src')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
+  expect(row(connectors, 'linear').querySelector('img')).toBeNull();
   expect(row(connectors, 'linear').textContent).toContain('Yours');
   expect(row(connectors, 'linear').textContent).toContain('Not connected');
   expect(connectors.textContent).not.toContain('sentry');
@@ -929,7 +932,7 @@ test('the MCP page lists the team’s connectors, linked to the service’s page
 
 test('a server that runs no connectors says where they are, with no link', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  await mount(); await click('Choose'); await navTo('MCP servers');
+  await mount(); await click('Choose'); await navTo('Connectors');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const connectors = document.querySelector('section[aria-labelledby="teamwork-team-connectors"]')!;
   expect(connectors.textContent).toContain('This server runs no connectors');

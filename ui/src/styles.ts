@@ -705,6 +705,8 @@ export const css = String.raw`
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
 .twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; }
 .twui-tile-media > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* A mark drawn for a light page (a connector's brand) sits on the light plate provider marks use, in both themes. */
+.twui-tile-media > img.twui-plated { box-sizing: border-box; padding: 22%; background: var(--twui-mark-plate, #f4f4f5); border-radius: inherit; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
