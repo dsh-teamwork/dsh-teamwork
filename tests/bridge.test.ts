@@ -260,19 +260,17 @@ describe('the phone bridge', () => {
     }
   });
 
-  it('lists a team\u2019s items as this computer has them, and installs, removes or sets a credential for none', async () => {
-    // A paired browser reads the catalogue; changing it, and an MCP server's credentials, stay in the panel (ADR 0103).
+  it('lists a team\u2019s items as this computer has them, and installs or removes none', async () => {
+    // A paired browser reads the catalogue; changing it stays in the panel (ADR 0103).
     const base: PhoneSessionOps = { fileRoot: async () => process.cwd(), selectPermission: async () => ({}), accepted: () => false, configuration: async () => ({}), selectModel: async () => ({}), check: async () => {} };
     const { b, sent } = bridge({ session: { ...base, catalogue: async teamId => [{ id: `${teamId}-item` } as never] } });
     const call = (id: string, method: string, request: unknown) => b.handle({ t: 'call', pairingId: 'p', id, method, body: { args: { request } } });
     call('list', 'teamwork/catalogue', { teamId: 't' });
     call('install', 'teamwork/install', { teamId: 't', configId: 'c', keep: { mode: 'latest' } });
     call('remove', 'teamwork/uninstall', { teamId: 't', configId: 'c' });
-    call('set', 'teamwork/credential', { teamId: 't', configId: 'c', ref: 'DOCS_TOKEN', value: 'secret-value' });
-    call('confirm', 'teamwork/confirmMcp', { teamId: 't', configId: 'c' });
     for (let i = 0; i < 8; i++) await tick();
     expect(sent.find(f => f.id === 'list').body).toEqual({ result: { ok: true, value: [{ id: 't-item' }] } });
-    for (const id of ['install', 'remove', 'set', 'confirm']) expect(sent.find(f => f.id === id).body).not.toMatchObject({ result: { ok: true } });
+    for (const id of ['install', 'remove']) expect(sent.find(f => f.id === id).body).not.toMatchObject({ result: { ok: true } });
     const old = bridge({ session: base });
     old.b.handle({ t: 'call', pairingId: 'p', id: 'list', method: 'teamwork/catalogue', body: { args: { request: { teamId: 't' } } } });
     for (let i = 0; i < 8; i++) await tick();

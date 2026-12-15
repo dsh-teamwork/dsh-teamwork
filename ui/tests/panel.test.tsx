@@ -9,7 +9,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -34,7 +34,7 @@ const host: Host = {
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue({ servers: [], connectors: false }); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('remote and lookalike origins do not request access settings', async () => {
   for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
@@ -543,7 +543,7 @@ test('My usage says so when the usage cannot be read, and why', async () => {
 test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, my usage, then each kind of resource', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', 'MCP 服务器'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', '连接器'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
@@ -941,13 +941,11 @@ test('offers the team’s version where this DSH has another version of a collea
   expect(api.replacePlugin).toHaveBeenCalledWith('theirs', '2.0.0');
 });
 
-test('skills and MCP servers share the plugin cards: the author withdraws their own, a local skill says it is shared, credentials open in a dialog', async () => {
+test('skills share the plugin cards: the author withdraws their own, a local skill says it is shared', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
   const item = { description: '', version: 3, author: '', users: 2, recommended: 0, withdrawn: false, mine: false };
   vi.mocked(api.catalog).mockResolvedValue([
     { ...item, kind: 'skill', id: 'mine', name: 'Review', skillName: 'review', mine: true, installed: { mode: 'latest' } },
-    { ...item, kind: 'mcp', id: 'docs', name: 'Docs', author: 'Alice', installed: { mode: 'latest' },
-      mcp: { registered: false, credentials: [{ ref: 'TOKEN', label: 'Token', help: '', configured: false, use: [] }] } },
   ]);
   vi.mocked(api.localSkills).mockResolvedValue([{ id: 'review-folder', name: 'review', description: '', shareable: true }]);
   vi.mocked(api.withdraw).mockResolvedValue({ message: 'Withdrawn from the team.' });
@@ -966,59 +964,45 @@ test('skills and MCP servers share the plugin cards: the author withdraws their 
   const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b => b.textContent === 'Withdraw')!;
   await act(async () => { confirm.click(); for (let i = 0; i < 5; i++) await Promise.resolve(); });
   expect(api.withdraw).toHaveBeenCalledWith('a', 'mine');
-  await navTo('MCP servers');
-  await act(async () => { await Promise.resolve(); });
-  expect(card('Docs').querySelector('.twui-team-card-meta')?.textContent).toContain('1 credential(s) missing');
-  expect(card('Docs').querySelector('input')).toBeNull();
-  // A missing credential makes entering it the card's one action.
-  expect(cardButtons(card('Docs'))).toEqual(['Credentials']);
-  await click('Credentials');
-  expect(document.querySelector('[role="dialog"] input[type="password"]')).not.toBeNull();
 });
 
-test('lists the MCP servers on this DSH, the team’s marked, and shares a remote one of its own through the preview without its secret', async () => {
+test('the Connectors page lists the team’s connectors, linked to the service’s page, then this DSH’s own servers, sharing none', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  const item = { description: '', version: 2, author: '', users: 1, recommended: 0, withdrawn: false, mine: true, kind: 'mcp' as const };
-  vi.mocked(api.catalog).mockResolvedValue([{ ...item, id: 'notes-id', name: 'Notes', serverName: 'notes', installed: { mode: 'latest' } }]);
-  vi.mocked(api.mcpTargets).mockResolvedValue([{ id: 'notes-id', name: 'Notes', version: 2, description: '', data: { serverName: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: {}, credentials: [], description: '' } }]);
-  vi.mocked(api.localMcp).mockResolvedValue([
-    { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', headers: { Authorization: 'Bearer sk-live-1' }, command: '', state: 'connected' },
-    { name: 'search', transport: 'streamable-http', url: 'https://search.example.com/mcp', headers: {}, command: '', state: 'failed' },
-    { name: 'files', transport: 'stdio', url: '', headers: {}, command: 'npx files-mcp', state: 'disabled' },
-    { name: 'team-docs', transport: 'streamable-http', url: 'https://docs.example.com/mcp', headers: {}, command: '', state: 'waiting-credentials', team: 'team-1' },
-  ]);
-  await mount(); await click('Choose'); await navTo('MCP servers');
+  vi.mocked(api.localMcp).mockResolvedValue({ connectors: true, servers: [
+    { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', command: '', state: 'connected' },
+    { name: 'files', transport: 'stdio', url: '', command: 'npx files-mcp', state: 'disabled' },
+    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
+    { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'me', state: 'closed' },
+    { name: 'sentry', transport: 'streamable-http', url: '', command: '', team: 'b', owner: 'team', state: 'connected' },
+  ] });
+  await mount(); await click('Choose'); await navTo('Connectors');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const connectors = document.querySelector('section[aria-labelledby="teamwork-team-connectors"]')!;
+  const row = (section: Element, name: string) => [...section.querySelectorAll('.twui-table-row')].find(r => r.textContent?.includes(name))!;
+  // Only this team's connectors, each saying whose it is.
+  expect(row(connectors, 'github').textContent).toContain('The team’s');
+  // A connector's icon is its mark, on the light plate; one with none keeps the kind's.
+  expect(row(connectors, 'github').querySelector('img.twui-plated')!.getAttribute('src')).toBe('data:image/svg+xml;base64,PHN2Zy8+');
+  expect(row(connectors, 'linear').querySelector('img')).toBeNull();
+  expect(row(connectors, 'linear').textContent).toContain('Yours');
+  expect(row(connectors, 'linear').textContent).toContain('Not connected');
+  expect(connectors.textContent).not.toContain('sentry');
+  expect(connectors.querySelector<HTMLAnchorElement>('a')!.href).toBe(`${state.server}/teams/a/connectors`);
   const local = document.querySelector('section[aria-labelledby="teamwork-local-mcp"]')!;
-  const row = (name: string) => [...local.querySelectorAll('.twui-table-row')].find(r => r.textContent?.includes(name))!;
-  expect(row('notes').textContent).toContain('Connected');
-  expect(row('notes').textContent).toContain('Shared · v2');
-  expect(row('search').textContent).toContain('Not shared');
-  expect(row('files').textContent).toContain('npx files-mcp');
-  expect(row('files').querySelector('button')).toBeNull();
-  // A server installed from a team is the team's already: it says so, and offers nothing to share.
-  expect(row('team-docs').textContent).toContain('From the team');
-  expect(row('team-docs').textContent).toContain('Needs credentials');
-  expect(row('team-docs').querySelector('button')).toBeNull();
-  // Sharing starts from a server on this DSH; there is no box to paste a configuration into.
-  expect(document.querySelector('textarea')).toBeNull();
-  // Updating the member's own server opens the share preview aimed at it, the secret already a credential.
-  await act(async () => [...row('notes').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Update in team')!.click());
-  await act(async () => { await Promise.resolve(); });
-  const dialog = document.querySelector('[role="dialog"]')!;
-  expect(dialog.textContent).toContain('Secrets taken out of the headers: 1');
-  expect(dialog.textContent).not.toContain('sk-live-1');
-  // It updates the member's own server, whose name it keeps, and asks for nothing but the confirmation.
-  expect(dialog.textContent).toContain('Update Notes to v3 in Alpha?');
-  expect(dialog.querySelectorAll('input, select, textarea')).toHaveLength(0);
-  vi.mocked(api.shareMcp).mockResolvedValue({ configId: 'notes-id', configVersion: 3, selected: true, synced: true });
-  vi.mocked(api.credential).mockResolvedValue(undefined);
-  await act(async () => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Update in team')!.click());
-  await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
-  expect(api.shareMcp).toHaveBeenCalledWith(expect.objectContaining({ teamId: 'a', name: 'Notes', configId: 'notes-id', baseVersion: 2,
-    data: expect.objectContaining({ serverName: 'notes', headers: { Authorization: 'Bearer ${credential:AUTHORIZATION}' } }) }));
-  expect(JSON.stringify(vi.mocked(api.shareMcp).mock.calls)).not.toContain('sk-live-1');
-  expect(api.credential).toHaveBeenCalledWith('a', 'notes-id', 'AUTHORIZATION', 'sk-live-1');
+  expect(row(local, 'notes').textContent).toContain('Connected');
+  expect(row(local, 'files').textContent).toContain('npx files-mcp');
+  expect(local.textContent).not.toContain('github');
+  // Nothing on the page shares a server or asks for a credential.
+  expect(document.querySelectorAll('section[aria-labelledby="teamwork-local-mcp"] button, input[type="password"]')).toHaveLength(0);
+});
+
+test('a server that runs no connectors says where they are, with no link', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  await mount(); await click('Choose'); await navTo('Connectors');
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  const connectors = document.querySelector('section[aria-labelledby="teamwork-team-connectors"]')!;
+  expect(connectors.textContent).toContain('This server runs no connectors');
+  expect(connectors.querySelector('a')).toBeNull();
 });
 
 test('a request waits for the device before it can be confirmed, and says so', async () => {

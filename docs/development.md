@@ -112,6 +112,43 @@ is registered there. DSH's default provider is unchanged: a member picks Teamwor
 and fetch** in DSH's settings. A refusal is worded for the model: a spent daily allowance (429), a
 lapsed sign-in (401), any other failure with its status.
 
+## Team connectors
+
+`src/team-connectors.ts` attaches the remote MCP servers a member connected on the Teamwork service (the
+closed edition's connectors, which the service runs and proxies); it is the only way a team's MCP server
+reaches DSH, since the team MCP templates are gone. After each sync, signing out included, the plugin writes
+its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and deletes it on
+sign-out), then reads `GET /api/connectors?team=…`, naming every team of the last sync: for each, every connector the
+member sees there with its id, name, title, owner, proxy address and the member's `state` (`connected` with its
+`connectedAt`, `connect`, `reconnect` or `held_out`) and its `icon`, an image data URL or none, never a
+credential. Only a `connected` one is attached; the panel's Connectors page lists them all, each with its icon
+on the light plate provider marks use. A 404 means the server runs no connectors (a self-hosted
+one); a 401 or 403 means none; a server that could not be asked keeps what was attached. Each connector is
+mounted in that team's preset scope only, through `attachMcp`, as a streamable-http server whose header is
+`Authorization: Bearer ${credential:TEAMWORK_TOKEN}`, expanded by DSH; an address on another origin than
+the signed-in server is ignored. A connector whose `connectedAt` moves is attached anew, because DSH gives
+up on a server refused from its first request.
+
+DSH runs every MCP tool without asking: it drops a tool's annotations, so a server's `readOnlyHint` never
+reaches its approval. `src/connector-approval.ts` asks instead: its `tools/pre-execute` hook matches a call's
+`mcp__{name}__{tool}` against the connected connectors of the agent's team preset and, after the rest of the
+policy allows it, asks the member before any tool the server does not mark `readOnlyHint: true`. It learns that
+with an MCP handshake of its own through the proxy (initialize, `tools/list` up to ten pages, the session
+ended), read once a connector and connection; a server it cannot read is asked about, and read again next
+time. A session whose approval policy is `never` (full access, Auto, whose reviewer already reviews every
+call) keeps its policy, since an ask there would only refuse the call.
+
+The panel's Connectors page lists the team's connectors, attached or not, each with whose it is and its state, and
+links to the service's Connectors page (`/teams/{teamId}/connectors`) where the server answered the list;
+then the servers in DSH's own MCP settings, read from its MCP manager without their headers. Nothing there
+shares a server or takes a credential: connecting is the service's page.
+
+Team preset scopes mount the host's own `@deepseek-ai/dsh-mcp-client`, and read the scope with the host's
+own `@deepseek-ai/dsh-scope`, both imported through the plugin's loader entry (`hostMcp` in
+`src/index.ts`) as the host imports a preset's rows. The copies the package manager installs beside the
+plugin for its peer ranges hold another scope symbol and connection cache: through them no team server
+ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
+
 ## Team knowledge
 
 `src/knowledge-sync.ts` (`KnowledgeSync`) keeps a read-only copy of what the member reads of

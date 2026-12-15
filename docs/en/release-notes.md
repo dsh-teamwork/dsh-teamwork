@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.34.0
+
+- **A team's MCP servers are connectors now.** On the Teamwork service, a team admin adds connectors for the team and each member connects them with their own account, or adds their own; the service runs them, so no credential for them is on your computer. The plugin attaches each one you connected to sessions on that team's presets, as `mcp__<name>__<tool>`, and the panel's **MCP servers** entry is now **Connectors**. It lists every connector you have in the team, connected or not, with its owner and your state in it; one you have yet to connect, whose sign-in expired, or that a team connector's name keeps out links straight to it on the service's page, and each puts a dot on **Connectors** until you act.
+- **What an agent changes through a connector waits for you.** DSH runs MCP tools without asking, so the plugin asks you before an agent uses any connector tool its server does not mark read-only, such as merging a pull request or deleting a file; reading goes ahead. Sessions under full access or Auto keep their own policy.
+- **Team MCP templates are gone.** The team MCP server cards, the credentials you entered for them in the panel, sharing a server from the panel, and the Teamwork CLI's `teamwork mcp` commands (with the MCP servers they installed into OpenCode) are removed. The servers in DSH's own MCP settings are unaffected and stay listed under **Local MCP servers**. Credentials you entered for a template stay in DSH's credential store under their `TEAMWORK_…_MCP_…` names until you delete them in DSH's settings.
+
 ## 0.33.0
 
 - Use `/teamwork` for an explicit team task. The previous command syntax is available under `/teamwork-cli`. Compatible Web and mobile clients show the selected team on sent messages.

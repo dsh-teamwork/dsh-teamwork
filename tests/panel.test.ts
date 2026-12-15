@@ -47,16 +47,12 @@ const ops: PanelOps = {
   sharePreset: async input => { calls.push(['share-preset', [input]]); return { configId: 'preset-config', configVersion: 1, selected: true, synced: true }; },
   discardPresetShare: async previewId => { calls.push(['discard-preset-share', [previewId]]); },
   localSkills: async () => [],
-  localMcp: async () => [],
+  localMcp: async () => ({ servers: [], connectors: false }),
   prepareSkillShare: async (teamId, localId) => { calls.push(['prepare-skill-share', [teamId, localId]]); return { previewId: 'skill-preview', teamId, skillName: localId, description: '', sha256: 'a'.repeat(64), size: 1, files: ['SKILL.md'], targetId: '', targets: [] }; },
   shareSkill: async input => { calls.push(['share-skill', [input]]); return { configId: 'skill-config', configVersion: 1, selected: false, synced: true }; },
   discardSkillShare: async previewId => { calls.push(['discard-skill-share', [previewId]]); },
-  mcpTargets: async teamId => { calls.push(['mcp-targets', [teamId]]); return []; },
-  shareMcp: async input => { calls.push(['share-mcp', [input]]); return { configId: 'mcp-config', configVersion: 1, selected: false, synced: true }; },
   catalog: async teamId => { calls.push(['catalog', [teamId]]); return []; },
   here: async (teamId, id, keep) => { calls.push(['here', [teamId, id, keep]]); },
-  setCredential: async () => {},
-  confirmMcp: async () => {},
 };
 let locale: 'en' | 'zh-CN' = 'en';
 const routes = new Map(panelRoutes(ops, { say, speak: (answer, requested) => speaking(requested ?? locale, answer) }).map((r) => [r.path, r]));
@@ -157,7 +153,7 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'confirm-mcp', 'credential', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-recovery-ack', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'mcp-targets', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'self-update', 'server', 'set-access', 'share-mcp', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-preset-share', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-recovery-ack', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-presets', 'local-skills', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-preset-share', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'self-update', 'server', 'set-access', 'share-plugin', 'share-preset', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
   });
 
@@ -287,17 +283,6 @@ describe('panel routes', () => {
     calls.length = 0;
     expect((await post('prepare-skill-share', { teamId: 'team', folder: '/etc' })).status).toBe(400);
     expect((await post('share-skill', { previewId: 'skill-preview', teamId: 'team', name: 'x', baseVersion: -1 })).status).toBe(400);
-    expect(calls).toEqual([]);
-  });
-
-  it('publishes an MCP template only in the template\'s shape, keeping no extra field', async () => {
-    const data = { serverName: 'tracker', transport: 'streamable-http', url: 'https://mcp.example.com/mcp', headers: { Authorization: 'Bearer ${credential:TOKEN}' }, credentials: [{ ref: 'TOKEN', label: 'API token' }], description: '' };
-    calls.length = 0;
-    await post('share-mcp', { teamId: 'team', name: 'Tracker', data: { ...data, command: 'rm' }, baseVersion: 0 });
-    expect(calls).toEqual([['share-mcp', [{ teamId: 'team', name: 'Tracker', data, baseVersion: 0 }]]]);
-    calls.length = 0;
-    for (const bad of [{ ...data, transport: 'stdio' }, { ...data, headers: { Authorization: 1 } }, { ...data, credentials: [{ ref: 'TOKEN' }] }, null])
-      expect((await post('share-mcp', { teamId: 'team', name: 'Tracker', data: bad, baseVersion: 0 })).status).toBe(400);
     expect(calls).toEqual([]);
   });
 
