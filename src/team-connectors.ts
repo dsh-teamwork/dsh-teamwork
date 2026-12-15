@@ -101,9 +101,9 @@ export class TeamConnectors {
   }
 
   /**
-   * The panel's MCP page: the servers in DSH's own MCP settings, the member's own, then every connector the service
-   * lists for a team, attached or not, with its team; and whether the server runs connectors, so the page links to
-   * where they are connected only where there is such a page.
+   * The panel's Connectors page: the servers in DSH's own MCP settings, the member's own, then every connector the
+   * service lists for a team with the member's state in it and, once connected, whether this DSH has it attached; and
+   * whether the server runs connectors, so the page links to where they are connected only where there is such a page.
    */
   local(): { servers: PanelLocalMcp[]; connectors: boolean } {
     const states = new Map((this.manager?.list() ?? []).map(view => [view.name, view.status]));
@@ -117,6 +117,7 @@ export class TeamConnectors {
     const team = Object.entries(this.teams).flatMap(([teamId, connectors]) => connectors.map((connector): PanelLocalMcp => {
       const scope = [...this.scopes].find(scope => scope.teamId === teamId && scope.registrations.has(connector.id));
       return { name: connector.name, transport: 'streamable-http', url: '', command: '', team: teamId, owner: connector.owner,
+        id: connector.id, title: connector.title, access: connector.state,
         state: scope ? stateOf(scope.status?.(connector.name)) : 'closed' };
     }));
     return { servers: [...own, ...team], connectors: this.served };
@@ -129,10 +130,10 @@ export class TeamConnectors {
   private reconcile() {
     if (!this.credentials || typeof this.written !== 'string') return;
     for (const scope of this.scopes) {
-      const wanted = new Map((this.teams[scope.teamId] ?? []).map(connector => [connector.id, connector]));
+      const wanted = new Map((this.teams[scope.teamId] ?? []).filter(connector => connector.state === 'connected').map(connector => [connector.id, connector]));
       for (const [id, entry] of scope.registrations) {
         const now = wanted.get(id);
-        if (now && now.connectedAt === entry.at && now.name === entry.name) continue;
+        if (now && (now.connectedAt ?? '') === entry.at && now.name === entry.name) continue;
         entry.dispose();
         scope.registrations.delete(id);
       }
@@ -140,7 +141,7 @@ export class TeamConnectors {
         if (scope.registrations.has(connector.id)) continue;
         try {
           const dispose = scope.register(connector.name, { transport: 'streamable-http', url: connector.url, headers: { Authorization: `Bearer \${credential:${TOKEN_CREDENTIAL}}` } });
-          scope.registrations.set(connector.id, { at: connector.connectedAt, name: connector.name, dispose });
+          scope.registrations.set(connector.id, { at: connector.connectedAt ?? '', name: connector.name, dispose });
         } catch (error) {
           this.warn(`Could not attach the team connector ${connector.name}: ${(error as Error).message}`);
         }

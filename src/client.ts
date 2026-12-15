@@ -52,9 +52,13 @@ export function deviceName(computer: string): string | undefined {
   return name || undefined;
 }
 /** `GET /api/teams`, as far as sync reads it: each team's id and icon. */
-const connectorSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), name: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/), owner: z.enum(['team', 'me']), url: z.string().url(), connectedAt: z.string() });
+const connectorSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), name: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/), title: z.string().max(200),
+  owner: z.enum(['team', 'me']), url: z.string().url(), state: z.enum(['connected', 'connect', 'reconnect', 'held_out']), connectedAt: z.string().optional() });
 const connectorsSchema = z.object({ teams: z.record(z.string(), z.array(connectorSchema)) });
-/** One connector a member connected in a team, as the server proxies it. */
+/**
+ * One connector a member sees in a team, as the server proxies it, with their state in it: only a `connected` one is
+ * attached, and its `connectedAt` says when.
+ */
 export type TeamConnector = z.infer<typeof connectorSchema>;
 const teamIconsSchema = z.array(z.object({ id: z.string(), icon: z.string().nullable().optional() }));
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
@@ -320,14 +324,16 @@ export class TeamworkClient {
     }catch{return undefined;}
   }
   /**
-   * The team connectors this member connected, by team (premium docs/tech/connectors.md): each with the address the
-   * server proxies it at, and when it was last connected. Null where the server runs no connectors (a self-hosted one
-   * answers 404), an empty record where the sign-in is refused, and undefined when the server could not be asked.
+   * Every connector this member sees in each team of the last sync, by team (premium docs/tech/connectors.md): each with
+   * the address the server proxies it at and the member's state in it. Null where the server runs no connectors (a
+   * self-hosted one answers 404), an empty record where the sign-in is refused, and undefined when the server could
+   * not be asked.
    */
   async connectors(signal?:AbortSignal):Promise<Record<string,TeamConnector[]>|null|undefined> {
     if(!this.token)return {};
+    const teams=new URLSearchParams((this.current()?.teams??[]).map(team=>['team',team.teamId]));
     try{
-      const response=await this.request(`${this.endpoint}/api/connectors`,{headers:{Authorization:`Bearer ${this.token}`},signal:signal??AbortSignal.timeout(10000),redirect:'error'});
+      const response=await this.request(`${this.endpoint}/api/connectors?${teams}`,{headers:{Authorization:`Bearer ${this.token}`},signal:signal??AbortSignal.timeout(10000),redirect:'error'});
       if(response.status===404)return null;
       if(response.status===401||response.status===403)return {};
       if(!response.ok)return undefined;

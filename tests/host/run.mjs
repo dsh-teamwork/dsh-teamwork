@@ -116,8 +116,9 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     // minimal MCP server that answers only the plugin's own token.
     if (req.method === 'POST' && req.url === '/__test/connectors') { let raw=''; for await (const chunk of req) raw+=chunk; teamServer.connectedAt=JSON.parse(raw).connectedAt; json(200,{}); return; }
     if (req.method === 'GET' && req.url === '/__test/connector-sessions') { json(200,{sessions:teamServer.connectorSessions??0}); return; }
-    if (req.method === 'GET' && req.url === '/api/connectors') {
-      json(200, { teams: teamServer.connectedAt ? { 'host-smoke': [{ id: 'c1', name: 'stub', owner: 'team', url: `${teamEndpoint}/api/mcp/teams/host-smoke/connectors/c1`, connectedAt: teamServer.connectedAt }] } : {} }); return;
+    if (req.method === 'GET' && req.url?.startsWith('/api/connectors?')) {
+      const connected = teamServer.connectedAt ? { state: 'connected', connectedAt: teamServer.connectedAt } : { state: 'connect' };
+      json(200, { teams: new URL(req.url, teamEndpoint).searchParams.getAll('team').includes('host-smoke') ? { 'host-smoke': [{ id: 'c1', name: 'stub', title: 'Stub', owner: 'team', url: `${teamEndpoint}/api/mcp/teams/host-smoke/connectors/c1`, ...connected }] } : {} }); return;
     }
     if (req.url === '/api/mcp/teams/host-smoke/connectors/c1') {
       if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }

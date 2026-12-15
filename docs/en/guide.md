@@ -51,7 +51,7 @@ phone pairing to that team. A person may belong to several teams.
 The panel is laid out as DSH's own windows are: a navigation column on the left
 with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
 and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
-**MCP servers**, and, at its foot, the last sync, your budget in the
+**Connectors**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The three settings tabs — **Account and server**, **Devices and remote access** and **Customize navigation** — are on a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
@@ -157,10 +157,10 @@ pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
 names no model, as DSH's own presets do: choosing one keeps the session's model. In any workspace, you can use models from any team enabled on this computer, even with no preset or with another team’s preset. Disabling a team removes its models from the list and prevents existing sessions from calling them. That choice does not change which team’s knowledge the session can access or which team it can publish for.
 
-## Presets, plugins, skills and MCP servers
+## Presets, plugins, skills and connectors
 
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
-and **MCP servers**, in that order. The first three open with a grid of cards of
+and **Connectors**, in that order. The first three open with a grid of cards of
 everything the team shares of that kind, yours included, recommended first,
 as compact cards, three or more to a row: a card carries its name and tags,
 two lines of description, and one line saying what this DSH has of it, who
@@ -215,14 +215,17 @@ own.
   recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
   folder here, lists its files under the confirmation, and uploads only once
   you confirm.
-- **MCP servers.** A team's MCP servers are **connectors**, which the
+- **Connectors.** A team's MCP servers are **connectors**, which the
   Teamwork service runs and connects with your own account; your credential
-  stays on the service and never reaches this computer. **Team connectors**
-  lists the ones you have in the chosen team, the team's (added by an admin)
-  and yours (added by you, seen by nobody else), each with its state; their
-  tools are in sessions on that team's presets, named `mcp__<name>__<tool>`,
-  and not in sessions on DSH's own presets. **Manage connectors** opens the
-  service's page, where you add and connect them. A self-hosted server runs no
+  stays on the service and never reaches this computer. **This team's
+  connectors** lists every one you have in the chosen team, the team's (added
+  by an admin) and yours (added by you, seen by nobody else), with its owner
+  and your state: ready, not connected, sign-in expired, or kept out by a
+  team connector of the same name. Each that waits on you has a button that
+  opens it on the service's page; the last two also put a dot on
+  **Connectors**. Their tools are in sessions on that team's presets, named
+  `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. **Manage
+  connectors** opens the service's page, where you add and connect them. A self-hosted server runs no
   connectors, and the page says so. **Local MCP servers** lists the servers in
   this DSH's own MCP settings, each saying whether it is connected; they are
   yours alone and are not shared with the team.

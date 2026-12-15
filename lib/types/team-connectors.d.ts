@@ -71,9 +71,9 @@ export declare class TeamConnectors {
      */
     refresh(token: string | undefined, endpoint: string, list: () => Promise<Record<string, TeamConnector[]> | null | undefined>): Promise<void>;
     /**
-     * The panel's MCP page: the servers in DSH's own MCP settings, the member's own, then every connector the service
-     * lists for a team, attached or not, with its team; and whether the server runs connectors, so the page links to
-     * where they are connected only where there is such a page.
+     * The panel's Connectors page: the servers in DSH's own MCP settings, the member's own, then every connector the
+     * service lists for a team with the member's state in it and, once connected, whether this DSH has it attached; and
+     * whether the server runs connectors, so the page links to where they are connected only where there is such a page.
      */
     local(): {
         servers: PanelLocalMcp[];

@@ -160,8 +160,15 @@ export interface PanelLocalMcp {
   /** A connector's team, and whether the team's admin added it or the member did. */
   team?: string;
   owner?: 'team' | 'me';
+  /**
+   * A connector's id and title on the service, and the member's state in it there: only a `connected` one is attached
+   * (`state` then says how this DSH's session reaches it); the others wait on the member on the service's page.
+   */
+  id?: string;
+  title?: string;
+  access?: 'connected' | 'connect' | 'reconnect' | 'held_out';
 }
-/** The panel's MCP page: the servers, and whether the signed-in server runs connectors (it has a page for them). */
+/** The panel's Connectors page: the servers, and whether the signed-in server runs connectors (it has a page for them). */
 export interface PanelMcpList { servers: PanelLocalMcp[]; connectors: boolean }
 
 export interface PanelLocalSkill {

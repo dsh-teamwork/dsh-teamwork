@@ -18,14 +18,24 @@ export declare function deviceName(computer: string): string | undefined;
 declare const connectorSchema: z.ZodObject<{
     id: z.ZodString;
     name: z.ZodString;
+    title: z.ZodString;
     owner: z.ZodEnum<{
         team: "team";
         me: "me";
     }>;
     url: z.ZodString;
-    connectedAt: z.ZodString;
+    state: z.ZodEnum<{
+        connected: "connected";
+        connect: "connect";
+        reconnect: "reconnect";
+        held_out: "held_out";
+    }>;
+    connectedAt: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
-/** One connector a member connected in a team, as the server proxies it. */
+/**
+ * One connector a member sees in a team, as the server proxies it, with their state in it: only a `connected` one is
+ * attached, and its `connectedAt` says when.
+ */
 export type TeamConnector = z.infer<typeof connectorSchema>;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
@@ -412,9 +422,10 @@ export declare class TeamworkClient {
      */
     webSearchOffered(signal?: AbortSignal): Promise<boolean | undefined>;
     /**
-     * The team connectors this member connected, by team (premium docs/tech/connectors.md): each with the address the
-     * server proxies it at, and when it was last connected. Null where the server runs no connectors (a self-hosted one
-     * answers 404), an empty record where the sign-in is refused, and undefined when the server could not be asked.
+     * Every connector this member sees in each team of the last sync, by team (premium docs/tech/connectors.md): each with
+     * the address the server proxies it at and the member's state in it. Null where the server runs no connectors (a
+     * self-hosted one answers 404), an empty record where the sign-in is refused, and undefined when the server could
+     * not be asked.
      */
     connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | null | undefined>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */

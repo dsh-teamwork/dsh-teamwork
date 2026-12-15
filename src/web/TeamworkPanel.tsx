@@ -24,8 +24,8 @@ import { AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSett
 import { SidebarSettings } from './SidebarSettings.js';
 
 /** The team catalogue's kinds, each its own page, in the web console's order. */
-type Tab = 'presets' | 'plugins' | 'skills' | 'mcp';
-const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, { id: 'plugins', icon: 'plugin' }, { id: 'skills', icon: 'skill' }, { id: 'mcp', icon: 'mcp' }];
+type Tab = 'presets' | 'plugins' | 'skills' | 'connectors';
+const TABS: { id: Tab; icon: IconName }[] = [{ id: 'presets', icon: 'preset' }, { id: 'plugins', icon: 'plugin' }, { id: 'skills', icon: 'skill' }, { id: 'connectors', icon: 'mcp' }];
 const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
 type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
@@ -357,6 +357,11 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
     dsh.uiWorkspace.startSession(workspace?.workspaceId, { agentPreset: `team:${team}:${assistantPreset.id}`, ...(prompt === undefined ? {} : { prompt, whenDraftExists: 'append' as const }) });
   } : undefined;
 
+  // A connector whose sign-in lapsed, or that a team connector's name holds out, keeps its tools from this team's
+  // sessions until the member acts on the service: the Connectors entry's dot, read from what the last sync brought.
+  const [mcp] = useRead(() => api.localMcp(), [team, state?.server, state?.sync.lastSuccess]);
+  const connectorsWait = !!mcp?.servers.some(item => item.team === team && waitingConnector(item));
+
   if (!state) {
     return (
       <Words.Provider value={t}>
@@ -404,7 +409,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const signals = navSignals(attention.get(team));
   const title: Record<Page, string> = {
     loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
-    presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), mcp: t('tabs.mcp'),
+    presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), connectors: t('tabs.connectors'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
@@ -433,7 +438,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} signal={signals.usage} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
           <hr className="twui-nav-divider" />
-          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} onClick={() => navigate(x.id)} />)}
+          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'connectors' && connectorsWait} onClick={() => navigate(x.id)} />)}
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
           onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
@@ -634,7 +639,7 @@ function Resources({ state, team, dsh, run, tab, query }: {
     {tab === 'presets' && <PresetsPage key={`presets:${team}`} state={state} team={team} teamName={teamName} dsh={dsh} query={query} run={run} />}
     {tab === 'plugins' && <PluginsPage key={`plugins:${team}`} team={team} teamName={teamName} server={state.server} plugins={state.plugins.filter(p => p.teamId === team)} query={query} run={run} />}
     {tab === 'skills' && <SkillsPage key={`skills:${team}`} state={state} team={team} teamName={teamName} query={query} run={run} />}
-    {tab === 'mcp' && <McpPage key={`mcp:${team}`} team={team} server={state.server} query={query} />}
+    {tab === 'connectors' && <ConnectorsPage key={`connectors:${team}`} team={team} server={state.server} query={query} />}
   </>;
 }
 
@@ -1660,35 +1665,50 @@ function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogIt
   );
 }
 
+/** Whether a connector keeps its tools from the member's sessions until they act on the service's page. */
+const waitingConnector = (item: PanelLocalMcp) => item.access === 'reconnect' || item.access === 'held_out';
+
 /**
- * The MCP servers page (src/team-connectors.ts): the team's connectors, which the Teamwork service runs with each
- * member's own account and which reach sessions on this team's presets, linked to the service's page for them where
- * the server runs connectors; then the servers in this DSH's own MCP settings.
+ * The Connectors page (src/team-connectors.ts): every connector the member sees in this team, which the Teamwork
+ * service runs with each member's own account and which reach sessions on this team's presets, each with the member's
+ * state and, where something is theirs to do, a link to that connector on the service's page; then the servers in this
+ * DSH's own MCP settings.
  */
-function McpPage({ team, server, query }: { team: string; server: string; query: string }) {
+function ConnectorsPage({ team, server, query }: { team: string; server: string; query: string }) {
   const t = useT();
   const [list, reload] = useRead(() => api.localMcp(), [team, server]);
   if (list === undefined) return <RowsSkeleton count={3} />;
-  const shown = (list?.servers ?? []).filter(item => found(query, item.name, item.url, item.command));
+  const shown = (list?.servers ?? []).filter(item => found(query, item.title ?? item.name, item.name, item.url, item.command));
   const connectors = shown.filter(item => item.team === team), own = shown.filter(item => !item.team);
+  const page = `${server}/teams/${encodeURIComponent(team)}/connectors`;
   const manage = list?.connectors
-    ? <a className="twui-btn" data-variant="ghost" data-size="sm" href={`${server}/teams/${encodeURIComponent(team)}/connectors`} target="_blank" rel="noopener noreferrer">{t('connectors.manage')}</a>
+    ? <a className="twui-btn" data-variant="ghost" data-size="sm" href={page} target="_blank" rel="noopener noreferrer">{t('connectors.manage')}</a>
     : undefined;
-  const row = (local: PanelLocalMcp) => <TableRow key={`${local.team ?? ''}/${local.name}`} icon="mcp" title={local.name}
-    detail={local.team ? <span>{t(local.owner === 'me' ? 'connectors.mine' : 'connectors.team')}</span>
-      : <span title={local.transport === 'stdio' ? local.command : local.url}>{local.transport === 'stdio' ? local.command : local.url}</span>}
-    status={<Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>} />;
+  const waiting = connectors.filter(waitingConnector).length;
+  const status = (item: PanelLocalMcp) => item.access === 'connected'
+    ? <Badge tone={mcpLocalTone[item.state]} dot>{t(item.state === 'connected' || item.state === 'closed' ? 'connectors.state.ready' : `mcpLocal.state.${item.state}`)}</Badge>
+    : <Badge tone={item.access === 'connect' ? 'neutral' : 'warning'} dot>{t(`connectors.state.${item.access ?? 'connect'}`)}</Badge>;
+  const action = (item: PanelLocalMcp) => item.access && item.access !== 'connected' && item.id
+    ? <a className="twui-btn" data-variant={item.access === 'connect' ? 'secondary' : 'primary'} data-size="sm" style={{ textDecoration: 'none' }} href={`${page}?connector=${encodeURIComponent(item.id)}`} target="_blank" rel="noopener noreferrer">
+      {t(item.access === 'held_out' ? 'connectors.rename' : item.access === 'reconnect' ? 'connectors.reconnect' : 'connectors.connect')}</a>
+    : undefined;
   return <>
     {list === null && <Notice tone="warning">{t('mcpLocal.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></Notice>}
+    {waiting > 0 && <Notice tone="warning">{t('connectors.waiting', { count: waiting })}</Notice>}
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-team-connectors">
       <SectionTitle id="teamwork-team-connectors" title={t('connectors.title')} action={manage}>{t(list?.connectors ? 'connectors.hint' : 'connectors.unserved')}</SectionTitle>
       {list?.connectors && (!connectors.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'connectors.empty')}</p>
-        : <LocalTable label={t('connectors.title')}>{connectors.map(row)}</LocalTable>)}
+        : <Table label={t('connectors.title')} columns={[t('local.column.name'), t('connectors.column.owner'), t('local.column.status')]}>
+          {connectors.map(item => <TableRow key={item.id ?? item.name} icon="mcp" title={item.title ?? item.name}
+            detail={<span>{t(item.owner === 'me' ? 'connectors.mine' : 'connectors.team')}</span>} status={status(item)} actions={action(item)} />)}
+        </Table>)}
     </section>
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
       <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
       {!own.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
-        : <LocalTable label={t('mcpLocal.title')}>{own.map(row)}</LocalTable>}
+        : <LocalTable label={t('mcpLocal.title')}>{own.map(local => <TableRow key={local.name} icon="mcp" title={local.name}
+          detail={<span title={local.transport === 'stdio' ? local.command : local.url}>{local.transport === 'stdio' ? local.command : local.url}</span>}
+          status={<Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>} />)}</LocalTable>}
     </section>
   </>;
 }

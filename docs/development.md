@@ -118,8 +118,10 @@ lapsed sign-in (401), any other failure with its status.
 closed edition's connectors, which the service runs and proxies); it is the only way a team's MCP server
 reaches DSH, since the team MCP templates are gone. After each sync, signing out included, the plugin writes
 its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and deletes it on
-sign-out), then reads `GET /api/connectors`: for each team, the connected connectors' id, name, owner, proxy
-address and `connectedAt`, never a credential. A 404 means the server runs no connectors (a self-hosted
+sign-out), then reads `GET /api/connectors?team=…`, naming every team of the last sync: for each, every connector the
+member sees there with its id, name, title, owner, proxy address and the member's `state` (`connected` with its
+`connectedAt`, `connect`, `reconnect` or `held_out`), never a credential. Only a `connected` one is attached;
+the panel's Connectors page lists them all. A 404 means the server runs no connectors (a self-hosted
 one); a 401 or 403 means none; a server that could not be asked keeps what was attached. Each connector is
 mounted in that team's preset scope only, through `attachMcp`, as a streamable-http server whose header is
 `Authorization: Bearer ${credential:TEAMWORK_TOKEN}`, expanded by DSH; an address on another origin than

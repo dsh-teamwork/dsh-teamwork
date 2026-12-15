@@ -87,7 +87,7 @@ ends confirm.
   session when it was this computer's.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
   (start sessions with team presets, what waits for you, the open session),
-  Artifacts, Knowledge, Presets, Plugins, Skills, MCP servers and My usage; DSH’s Teamwork settings page has three tabs: **Account and server**, **Devices and remote access** and **Customize navigation**.
+  Artifacts, Knowledge, Presets, Plugins, Skills, Connectors and My usage; DSH’s Teamwork settings page has three tabs: **Account and server**, **Devices and remote access** and **Customize navigation**.
 
 Publishing and recommendation happen inside the selected team. A publication
 becomes available to its members; it installs nothing on their computers, and

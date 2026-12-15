@@ -5,7 +5,7 @@ import type { Credentials, McpManager, PresetMcpRegister } from '../src/team-con
 
 const endpoint = 'https://teamwork.example.com';
 const connector = (id: string, name: string, connectedAt = '2026-12-14T00:00:00Z', url = `${endpoint}/api/mcp/teams/team-1/connectors/${id}`): TeamConnector =>
-  ({ id, name, owner: 'team', url, connectedAt });
+  ({ id, name, title: name, owner: 'team', url, state: 'connected', connectedAt });
 
 function fakes() {
   const store = new Map<string, string>();
@@ -107,6 +107,20 @@ describe('team connectors', () => {
     expect(a.attached.size).toBe(0);
   });
 
+  it('attach only what the member connected, and detach one whose sign-in lapsed', async () => {
+    const f = fakes();
+    const connectors = new TeamConnectors(() => {});
+    connectors.attach(f.credentials);
+    const a = f.scope();
+    connectors.attachPreset('team-1', a.register);
+    const waiting: TeamConnector = { ...connector('c2', 'linear'), state: 'connect', connectedAt: undefined };
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github'), waiting] }));
+    expect([...a.attached.keys()]).toEqual(['github']);
+    expect(connectors.local().servers.map(server => [server.name, server.access])).toEqual([['github', 'connected'], ['linear', 'connect']]);
+    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [{ ...connector('c1', 'github'), state: 'reconnect' }, waiting] }));
+    expect(a.attached.size).toBe(0);
+  });
+
   it('list the member\'s own servers without their headers, then every connector, and whether the server runs them', async () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
@@ -122,8 +136,8 @@ describe('team connectors', () => {
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')], 'team-2': [{ ...connector('c2', 'linear'), owner: 'me' }] }));
     expect(connectors.local()).toEqual({ connectors: true, servers: [
       { name: 'local-docs', transport: 'streamable-http', url: 'https://docs.example.com/mcp', command: '', state: 'connected' },
-      { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'team-1', owner: 'team', state: 'connecting' },
-      { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'team-2', owner: 'me', state: 'closed' },
+      { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'team-1', owner: 'team', id: 'c1', title: 'github', access: 'connected', state: 'connecting' },
+      { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'team-2', owner: 'me', id: 'c2', title: 'linear', access: 'connected', state: 'closed' },
     ] });
     // A server that could not be asked keeps what it said; one with no connectors (a 404) says so.
     await connectors.refresh('tok-1', endpoint, async () => undefined);
