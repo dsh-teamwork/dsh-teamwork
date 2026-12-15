@@ -1,4 +1,5 @@
-/** Dedicated team directories live below the cache directory at workspaces/teams/<ownership key>.
+/** New dedicated team directories live below the cache at workspaces/<creation name - ID prefix>.
+ * Directory ownership is bound separately to the authenticated principal; a displayed name is not a grant.
  * Legacy *.workspaces.seen.json discovery markers are not read, migrated, or used to grant access. */
 import { randomBytes } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
@@ -21,10 +22,11 @@ export function sameWorkspace(a: string, b: string) {
   try { return relative(workspaceLocation(a), workspaceLocation(b)) === ''; } catch { return false; }
 }
 /** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
-export function ownedWorkspacePath(cache: string, key: string): string | undefined {
+export function ownedWorkspacePath(cache: string, key: string, layout: 'legacy' | 'flat' = 'legacy'): string | undefined {
+  if (!key || key === '.' || key === '..' || /[/\\:\0]/.test(key)) return undefined;
   try {
     let path = workspaceLocation(dirname(cache));
-    for (const part of ['workspaces', 'teams', key]) {
+    for (const part of layout === 'flat' ? ['workspaces', key] : ['workspaces', 'teams', key]) {
       path = resolve(path, part);
       try { const stat = lstatSync(path); if (!stat.isDirectory() || stat.isSymbolicLink()) return undefined; }
       catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return undefined; }
@@ -62,13 +64,13 @@ export class TeamWorkspaces {
     ));
   }
 
-  /** Every listed team's default among `directories`: its saved choice, else `fallback`. */
-  async defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined): Promise<Record<string, string>> {
+  /** Every listed team's default among `directories`: its saved choice, registered dedicated folder, then the shared fallback. */
+  async defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>> {
     const saved = await this.load();
     const result: Record<string, string> = {};
     for (const id of teamIds) {
-      const choice = saved[id];
-      const path = (choice === undefined ? undefined : directories.find(directory => sameWorkspace(directory, choice))) ?? fallback;
+      const registered = (choice?: string) => choice === undefined ? undefined : directories.find(directory => sameWorkspace(directory, choice));
+      const path = registered(saved[id]) ?? registered(dedicated?.(id)) ?? fallback;
       if (path !== undefined) result[id] = path;
     }
     return result;
@@ -102,7 +104,7 @@ export class TeamWorkspaces {
 
 export interface TeamWorkspaceTeam { teamId: string; teamName: string }
 export interface TeamWorkspaceCreator {
-  list(): { id: string; path: string }[];
+  list(): { id: string; path: string; title?: string; setTitle?(title: string): Promise<unknown> }[];
   create(path: string, title?: string): Promise<{ id: string; path: string }>;
   insertBefore(id: string, beforeId?: string): Promise<unknown>;
 }
@@ -111,21 +113,33 @@ export interface TeamWorkspaceCreator {
 export class TeamWorkspaceProvisioner {
   private operations: Promise<unknown> = Promise.resolve();
   constructor(private readonly choices: TeamWorkspaces, private readonly pathFor: (id: string) => string | undefined,
-    private readonly warn: (team: TeamWorkspaceTeam, error: unknown) => void) {}
+    private readonly warn: (team: TeamWorkspaceTeam, error: unknown) => void,
+    private readonly prepare?: (id:string, registry: TeamWorkspaceCreator) => {path?:string;title:string|null;remember:(title:string|null)=>void}|undefined) {}
 
   provision(teams: readonly TeamWorkspaceTeam[], registry: TeamWorkspaceCreator | undefined): Promise<void> {
     const run = async () => {
       if (!registry) return;
       for (const team of teams) {
         try {
-          const path = this.pathFor(team.teamId);
+          const binding = this.prepare?.(team.teamId, registry);
+          const path = this.prepare ? binding?.path : this.pathFor(team.teamId);
           if (!path) continue;
           const existing = registry.list().find(w => sameWorkspace(w.path, path));
+          const name = team.teamName.trim() || team.teamId;
+          const taken = new Set(registry.list().filter(w=>w.id !== existing?.id).map(w=>w.title));
+          let title = name;
+          if (taken.has(title)) { title = `${name} - ${team.teamId.slice(0,8)}`; for (let i=2;taken.has(title);i++) title = `${name} - ${team.teamId} (${i})`; }
           if (!existing) {
-            await mkdir(path, { recursive: true, mode: 0o700 });
+            if (!this.prepare) await mkdir(path, { recursive: true, mode: 0o700 });
             if (this.pathFor(team.teamId) !== path) continue;
-            const workspace = await registry.create(path, team.teamName || team.teamId);
+            const workspace = await registry.create(path, title);
+            if (binding && binding.title !== title) binding.remember(title);
             await registry.insertBefore(workspace.id);
+          } else if (binding && binding.title !== null) {
+            if (existing.title !== binding.title) binding.remember(null);
+            else if (existing.title !== title && existing.setTitle && !registry.list().some(w=>w.id !== existing.id && w.title === title)) {
+              await existing.setTitle(title); binding.remember(title);
+            }
           }
           await this.choices.setIfUnset(team.teamId, path);
         } catch (error) { this.warn(team, error); }

@@ -22,7 +22,7 @@ DSH Teamwork 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harn
 
 ![成员在桌面、终端、手机和网页上的 DSH 都接到 Teamwork，再接到各家模型](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.zh-CN.gif)
 
-插件面板和网页控制台都支持英文和简体中文；面板跟随 DSH 的语言。终端 `/teamwork` 命令的输出统一为英文；模型的回复跟随对话语言。截图和动图均来自本地演示团队。
+插件面板和网页控制台都支持英文和简体中文；面板跟随 DSH 的语言。在 DSH 输入 `/teamwork` 可为本次技能任务选择团队。原有命令改用 `/teamwork-cli`，输出统一为英文；模型的回复跟随对话语言。截图和动图均来自本地演示团队。
 
 ## 一个人用
 
@@ -84,9 +84,9 @@ dsh web
 
 | 要求 | 支持范围 |
 | --- | --- |
-| 声明的 DSH 兼容范围 | `>=0.2.2-rc.3 <0.3.0-0` |
-| CI 宿主版本 | `0.2.2-rc.3` 和 DSH 的 `next` 版本；`alpha` 系列也会跑（另有每周定时），用于提前预警 |
-| Node.js | 以 DSH 宿主要求为准；当前 RC 系列要求 Node.js 24.9+。桌面版提供自己的运行时。 |
+| 声明的 DSH 兼容范围 | `>=0.2.2-rc.3 <0.3.0-0 \|\| 0.3.0-alpha.1 \|\| >=0.3.0-rc.1 <0.4.0-0` |
+| CI 宿主版本 | 主测试为 `0.3.0-rc.1`，另跑 DSH 的 `latest` 与 `alpha`；`alpha` 还有每周定时，用于提前预警 |
+| Node.js | 以 DSH 宿主要求为准；DSH 0.3 要求 Node.js 24.22.3+（或 26.13.1+）。桌面版提供自己的运行时。 |
 
 CI 使用 Linux 和 pnpm 9.15.9。其他宿主、包管理器组合仍遵循各自的构建脚本及安装策略，详见[安装与更新排查](docs/zh-CN/guide.md#安装与更新)。
 

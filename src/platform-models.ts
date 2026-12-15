@@ -19,6 +19,7 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
   let previous: Snapshot | undefined;
   let profiles = new Map<string, ResolvedPiAiProviderProfile>();
   const api = openAICompletionsApi();
+  type PiProvider = NonNullable<ResolvedPiAiProviderProfile['piProvider']>;
   class TeamworkAdapter extends PiAiAdapter {
     override async listModels(provider: string) {
       const models = await super.listModels(provider);
@@ -62,33 +63,41 @@ export function platformAdapter(client: TeamworkClient, ctx?: Context): PiAiAdap
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
           }];
         });
-        return [provider, {
+        const auth: PiProvider['auth'] = {
+          apiKey: { name: 'Platform session', resolve: async ({ credential }: { credential?: { key?: string } }) => ({ auth: { apiKey: credential?.key }, source: 'Platform session' }) },
+        };
+        const stream: PiProvider['stream'] = (model, context, options) => api.stream(model, context, options);
+        const streamSimple: PiProvider['streamSimple'] = (model, context, options) => api.streamSimple(model, context, {
+          ...options,
+          onPayload: async (params, currentModel) => {
+            // streamSimple otherwise replaces an omitted cap with model.maxTokens before building the body.
+            if (options?.maxTokens === undefined) {
+              const payload = params as { max_tokens?: number; max_completion_tokens?: number };
+              delete payload.max_tokens;
+              delete payload.max_completion_tokens;
+            }
+            return options?.onPayload ? options.onPayload(params, currentModel) : params;
+          },
+        });
+        const resolved = {
           provider, displayName: teamGroupName(team.teamName), api: 'openai-completions', baseURL: baseUrl,
           // DSH's own default. The wait covers an upstream's first token, which a long context can take past two minutes;
           // the gateway waits longer for a response (server/internal/team/network.go), so this one decides.
           streamIdleTimeoutMs: 300000, maxRequestImageBytes: 1048576, maxRequestImages: 1,
-          imageOffloadCountQuantum: 1, requestImagePixelBudget: 1048576, requestImageMaxBytes: 1048576,
+          imageOffloadCountQuantum: 1, requestImageBudgetCount: 1, requestImagePixelBudget: 1048576,
+          // 0.2 read the hard cap under the old name; 0.3's resolved profile calls it maxImageBytes.
+          requestImageMaxBytes: 1048576, maxImageBytes: 1048576,
           retryPolicy: resolveRetryPolicy({ mode: 'normal', maxRetries: 0 }, provider), modelErrors: new Map(),
           // The synced maxTokens sizes the model; it is not a per-request default. An omitted cap stays omitted.
           configuredMaxTokens: new Map(),
           piProvider: { id: provider, name: teamGroupName(team.teamName), baseUrl,
-            auth: { apiKey: { name: 'Platform session', resolve: async ({ credential }) => ({ auth: { apiKey: credential?.key }, source: 'Platform session' }) } },
+            auth,
             getModels: () => models,
-            stream: (model, context, options) => api.stream(model, context, options),
-            streamSimple: (model, context, options) => api.streamSimple(model, context, {
-              ...options,
-              onPayload: async (params, currentModel) => {
-                // streamSimple otherwise replaces an omitted cap with model.maxTokens before building the body.
-                if (options?.maxTokens === undefined) {
-                  const payload = params as { max_tokens?: number; max_completion_tokens?: number };
-                  delete payload.max_tokens;
-                  delete payload.max_completion_tokens;
-                }
-                return options?.onPayload ? options.onPayload(params, currentModel) : params;
-              },
-            }),
+            stream,
+            streamSimple,
           },
-        } satisfies ResolvedPiAiProviderProfile] as const;
+        } as unknown as ResolvedPiAiProviderProfile;
+        return [provider, resolved] as const;
       }));
       return profiles;
     },

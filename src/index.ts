@@ -51,6 +51,8 @@ import { WorkspaceBridge } from './workspace-bridge.js';
 import type { RemoteWorkspacePolicy } from './remote-workspaces.js';
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import { PhoneSessionError, phonePresets } from './phone-session.js';
+import { phoneCommands } from './phone-commands.js';
+import { installSkillService } from './skill-service.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
@@ -59,6 +61,7 @@ import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
 import type { PanelPhone } from './panel.js';
+import { selfUpdater } from './self-update.js';
 import { panelLocale, say, speaking } from './messages.js';
 import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
@@ -103,9 +106,9 @@ async function hostMcp(ctx: Context): Promise<McpHost> {
 
 function hostComposition(ctx: Context): unknown[] {
   const id = ctx.agentPresets.config.default;
-  const preset = profilePreset(ctx, id);
+  const preset = id ? profilePreset(ctx, id) : undefined;
   if (preset) return preset.plugins;
-  ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id);
+  ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id ?? '(none)');
   return [];
 }
 
@@ -121,12 +124,12 @@ function installedFromTeamwork(source: string | undefined, cachePath: string): b
 }
 
 /**
- * What `/teamwork` does: the team's content, with the Teamwork CLI's words and flags (src/team-commands.ts), and the
+ * What `/teamwork-cli` does: the team's content, with the Teamwork CLI's words and flags (src/team-commands.ts), and the
  * team's presets, models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
  * and `teamwork dsh`'s in a shell.
  */
 const SLASH_HINT = 'members | knowledge … | artifact … | loop … | list | info [id] | new <id> | use <id> | install <id> confirm | plugins | tools | session | help';
-const SLASH_USAGE = `Usage: /teamwork <command>, as the Teamwork CLI reads it
+const SLASH_USAGE = `Usage: /teamwork-cli <command>, as the Teamwork CLI reads it
 
 ${TEAM_USAGE}
 
@@ -281,7 +284,8 @@ export async function apply(ctx: Context, config: Config) {
       .sort((a, b) => a.title.localeCompare(b.title));
   };
   const localPresetDraft = (id: string) => {
-    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    const defaultId = ctx.agentPresets.config.default;
+    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
     if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
     return nativePresetDraft(local, host);
   };
@@ -314,7 +318,7 @@ export async function apply(ctx: Context, config: Config) {
       const state: PluginState = !manager ? 'unknown' : pluginState(version,bundle,entries,restartRequired.has(`${item.data.package}@${version}`));
       return {id:item.id,name:item.name,package:item.data.package,version,description:item.data.description,localVersion:bundle?.version,state,
         ...(item.data.icon || bundle?.meta?.icon ? {icon:item.data.icon || bundle?.meta?.icon} : {}),
-        text:`${item.name} @${version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork install ${item.id}@${version}` : ''}`};
+        text:`${item.name} @${version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork-cli install ${item.id}@${version}` : ''}`};
     });
   };
   // A stamp that fails to save is retaken on the session's next request; the session itself is unaffected.
@@ -343,7 +347,7 @@ export async function apply(ctx: Context, config: Config) {
       `Session model: ${agent.model.current()?.provider ?? "none"}/${agent.model.current()?.model ?? "none"}`,
       `Description: ${preset.description || 'not set'}`, `Instructions: ${preset.instructions || 'not set'}`, `Deliverable: ${preset.outputDescription || 'not set'}`,
       'Prompt: your local prompt, followed by the team text below', preset.systemPrompt || '(no team text)',
-      ...tools.map(t=>{ const declared=(team?.configs ?? []).filter(c=>c.kind==='plugin' && c.data.providesTools?.includes(t.name)); return `${t.required?'Required':'Optional'} tool ${t.name}: ${labels[t.state]}${declared.length ? '; declared by team plugin '+declared.map(c=>`${c.name} (/teamwork install ${c.id})`).join(', ') : ''}`; }),
+      ...tools.map(t=>{ const declared=(team?.configs ?? []).filter(c=>c.kind==='plugin' && c.data.providesTools?.includes(t.name)); return `${t.required?'Required':'Optional'} tool ${t.name}: ${labels[t.state]}${declared.length ? '; declared by team plugin '+declared.map(c=>`${c.name} (/teamwork-cli install ${c.id})`).join(', ') : ''}`; }),
       'Install or enable a missing tool in the local plugin manager; a preset never installs a plugin or grants a permission.',
     ].filter(Boolean).join('\n');
   };
@@ -374,7 +378,8 @@ export async function apply(ctx: Context, config: Config) {
     return next();
   });
   ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, id => {
-    const host = profilePreset(ctx, ctx.agentPresets.config.default), local = profilePreset(ctx, id);
+    const defaultId = ctx.agentPresets.config.default;
+    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
     if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
     return nativePresetDraft(local, host);
   }, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
@@ -412,7 +417,7 @@ export async function apply(ctx: Context, config: Config) {
   const readiness = async (agent:Agent, fresh=false) => {
     assertSessionAccess(agent);
     const selection=agent.model.current();
-    if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork use <id>.');
+    if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork-cli use <id>.');
     if(!isTeamProvider(selection.provider) && !await localCallable(selection)) throw new PhoneSessionError('model_unavailable', 'The session’s model is not available on this computer (it has no key here). Choose another model.');
     if(isTeamProvider(selection.provider)) {
       if(!client.authenticated()) throw new PhoneSessionError('not_authenticated', 'Not signed in to the team model, or the sign-in expired. Sign in again in the Teamwork panel.');
@@ -425,9 +430,9 @@ export async function apply(ctx: Context, config: Config) {
     const preset=activePreset(agent);
     if(preset) {
       const saved=stamps.get(String(agent.id));
-      if(saved && !sameRevision(saved,preset)) throw new PhoneSessionError('preset_changed', 'The resumed session’s preset version differs. Run /teamwork new <presetId>.');
+      if(saved && !sameRevision(saved,preset)) throw new PhoneSessionError('preset_changed', 'The resumed session’s preset version differs. Run /teamwork-cli new <presetId>.');
       const missing=requirements(agent,preset).filter(t=>t.required && ['missing','unknown'].includes(t.state));
-      if(missing.length) throw new PhoneSessionError('missing_tools', `Required tools are missing: ${missing.map(t=>t.name).join(', ')}; run /teamwork info for install guidance.`);
+      if(missing.length) throw new PhoneSessionError('missing_tools', `Required tools are missing: ${missing.map(t=>t.name).join(', ')}; run /teamwork-cli info for install guidance.`);
     }
   };
   const actions=new TaskActions(agent=>readiness(agent,true),agent=>{
@@ -447,7 +452,8 @@ export async function apply(ctx: Context, config: Config) {
   // The owner's native Web switch (src/web-relay.ts), and what keeps it from working while on.
   const nativeWeb = NativeWebSwitch.beside(config.cachePath);
   const webTunnels = new WebTunnels();
-  const workspacePermitsNativeWeb = () => nativeWebAvailable(true, remoteWorkspaceAccess() !== undefined);
+  // The platform grants the owner interface to the host's own account, not its teammates.
+  const workspacePermitsNativeWeb = () => localAccess.isPersonalTeamOwner(client.rawCurrent()) || nativeWebAvailable(true, remoteWorkspaceAccess() !== undefined);
   const nativeWebBlocked = async (): Promise<'workspace' | 'pin' | 'web' | undefined> =>
     await pins.enabled() ? 'pin' : !launchUrl ? 'web' : !workspacePermitsNativeWeb() ? 'workspace' : undefined;
   /**
@@ -468,8 +474,8 @@ export async function apply(ctx: Context, config: Config) {
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
   const teamWorkspaces = new TeamWorkspaces(teamWorkspacesPath(config.cachePath));
   const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(teamWorkspaces, id => localAccess.workspacePath(client.rawCurrent(), id), (team, error) => {
-    ctx.logger.warn('Could not create a workspace for new team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
-  });
+    ctx.logger.warn('Could not synchronize workspace for team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
+  }, (id, registry) => localAccess.prepareWorkspace(client.rawCurrent(), id, registry.list()));
   /**
    * Where a team that has not chosen lands: DSH's own first-use workspace, which DSH recognises by this title
    * (`DEFAULT_WORKSPACE_DIRECTORY`, @deepseek-ai/dsh-api-workspace-controller), else DSH's first workspace, else the
@@ -479,7 +485,17 @@ export async function apply(ctx: Context, config: Config) {
     const list = workspaces?.list() ?? [];
     return (list.find(workspace => workspace.title === 'default-workspace') ?? list[0])?.path ?? directories()[0];
   };
-  const teamDirectories = () => teamWorkspaces.defaults((client.current()?.teams ?? []).map(team => team.teamId), directories(), fallbackDirectory());
+  const resolveTeamDirectories = (ids: string[]) => {
+    const snapshot = client.rawCurrent();
+    return teamWorkspaces.defaults(ids, directories(), fallbackDirectory(), id =>
+      snapshot?.teams.some(team => team.teamId === id) ? localAccess.workspacePath(snapshot, id) : undefined);
+  };
+  const teamDirectories = () => resolveTeamDirectories((client.current()?.teams ?? []).map(team => team.teamId));
+  const readAccountAccess = async () => {
+    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+    const defaults = await resolveTeamDirectories(access.teams.map(team=>team.id));
+    return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
+  };
   const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {
     try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? []); }
     catch { return { allowed: new Set<string>(), workspaces: [] }; }
@@ -497,6 +513,29 @@ export async function apply(ctx: Context, config: Config) {
     }
     return { directories: [...paths], teamDirectories: preferred };
   };
+  let skillService: ReturnType<typeof installSkillService> | undefined;
+  ctx.inject(['tools'], child => {
+    if (typeof child.tools.include !== 'function') return;
+    const service = installSkillService(child, {
+      client, directory: config.cachePath + '.skill', lookup: id => sessionAgent(id),
+      async ready(agent) { await adoptTeamModel(agent); await readiness(agent, true); },
+      scope(agent) {
+        assertSessionAccess(agent);
+        const accountId = client.knowledgeOwner(), model = agent.model.current();
+        if (!client.authenticated() || !accountId) throw new PhoneSessionError('not_authenticated');
+        if (!model) throw new PhoneSessionError('model_unavailable');
+        const subagents = child.get('subagents' as never) as {rootOf(agent:Agent):Agent} | undefined;
+        if (agent.session.header.delegationDepth || (subagents ? subagents.rootOf(agent) !== agent : agent.session.header.parentSession)) throw new PhoneSessionError('not_found');
+        const preset = ctx.agentPresets.presetForSession(agent.session);
+        const fixedTeam = activePreset(agent)?.teamId;
+        if (String(preset).startsWith('team:') && !fixedTeam) throw new PhoneSessionError('preset_unavailable');
+        return {accountId, epoch:client.sessionRevision(), sessionId:String(agent.id), preset:String(preset), fixedTeam,
+          provider:model.provider, model:model.model,
+          teams:(client.current()?.teams ?? []).map(t => ({id:t.teamId,name:t.teamName,icon:teamIconAddress(t.teamIcon,client.endpoint)}))};
+      },
+    });
+    child.effect(() => { skillService = service; return () => { if (skillService === service) skillService = undefined; }; });
+  });
   const bridge = new WorkspaceBridge({
     teamVerificationPending: () => client.teamVerificationPending(),
     awaitTeamVerification: signal => client.awaitTeamVerification(signal),
@@ -519,6 +558,11 @@ export async function apply(ctx: Context, config: Config) {
     send: (frame) => security.send(frame),
     log: (message, error) => ctx.logger.warn('%s: %s', message, (error as Error | undefined)?.message ?? ''),
     session: {
+      commands: phoneCommands(() => ctx.get('commands'), id => sessionAgent(id)),
+      async skillRequest(method, request, admitted, pairingId, signal) {
+        if (!skillService) throw new PhoneSessionError('unavailable');
+        return skillService.request(method,request,admitted,pairingId,signal);
+      },
       async configuration(sessionId) {
         const agent = sessionAgent(sessionId);
         if (sessionId && !agent) throw new PhoneSessionError('busy');
@@ -534,6 +578,7 @@ export async function apply(ctx: Context, config: Config) {
         const imageModels = images.filter(model => allowedModel(model.provider, model.model));
         const selected = agent?.model.current();
         return { presets: phonePresets(state, [...roster.presets]), ...directories, imageModels,
+          ...(skillService ? {teamworkSkillV1:true} : {}), ...(ctx.get('commands')?.list ? {nativeCommandsV1:true} : {}),
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
           permissions: presets ? phonePermissions(presets, agent?.session) : null,
           // A session's files can be browsed, read only (src/phone-files.ts).
@@ -636,11 +681,16 @@ export async function apply(ctx: Context, config: Config) {
     child.effect(() => () => { connectors.attach(undefined); });
   });
   ctx.inject(['web'], child => search.attach(child));
+  // The legacy tools must recheck the boundary inside their handlers, even if a policy skips middleware.
+  const ordinaryPreset = (agent:Agent) => {
+    if (skillService?.restricted(agent)) throw new PhoneSessionError('unavailable');
+    return activePreset(agent);
+  };
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
-  ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: activePreset }));
+  ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: ordinaryPreset }));
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
-  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: activePreset }));
-  ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: activePreset }));
+  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: ordinaryPreset }));
+  ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: ordinaryPreset }));
   /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
   const modelProblem = (selection: { provider: string; model: string }) => {
     const model = isTeamProvider(selection.provider) ? teamModel(client.current(), teamIdOf(selection.provider), selection.model) : undefined;
@@ -805,7 +855,7 @@ export async function apply(ctx: Context, config: Config) {
     return undefined;
   });
   ctx.effect(() => async () => { await configSync.stop(); await overlay.apply(); });
-  /** `/teamwork use` and the panel's "use": a team model, or a preset before the session's first turn. */
+  /** `/teamwork-cli use` and the panel's "use": a team model, or a preset before the session's first turn. */
   const useConfig = async (agent: Agent, id: string) => {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
@@ -900,6 +950,7 @@ export async function apply(ctx: Context, config: Config) {
     panelPresetPreviews.clear();
   });
   const panel: PanelOps = {
+    selfUpdate: selfUpdater(() => ctx.get('pluginManager')),
     summary: teamId => client.summary(teamId),
     teamUsage: (teamId, days) => client.teamUsage(teamId, days),
     async catalog(teamId) {
@@ -1144,16 +1195,17 @@ export async function apply(ctx: Context, config: Config) {
           ? [{ id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, skill: c.data.name, description: c.data.description, version: c.version, ...(c.data.icon ? { icon: c.data.icon } : {}) }] : [])),
       };
     },
-    async readAccess() { return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []); },
+    readAccess: readAccountAccess,
     async setAccess(change) {
-      const raw=client.rawCurrent(); await localAccess.set(raw,workspaces?.list() ?? [],change);
+      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change);
+      if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
       reconcileAccess();
       if ('enabled' in change) relay.updateTeams();
       if ('mode' in change && await nativeWeb.on()) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
       if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
-      return localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+      return readAccountAccess();
     },
     async setWorkspace(teamId, path) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('workspace.unknownTeam'));
@@ -1398,7 +1450,7 @@ export async function apply(ctx: Context, config: Config) {
   const slashCalls = (agent: Agent): TeamCalls => {
     const ids = async () => { const p = activePreset(agent); if (!p) throw new CommandError(say('access.presetUnavailable')); return [p.teamId]; };
     return {
-      name: '/teamwork', server: client.endpoint, cwd: agent.session.header.cwd ?? process.cwd(), teamIds: ids,
+      name: '/teamwork-cli', server: client.endpoint, cwd: agent.session.header.cwd ?? process.cwd(), teamIds: ids,
       defaultTeam: async () => (await ids())[0],
       call: async (method, path, body) => {
         const [route, query = ''] = path.split(/\?(.*)/s, 2) as [string, string?];
@@ -1420,7 +1472,16 @@ export async function apply(ctx: Context, config: Config) {
       return () => { commandRegistry = undefined; };
     });
     child.effect(() => child.commands.register({
-      name: 'teamwork', description: 'Team knowledge, artifacts and loops, and the team\'s presets, models and plugins',
+      name: 'teamwork', description: 'Use the Teamwork skill for one task in your team space',
+      input: {hint:'<task>'}, recordInput:false,
+      handler: async ({agent,rawInput,signal}) => {
+        if (!skillService) return {kind:'error',text:'Teamwork skill unavailable. Use /teamwork-cli help for commands.'};
+        try { return {kind:'success',text:await skillService.native(agent,rawInput,signal)}; }
+        catch (error) { return {kind:'error',text:error instanceof PhoneSessionError ? error.code : 'Teamwork request unavailable.'}; }
+      },
+    }));
+    child.effect(() => child.commands.register({
+      name: 'teamwork-cli', description: 'Team knowledge, artifacts and loops, and the team\'s presets, models and plugins',
       input: { hint: SLASH_HINT },
       handler: async ({ agent, rawInput }) => {
         const [action, requestedId, confirmation] = rawInput.trim().split(/\s+/);
@@ -1429,7 +1490,7 @@ export async function apply(ctx: Context, config: Config) {
           if (!action || action === 'help') return { kind: 'success', text: SLASH_USAGE };
           if ((TEAM_COMMANDS as readonly string[]).includes(action)) {
             const { words, flags } = parse(splitWords(rawInput));
-            if (flags.json) throw new Error('/teamwork prints text; --json is the Teamwork CLI\'s.');
+            if (flags.json) throw new Error('/teamwork-cli prints text; --json is the Teamwork CLI\'s.');
             if (!client.authenticated()) throw new Error(say('slash.signIn'));
             const ran = await runTeamCommand(slashCalls(agent), words, flags);
             return { kind: 'success', text: ran.lines.join('\n') };
@@ -1440,10 +1501,10 @@ export async function apply(ctx: Context, config: Config) {
             const task=taskState.stateOf(agent.session),preset=activePreset(agent),selection=agent.model.current();
             return {kind:'success',text:[`Session: ${agent.id}`,`Status: ${agent.status==='running'?'running':'idle'} · last task: ${outcomeText(task.outcome)}`,`Task: ${task.task || (task.outcome === 'not-started' ? 'no task started yet' : 'non-text task (see the session history)')}`,`Pending input: ${agent.inbox.nextTurn.length} follow-up / ${agent.inbox.nextStep.length} steering`,`Model: ${selection?.provider ?? 'none'}/${selection?.model ?? 'none'}`,`Preset: ${preset ? preset.name+' v'+preset.version : 'local or no team preset'}`,`Recovery check: ${ready}`,recoveryHint(task.failureCode,task.outcome)].join('\n')};
           }
-          if (action === 'cancel') { actions.cancel(agent); return {kind:'success',text:'Cancellation requested; run /teamwork session to see whether it stopped. History, finished changes and pending input stay; nothing is rolled back.'}; }
-          if (action === 'continue') { await actions.submit(agent,rawInput.trim().slice('continue'.length).trim()); return {kind:'success',text:'The follow-up was handed to DSH; run /teamwork session to see its status.'}; }
+          if (action === 'cancel') { actions.cancel(agent); return {kind:'success',text:'Cancellation requested; run /teamwork-cli session to see whether it stopped. History, finished changes and pending input stay; nothing is rolled back.'}; }
+          if (action === 'continue') { await actions.submit(agent,rawInput.trim().slice('continue'.length).trim()); return {kind:'success',text:'The follow-up was handed to DSH; run /teamwork-cli session to see its status.'}; }
           if (action === 'retry') {
-            if(id!=='confirm') {actions.review(agent,taskState.stateOf(agent.session).outcome); return {kind:'success',text:'Retrying sends a follow-up asking the agent to check what is done and finish the task, which may still make new changes. It never replays the original tool calls or rolls files back. To confirm, run /teamwork retry confirm (valid for two minutes; confirm again after the session or configuration changes).'};}
+            if(id!=='confirm') {actions.review(agent,taskState.stateOf(agent.session).outcome); return {kind:'success',text:'Retrying sends a follow-up asking the agent to check what is done and finish the task, which may still make new changes. It never replays the original tool calls or rolls files back. To confirm, run /teamwork-cli retry confirm (valid for two minutes; confirm again after the session or configuration changes).'};}
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
           const p = activePreset(agent);
@@ -1472,7 +1533,7 @@ export async function apply(ctx: Context, config: Config) {
           }
           if (action === 'plugins') return {kind:'success',text:(await plugins(readPluginInventory,snapshot)).map(p=>p.text).join('\n') || 'No team plugins.'};
           if (action === 'info') {
-            if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) : 'This session has no team preset. Run /teamwork info <presetId> for details.'}; }
+            if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) : 'This session has no team preset. Run /teamwork-cli info <presetId> for details.'}; }
             if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
             const info: PresetContext = {teamId:team!.teamId,id:item.id,name:item.name,version:item.version,description:'',instructions:'',outputDescription:'',requiredTools:[],optionalTools:[],...item.data};
             return {kind:'success',text:detail(agent,info,true) + '\nTools are checked for the current session, again after switching and before every request.'};
@@ -1487,20 +1548,20 @@ export async function apply(ctx: Context, config: Config) {
           if (action === 'use') {
             if (!item) throw new Error(say('use.pick'));
             const chosen = await useConfig(agent, id ?? '');
-            return { kind: 'success', text: chosen.text + (chosen.preset ? ' Run /teamwork info for its version and tool status.' : '') };
+            return { kind: 'success', text: chosen.text + (chosen.preset ? ' Run /teamwork-cli info for its version and tool status.' : '') };
           }
           if (action === 'install') {
             if (!item || item.kind !== 'plugin') throw new Error(say('install.pick'));
             const spec = `${item.data.package}@${item.data.version}`;
             if (confirmation !== 'confirm') {
               pendingInstalls.set(String(agent.id), `${client.sessionRevision()}:${JSON.stringify(item)}`);
-              return { kind: 'success', text: `Installing and enabling ${spec} runs that plugin’s code. To confirm, run /teamwork install ${item.id} confirm` };
+              return { kind: 'success', text: `Installing and enabling ${spec} runs that plugin’s code. To confirm, run /teamwork-cli install ${item.id} confirm` };
             }
             if (pendingInstalls.get(String(agent.id)) !== `${client.sessionRevision()}:${JSON.stringify(item)}`) throw new Error('Read the install note for the current plugin version first, then confirm the install');
             pendingInstalls.delete(String(agent.id));
-            return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork plugins or /teamwork info to check plugins and tools again.' };
+            return { kind: 'success', text: await installPlugin(item, agent) + '\nRun /teamwork-cli plugins or /teamwork-cli info to check plugins and tools again.' };
           }
-          throw new Error(`Unknown /teamwork command: ${action}\n\n${SLASH_USAGE}`);
+          throw new Error(`Unknown /teamwork-cli command: ${action}\n\n${SLASH_USAGE}`);
         } catch (error) { return { kind: 'error', text: (error as Error).message }; }
       },
     }));

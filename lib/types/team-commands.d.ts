@@ -3,7 +3,7 @@ export declare class CommandError extends Error {
 }
 /** How one caller reaches the server. */
 export interface TeamCalls {
-    /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork` in DSH. */
+    /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork-cli` in DSH. */
     name: string;
     /** The server's address, for the console links a loop's answer carries. */
     server: string;

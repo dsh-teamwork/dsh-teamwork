@@ -29,6 +29,8 @@ export interface Host {
   sessions: { list: Observable<{ byId: Record<string, SessionSummary> }> };
   /** `ctx.uiWorkspace` (`@deepseek-ai/dsh-client-ui-workspace`). */
   uiWorkspace: {
+    listDirectory(path?:string,signal?:AbortSignal):Promise<DirectoryListing>;
+    pickDirectory():Promise<string|null>;
     /** `prompt` fills the new session's input without sending it; `whenDraftExists` decides what happens to text already there. */
     startSession(workspaceId?: string, options?: { agentPreset?: string; prompt?: string; whenDraftExists?: 'replace' | 'append' | 'keep' }): void;
     /** Reuses the workspace's first unsent blank session, or creates one, without opening it. */
@@ -37,8 +39,11 @@ export interface Host {
     openSession(sessionId: string): void;
   };
   /** `ctx.workspaces` (`@deepseek-ai/dsh-api-workspace-controller`): DSH's own workspaces, by id and folder. */
-  workspaces: { list: Observable<{ items: readonly Workspace[] }> };
+  workspaces: { create(input:{path:string}):Promise<Workspace>; list: Observable<{ items: readonly Workspace[] }> };
 }
+
+interface DirectoryEntry {name:string;path:string;hidden:boolean}
+export interface DirectoryListing {path:string;crumbs:DirectoryEntry[];entries:DirectoryEntry[];truncated:boolean}
 
 export interface Workspace { workspaceId: string; path: string; title: string; sessionIds?: readonly string[] }
 

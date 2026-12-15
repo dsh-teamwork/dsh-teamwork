@@ -216,13 +216,14 @@ const usage = [
   '       teamwork dsh pin set | clear',
   '       teamwork dsh web on | off | disconnect',
   '       teamwork dsh access | access team <id> on | off | access workspaces team | all | selected <id>...',
+  '       teamwork dsh access relink <team-id> <moved-workspace-id>',
   '       teamwork dsh device pair [--guided] | list | accept <id> | reject <id> | revoke <id>',
 ].join('\n');
 
 type AccessMode = 'team' | 'selected' | 'all';
 /** The panel's access settings (`PanelAccess` in src/panel.ts), as the route returns them. */
 type AccessState = {
-  teams: { id: string; name: string; enabled: boolean }[];
+  teams: { id: string; name: string; enabled: boolean; relocated?:{previous:string;candidates:{id:string;path:string}[]} }[];
   remote: { mode: AccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
 };
 const accessModes: Record<AccessMode, string> = {
@@ -235,6 +236,10 @@ export function describeAccess(access: AccessState) {
   const lines = ['Teams on this DSH:'];
   if (!access.teams.length) lines.push('  none');
   for (const team of access.teams) lines.push(`  ${team.enabled ? 'on ' : 'off'}  ${team.name} (${team.id})`);
+  for (const team of access.teams) if (team.relocated) {
+    lines.push(`  Missing directory for ${team.name}: ${team.relocated.previous}. Open the moved folder as a local DSH workspace.`);
+    for (const w of team.relocated.candidates) lines.push(`  ${w.path}: teamwork dsh access relink ${team.id} ${w.id}`);
+  }
   if (!access.remote) {
     lines.push(access.teams.length
       ? 'Workspaces on web and mobile: this is a team-managed computer, limited to its team workspace'
@@ -313,8 +318,9 @@ export async function run(args: string[], socketPath: string, out: (line: string
     }
     case 'access': {
       if (args.length === 1) { out(describeAccess((await call(socketPath, 'access')) as AccessState)); return 0; }
-      let change: { teamId: string; enabled: boolean } | { mode: AccessMode; workspaceIds: string[] };
+      let change: {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: AccessMode; workspaceIds: string[] };
       if (action === 'team' && args.length === 4 && (args[3] === 'on' || args[3] === 'off')) change = { teamId: value!, enabled: args[3] === 'on' };
+      else if (action === 'relink' && args.length === 4) change = {teamId:value!,relocatedId:args[3]!};
       else if (action === 'workspaces' && args.length === 3 && (value === 'team' || value === 'all')) change = { mode: value, workspaceIds: [] };
       else if (action === 'workspaces' && value === 'selected' && args.length >= 4) change = { mode: 'selected', workspaceIds: [...new Set(args.slice(3))] };
       else { err(usage); return 2; }

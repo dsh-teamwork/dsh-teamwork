@@ -9,7 +9,7 @@ import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -26,15 +26,15 @@ const listeners = new Set<() => void>();
 let sessionsById: Record<string, { id: string; title?: string; displayTitle?: string }> = {};
 const host: Host = {
   layout: { selectPanel: vi.fn() },
-  sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
+  sessions: { list: { getSnapshot: () => ({ byId: sessionsById }), subscribe: () => () => {} } }, uiWorkspace: { listDirectory:vi.fn(), pickDirectory:vi.fn(), startSession: vi.fn(), connectWorkspace: vi.fn(), openSession: vi.fn() },
   // DSH's list is a class instance whose methods use `this`, so the panel must not call them detached.
-  workspaces: { list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
+  workspaces: { create:vi.fn(), list: new class { listeners = listeners; getSnapshot() { return workspaces; } subscribe(listener: () => void) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; } }() },
 };
 // jsdom does not scroll; the knowledge pages scroll the panel back to the top as they change.
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue({ servers: [], connectors: false }); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue({ servers: [], connectors: false }); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('remote and lookalike origins do not request access settings', async () => {
   for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
@@ -58,6 +58,28 @@ test('desktop shows the actual host refusal, offers retry and never writes on re
   expect(elem.querySelector('.twui-remote-scope')).not.toBeNull();
   expect(api.setAccess).not.toHaveBeenCalled();
 });
+test('the update badge defers installation until confirmed and shows progress and restart guidance', async () => {
+  vi.stubGlobal('location', new URL('http://localhost:52565/'));
+  const update = vi.mocked(api.selfUpdate);
+  update.mockResolvedValue({ current: '1.0.0', target: '1.1.0', status: 'available' });
+  await mount();
+  await click('选择团队');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  update.mockClear();
+  await click('升级至 v1.1.0');
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('v1.0.0');
+  await click('稍后再说');
+  expect(update).not.toHaveBeenCalled();
+  await click('升级至 v1.1.0');
+  let finish!: () => void;
+  update.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ current: '1.0.0', target: '1.1.0', status: 'restart' }); }));
+  await click('立即升级');
+  expect(update).toHaveBeenLastCalledWith('1.1.0', true);
+  expect(document.querySelector('[role="progressbar"]')).toBeTruthy();
+  await act(async () => finish());
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('完全退出 DSH');
+});
+
 async function mount() {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkPanel host={host} />); });
@@ -344,8 +366,19 @@ test('switches teams and survives a removed membership without changing the phon
 const settingsOf = async (team: string) => {
   await settings('账号与服务器');
   const row = [...document.querySelectorAll('.twui-item')].find(r => r.querySelector('.twui-item-title')?.firstChild?.textContent === team)!;
-  await act(async () => { row.querySelector<HTMLButtonElement>('button')!.click(); });
+  await act(async () => { [...row.querySelectorAll('button')].find(b=>b.textContent==='打开工作台')!.click(); });
 };
+
+test('each membership row copies its own full local workspace path',async()=>{
+  const writeText=vi.fn(); Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+  await mount(); await settings('账号与服务器');
+  for(const row of document.querySelectorAll('.twui-account-team-row')) {
+    const path=row.querySelector('code')!.title;
+    expect(path).toBe(row.querySelector('strong')?.textContent==='Beta'?'/home/ada':'/home/ada/work');
+    await act(async()=>row.querySelector<HTMLButtonElement>('button[aria-label="复制工作区路径"]')!.click());
+    expect(writeText).toHaveBeenLastCalledWith(path);
+  }
+});
 
 test('the home header opens the team overview after remote access, without a duplicate settings action', async () => {
   const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -379,21 +412,54 @@ test('the home sidebar opens the published iOS and Android apps', async () => {
   } finally { opened.mockRestore(); }
 });
 
-test('shows the team’s default workspace as a read-only directory that can be copied', async () => {
+test('shows the team’s default workspace as a directory that can be copied or changed', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   await mount(); await settingsOf('Beta');
   const row = document.querySelector('.twui-home-workspace-line')!;
   const path = row.querySelector('.twui-home-local-path')!;
+  expect(row.querySelector('.twui-home-space-name')?.textContent).toBe('Beta');
   expect(path.textContent).toBe('/home/ada');
   expect(path.getAttribute('title')).toBe('/home/ada');
-  expect([...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual(['复制工作区路径']);
-  expect(row.parentElement?.textContent).toContain('默认在此目录打开');
+  expect([...row.querySelectorAll('button')].map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['复制工作区路径', '更改目录']);
+  expect(row.parentElement?.textContent).toContain('优先使用此目录');
   expect(row.parentElement?.textContent).not.toContain('添加工作区');
   await press('复制工作区路径');
   expect(writeText).toHaveBeenCalledWith('/home/ada');
   expect(document.body.textContent).toContain('已复制工作区路径');
   expect(api.setWorkspace).not.toHaveBeenCalled();
+});
+
+test('the visible and copyable path update after saving even before the panel refresh returns', async () => {
+  await mount(); await settingsOf('Beta');
+  let finish!: (value:PanelState)=>void;
+  vi.mocked(api.state).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  await click('更改目录'); await click('work'); await click('使用此目录');
+  const path = document.querySelector('.twui-home-workspace-line code')!;
+  expect(path.firstElementChild?.textContent).toBe('/home/ada/work'); expect(path.getAttribute('title')).toBe('/home/ada/work');
+  await act(async()=>finish({...state,teams:state.teams.map(t=>t.id==='b'?{...t,workspace:'/home/ada/work'}:t)}));
+});
+
+test('desktop uses the native picker even without error metadata and respects cancellation', async () => {
+  vi.mocked(host.uiWorkspace.listDirectory).mockRejectedValue({rpcError:{code:'directory-picker/unavailable'}});
+  vi.mocked(host.uiWorkspace.pickDirectory).mockResolvedValueOnce(null).mockResolvedValueOnce('/home/ada/work');
+  await mount(); await settingsOf('Beta');
+  await click('更改目录'); expect(api.setWorkspace).not.toHaveBeenCalled();
+  await click('更改目录'); expect(api.setWorkspace).toHaveBeenCalledWith('b','/home/ada/work');
+  expect(host.uiWorkspace.pickDirectory).toHaveBeenCalledTimes(2);
+});
+
+test('changes only the browsed team default, including a newly registered folder; cancel preserves it', async () => {
+  let current = state;
+  vi.mocked(api.state).mockImplementation(async () => current);
+  vi.mocked(api.setWorkspace).mockImplementation(async (id,path) => { current={...current,teams:current.teams.map(t=>t.id===id?{...t,workspace:path}:t)}; });
+  await mount(); await settingsOf('Beta');
+  await click('更改目录'); await click('取消'); expect(api.setWorkspace).not.toHaveBeenCalled();
+  await click('更改目录'); await click('work'); await click('使用此目录'); expect(api.setWorkspace).toHaveBeenCalledWith('b','/home/ada/work');
+  expect(document.querySelector('.twui-home-local-path')?.getAttribute('title')).toBe('/home/ada/work');
+  await click('更改目录'); await click('Demo'); await click('使用此目录');
+  expect(host.workspaces.create).toHaveBeenCalledWith({path:'/home/ada/Demo'});
+  expect(api.setWorkspace).toHaveBeenLastCalledWith('b','/home/ada/Demo'); expect(api.setAccess).not.toHaveBeenCalled();
 });
 
 test('My usage shows the member’s own use of the browsed team as the console does, in whole points, and their budget', async () => {
@@ -410,7 +476,7 @@ test('My usage shows the member’s own use of the browsed team as the console d
   });
   await mount(); await settingsOf('Alpha');
   // The team's settings keep where it works and what syncs; its usage is a page of the navigation, as in the console.
-  expect(document.body.textContent).toContain('默认工作区');
+  expect(document.body.textContent).toContain('团队工作区');
   expect(document.body.textContent).not.toContain('每日积分');
   expect(api.teamUsage).not.toHaveBeenCalled();
   expect(document.querySelector('.twui-select-trigger')!.textContent).toContain('Alpha');
@@ -697,7 +763,7 @@ test('chooses a team, filters its resources without changing sessions, and shows
   const rows = [...document.querySelectorAll('.twui-item')].filter(row => row.querySelector('.twui-badge'));
   expect(rows.map(row => row.querySelector('.twui-item-title')?.textContent)).toEqual(['Alpha', 'Beta']);
   const beta = rows.find(row => row.querySelector('.twui-item-title')?.textContent === 'Beta')!;
-  await act(async () => { beta.querySelector<HTMLButtonElement>('button')!.click(); });
+  await act(async () => { [...beta.querySelectorAll('button')].find(b=>b.textContent==='打开工作台')!.click(); });
   await navTo('首页');
   expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
   expect(document.querySelector('.twui-shell-header')?.textContent).not.toContain('Alpha');
@@ -1382,7 +1448,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
   const remote = { mode: 'team' as const, workspaceIds: [], workspaces: [{id:'w', title:'Design', path:'/design'}] };
   let data: Awaited<ReturnType<typeof api.readAccess>> = {teams, remote};
   vi.mocked(api.readAccess).mockImplementation(async () => data);
-  vi.mocked(api.setAccess).mockImplementation(async change => data = 'teamId' in change
+  vi.mocked(api.setAccess).mockImplementation(async change => data = 'relocatedId' in change ? data : 'enabled' in change
     ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
     : {...data, remote:{...remote,...change}});
   await mount(); await settings('账号与服务器');
@@ -1431,6 +1497,15 @@ test('no remote controls are offered without a verified personal account', async
   await click('设备与远程访问');
   expect(document.body.textContent).not.toContain('保存工作区范围');
   expect(api.setAccess).not.toHaveBeenCalled();
+});
+test('the local owner reconnects a moved team folder without editing the allowed workspaces', async () => {
+  const team = {id:'team-a',name:'Alpha',enabled:true};
+  const remote={mode:'team' as const,workspaceIds:[],workspaces:[]};
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[{...team,relocated:{previous:'/old',candidates:[{id:'w',path:'/new'}]}}],remote});
+  vi.mocked(api.setAccess).mockResolvedValue({teams:[team],remote});
+  await mount(); await settings('设备与远程访问'); expect(document.body.textContent).toContain('在原位置找不到团队目录： /old');
+  await click('使用这个位置 · /new'); expect(api.setAccess).toHaveBeenCalledWith({teamId:'team-a',relocatedId:'w'});
+  expect(document.body.textContent).not.toContain('在原位置找不到团队目录');
 });
 test('a personal account with no teams can still configure its computer-wide scope', async () => {
   vi.mocked(api.state).mockResolvedValue({...state, teams:[]});

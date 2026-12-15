@@ -55,7 +55,7 @@ only `allowBuilds`; pnpm 9 refuses it with "packages field missing or empty"),
 so put pnpm 11 ahead of the repository's own:
 
 ```sh
-npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.2.2-rc.3 pnpm@11
+npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.3.0-rc.1 pnpm@11
 export DSH_CLI=/tmp/dsh-test-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js
 export PATH=/tmp/dsh-test-runtime/node_modules/.bin:$PATH
 pnpm test:host
@@ -63,9 +63,9 @@ pnpm test:presets
 pnpm test:assistant
 ```
 
-CI repeats this on Linux against DSH 0.2.2-rc.3 (the lowest version the peer
-ranges accept), DSH's `next` release and its `alpha` line, on every push and
-weekly. An `alpha` failure does not fail the run: it warns that a coming DSH
+CI repeats this on Linux against DSH 0.3.0-rc.1 as the primary host, DSH's
+`latest` release for backward compatibility and its `alpha` line, on every push
+and weekly. An `alpha` failure does not fail the run: it warns that a coming DSH
 changes something the plugin relies on. Each job's summary names the DSH
 version it ran. The in-process packer's
 tests cover an empty PATH, npm file selection and standard long paths; that is

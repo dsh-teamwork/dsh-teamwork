@@ -1,6 +1,7 @@
 /** The paired phone's session configuration, with no credentials or desktop-default mutation. */
 import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
+import type { phoneCommands } from './phone-commands.js';
 
 export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'preset_unavailable' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export class PhoneSessionError extends Error {
@@ -11,6 +12,8 @@ export const phoneFailure = (error: PhoneSessionError) => ({result:{ok:false,err
   ...(error.reason ? {message:error.message,details:{code:error.reason}} : {})}}});
 export interface PhoneModel { provider: string; model: string; reasoningEffort?: string }
 export interface PhoneSessionOps {
+  commands?: ReturnType<typeof phoneCommands>;
+  skillRequest?(method: string, request: unknown, admitted: () => boolean, pairingId: string, signal?: AbortSignal): Promise<unknown>;
   configuration(sessionId?: string): Promise<unknown>;
   selectModel(request: PhoneModel & { sessionId: string }): Promise<unknown>;
   /** Switches a session's permission preset as DSH's `/permission` does (src/phone-permission.ts). */

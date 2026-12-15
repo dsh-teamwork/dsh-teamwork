@@ -1,7 +1,7 @@
 /**
  * The Teamwork sidebar panel's wire: what the browser half (`src/web/`) asks
  * the host half for, and the routes that answer it. The routes run the same
- * functions as the `/teamwork` command, in the host process, so the platform
+ * functions as the `/teamwork-cli` command, in the host process, so the platform
  * token stays here and never reaches the browser. DSH admits only its owner
  * peer to an exact route.
  *
@@ -471,11 +471,12 @@ export interface PanelProfile {
 /** What the host half implements for the routes. Each throws an `Error` whose message is shown to the member. */
 export type PanelAccessMode = 'team' | 'selected' | 'all';
 export interface PanelAccess {
-  teams: { id: string; name: string; enabled: boolean }[];
+  teams: { id: string; name: string; enabled: boolean; workspace?:string; relocated?: {previous:string;candidates:{id:string;path:string}[]} }[];
   /** Only a verified personal account can configure remote workspaces on this computer. */
   remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
 }
-export type PanelAccessChange = { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
+export type PanelAccessChange = {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
+export type UpdateState = { current: string; target?: string; status: 'current' | 'available' | 'unsupported' | 'incompatible' | 'failed' | 'upgradeFailed' | 'restart' | 'applied' | 'unknown' };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
   setAccess(change: PanelAccessChange): Promise<PanelAccess>;
@@ -521,6 +522,7 @@ export interface PanelOps {
   install(id: string, version: string): Promise<string>;
   /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
   replacePlugin(id: string, version: string): Promise<string>;
+  selfUpdate(target?: string, refresh?: boolean): Promise<UpdateState>;
   /**
    * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
    * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
@@ -575,7 +577,7 @@ export const ROUTE_PREFIX = '/api/teamwork';
 export const REMOTE_PANEL_HEADER = 'x-teamwork-remote-web';
 // What only this computer's owner may change: access, the PIN, native Web and phones. A browser must send a loopback
 // Origin on the listener's own protocol and port; a request with no Origin needs its carrier's word (`localCaller`).
-const localManagement = new Set(['access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
+const localManagement = new Set(['self-update', 'access', 'set-access', 'owner-pin', 'native-web', 'native-web-disconnect', 'pair-phone', 'decide-phone', 'revoke-phone']);
 
 
 /** The shape `connection.fetch.register` takes (`@deepseek-ai/dsh-client-connection`). */
@@ -733,6 +735,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('set-access', body => {
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) throw new Error(say('request.invalid'));
       if (typeof body.enabled === 'boolean' && 'teamId' in body) return ops.setAccess({ teamId: text(body.teamId, 'field.team'), enabled: body.enabled });
+      if (typeof body.relocatedId === 'string' && 'teamId' in body) return ops.setAccess({teamId:text(body.teamId,'field.team'),relocatedId:body.relocatedId});
       const { mode, workspaceIds } = body;
       if ((mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
         || workspaceIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
@@ -795,6 +798,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('use', async (body) => ({ message: await ops.use(text(body.sessionId, 'field.session'), text(body.id, 'field.config')) })),
     post('install', async (body) => ({ message: await ops.install(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
     post('replace-plugin', async (body) => ({ message: await ops.replacePlugin(text(body.id, 'field.plugin'), text(body.version, 'field.version')) })),
+    post('self-update', body => ops.selfUpdate(body.target === undefined ? undefined : text(body.target, 'field.version'), body.refresh === true)),
     post('local-plugins', () => ops.localPlugins()),
     post('uninstall-plugin', async (body) => ({ message: await ops.uninstallPlugin(
       body.teamId === null || body.teamId === undefined ? null : text(body.teamId, 'field.team'),

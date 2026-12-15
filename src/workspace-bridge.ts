@@ -1,7 +1,7 @@
 import { VerificationWaits, type WaitStop } from './verification-waits.js';
 import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
-import { Bridge, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
+import { Bridge, COMPOSER_CALLS, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
 import { creationWorkspace, sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.js';
 
 const object = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -12,7 +12,7 @@ const scoped = new Set(['session/prompt','session/state','session/page','session
   'workspace/pinSession','workspace/unpinSession','workspace/archiveSession','workspace/unarchiveSession',
   'teamwork/selectModel','teamwork/selectPermission','teamwork/listFiles','teamwork/searchFiles','teamwork/readFile',
   'teamwork/readDocument','teamwork/readAttachment','teamwork/statFile','teamwork/changes','teamwork/changeDiff','teamwork/uploadStart',
-  'teamwork/uploadChunk','teamwork/uploadCancel','teamwork/uploadFinish']);
+  'teamwork/uploadChunk','teamwork/uploadCancel','teamwork/uploadFinish', ...COMPOSER_CALLS]);
 const goals = new Set(['goals/get','goals/edit','goals/resume','goals/pause','goals/clear']);
 function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) {
   const args = object(object(body).args), req = object(args.request);
@@ -51,6 +51,10 @@ export class WorkspaceBridge extends Bridge {
       try { if (!await this.gate.awaitTeamVerification?.()) return false; } catch {return false;}
     }
     return true;
+  }
+  protected override composerAllowed(sessionId: string) {
+    const policy = this.policy();
+    return !this.gate.teamVerificationPending?.() && (!policy || sessionAllowed(policy, sessionId));
   }
   private signalEnd(pair:string,stream:string,reopen=false) {
     this.relaySend({t:'mux',pairingId:pair,body:reopen?{type:'end',streamId:stream}:

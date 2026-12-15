@@ -1,9 +1,45 @@
 # Release notes
 
-## 0.32.0
+## 0.34.0
 
 - **A team's MCP servers are connectors now.** On the Teamwork service, a team admin adds connectors for the team and each member connects them with their own account, or adds their own; the service runs them, so no credential for them is on your computer. The plugin attaches each one you connected to sessions on that team's presets, as `mcp__<name>__<tool>`, and the panel's **MCP servers** entry is now **Connectors**. It lists every connector you have in the team, connected or not, with its owner and your state in it; one you have yet to connect, whose sign-in expired, or that a team connector's name keeps out links straight to it on the service's page, and each puts a dot on **Connectors** until you act.
 - **Team MCP templates are gone.** The team MCP server cards, the credentials you entered for them in the panel, sharing a server from the panel, and the Teamwork CLI's `teamwork mcp` commands (with the MCP servers they installed into OpenCode) are removed. The servers in DSH's own MCP settings are unaffected and stay listed under **Local MCP servers**. Credentials you entered for a template stay in DSH's credential store under their `TEAMWORK_…_MCP_…` names until you delete them in DSH's settings.
+
+## 0.33.0
+
+- Use `/teamwork` for an explicit team task. The previous command syntax is available under `/teamwork-cli`. Compatible Web and mobile clients show the selected team on sent messages.
+- Team presets can open an isolated panel for another team without changing the session's model or tool permissions. Creating documents and publishing HTML require a separate confirmation.
+- New workspace folders use the team's filename-safe name. Only conflicts need a suffix. Existing folders stay in place.
+
+## 0.32.5
+
+- Teams now get separate folders even when DSH still lists old folders that no longer exist. On upgrade, Teamwork automatically repairs incomplete folder assignments from 0.32.4 without moving existing folders or changing personal choices.
+
+## 0.32.4
+
+- New team folders are created directly under `workspaces/`. Existing folders and personal workspace choices stay in place.
+- The local Teamwork home panel now checks for updates. For supported registry installations, review the version change and release notes, then confirm an upgrade through DSH. The panel shows progress and tells you when to restart.
+
+## 0.32.3
+
+- Teamwork now runs on DSH 0.3.0-rc.1. CI uses that release as its primary host while 0.3 has no stable release, and keeps DSH's `latest` and `alpha` lines covered.
+- Team tools keep their per-session preset visibility through DSH 0.3's Agent tool registry, and team MCP servers keep reporting their connection state.
+- The plugin accepts the DSH 0.3 package versions for Cordis, pi-ai, schemastery and Office tools. DSH 0.3 requires Node.js 24.22.3 or newer.
+
+## 0.32.2
+
+- Teams with outdated workspace settings now use their registered dedicated folders before the shared default. Valid personal choices stay in place.
+- Change directory now opens the system folder picker on desktop hosts that do not support browsing.
+
+## 0.32.1
+
+- Change a team's workspace from its Home page by browsing folders on the computer running DSH. The new path appears as soon as it is saved; no files are moved and remote access permissions do not change.
+- My teams now shows a copyable local workspace path beneath each team name. Long paths retain their beginning and end.
+
+## 0.32.0
+
+- New team folders use the team name and an ID prefix. Renaming a team updates its workspace title without moving files or replacing a title you set yourself. Existing folders and chosen defaults stay in place.
+- If you move a team folder, open its new location as a workspace and confirm it in local device settings or with `teamwork dsh access relink`. The plugin does not create an empty replacement.
 
 ## 0.31.3
 

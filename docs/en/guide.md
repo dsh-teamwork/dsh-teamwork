@@ -16,7 +16,8 @@ Follow its reload/restart prompts. On the CLI, update with
 `--latest`, a new minor version (0.11 after 0.10) is not picked up.
 
 - **Version rejected:** check the installed plugin and DSH versions. The declared
-  range is `>=0.2.2-rc.1 <0.3.0-0`; CI covers rc.1, rc.2 and rc.3. Install a
+  range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`;
+  CI covers 0.3.0-rc.1, DSH's latest release and its alpha line. Install a
   compatible published version. A range is a declaration, not a test of every
   future release.
 - **A new release is not selected:** some hosts apply a minimum release age.
@@ -75,18 +76,10 @@ You can edit these permissions in the Teamwork panel in DSH Desktop only on a pe
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
 the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
-Teams already in the local cache when this feature first runs keep the old
-fallback: DSH's default workspace, or else DSH's first workspace; only with no
-workspace at all is it the folder DSH was started in. A team first discovered by
-a later successful configuration sync gets
-`dsh-teamwork/workspaces/{cleanedTeamName}-{last8OfTeamId}/` in DSH home (or
-`workspaces/` beside a custom `cachePath`), created and registered as a DSH
-workspace titled with the team's name and saved as that team's default. A choice
-the member already made is never replaced, and an existing workspace is not
-moved when the team is renamed or the naming rule changes. If creation or
-registration fails, the fallback stays in place and a later sync retries.
-For the team shown in the panel, go to **Home → On this computer** and choose from
-DSH's own workspace menu, where **Add workspace…** offers any folder. A session
+New dedicated directories are created directly under `workspaces/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
+
+If you move or rename the original directory, open its new location as a local DSH workspace. Under **Devices and remote access → Security**, confirm the new location, or use the relink command shown by `teamwork dsh access`. Until confirmed the team cannot access the moved folder. When moving between volumes, include hidden files so the computer can recognize the directory. A copy cannot take over while the original directory is still present.
+For the team shown in the panel, go to **Home → On this computer → Team workspace** and select **Change directory**. Use the system folder picker on desktop or browse folders on the web. If a saved workspace is no longer registered, Teamwork prefers the registered team folder over the shared default. No workspace needs to be added first. This changes the default for new sessions without moving files or changing remote access. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a
 folder that is not a workspace is listed under Ungrouped.
 
@@ -432,15 +425,31 @@ reads the same through `teamwork_query` (`knowledge`, `artifacts`).
 
 ## Commands
 
-`/teamwork` is for working with the team's content from DSH's command input, not
-your shell. Its `members`, `knowledge`, `artifact` and `loop` commands take the same words and
+### Ask the Teamwork skill
+
+In a signed-in personal session, enter `/teamwork` in DSH. It shows the current model and
+the available teams. Team data will be processed by that model. Copy the selected team's
+one-use code and add your task, for example `/teamwork @a1b2c3d4e5 Find the login design`.
+Use the code **shown in your session**, not this example. It expires after five minutes;
+enter `/teamwork` again for a fresh list. A team preset already has a fixed team.
+
+The session remembers the team, not the activation. Start each new skill task explicitly,
+for example `/teamwork Draft a review request for this design`. Ordinary messages do not
+activate this skill. You still send Loop drafts yourself. If the skill is unavailable on
+your DSH version, use the commands below.
+
+### Use the previous command syntax
+
+In DSH's command input, use `/teamwork-cli` instead of the old `/teamwork` prefix.
+The shell CLI is unchanged. The `members`, `knowledge`, `artifact` and `loop` commands
+require a team preset and take the same words and
 options as the [Teamwork CLI](../../cli/README.md)'s, and act as an agent of this
 DSH session: a knowledge change is proposed, landing at once only in a space that
 takes an agent's changes directly, and a loop is
-only drafted for you to send from the panel. `--team` may be left out when you
-are in one team, or when the session runs a team's preset; a relative `--file`
+only drafted for you to send from the panel. Omit `--team` to use the preset's team;
+it cannot select another team. A relative `--file`
 or `--directory` is read from the session's folder. Configuration IDs come from
-`/teamwork list`; `/teamwork help` prints every command. In a session that has
+`/teamwork-cli list`; `/teamwork-cli help` prints every command. In a session that has
 no turn yet, the result shows above the input.
 
 Signing in and out, sync, status and the PIN are not commands: use the Teamwork
@@ -449,21 +458,21 @@ shell on this computer ([Without a browser](#without-a-browser)).
 
 | Command | Purpose |
 | --- | --- |
-| `/teamwork members` | List the team's members with the mention a document names each by, as `teamwork members`. |
-| `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
-| `/teamwork artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
-| `/teamwork loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
-| `/teamwork list` | List configuration IDs. |
-| `/teamwork info [id]` | Inspect active or available preset details and readiness. |
-| `/teamwork new <id>` | Create a session from the latest preset without starting a task. |
-| `/teamwork use <id>` | Select a team resource in a blank session. |
-| `/teamwork tools` | Inspect visible tool names and conditions. |
-| `/teamwork plugins` | Check how the team's plugins stand on this DSH. |
-| `/teamwork install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |
-| `/teamwork session [check]` | Inspect session state; `check` refreshes team access/readiness. |
-| `/teamwork continue <instruction>` | Send follow-up input after readiness checks. |
-| `/teamwork cancel` | Request native cancellation; keep the inbox and existing file changes. |
-| `/teamwork retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
+| `/teamwork-cli members` | List the team's members with the mention a document names each by, as `teamwork members`. |
+| `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
+| `/teamwork-cli artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
+| `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
+| `/teamwork-cli list` | List configuration IDs. |
+| `/teamwork-cli info [id]` | Inspect active or available preset details and readiness. |
+| `/teamwork-cli new <id>` | Create a session from the latest preset without starting a task. |
+| `/teamwork-cli use <id>` | Select a team resource in a blank session. |
+| `/teamwork-cli tools` | Inspect visible tool names and conditions. |
+| `/teamwork-cli plugins` | Check how the team's plugins stand on this DSH. |
+| `/teamwork-cli install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |
+| `/teamwork-cli session [check]` | Inspect session state; `check` refreshes team access/readiness. |
+| `/teamwork-cli continue <instruction>` | Send follow-up input after readiness checks. |
+| `/teamwork-cli cancel` | Request native cancellation; keep the inbox and existing file changes. |
+| `/teamwork-cli retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
 
 Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel. On a DSH that has any trusted remote address configured, the PIN, Native DSH Web, phone pairings and team and workspace access can be changed only in a browser on that computer or with the `teamwork dsh` commands.
 
@@ -504,7 +513,7 @@ changing servers are refused, `apiEndpoint` names the server, and the phone
 relay is never opened.
 Do not duplicate the package's `insert` entry in a profile.
 
-To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings on the computer itself, or, on a server, run `teamwork dsh web on` (`teamwork dsh web off` stops it, and `teamwork dsh status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. The remote Native DSH Web interface cannot change the device PIN, manage phone pairings or change the remote access switch. While it is on, the panel shows whether it is in use; **Disconnect all**, or `teamwork dsh web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
+To open this DSH's full Web interface from My DSH on the web and from **Sessions → Settings (top right) → Web Relay** in the mobile app, turn on **Native DSH Web** under the device security settings on the computer itself, or, on a server, run `teamwork dsh web on` (`teamwork dsh web off` stops it, and `teamwork dsh status` shows it). It is off by default, and it applies at once, with no restart. It needs this computer's own DSH Web server (`dsh web`) and no device PIN, and it is offered on personal computers only. Joining a team does not prevent the account signed in on the computer from using this entry. It gives no access to teammates and does not change workspace grants in the team console or mobile app. The Teamwork server terminates HTTPS for this entry and must have its desktop Web domain configured. Signing out or changing server turns it off again. The remote Native DSH Web interface cannot change the device PIN, manage phone pairings or change the remote access switch. While it is on, the panel shows whether it is in use; **Disconnect all**, or `teamwork dsh web disconnect`, ends every session open now and leaves the switch on. A session also ends after thirty minutes without traffic, and after eight hours in any case.
 
 ## Data and device access
 

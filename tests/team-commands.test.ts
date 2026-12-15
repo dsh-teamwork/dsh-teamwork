@@ -8,7 +8,7 @@ import { CommandError, parse, runTeamCommand, splitWords, type TeamCalls } from 
 function calls(cwd: string, over: Partial<TeamCalls> = {}, answers: Record<string, unknown> = {}) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   const api: TeamCalls = {
-    name: '/teamwork', server: 'https://teamwork.example', cwd,
+    name: '/teamwork-cli', server: 'https://teamwork.example', cwd,
     teamIds: async () => ['t1', 't2'],
     defaultTeam: async () => undefined,
     call: async (method, path, body) => { sent.push({ method, path, body }); return answers[`${method} ${path}`] ?? {}; },
@@ -18,7 +18,7 @@ function calls(cwd: string, over: Partial<TeamCalls> = {}, answers: Record<strin
 }
 const run = (api: TeamCalls, line: string) => { const { words, flags } = parse(splitWords(line)); return runTeamCommand(api, words, flags); };
 
-describe('a /teamwork line, split as a shell would', () => {
+describe('a /teamwork-cli line, split as a shell would', () => {
   it('keeps quoted phrases together and drops the spaces between words', () => {
     expect(splitWords(' knowledge  search "refund window" --team t1 ')).toEqual(['knowledge', 'search', 'refund window', '--team', 't1']);
     expect(splitWords(`loop open --title 'Say "when"' --to @a,@b`)).toEqual(['loop', 'open', '--title', 'Say "when"', '--to', '@a,@b']);
@@ -31,7 +31,7 @@ describe('a /teamwork line, split as a shell would', () => {
   });
 });
 
-describe('the team commands, for the CLI and /teamwork alike', () => {
+describe('the team commands, for the CLI and /teamwork-cli alike', () => {
   it('lists members with their mentions, and proposes a new document under its folder names', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
     await writeFile(join(dir, 'new.md'), 'Body');
@@ -101,6 +101,6 @@ describe('the team commands, for the CLI and /teamwork alike', () => {
     expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST teams/t1/loop-drafts']);
     expect(lines[0]).toContain('Nothing was sent');
     expect(lines[1]).toContain('https://teamwork.example/teams/t1/loops/drafts/d9');
-    await expect(run(api, 'loop close L1')).rejects.toThrow('/teamwork loop list | read | drafts | open | reply');
+    await expect(run(api, 'loop close L1')).rejects.toThrow('/teamwork-cli loop list | read | drafts | open | reply');
   });
 });

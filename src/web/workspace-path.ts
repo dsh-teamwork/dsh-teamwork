@@ -9,7 +9,19 @@ export function fitWorkspacePath(path: string, fits: (text: string) => boolean):
   let head = 0;
   let tail = parts.length - 1;
   let shown = shortened(head, tail);
-  if (!fits(shown)) return path.slice(start(tail));
+  if (!fits(shown)) {
+    const leaf = path.slice(start(tail));
+    if (fits(leaf)) return leaf;
+    const prefix = path.slice(0,end(0)) + path[start(1)-1] + '…' + path[start(tail)-1];
+    const chars = Array.from(leaf);
+    for (const head of [prefix, path.slice(0,start(0))]) {
+      for (let n=chars.length-1;n>=2;n--) {
+        const candidate = head + chars.slice(0,Math.ceil(n/2)).join('') + '…' + chars.slice(-Math.floor(n/2)).join('');
+        if (fits(candidate)) return candidate;
+      }
+    }
+    return '…';
+  }
   while (head + 1 < tail) {
     let added = false;
     const nextHead = shortened(head + 1, tail);

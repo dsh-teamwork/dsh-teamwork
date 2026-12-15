@@ -77,6 +77,7 @@ async function attachKnowledge(teamId: string, documentId: string, file: File): 
 }
 
 export const api = {
+  selfUpdate: (target?: string, refresh = false) => call<import('../panel.js').UpdateState>('self-update', { target, refresh }),
   readAccess: () => call<PanelAccess>('access'),
   setAccess: (change: PanelAccessChange) => call<PanelAccess>('set-access', { ...change }),
   saveSidebar: (preferences: import('../sidebar-types.js').SidebarPreferences) => call<void>('sidebar', { preferences }),

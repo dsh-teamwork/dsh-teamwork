@@ -1,8 +1,8 @@
 /**
  * The team's content as commands: `knowledge`, `artifact` and `loop`, with their words, flags, checks and answers. The
- * Teamwork CLI runs them with its own sign-in (`cli/src/main.ts`), and DSH's `/teamwork` with the plugin's
+ * Teamwork CLI runs them with its own sign-in (`cli/src/main.ts`), and DSH's `/teamwork-cli` with the plugin's
  * (`src/index.ts`), so the two read alike: `teamwork knowledge search refunds` in a shell is
- * `/teamwork knowledge search refunds` in DSH. Each caller says how a request reaches the server, which teams there
+ * `/teamwork-cli knowledge search refunds` in DSH. Each caller says how a request reaches the server, which teams there
  * are, which team a command without `--team` means, and where a relative path starts.
  *
  * It imports nothing of DSH's: the CLI bundles it, and an OpenCode user has none of DSH's packages.
@@ -17,7 +17,7 @@ export class CommandError extends Error {}
 
 /** How one caller reaches the server. */
 export interface TeamCalls {
-  /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork` in DSH. */
+  /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork-cli` in DSH. */
   name: string;
   /** The server's address, for the console links a loop's answer carries. */
   server: string;

@@ -3,6 +3,7 @@ import { ALLOWED_CALLS, ALLOWED_STREAMS, Bridge, bridgeRoute, fitFrame, SNAPSHOT
 import { readDocument, type AttachmentStoreReader } from '../src/phone-files';
 import { MAX_MESSAGE } from '../src/secure-channel';
 import { PhoneSessionError, type PhoneSessionOps } from '../src/phone-session';
+import { phoneCommands } from '../src/phone-commands';
 
 /** A loopback mux the test drives by hand. */
 class FakeSocket {
@@ -58,10 +59,48 @@ describe('the phone bridge', () => {
       '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes', 'teamwork/configuration', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
+      'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
+      'teamwork/selectSkillTeam', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
+  });
+
+  it('admits every composer RPC locally, applies readiness only to execution and never forwards raw inputs', async () => {
+    const events: unknown[] = [];
+    const agent = { status:'idle', inbox: { nextTurn:[], nextStep:[] } };
+    const session: PhoneSessionOps = {
+      configuration: async()=>({}), fileRoot:async()=>'', selectModel:async()=>({}), selectPermission:async()=>({}), accepted:()=>false,
+      check: async id => { events.push(id); },
+      skillRequest: async (method, request) => { events.push([method,request]); return { done:true }; },
+      commands: phoneCommands(() => ({
+        list: () => [{ name:'plan', definitionId:'@deepseek-ai/dsh-plan-mode' }],
+        execute: async (_,line) => { events.push(line); return { result:{ kind:'success', text:'private' } }; },
+      }), () => agent),
+    };
+    const { b, asked } = bridge({session});
+    const request = { sessionId:'s' };
+    const catalog = await b.answer('p','one','teamwork/commandCatalog',{args:{request}});
+    const { ticket } = (catalog.body as { result:{ value:{ ticket:string } } }).result.value;
+    const execute = { ...request, ticket, name:'plan', rawInput:' secret' };
+    for (const body of [{...execute,attachments:[]},{...execute,name:'permission'},{...execute,rawInput:'no separator'}]) {
+      expect((await b.answer('p','bad','teamwork/executeCommand',{args:{request:body}})).body).toMatchObject({ result:{error:{code:'teamwork/invalid_request'}} });
+    }
+    const denied = bridge({session,denied:true});
+    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/invokeSkill','teamwork/skillContext','teamwork/skillStatus','teamwork/selectSkillTeam','teamwork/crossTeamTask']) {
+      const data = method === 'teamwork/executeCommand' ? execute : request;
+      expect((await denied.b.answer('p','deny',method,{args:{request:data}})).body).toMatchObject({result:{error:{code:'session/not-found'}}});
+    }
+    expect(events).toEqual([]);
+    const task = { ...request, prompt:'secret' };
+    expect((await b.answer('p','skill','teamwork/invokeSkill',{args:{request:task}})).body).toEqual({result:{ok:true,value:{done:true}}});
+    for (const id of ['run','retry']) {
+      expect((await b.answer('p',id,'teamwork/executeCommand',{args:{request:execute}})).body).toEqual({result:{ok:true,value:{name:'plan',kind:'success'}}});
+    }
+    expect(events).toEqual([['teamwork/invokeSkill',task],'s','/plan secret']);
+    expect(asked.filter(q=>q.url.endsWith('/session/state'))).toHaveLength(4);
+    expect(JSON.stringify(asked)).not.toContain('secret');
   });
 
   it('passes bounded native queue edits, withdrawals and steering but refuses attachments and unrelated actions', async () => {

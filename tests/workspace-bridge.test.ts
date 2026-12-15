@@ -27,6 +27,15 @@ describe('local workspace grants', () => {
     for (const endpoint of ['workspace/follow','$events','session/follow']) bridge.handle({t:'mux',pairingId:'p',body:{type:'open',streamId:endpoint,endpoint,payload:call({sessionId:'s-b'})}});
     expect(sent).toHaveLength(3);
   });
+  it('scopes command and skill requests to one authorized root session before connecting', async () => {
+    const bridge = new WorkspaceBridge({remoteWorkspaces:base,send:()=>{},launchUrl:()=>undefined});
+    for (const method of ['teamwork/commandCatalog','teamwork/executeCommand','teamwork/skillContext','teamwork/selectSkillTeam','teamwork/invokeSkill','teamwork/skillStatus','teamwork/crossTeamTask']) {
+      for (const req of [{sessionId:'s-b'}, {}, {sessionId:'s-a',target:'s-b'}, {sessionId:'s-a',subagent:'x'}]) {
+        expect((await bridge.answer('p','x',method,call(req))).status).toBe(403);
+      }
+      expect((await bridge.answer('p','x',method,call({sessionId:'s-a'}))).status).toBe(503);
+    }
+  });
   it('reads only a matching durable attachment in the admitted session, including on a cache hit', async () => {
     const file = {kind:'file', attachmentId:'sha256:one', name:'one.txt', bytes:1};
     const img = {kind:'image', attachmentId:'sha256:img', name:'', bytes:1, width:1,height:1,mediaType:'image/png'};

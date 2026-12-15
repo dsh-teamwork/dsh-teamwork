@@ -1,7 +1,7 @@
 /**
  * The Teamwork sidebar panel's wire: what the browser half (`src/web/`) asks
  * the host half for, and the routes that answer it. The routes run the same
- * functions as the `/teamwork` command, in the host process, so the platform
+ * functions as the `/teamwork-cli` command, in the host process, so the platform
  * token stays here and never reaches the browser. DSH admits only its owner
  * peer to an exact route.
  *
@@ -157,6 +157,8 @@ export interface PanelLocalMcp {
     id?: string;
     title?: string;
     access?: 'connected' | 'connect' | 'reconnect' | 'held_out';
+    /** A connector's icon as an image data URL: its brand's mark, or what the service read from its server and site. */
+    icon?: string;
 }
 /** The panel's Connectors page: the servers, and whether the signed-in server runs connectors (it has a page for them). */
 export interface PanelMcpList {
@@ -600,6 +602,14 @@ export interface PanelAccess {
         id: string;
         name: string;
         enabled: boolean;
+        workspace?: string;
+        relocated?: {
+            previous: string;
+            candidates: {
+                id: string;
+                path: string;
+            }[];
+        };
     }[];
     /** Only a verified personal account can configure remote workspaces on this computer. */
     remote: {
@@ -614,10 +624,18 @@ export interface PanelAccess {
 }
 export type PanelAccessChange = {
     teamId: string;
+    relocatedId: string;
+} | {
+    teamId: string;
     enabled: boolean;
 } | {
     mode: PanelAccessMode;
     workspaceIds: string[];
+};
+export type UpdateState = {
+    current: string;
+    target?: string;
+    status: 'current' | 'available' | 'unsupported' | 'incompatible' | 'failed' | 'upgradeFailed' | 'restart' | 'applied' | 'unknown';
 };
 export interface PanelOps {
     readAccess(): Promise<PanelAccess>;
@@ -670,6 +688,7 @@ export interface PanelOps {
     install(id: string, version: string): Promise<string>;
     /** Installs a pinned plugin as `install` does, first uninstalling the bundle of the same package this profile has. */
     replacePlugin(id: string, version: string): Promise<string>;
+    selfUpdate(target?: string, refresh?: boolean): Promise<UpdateState>;
     /**
      * Removes a third-party bundle from this DSH profile (`name`, never Teamwork itself) and, for a team plugin
      * (`teamId` and `id`), its install record; with no such bundle it only drops the record.

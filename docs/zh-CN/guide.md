@@ -9,7 +9,7 @@
 桌面版从应用内 **Plugins → Add plugin** 安装；CLI web profile 使用
 `dsh plugin --profile web add @dsh-teamwork/dsh-teamwork`。更新、启用及诊断也应通过同一个 profile 的插件管理器，遵循宿主的重载／重启提示。CLI 用 `dsh plugin --profile web update --latest @dsh-teamwork/dsh-teamwork` 更新；不加 `--latest` 时，0.10 之后的 0.11 这样的新版本不会被装上。
 
-- **版本被拒绝：**核对 DSH 与插件版本。声明范围为 `>=0.2.2-rc.1 <0.3.0-0`，CI 覆盖 rc.1、rc.2、rc.3。选择兼容且已发布的插件版本；范围声明不代表实测过所有未来版本。
+- **版本被拒绝：**核对 DSH 与插件版本。声明范围为 `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`，CI 覆盖 0.3.0-rc.1、DSH 的 latest 版本和 alpha 系列。选择兼容且已发布的插件版本；范围声明不代表实测过所有未来版本。
 - **没有选到刚发布的版本：**部分宿主应用最短发布时间策略。可在 [npm 版本页](https://www.npmjs.com/package/@dsh-teamwork/dsh-teamwork?activeTab=versions)核实后指定精确版本。GitHub main 中的版本可能仍在等待 npm 发布。
 - **构建脚本等待处理：**pnpm 11 可能因依赖脚本暂停安装，使用宿主的构建审核流程。本地隔离 Linux CLI 检查中，明确拒绝 `@google/genai`、`protobufjs` 的脚本后，安装和基础集成检查通过；这与 DSH 版本兼容检查是两件事。
 - **安装成功但桌面版没有出现：**CLI 的 `web` profile 不属于桌面应用，应在应用内安装。
@@ -35,7 +35,11 @@
 
 只有在个人电脑上使用回环地址（例如 `127.0.0.1`），并且未将任何远程地址设为受信任地址时，才能直接在 DSH 桌面版的 Teamwork 面板修改授权。其他情况下，请在这台电脑的本机浏览器中打开 DSH 设置页；服务器上可运行 `teamwork dsh access`（见下文）。通过「原生 DSH Web」远程打开同一界面，也不能更改这些授权；需要调整时，请回到电脑本机操作。
 
-同步后的每个团队在这台电脑上都有一个**默认工作区**：在面板里用该团队的预设、从手机 App 或网页控制台为该团队新建的会话都会在这个文件夹打开，除非成员在已授权范围内另选。以下默认目录规则只决定本地启动位置，不会将个人目录自动对远端开放。此功能首次运行时已经在本机缓存里的团队保持原回退规则：未设置时使用 DSH 的默认工作区，没有就用 DSH 的第一个工作区；一个工作区都没有时，才是 DSH 启动时所在的目录。之后通过成功配置同步新发现的团队，会自动在 DSH home 的 `dsh-teamwork/workspaces/{清理后的团队名}-{teamId最后8位}/` 创建目录（自定义 `cachePath` 时在其所在目录的 `workspaces/` 下），以团队名称注册为 DSH 工作区，并设为该团队的默认工作区；成员已经作出的选择不会被覆盖，已经创建的工作区也不会因团队改名或命名规则升级而移动。创建或注册失败时保留原回退目录，后续同步会重试。在当前团队的**首页 → 本机团队设置**中仍可用 DSH 自己的工作区菜单修改，其中的**添加工作区…**可以选择任意文件夹。在工作区里新建的会话会列在 DSH 侧边栏的该工作区下；不在工作区里的文件夹中新建的会话列在 Ungrouped 下。
+同步后的每个团队在这台电脑上都有一个**默认工作区**：在面板里用该团队的预设、从手机 App 或网页控制台为该团队新建的会话都会在这个文件夹打开，除非成员在已授权范围内另选。以下默认目录规则只决定本地启动位置，不会将个人目录自动对远端开放。新团队专属目录直接建在缓存旁的 `workspaces/` 下，名称为「创建时的团队名 - 团队 ID 前 8 位」，冲突时延长。旧目录不搬迁。团队改名后，下次同步会更新工作区显示名，但不会改动磁盘目录名、用户自定义的显示名或已选的默认工作区。
+
+移动或重命名专属目录后，请在本机把新位置打开为 DSH 工作区，再到**设备与远程访问 → 安全**确认新位置，或使用 `teamwork dsh access` 列出的重新关联命令。确认前不会按团队权限开放移动后的目录，也不会在原位置新建空目录。跨磁盘移动时请连同隐藏文件一起移动，以便本机识别目录。原目录仍在时，副本不能接管团队工作区。
+
+在当前团队的**首页 → 本机团队设置 → 团队工作区**点击**更改目录**。桌面端使用系统窗口选文件夹，网页端浏览运行 DSH 的电脑上的目录。原来选择的工作区不再登记时，优先使用已登记的团队专属目录，再考虑公共默认目录。无需先添加工作区。此操作只更改该团队新会话的默认位置，不搬动原文件，也不更改远程访问权限。在工作区里新建的会话会列在 DSH 侧边栏的该工作区下；不在工作区里的文件夹中新建的会话列在 Ungrouped 下。
 
 面板的**我的用量**页先显示当前可用额度、重置时间和接近上限的提醒，再显示你在所显示团队近 7、30 或 90 天的用量：积分、调用次数、输入 Token（含缓存命中）和输出 Token（含推理），并按 DSH、模型及云电脑等计量服务展示构成。每日用量可切换积分和调用次数；积分为 0 但有调用时自动展示调用分布，不再误报为没有用量。积分通常取整，非零但不足 1 积分显示为 `<1`。仅统计经团队服务的用量；无法可靠归属的历史记录列为“未记录 DSH”，不会猜测来源。可以刷新或重试。
 
@@ -124,27 +128,35 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 ## 命令
 
-`/teamwork` 用于在 DSH 命令输入框（不是系统 shell）中处理团队内容。其中的 `members`、`knowledge`、`artifact` 和 `loop` 命令与 [Teamwork CLI](../../cli/README.md) 的写法和选项相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改以修改建议提交，只有在直接接受 agent 修改的空间里才立即生效；协作事项只保存为草稿，由你在面板中发出。只属于一个团队、或会话使用某个团队的预设时，可以省略 `--team`；相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork list` 查看；`/teamwork help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
+### 调用 Teamwork 技能
+
+登录后，在 DSH 个人会话中输入 `/teamwork`，查看当前模型和可用团队。团队资料会由该模型处理。复制目标团队的一次性选择码，再写上任务，例如 `/teamwork @a1b2c3d4e5 查找登录方案`。请使用**当前会话实际显示的选择码**，不要照抄示例。选择码五分钟内有效，过期后重新输入 `/teamwork` 即可。团队预设已绑定所属团队，无需另选。
+
+会话只记住团队，不会持续激活技能。每次新任务都要显式调用，例如 `/teamwork 帮我起草这个方案的评审请求`。普通消息不会自动启动该技能，Loop 草稿仍须由你本人发送。如果当前 DSH 版本不支持该技能，可使用下方命令。
+
+### 使用原有命令语法
+
+在 DSH 命令输入框中，把原来的 `/teamwork` 前缀换成 `/teamwork-cli`。系统终端中的 CLI 用法不变。`members`、`knowledge`、`artifact` 和 `loop` 需要团队预设，写法和选项与 [Teamwork CLI](../../cli/README.md) 相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改以修改建议提交，只有在直接接受 agent 修改的空间里才立即生效；协作事项只保存为草稿，由你在面板中发出。省略 `--team` 时使用预设所属团队，不能用此参数切换到其他团队。相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork-cli list` 查看；`/teamwork-cli help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
 
 登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin | access`（见[没有浏览器时](#没有浏览器时)）。
 
 | 命令 | 用途 |
 | --- | --- |
-| `/teamwork members` | 列出团队成员及文档中提及他们的写法，同 `teamwork members`。 |
-| `/teamwork knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
-| `/teamwork artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
-| `/teamwork loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |
-| `/teamwork list` | 列出配置 ID。 |
-| `/teamwork info [id]` | 检查当前或可选预设的说明与就绪状态。 |
-| `/teamwork new <id>` | 从最新预设创建会话，不直接启动任务。 |
-| `/teamwork use <id>` | 在空白会话中选择团队资源。 |
-| `/teamwork tools` | 查看可见工具名和条件。 |
-| `/teamwork plugins` | 检查团队插件在这台 DSH 上的状态。 |
-| `/teamwork install <id>[@<version>]` | 预览精确版本安装，检查后追加 `confirm` 确认。 |
-| `/teamwork session [check]` | 查看会话状态；`check` 额外刷新团队权限和就绪状态。 |
-| `/teamwork continue <instruction>` | 检查后发送后续指令。 |
-| `/teamwork cancel` | 请求原生取消，保留待处理输入与已产生的文件修改。 |
-| `/teamwork retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
+| `/teamwork-cli members` | 列出团队成员及文档中提及他们的写法，同 `teamwork members`。 |
+| `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
+| `/teamwork-cli artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
+| `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |
+| `/teamwork-cli list` | 列出配置 ID。 |
+| `/teamwork-cli info [id]` | 检查当前或可选预设的说明与就绪状态。 |
+| `/teamwork-cli new <id>` | 从最新预设创建会话，不直接启动任务。 |
+| `/teamwork-cli use <id>` | 在空白会话中选择团队资源。 |
+| `/teamwork-cli tools` | 查看可见工具名和条件。 |
+| `/teamwork-cli plugins` | 检查团队插件在这台 DSH 上的状态。 |
+| `/teamwork-cli install <id>[@<version>]` | 预览精确版本安装，检查后追加 `confirm` 确认。 |
+| `/teamwork-cli session [check]` | 查看会话状态；`check` 额外刷新团队权限和就绪状态。 |
+| `/teamwork-cli continue <instruction>` | 检查后发送后续指令。 |
+| `/teamwork-cli cancel` | 请求原生取消，保留待处理输入与已产生的文件修改。 |
+| `/teamwork-cli retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
 
 个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。只要这台 DSH 配置了任何受信任的远程地址，设备 PIN、「原生 DSH Web」、手机配对以及团队和工作区授权就只能在这台电脑的本机浏览器中，或用 `teamwork dsh` 命令修改。
 
@@ -171,7 +183,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 由宿主自行为 DSH 登录的环境（例如 DSH Teamwork 云电脑）可以把 `tokenFile` 设为一个文件的绝对路径，文件内容是插件令牌。插件启动时读取它，并跟随之后的每次变化（包括原子替换）；文件为空或不存在即视为退出登录。此模式下不能在插件里登录、退出或切换服务器，服务器由 `apiEndpoint` 指定，也不会连接手机中转。
 
-要从网页版「我的 DSH」和手机 App 的「会话 → 右上角设置 → Web Relay」打开这台 DSH 的完整 Web 界面，请在电脑本机的 Teamwork 面板中打开设备安全设置，开启「原生 DSH Web」；在服务器上可运行 `teamwork dsh web on`（`teamwork dsh web off` 关闭，`teamwork dsh status` 查看状态）。它默认关闭，开启后立即生效，无需重启。它需要这台电脑运行 DSH 自己的 Web 服务（`dsh web`）且未设置设备 PIN，仅适用于个人电脑。该入口的 HTTPS 由 Teamwork 服务器终止，服务器须已配置桌面 Web 域名。退出登录或切换服务器会自动关闭。通过「原生 DSH Web」远程打开的界面不能修改设备 PIN、管理手机配对或更改远程访问开关。开启期间，面板会显示是否正在被使用；点「断开所有访问」或运行 `teamwork dsh web disconnect` 会结束当前所有会话，开关保持开启。会话在 30 分钟没有数据传输或打开满 8 小时后也会自动结束。
+要从网页版「我的 DSH」和手机 App 的「会话 → 右上角设置 → Web Relay」打开这台 DSH 的完整 Web 界面，请在电脑本机的 Teamwork 面板中打开设备安全设置，开启「原生 DSH Web」；在服务器上可运行 `teamwork dsh web on`（`teamwork dsh web off` 关闭，`teamwork dsh status` 查看状态）。它默认关闭，开启后立即生效，无需重启。它需要这台电脑运行 DSH 自己的 Web 服务（`dsh web`）且未设置设备 PIN，仅适用于个人电脑。机主加入团队后仍可用本机登录的账号访问；这不会授权其他团队成员，也不会改变团队控制台或手机 App 的工作区范围。该入口的 HTTPS 由 Teamwork 服务器终止，服务器须已配置桌面 Web 域名。退出登录或切换服务器会自动关闭。通过「原生 DSH Web」远程打开的界面不能修改设备 PIN、管理手机配对或更改远程访问开关。开启期间，面板会显示是否正在被使用；点「断开所有访问」或运行 `teamwork dsh web disconnect` 会结束当前所有会话，开关保持开启。会话在 30 分钟没有数据传输或打开满 8 小时后也会自动结束。
 
 ## 数据与设备连接
 

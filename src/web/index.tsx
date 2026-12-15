@@ -40,7 +40,7 @@ export function apply(ctx: Host & {
   // DSH shows a command's result in the conversation, but a session with no turn yet keeps its start screen and shows
   // none of it, so `/teamwork` there seemed to do nothing. There its result is the input's notice instead.
   ctx.on('command/executed', (sessionId, name, result) => {
-    if (name !== 'teamwork' || !result.text || ctx.sessions.list.getSnapshot().byId[sessionId]?.blank === false) return;
+    if ((name !== 'teamwork' && name !== 'teamwork-cli') || !result.text || ctx.sessions.list.getSnapshot().byId[sessionId]?.blank === false) return;
     const scope = (ctx.sessions as { scope?(id: string): SessionScope | undefined }).scope?.(sessionId);
     scope?.get('conversation')?.input.for(scope).notify(result.kind === 'error' ? 'error' : 'info', result.text);
   });
