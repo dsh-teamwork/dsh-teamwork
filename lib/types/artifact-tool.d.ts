@@ -25,12 +25,12 @@ declare const input: z.ZodObject<{
         comments: "comments";
         state: "state";
         list: "list";
-        restore: "restore";
         create: "create";
         update: "update";
         edit: "edit";
         open: "open";
         rename: "rename";
+        restore: "restore";
         share: "share";
         delete: "delete";
         reply: "reply";

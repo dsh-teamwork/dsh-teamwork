@@ -72,9 +72,9 @@ ends confirm.
   secure forms and kept there, never on members' computers.
 - ✅ **Usage and budgets in view.** Usage per member and per model, with limits
   for the team, each member and each provider.
-- ✅ **The team assistant.** Ask about the team's configuration, your own usage
-  and the budgets that apply; administrators also get their authorized
-  management operations.
+- ✅ **Manage the team from `/teamwork`.** Administrators ask for members, join
+  requests, invitations, usage, budgets, models and the catalogue, and approve
+  each change in DSH exactly as it will be sent.
 - ✅ **Team knowledge your agents read.** The documents in the console's
   **Knowledge** sync to a read-only copy on each member's computer; agents
   search it, cite the document and heading they rely on, and propose changes

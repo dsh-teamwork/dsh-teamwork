@@ -243,16 +243,6 @@ own.
   this DSH's own MCP settings, each saying whether it is connected; they are
   yours alone and are not shared with the team.
 
-A session using an enabled team's preset can publish a complete preset with
-`teamwork_share_preset`, rather than publishing it as an artifact or calling the
-API through a shell. The destination is the team that issued the active preset; cross-team publication is not permitted.
-`teamwork_prepare_preset` converts a native preset only when its sole behavioral
-change from the host default is its persona prefix; custom plugin compositions
-are refused rather than silently losing capabilities. The host confirms the
-publication, and the result returns its version and sync outcome.
-A sync failure leaves the publication intact but does not claim it is available
-on this DSH yet.
-
 The Teamwork CLI publishes skills too (`teamwork skill publish`).
 
 Admins manage every item, the team's own and every member's, on the web
@@ -462,8 +452,8 @@ Its search box finds the team's documents in the copy by title and text: **Use i
 **For you**, on the panel's **Home**, is read from the server each time
 Home shows a team: documents that mention you, your own proposals that
 wait for review or were decided in the last 14 days, and what other members and
-their agents changed recently. Each opens in the console. A team's assistant
-reads the same through `teamwork_query` (`knowledge`, `artifacts`).
+their agents changed recently. Each opens in the console. `/teamwork` reads
+the team's knowledge and pages for a task too.
 
 ## Commands
 
@@ -480,6 +470,17 @@ The session remembers the team, not the activation. Start each new skill task ex
 for example `/teamwork Draft a review request for this design`. Ordinary messages do not
 activate this skill. You still send Loop drafts yourself. If the skill is unavailable on
 your DSH version, use the commands below.
+
+A team's administrator can manage it the same way, for example `/teamwork Approve the
+pending join requests` or `/teamwork Set the team's monthly budget to 500 points`. The
+skill reads members, join requests, invitations, usage, budgets, models and the
+catalogue for you. Every change (deciding a join request, creating or revoking an
+invitation, removing a member, a budget, editing or deleting a model, recommending,
+withdrawing or restoring an item) is shown to you exactly as it will be sent, and
+happens only when you allow it; a session whose permission mode never asks cannot
+allow one. An invitation's link is shown once. Providers and their keys, passwords,
+gateway keys, admin roles, the team's name and icon, and deleting the team stay in
+the web console.
 
 ### Use the previous command syntax
 

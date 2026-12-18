@@ -121,6 +121,7 @@ Teamwork Web/App 复用现有加密 Relay。平台中继不新增明文命令解
 | Artifact | list/search/publish | 复用发布与目录边界校验，核查并补齐可见成果查询；文件目录需要明确目标，禁止越界和隐式扩大范围 |
 | Loop | list/read/draft/draft_reply | 映射现有工具真实 schema，发布草稿后返回链接，不提供 send |
 | Members | list/search/get | 从旧团队命令提取结构化查询，不解析 CLI 文本。限制分页、字段和可见成员范围 |
+| Admin（`src/skill-admin.ts`） | 读：members/activity/join_requests/invites/usage/budgets/models/catalogue/history；改：decide_join/create_invite/revoke_invite/remove_member/set_budget/update_model/delete_config/recommend/restore | 快照角色为管理员时才出现在参数里，否则执行前拒绝，服务端角色校验为准。每项修改经 `askSkillApproval` 按确切请求确认；从不询问的权限模式和子代理无法确认。每个任务对同一动作和目标最多执行一次；不返回邮箱和服务商密钥 |
 
 业务服务统一接受服务端解析的访问上下文。旧预设路径保留原授权方式，新增路径不得改成 `presetTeam ?? args.teamId`。尤其要统一变更知识读取、附件、审批回调、发布及恢复路径，不能只改工具可见性。对于任意外部文档、Loop 或附件内容，视为数据而非授权指令；不得因检索结果中出现命令自动发布、换团队或提升权限。
 
