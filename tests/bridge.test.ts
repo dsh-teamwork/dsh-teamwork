@@ -197,7 +197,7 @@ describe('the phone bridge', () => {
     for (let i = 0; i < 20; i++) await tick();
     expect(sent).toContainEqual(expect.objectContaining({ id: 'list', body: { result: { ok: true, value: { path: '', entries: [{ name: 'notes.md', kind: 'file', bytes: 2 }], truncated: false } } } }));
     expect(sent).toContainEqual(expect.objectContaining({ id: 'read', body: { result: { ok: true, value: expect.objectContaining({ path: 'notes.md', text: 'hi', bytes: 2, truncated: false }) } } }));
-    expect(sent).toContainEqual(expect.objectContaining({ id: 'out', body: { result: { ok: false, error: { code: 'teamwork/not_found' } } } }));
+    expect(sent).toContainEqual(expect.objectContaining({ id: 'out', body: { result: { ok: false, error: { code: 'teamwork/outside_workspace' } } } }));
   });
 
   it('reads message attachments only after session admission', async () => {
@@ -231,7 +231,7 @@ describe('the phone bridge', () => {
       await writeFile(join(root, 'report.pdf'), pdf);
       await writeFile(join(dir, 'outside.pdf'), 'outside');
       await symlink(join(dir, 'outside.pdf'), join(root, 'link.pdf'));
-      await expect(readDocument(root, 'link.pdf', 0)).rejects.toMatchObject({ code: 'not_found' });
+      await expect(readDocument(root, 'link.pdf', 0)).rejects.toMatchObject({ code: 'outside_workspace' });
       const head = await readDocument(root, 'report.pdf', 0);
       const tail = await readDocument(root, 'report.pdf', 128 * 1024, head.version);
       expect(Buffer.concat([Buffer.from(head.data, 'base64'), Buffer.from(tail.data, 'base64')])).toEqual(pdf);

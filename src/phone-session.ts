@@ -3,7 +3,7 @@ import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import type { PanelCatalogItem, PanelState } from './panel.js';
 import type { phoneCommands } from './phone-commands.js';
 
-export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'preset_unavailable' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
+export type PhoneFailure = 'preview_unavailable' | 'document_too_large' | 'document_empty' | 'not_text' | 'busy' | 'not_found' | 'outside_workspace' | 'not_authenticated' | 'missing_tools' | 'preset_changed' | 'preset_unavailable' | 'model_unavailable' | 'invalid_request' | 'unavailable' | 'file_name' | 'file_type' | 'file_too_large' | 'invalid_upload' | 'upload_expired' | 'upload_failed' | 'image_model_unsupported';
 export class PhoneSessionError extends Error {
   constructor(readonly code: PhoneFailure, message: string = code, readonly reason?: 'access.modelTeam' | 'access.presetUnavailable') { super(message); }
 }
