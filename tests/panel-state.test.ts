@@ -10,6 +10,7 @@ import { PhoneSecurity } from '../src/phone-security.js';
 import { apply } from '../src/index.js';
 import { TeamworkClient } from '../src/client.js';
 import { recordDownload } from '../src/package-archives.js';
+import { sessionTeamsPath } from '../src/session-team.js';
 import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
@@ -266,13 +267,15 @@ test('a team model without its context window is shown as not ready and stops a 
 
     // Choosing a team preset, or a session created under one, leaves the session's model as it is, as DSH's own do.
     const select = vi.fn();
-    chosen = { id: 'chosen', status: 'idle', model: { current: () => ({ provider: 'kimi', model: 'k2' }), select }, session: {} };
+    chosen = { id: 'chosen', status: 'idle', model: { current: () => ({ provider: 'kimi', model: 'k2' }), select }, session: { header: {} } };
     active = { teamId: 'team', id: 'writer', name: 'Writer', version: 1, description: '', instructions: '', outputDescription: '', systemPrompt: 'Write', requiredTools: [], optionalTools: [] };
     listeners.get('agent-preset/selected')!('chosen');
     listeners.get('agent/created')!({ agent: chosen, source: 'new' });
     expect(select).not.toHaveBeenCalled();
-    // Choosing the preset stamps the session in the background; that write lands before the directory goes.
+    // Choosing the preset stamps the session, and binds it to the preset's team, in the background; both writes land
+    // before the directory goes.
     await vi.waitFor(() => expect(existsSync(presetStampPath(cachePath))).toBe(true));
+    await vi.waitFor(() => expect(existsSync(sessionTeamsPath(cachePath))).toBe(true));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

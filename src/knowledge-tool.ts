@@ -24,7 +24,6 @@ import { KnowledgeError, MAX_ATTACHMENT, type TeamworkClient } from './client.js
 import { stripFrontMatter, withFrontMatter, type KnowledgeSync } from './knowledge-sync.js';
 import { artifactTeam } from './artifact-tool.js';
 import { knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
-import type { PresetContext } from './preset-context.js';
 import { registerAgentTool } from './agent-tool.js';
 
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
@@ -158,13 +157,13 @@ export async function newDocumentText(cwd: string | undefined, content: string |
 }
 
 /**
- * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team preset's
+ * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team's
  * team, else the named team, else the only team holding such a space. None, or several to choose from, is refused
  * with the choices.
  */
-export function spaceFor(spaces: { teamId: string; id: string; name: string }[], space: string, presetTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string) {
-  const team = presetTeam ?? teamId;
-  if (presetTeam && teamId && teamId !== presetTeam) throw new Error(`This session's preset belongs to team ${teamName(presetTeam)}`);
+export function spaceFor(spaces: { teamId: string; id: string; name: string }[], space: string, sessionTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string) {
+  const team = sessionTeam ?? teamId;
+  if (sessionTeam && teamId && teamId !== sessionTeam) throw new Error(`This session works for team ${teamName(sessionTeam)}`);
   const found = spaces.filter(s => (s.id === space || s.name === space) && (!team || s.teamId === team));
   if (found.length === 1) return found[0];
   const known = spaces.filter(s => !team || s.teamId === team).map(s => `${s.name} (${teamName(s.teamId)}, ${s.id})`).join(', ');
@@ -225,8 +224,8 @@ export async function proposalText(cwd: string | undefined, documentId: string, 
 export interface KnowledgeToolOptions {
   client: TeamworkClient;
   knowledge: KnowledgeSync;
-  /** The session's team preset: its session changes only its own team's documents. */
-  preset?: (agent: Agent) => PresetContext | undefined;
+  /** The session's team (src/session-team.ts): its session changes only its own team's documents. */
+  team?: (agent: Agent) => string | undefined;
 }
 
 /** What the tool's result says to the agent, before the link it adds. */
@@ -271,11 +270,11 @@ function knowledgeText(value: unknown): string {
 }
 
 export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions) {
-  const { client, knowledge, preset } = options;
+  const { client, knowledge, team: sessionTeam } = options;
 
-  /** The team a document is in: the copy's, else the session's or the named one; a session's team preset holds it to its team. */
+  /** The team a document is in: the copy's, else the session's or the named one; a session's team holds it to that team. */
   const teamOf = (agent: Agent | undefined, id: string, requested: string | undefined) => {
-    const team = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, requested);
+    const team = artifactTeam(client.current(), agent ? sessionTeam?.(agent) : undefined, requested);
     const synced = knowledge.find(id);
     if (synced) {
       if (team && synced.teamId !== team) throw new Error(`Document ${id} belongs to another team than this session's; change it from a session of that team`);
@@ -347,7 +346,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
   /** A space the member reads, by name or id, with its team; and the team's knowledge path. */
   const spaceNamed = (agent: Agent | undefined, name: string, teamId: string | undefined) => {
     const teams = client.current()?.teams ?? [];
-    const space = spaceFor(knowledge.status().spaces, name, agent ? preset?.(agent)?.teamId : undefined, teamId, id => teams.find(t => t.teamId === id)?.teamName ?? id);
+    const space = spaceFor(knowledge.status().spaces, name, agent ? sessionTeam?.(agent) : undefined, teamId, id => teams.find(t => t.teamId === id)?.teamName ?? id);
     return { ...space, base: `teams/${encodeURIComponent(space.teamId)}/knowledge` };
   };
 
@@ -402,7 +401,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
 
   /** Accepts a proposal as the document's next version, or declines it with a reason its author reads. */
   async function decideProposal(args: z.infer<typeof decide>, agent: Agent | undefined, signal: AbortSignal | undefined) {
-    const team = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, args.teamId);
+    const team = artifactTeam(client.current(), agent ? sessionTeam?.(agent) : undefined, args.teamId);
     const path = `teams/${encodeURIComponent(team)}/knowledge/proposals/${encodeURIComponent(args.proposalId)}/${args.decision}`;
     const about = `proposal ${args.proposalId}`;
     try {
@@ -419,7 +418,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
   // Deleting a document, or opening a space to more people, waits for the member, whatever any other policy allows; a refusal stands.
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== 'teamwork_knowledge') return next();
-    try { artifactTeam(client.current(), exec.agent ? preset?.(exec.agent)?.teamId : undefined, (exec.arguments as { teamId?: string } | null)?.teamId); }
+    try { artifactTeam(client.current(), exec.agent ? sessionTeam?.(exec.agent) : undefined, (exec.arguments as { teamId?: string } | null)?.teamId); }
     catch (error) { return { kind: 'deny' as const, reason: (error as Error).message }; }
     const wanted = knowledgeNeedsApproval(exec.arguments);
     const policy = await next();
@@ -511,13 +510,13 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
       },
       async execute(raw, exec) {
         const agent = exec.agent;
-        const currentTeam = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, (raw as { teamId?: string } | null)?.teamId);
+        const currentTeam = artifactTeam(client.current(), agent ? sessionTeam?.(agent) : undefined, (raw as { teamId?: string } | null)?.teamId);
         const action = (raw as { action?: unknown } | null)?.action;
         if (action === 'create') {
           const ask = create.parse(raw);
           const teams = client.current()?.teams ?? [];
           const teamName = (id: string) => teams.find(t => t.teamId === id)?.teamName ?? id;
-          const space = spaceFor(knowledge.status().spaces, ask.space, agent ? preset?.(agent)?.teamId : undefined, ask.teamId, teamName);
+          const space = spaceFor(knowledge.status().spaces, ask.space, agent ? sessionTeam?.(agent) : undefined, ask.teamId, teamName);
           const text = await newDocumentText(agent?.session.header.cwd, ask.content, ask.path);
           try {
             const proposal = await client.proposeNewKnowledge(space.teamId, {
@@ -543,7 +542,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         if (action === 'access') return setAccess(access.parse(raw), agent, exec.signal);
         if (action === 'search' || action === 'read') {
           const ask = action === 'search' ? search.parse(raw) : read.parse(raw);
-          const teamId = artifactTeam(client.current(), agent ? preset?.(agent)?.teamId : undefined, ask.teamId);
+          const teamId = artifactTeam(client.current(), agent ? sessionTeam?.(agent) : undefined, ask.teamId);
           if (ask.action === 'search') {
             const results = await client.searchKnowledgeOnline(teamId, ask.query, exec.signal);
             return { teamId, results: results.map(r => ({ documentId: r.id, version: r.version, title: r.title, heading: r.heading, snippet: r.snippet, synced: knowledge.find(r.id)?.teamId === teamId })) };
@@ -562,7 +561,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           throw new Error(`Document ${args.documentId} is not in this member's synced knowledge; check the id in its knowledge: line, or sync in the Teamwork panel` +
             (skipped.length ? `. It may be in a space the member chose not to sync to this computer (${skipped.join(', ')}); they can turn it back on in the Teamwork panel, Settings › Teams` : ''));
         }
-        const team = agent && preset?.(agent)?.teamId;
+        const team = agent && sessionTeam?.(agent);
         if (team && synced.teamId !== team) {
           throw new Error(`Document ${args.documentId} is not available in this session`);
         }
@@ -598,6 +597,6 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         }
       },
     },
-    agent => !!client.current()?.teams.some(team => team.teamId === preset?.(agent)?.teamId),
+    agent => !!client.current()?.teams.some(team => team.teamId === sessionTeam?.(agent)),
   );
 }

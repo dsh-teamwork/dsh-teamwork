@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
 import { createScope, scopeOf } from '@deepseek-ai/dsh-scope';
-import * as preset from '../src/preset-context.js';
+import { attachSessionTeam } from '../src/session-team.js';
 import type { TeamMcp } from '../src/team-mcp.js';
 
 // Use real Cordis scopes; replace only the network client with a plugin exposing the scope in which it mounts.
@@ -15,18 +15,21 @@ vi.mock('@deepseek-ai/dsh-mcp-client', async (original) => {
     ctx.effect(() => { fixture.mounts.set(key, config.serverName); return () => { fixture.mounts.delete(key); }; });
   }, connectionStatusOf: () => ({ current: () => ({ state: 'connected' }) }) };
 });
-test('preset mounting keeps identically named connections separate and disposes only their owner', async () => {
+test('a session team mounts in its agent’s scope only, keeps identically named connections apart, and leaves with the scope', async () => {
   const root = new Context();
   const callbacks = new Map<string, Parameters<TeamMcp['attachPreset']>[1]>();
-  root.provide('systemPrompt', { section: () => () => {} } as never);
+  const sections: string[] = [];
+  root.provide('systemPrompt', { section: (s: { name: string }) => { sections.push(s.name); return () => {}; } } as never);
   root.provide('tools', {} as never);
-  root.provide('dshTeamwork', { knowledgeGuide: () => '', attachMcp(team, register) { callbacks.set(team, register); return () => { callbacks.delete(team); }; } });
+  const service = { knowledgeGuide: () => '', attachSkills: () => () => {},
+    attachMcp: ((team, register) => { callbacks.set(team, register); return () => { callbacks.delete(team); }; }) as TeamMcp['attachPreset'] };
+  expect(() => attachSessionTeam(root, 'a', service)).toThrow(/agent scope/);
   const a = createScope(root, {}), b = createScope(root, {});
-  const config = { id:'p',name:'P',version:1,description:'',instructions:'',outputDescription:'',systemPrompt:'',requiredTools:[],optionalTools:[] };
   try {
-    a.ctx.isolate('teamworkPreset').plugin(preset, { ...config, teamId: 'a' });
-    b.ctx.isolate('teamworkPreset').plugin(preset, { ...config, teamId: 'b' });
+    attachSessionTeam(a.ctx, 'a', service);
+    attachSessionTeam(b.ctx, 'b', service);
     await vi.waitFor(() => expect(callbacks.size).toBe(2));
+    expect(sections).toEqual(['teamwork:knowledge', 'teamwork:knowledge']);
     const entry = { transport: 'streamable-http' as const, url: 'https://example.invalid', headers: { Authorization:'${credential:TEST}' } };
     const revoke = callbacks.get('a')!('docs', entry); callbacks.get('b')!('docs', entry);
     await vi.waitFor(() => expect(fixture.mounts.size).toBe(2));

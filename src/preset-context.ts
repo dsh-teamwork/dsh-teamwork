@@ -1,26 +1,5 @@
-import type { SkillRegistry } from './team-skills.js';
-import * as McpClient from '@deepseek-ai/dsh-mcp-client';
-import { scopeOf } from '@deepseek-ai/dsh-scope';
-import type { TeamMcp } from './team-mcp.js';
-import type { Context, Fiber } from '@deepseek-ai/cordis';
+import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-/**
- * DSH 0.3 moved status out of the MCP package root. Read its compiled status
- * module through the package manifest, so Node never has to strip TypeScript
- * from a file under node_modules.
- */
-const MCP_STATUS_MODULE = pathToFileURL(join(
-  dirname(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-mcp-client/package.json')),
-  'lib/types/status.js',
-)).href;
-type McpStatusHandle = { current(): unknown };
-let mcpConnectionStatus: ((fiber: unknown) => McpStatusHandle | undefined) | undefined;
-void import(MCP_STATUS_MODULE).then((module: { connectionStatusIn?: (fiber: unknown) => McpStatusHandle | undefined }) => {
-  mcpConnectionStatus = module.connectionStatusIn;
-}, () => {});
 export interface PresetContext {
   teamId: string; id: string; name: string; version: number; builtin?: string;
   description: string; instructions: string; outputDescription: string; systemPrompt: string;
@@ -28,9 +7,7 @@ export interface PresetContext {
   /** The sandbox mode a session on the preset starts in (platform docs/tech/team-catalogue.md); absent for the session's own. */
   sandbox?: 'read-only';
 }
-/** What a team preset's session needs of the plugin itself (src/index.ts), which provides it. */
-export interface TeamworkService { attachMcp: TeamMcp['attachPreset']; knowledgeGuide(teamId: string): string; attachSkills?(teamId: string, registry: SkillRegistry): () => void }
-declare module '@deepseek-ai/cordis' { interface Context { teamworkPreset: PresetContext; dshTeamwork: TeamworkService } }
+declare module '@deepseek-ai/cordis' { interface Context { teamworkPreset: PresetContext } }
 export const inject = ['systemPrompt'];
 export const Config: z<PresetContext> = z.object({
   teamId: z.string().required(), id: z.string().required(), name: z.string().required(), version: z.number().required(), builtin: z.string(),
@@ -58,7 +35,7 @@ You run this team's Teamwork for the person in front of you. Be proactive: work 
 - Answer in the person's language.`;
 
 /**
- * Which knowledge a session reads: in a team preset's session, only its team's folder; in any other session, every
+ * Which knowledge a session reads: in a session with a team (src/session-team.ts), only its team's folder; in any other session, every
  * team's, under the copy's root, with the teams named so the agent keeps them apart.
  */
 export type KnowledgeScope = { team: string; folder: string } | { root: string; teams: string[] };
@@ -81,26 +58,12 @@ This session works only for ${scope.team}. Use teamwork_knowledge search and rea
 - When the knowledge does not hold the answer, say so rather than guessing or filling the gap.
 - The copy is read-only and replaced on every sync: never edit it. To change a document, use teamwork_knowledge (its documentId and version from the front matter line as baseVersion, the complete new text, a one-line note, and as attachments any new file the text names). Where the member edits the space and it takes changes directly, the change is saved at once and the space's owner is told; otherwise an editor accepts or declines it, and until then the document is unchanged. The result says which; tell the member. When what the member wants kept has no document yet, propose a new one with teamwork_knowledge create, in a space and folders the copy holds, rather than stretching an unrelated document. Only when the member asks, teamwork_knowledge also comments on a document or resolves a thread, renames or moves it, restores an earlier version, archives it (which the member approves) or brings it back from the archive, and accepts or declines a proposal; in a space it makes, renames and deletes empty folders, and changes who reads and edits it (letting more people in waits for the member's approval).`;
 
-/** Metadata and literal prompt live in the same native preset generation. */
+/**
+ * Metadata and literal prompt live in the same native preset generation. The preset's team's skills, MCP servers and
+ * knowledge come with the session's team (src/session-team.ts), not with the preset.
+ */
 export function apply(ctx: Context, config: PresetContext) {
-  ctx.inject(['dshTeamwork', 'skills' as never], child => child.effect(() => {
-    const registry = child.get('skills' as never) as SkillRegistry | undefined;
-    return (registry && child.dshTeamwork.attachSkills?.(config.teamId, registry)) || (() => {});
-  }));
-  ctx.inject(['dshTeamwork', 'tools'], child => child.effect(() => {
-    if (!scopeOf(child)) throw new Error('Team MCP connections require an agent preset scope.');
-    const fibers = new Map<string, Fiber>();
-    return child.dshTeamwork.attachMcp(config.teamId, (name, entry) => {
-      const fiber = child.plugin(McpClient, { ...entry, serverName: name, expandTemplates: true });
-      fibers.set(name, fiber);
-      return () => { fibers.delete(name); fiber.dispose(); };
-    }, name => { const fiber = fibers.get(name); return fiber && mcpConnectionStatus?.(fiber)?.current(); });
-  }));
   ctx.provide('teamworkPreset', Object.freeze(structuredClone(config)));
   if (config.builtin === 'team-assistant') ctx.effect(() => ctx.systemPrompt.section({name:'teamwork:assistant', order:90, text:ASSISTANT_GUIDE, interpolate:false}));
   if (config.systemPrompt) ctx.effect(() => ctx.systemPrompt.section({name:'teamwork:prompt', order:100, text:config.systemPrompt, interpolate:false}));
-  // This team's knowledge only: shadows the plugin's section for every team (src/index.ts) in this preset's sessions.
-  ctx.inject(['dshTeamwork'], child => child.effect(() => child.systemPrompt.section({
-    name:'teamwork:knowledge', order:95, text:() => child.dshTeamwork.knowledgeGuide(config.teamId), interpolate:false,
-  })));
 }

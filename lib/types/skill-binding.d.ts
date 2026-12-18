@@ -2,8 +2,8 @@ export interface SkillScope {
     accountId: string;
     sessionId: string;
     epoch: number;
-    preset: string;
-    fixedTeam?: string;
+    /** The session's team, when it has one. */
+    team?: string;
     teams: {
         id: string;
         name: string;
@@ -13,10 +13,9 @@ export interface SkillScope {
     model: string;
 }
 export declare class SkillBindings {
-    private readonly directory;
-    constructor(directory: string);
-    private path;
-    private stamp;
+    private readonly bind;
+    /** `bind` records the session's team (src/session-team.ts) and attaches it; it throws when another team holds it. */
+    constructor(bind: (sessionId: string, teamId: string) => void);
     context(s: SkillScope): {
         teamId: string | undefined;
         revision: string;
@@ -34,7 +33,7 @@ export declare class SkillBindings {
             icon?: string | null;
         }[];
     };
-    /** Synchronous compare + replace within the single DSH Host; never await between checking and replacing. */
+    /** Binds an unbound session to `teamId`; synchronous within the single DSH Host, so no await between check and bind. */
     select(s: SkillScope, teamId: string, expectedRevision: string): {
         teamId: string | undefined;
         revision: string;

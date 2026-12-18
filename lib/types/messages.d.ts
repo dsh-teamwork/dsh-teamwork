@@ -83,6 +83,8 @@ declare const en: {
     'skill.localUnavailable': string;
     'workspace.unknownTeam': string;
     'workspace.unknownDirectory': string;
+    'workspace.taken': string;
+    'access.noTeam': string;
 };
 export type HostMessage = keyof typeof en;
 /** The machine locale, used only when a panel caller did not supply DSH's active locale. */

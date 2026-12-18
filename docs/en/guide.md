@@ -76,10 +76,19 @@ You can edit these permissions in the Teamwork panel in DSH Desktop only on a pe
 Each synced team has a **default workspace** on this computer: the folder a
 session started for that team opens in, from one of its presets in the panel,
 the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
+
+**A session works for the team whose workspace it starts in** (platform ADR 0108): in that folder or any
+folder inside it, the session has the team's skills, MCP servers and knowledge, and `/teamwork`,
+`teamwork_knowledge`, `teamwork_loop` and `teamwork_artifact` act for that team without asking. Where two
+workspaces nest, the inner one decides. A session started anywhere else works for no team until you bind
+one, once: answer `/teamwork`'s team question, or pick the team when a phone or the web console starts
+the session. The team is kept with the session, so a later `cd`, a renamed folder or a changed default
+leaves it as it was, and it cannot be changed or removed afterwards (ADR 0109). A folder is one team's
+workspace at most, and DSH's shared default folder is no team's.
 New dedicated directories are created directly under `workspaces/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
 
 If you move or rename the original directory, open its new location as a local DSH workspace. Under **Devices and remote access → Security**, confirm the new location, or use the relink command shown by `teamwork dsh access`. Until confirmed the team cannot access the moved folder. When moving between volumes, include hidden files so the computer can recognize the directory. A copy cannot take over while the original directory is still present.
-For the team shown in the panel, go to **Home → On this computer → Team workspace** and select **Change directory**. Use the system folder picker on desktop or browse folders on the web. If a saved workspace is no longer registered, Teamwork prefers the registered team folder over the shared default. No workspace needs to be added first. This changes the default for new sessions without moving files or changing remote access. A session
+For the team shown in the panel, go to **Home → On this computer → Team workspace** and select **Change directory**. Use the system folder picker on desktop or browse folders on the web. A folder another team holds, or DSH's shared default folder, is refused. If a saved workspace is no longer registered, Teamwork prefers the registered team folder over the shared default. No workspace needs to be added first. This changes the default for new sessions without moving files or changing remote access. A session
 started in a workspace is listed under it in DSH's sidebar; one started in a
 folder that is not a workspace is listed under Ungrouped.
 
@@ -429,11 +438,12 @@ reads the same through `teamwork_query` (`knowledge`, `artifacts`).
 
 ### Ask the Teamwork skill
 
-In a signed-in personal session, enter `/teamwork` in DSH. It shows the current model and
-the available teams. Team data will be processed by that model. Copy the selected team's
-one-use code and add your task, for example `/teamwork @a1b2c3d4e5 Find the login design`.
-Use the code **shown in your session**, not this example. It expires after five minutes;
-enter `/teamwork` again for a fresh list. A team preset already has a fixed team.
+Signed in, enter `/teamwork` and your task in DSH. In a session that works for a team (above),
+it goes straight to that team. In one that works for none, it shows the current model, which will
+process the team's data, and your teams: copy the chosen team's one-use code and add your task,
+for example `/teamwork @a1b2c3d4e5 Find the login design`. That choice binds the session to the
+team for good. Use the code **shown in your session**, not this example. It expires after five
+minutes; enter `/teamwork` again for a fresh list.
 
 The session remembers the team, not the activation. Start each new skill task explicitly,
 for example `/teamwork Draft a review request for this design`. Ordinary messages do not
@@ -444,11 +454,11 @@ your DSH version, use the commands below.
 
 In DSH's command input, use `/teamwork-cli` instead of the old `/teamwork` prefix.
 The shell CLI is unchanged. The `members`, `knowledge`, `artifact` and `loop` commands
-require a team preset and take the same words and
+need a session that works for a team and take the same words and
 options as the [Teamwork CLI](../../cli/README.md)'s, and act as an agent of this
 DSH session: a knowledge change is proposed, landing at once only in a space that
 takes an agent's changes directly, and a loop is
-only drafted for you to send from the panel. Omit `--team` to use the preset's team;
+only drafted for you to send from the panel. Omit `--team` to use the session's team;
 it cannot select another team. A relative `--file`
 or `--directory` is read from the session's folder. Configuration IDs come from
 `/teamwork-cli list`; `/teamwork-cli help` prints every command. In a session that has

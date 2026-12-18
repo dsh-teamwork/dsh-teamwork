@@ -12,7 +12,6 @@ import { hostname } from 'node:os';
 import { z } from 'zod';
 import type { TeamworkClient } from './client.js';
 import { artifactTeam } from './artifact-tool.js';
-import type { PresetContext } from './preset-context.js';
 import { loopDraftText, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
 import { registerAgentTool } from './agent-tool.js';
 
@@ -40,13 +39,13 @@ export type LoopInput = z.infer<typeof input>;
 
 export interface LoopToolOptions {
   client: TeamworkClient;
-  preset: (agent: Agent) => PresetContext | undefined;
+  team: (agent: Agent) => string | undefined;
 }
 
 export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
-  const { client, preset } = options;
+  const { client, team: sessionTeam } = options;
   const acting = (agent: Agent | undefined) => ({ actor: 'agent' as const, computer: hostname().slice(0, 64), sessionId: agent ? String(agent.session.header.id) : '' });
-  const teamFor = (agent: Agent | undefined, teamId: string | undefined) => artifactTeam(client.current(), agent ? preset(agent)?.teamId : undefined, teamId);
+  const teamFor = (agent: Agent | undefined, teamId: string | undefined) => artifactTeam(client.current(), agent ? sessionTeam(agent) : undefined, teamId);
   /** A request as the member's agent; a refusal is an error the agent can act on. */
   const call = async <T>(agent: Agent | undefined, method: 'GET' | 'POST' | 'PUT', path: string, query: string, body: unknown, signal: AbortSignal | undefined): Promise<T> => {
     const got = await client.teamApi(method, path, query, body, acting(agent), signal);
@@ -151,6 +150,6 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         return { teamId, draftId: got.id, url, ...(got.loop ? { loopId: got.loop.id } : {}), text: loopDraftText(got, url) };
       },
     },
-    agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
+    agent => !!client.current()?.teams.some(team => team.teamId === sessionTeam(agent)),
   );
 }

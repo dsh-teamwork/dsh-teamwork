@@ -8,6 +8,10 @@ export declare function startDirectories(started: string, workspaces: {
     path: string;
 }[]): string[];
 export declare const teamWorkspacesPath: (cachePath: string) => string;
+/** A folder another team holds, or the shared default folder: a folder is at most one team's (platform ADR 0108). */
+export declare class WorkspaceTaken extends Error {
+    constructor();
+}
 export declare class TeamWorkspaces {
     private readonly path;
     private state?;
@@ -16,8 +20,17 @@ export declare class TeamWorkspaces {
     private load;
     /** Every listed team's default among `directories`: its saved choice, registered dedicated folder, then the shared fallback. */
     defaults(teamIds: readonly string[], directories: readonly string[], fallback: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>>;
-    /** Saves a team's default; the caller has checked the team and that `path` is one of the offered directories. */
-    set(teamId: string, path: string): Promise<void>;
+    /**
+     * Each listed team's own workspace among `directories`, the folder whose sessions work for it: its saved choice, else
+     * its registered dedicated folder. Never the shared default folder, and never a folder two teams claim (a choice
+     * saved before folders became exclusive), so no folder resolves to two teams.
+     */
+    owned(teamIds: readonly string[], directories: readonly string[], shared: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>>;
+    /**
+     * Saves a team's workspace; the caller has checked the team and that `path` is one of the offered directories.
+     * Refuses a folder another team saved and any of `refused` (the shared default folder, other teams' dedicated ones).
+     */
+    set(teamId: string, path: string, refused?: readonly string[]): Promise<void>;
     /** Saves an automatic default only while the member has not chosen one; returns whether it wrote the choice. */
     setIfUnset(teamId: string, path: string): Promise<boolean>;
 }
