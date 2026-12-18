@@ -1,7 +1,7 @@
 /**
  * Team connectors (premium docs/tech/connectors.md, "The plugin"): the remote MCP servers a member connected in a
  * team on the Teamwork service, which runs them, so nothing about them is configured on this computer. Each is
- * attached in that team's preset scope only, as a streamable-http server at the service's proxy, whose bearer is
+ * attached in that team's session scope only, as a streamable-http server at the service's proxy, whose bearer is
  * `${credential:TEAMWORK_TOKEN}`: DSH expands it from its own credential store, where the plugin keeps its Teamwork
  * token under that one name, so the token never sits in a preset's rows. The upstream's credential stays on the
  * service.
@@ -12,8 +12,8 @@
 import type { TeamConnector } from './client.js';
 import type { PanelLocalMcp } from './panel.js';
 
-/** How a team preset scope mounts a remote MCP server (src/preset-context.ts); the returned function removes it. */
-export type PresetMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
+/** How a team session scope mounts a remote MCP server (src/session-team.ts); the returned function removes it. */
+export type SessionMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
 /** What the plugin reads of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`): the member's own servers. */
 export interface McpManager {
   list(): Array<{ name: string; status?: unknown }>;
@@ -34,7 +34,7 @@ export const TOKEN_CREDENTIAL = 'TEAMWORK_TOKEN';
 
 interface Scope {
   teamId: string;
-  register: PresetMcpRegister;
+  register: SessionMcpRegister;
   status?: (name: string) => unknown;
   registrations: Map<string, { at: string; name: string; dispose: () => void }>;
 }
@@ -51,8 +51,8 @@ export class TeamConnectors {
   private operations: Promise<void> = Promise.resolve();
   constructor(private warn: (message: string) => void) {}
 
-  /** Mount in an authenticated team preset scope, never through DSH's profile-wide MCP manager. */
-  attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown) {
+  /** Mount in an authenticated team session scope, never through DSH's profile-wide MCP manager. */
+  attachSession(teamId: string, register: SessionMcpRegister, status?: (name: string) => unknown) {
     const scope: Scope = { teamId, register, status, registrations: new Map() };
     this.scopes.add(scope);
     this.reconcile();
@@ -123,7 +123,7 @@ export class TeamConnectors {
     return { servers: [...own, ...team], connectors: this.served };
   }
 
-  /** The connectors a team's preset scope attaches: those the member has connected in that team. */
+  /** The connectors a team's session scope attaches: those the member has connected in that team. */
   connected(teamId: string) { return (this.teams[teamId] ?? []).filter(connector => connector.state === 'connected'); }
 
   private detachAll() {

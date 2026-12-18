@@ -889,17 +889,6 @@ export const css = String.raw`
 .twui-home-table .twui-artifact-row > .twui-tile svg { width: 18px; height: 18px; }
 .twui-home-table .twui-artifact-row:disabled { cursor: default; opacity: 0.6; }
 .twui-home-model-start { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 5px 10px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-md); color: var(--twui-brand); font-size: 12px; font-weight: 500; }
-.twui-home-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.twui-home-preset { display: flex; min-width: 0; min-height: 176px; flex-direction: column; gap: 12px; padding: 16px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-card-fill); color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
-.twui-home-preset:hover:not(:disabled) { background: var(--twui-hover); }
-.twui-home-preset:focus-visible { outline: 2px solid var(--twui-focus); outline-offset: 2px; }
-.twui-home-preset:disabled { cursor: default; opacity: 0.65; }
-.twui-home-preset-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.twui-home-preset-avatar, .twui-home-preset-avatar > svg { display: block; width: 36px; height: 36px; flex: none; }
-.twui-home-preset-title { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.twui-home-preset-desc { display: -webkit-box; overflow: hidden; color: var(--twui-fg-muted); font-size: 13px; line-height: 20px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.twui-home-preset-problem { color: var(--twui-warning-label); font-size: 12px; line-height: 18px; }
-.twui-home-preset-action { display: flex; align-items: center; gap: 6px; margin-top: auto; color: var(--twui-brand); font-size: 13px; }
 .twui-artifact-card:hover .twui-artifact-row-title { text-decoration: underline; }
 .twui-artifact-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); background: var(--twui-surface-muted); transition: border-color .15s, box-shadow .15s; }
 .twui-artifact-card:hover .twui-artifact-preview { border-color: var(--twui-border-strong); box-shadow: var(--dsw-elevation-prominent, 0 6px 20px color-mix(in srgb, var(--twui-fg) 8%, transparent)); }
@@ -1241,7 +1230,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 @media (hover: hover) { :is(.twui-list, .twui-resource-list) > .twui-item[data-clickable]:hover { border-color: var(--twui-border); background: var(--twui-hover); } }
 :is(.twui-list, .twui-resource-list) .twui-item-trigger::after { border-radius: var(--twui-radius-md); }
 .twui-model-modalities { display: inline-flex; align-items: center; gap: 6px; color: var(--twui-fg-muted); margin-inline-end: 4px; }
-/* The one entry a screen leads with (the team assistant): a strong border, and the team's navy as a bar and on its tile. */
 /* The resources list, as DSH's plugin cards: no rules between rows, a 48px hairline tile, the hover surface reaching
    8px past the content, the description in one tertiary line. */
 .twui-resource-list { gap: 2px; }

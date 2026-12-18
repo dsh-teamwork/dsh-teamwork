@@ -1,7 +1,6 @@
 /**
  * The skills this package ships (`skills/<name>/` beside `lib/`), registered with DSH's skill registry whenever the
- * host has one, so a preset a team makes from one of the console's templates finds its method with no install, and
- * any session can use it:
+ * host has one, so any session finds its method with no install:
  *
  * - `teamwork-slides`: plan a talk, write it as an HTML deck with speaker notes, publish it with `teamwork_artifact`;
  * - `teamwork-research`: research a question from sources, write a cited report, publish it with `teamwork_artifact`;

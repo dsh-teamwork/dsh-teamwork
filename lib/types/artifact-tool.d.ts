@@ -22,9 +22,9 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
-        comments: "comments";
         state: "state";
         list: "list";
+        comments: "comments";
         create: "create";
         update: "update";
         edit: "edit";
@@ -63,8 +63,8 @@ declare const input: z.ZodObject<{
     threadId: z.ZodOptional<z.ZodString>;
     body: z.ZodOptional<z.ZodString>;
     sharing: z.ZodOptional<z.ZodEnum<{
-        members: "members";
         team: "team";
+        members: "members";
         private: "private";
     }>>;
     members: z.ZodOptional<z.ZodArray<z.ZodString>>;

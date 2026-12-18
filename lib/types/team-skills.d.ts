@@ -25,7 +25,7 @@ export declare class TeamSkills {
     private wanted;
     private operations;
     constructor(root: string, download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>, warn: (message: string) => void);
-    /** Register only into the calling team's preset scope; never register globally. */
+    /** Register only into one session's team scope (src/session-team.ts); never register globally. */
     attachTeam(team: string, registry: SkillRegistry): () => void;
     /** The skills installed here from a team, named by team and entry rather than by the folder each is in. */
     local(): Array<{

@@ -9,7 +9,7 @@ const tool = {
   execute: async () => ({}),
 };
 
-test('DSH 0.3 adds the tool only to the Agents the team preset accepts', async () => {
+test('DSH 0.3 adds the tool only to the Agents that work for a team', async () => {
   const first = { id: 'first' }, second = { id: 'second' }, later = { id: 'later' };
   let included: { get(name: string, agent: unknown): unknown } | undefined;
   let created: ((payload: { agent: unknown }) => undefined) | undefined;

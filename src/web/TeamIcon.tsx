@@ -3,7 +3,7 @@
  * `TeamIcon` in apps/web): the picture its admin uploaded, or its initials in
  * paper over one of the shared backgrounds. The backgrounds come from
  * `team-icons.ts`, a byte-for-byte copy of the platform's shared library
- * (packages/shared/src/team-icons.ts), as `avatars.ts` is for preset avatars.
+ * (packages/shared/src/team-icons.ts).
  */
 import { useState } from 'react';
 import { TEAM_ICON_STYLE as STYLE, teamIcon, type TeamIconArt } from './team-icons.js';

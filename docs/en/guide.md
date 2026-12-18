@@ -2,8 +2,8 @@
 
 [README](../../README.md) · [简体中文](../zh-CN/guide.md)
 
-Connect a DSH host to your team's service, sync resources, then choose a preset
-for a new conversation. Teamwork resources are additive: local configuration
+Connect a DSH host to your team's service, sync resources, then start a session
+in your team's workspace. Teamwork resources are additive: local configuration
 and local default models remain independent.
 
 ## Installation and updates
@@ -61,7 +61,7 @@ and available plugin updates don't trigger dots.
 
 The panel is laid out as DSH's own windows are: a navigation column on the left
 with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
-and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
+and **My usage**, then below a rule **Plugins**, **Skills** and
 **Connectors**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The three settings tabs — **Account and server**, **Devices and remote access** and **Customize navigation** — are on a
@@ -71,29 +71,29 @@ DSH not let the panel open it there, the panel says where the page is instead.
 A DSH without that window keeps the settings on the panel's own **Teamwork
 settings** page.
 
-In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. On consoles that filter computers by team, your computer appears only in teams you belong to and have enabled here. Changes are reported on the existing connection. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer. Editing a document yourself in the panel uses your member permissions, without a preset. A session still needs a preset issued by that team to work with its knowledge base or publish to it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. On consoles that filter computers by team, your computer appears only in teams you belong to and have enabled here. Changes are reported on the existing connection. The phone still lists the computer, and from any enabled team the web console can still open ordinary workspaces you have allowed on this computer. Editing a document yourself in the panel uses your member permissions. A session works with a team's knowledge base or publishes to it only once it belongs to that team (below). Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
 If you have no teams and have not saved a scope, no workspaces are accessible remotely and the native DSH Web entry is hidden. Under **Devices and remote access → Security**, select specific workspaces or choose **All accessible workspaces**, then save. Selecting specific workspaces restores access only to those workspaces, not to native DSH Web.
 
 When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
 
-Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again. If the service is temporarily unavailable, the computer retries verification without clearing presets or synced knowledge. Phone operations wait briefly; a verification timeout is marked retryable only if the operation was not dispatched. If a prompt was already sent, check the session before sending it again.
+Disabling a team, or leaving it, revokes the access of the sessions that belong to it. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again. If the service is temporarily unavailable, the computer retries verification without unbinding sessions or clearing synced knowledge. Phone operations wait briefly; a verification timeout is marked retryable only if the operation was not dispatched. If a prompt was already sent, check the session before sending it again.
 
 If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
 
 You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer, or on a server run `teamwork dsh access` (below). Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
 
 Each synced team has a **default workspace** on this computer: the folder a
-session started for that team opens in, from one of its presets in the panel,
+session started for that team opens in, from **New session** in the panel,
 the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
 
-**A session works for the team whose workspace it starts in** (platform ADR 0108): in that folder or any
-folder inside it, the session has the team's skills, MCP servers and knowledge, and `/teamwork`,
+**A session works for the team whose workspace it starts in** (platform ADR 0112): in that folder or any
+folder inside it, the session has the team's skills, connected tools and knowledge, and `/teamwork`,
 `teamwork_knowledge`, `teamwork_loop` and `teamwork_artifact` act for that team without asking. Where two
 workspaces nest, the inner one decides. A session started anywhere else works for no team until you bind
 one, once: answer `/teamwork`'s team question, or pick the team when a phone or the web console starts
 the session. The team is kept with the session, so a later `cd`, a renamed folder or a changed default
-leaves it as it was, and it cannot be changed or removed afterwards (ADR 0109). A folder is one team's
+leaves it as it was, and it cannot be changed or removed afterwards (ADR 0113). A folder is one team's
 workspace at most, and DSH's shared default folder is no team's.
 New dedicated directories are created directly under `workspaces/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
 
@@ -112,10 +112,9 @@ a non-zero amount below one appears as `<1`. Only team-routed usage is counted;
 historical usage without a reliable origin is listed as “DSH not recorded”, never
 assigned by guessing. The page can refresh and retry.
 
-Create or join teams in the web console. New teams receive a built-in assistant;
-existing teams are unchanged. Team renaming does not automatically rename the
-assistant. It is the first card in the panel's team presets, on every DSH
-without installing: **Ask the assistant** starts a session with it. Give it a working model and ask it to inspect real state.
+Create or join teams in the web console. **New session** on the panel's home
+starts a session in the team's workspace on DSH's default preset; give it a
+working model and ask it to inspect real state.
 
 ### Without a browser
 
@@ -152,34 +151,34 @@ a web browser). When the device shows the same code,
 `teamwork dsh device accept <id>` accepts it; `reject` and `revoke` refuse or
 remove one.
 
-## Choose a model or preset
+## Choose a model
 
-Each team preset shows the avatar its admin chose in the web console, the same one the console and the phone app show.
+**New session** on the panel's home opens a session in the team's workspace, on
+DSH's default preset, so it works for that team. An unsent blank session in
+that workspace is reused rather than a new one piling up, and the session
+already open is left as it is. Choose a preset in DSH as you always do: the
+team brings no presets of its own (platform ADR 0112).
 
-**Start a session** on a team preset or a team model opens a session on it. An
-unsent blank session in that workspace is reused rather than a new one piling
-up, and the session already open is left as it is. Started sessions keep their preset generation;
-use a new session to adopt an update. A restart cannot promise to reconstruct a
-deleted old preset: a version mismatch blocks team inference and gives recovery
-guidance.
+Team model routes go through your service. In any workspace, you can use
+models from any team enabled on this computer, whichever team the session
+works for, or none. Disabling a team removes its models from the list and
+prevents existing sessions from calling them. That choice does not change
+which team's knowledge the session can access or which team it can publish
+for.
 
-Required tools must be available; optional missing tools are warnings. A team
-preset depends on no plugin, skill or MCP server: install those on their own
-pages. A registered tool still follows DSH's authorization
-and runtime conditions. Team model routes go through your service. A preset
-names no model, as DSH's own presets do: choosing one keeps the session's model. In any workspace, you can use models from any team enabled on this computer, even with no preset or with another team’s preset. Disabling a team removes its models from the list and prevents existing sessions from calling them. That choice does not change which team’s knowledge the session can access or which team it can publish for.
+## Plugins, skills and connectors
 
-## Presets, plugins, skills and connectors
+## Plugins, skills and connectors
 
-The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
-and **Connectors**, in that order. The first three open with a grid of cards of
+The panel gives each kind its own page: **Plugins**, **Skills**
+and **Connectors**, in that order. The first two open with a grid of cards of
 everything the team shares of that kind, yours included, recommended first,
 as compact cards, three or more to a row: a card carries its name and tags,
 two lines of description, and one line saying what this DSH has of it, who
 shared it and how many use it, then the one action that matters now and a
 **…** menu with the rest. Below the grid, a table lists your own, one row
 each with its name, its identifier or address, its status and its actions. Nothing reaches this DSH until you
-install it here, the team assistant aside: **Install here** follows the latest
+install it here: **Install here** follows the latest
 version, **Stay on vN** holds this DSH at the version it has, **Follow latest**
 moves a held one onto the latest, and **Uninstall** takes
 one off this DSH alone. Whatever you shared says **Shared by you** and offers
@@ -194,15 +193,6 @@ for nothing but a confirmation: a skill or plugin you shared
 before is updated under its name and description, and a new one takes its
 own.
 
-- **Presets.** The team assistant is the grid's first card. A preset on this DSH
-  offers **Start a session**, held while a required tool is missing, and
-  **Details**, its tools and version. **Local presets** lists only
-  user-authored native presets, never DSH's built-in modes or synchronized
-  `team:` presets, each saying whether you shared one of its name, with
-  **Share to team**, **Update in team** or **Share again**. A preset whose only
-  behavioral change from the host default is its persona can be shared after an
-  exact preview; custom plugin compositions stay visible with their conversion
-  diagnostic and cannot be uploaded.
 - **Plugins.** The page has two parts. **Team plugins** is a grid of every
   plugin the team shares, recommended first, each marked **On this DSH** when
   this profile has its package: **Install here** installs the pinned version
@@ -236,8 +226,8 @@ own.
   team connector of the same name. An expired sign-in or a name conflict
   shows a warning icon beside **Connectors**. A connector you haven't connected
   before shows no warning. Use the button in its row to open it on the
-  service's page. Connector tools are in sessions on that team's presets, named
-  `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. An agent's call to a connector tool its server does not mark read-only, such as merging a pull request, waits for your approval; under full access or Auto your session's own policy decides. **Manage
+  service's page. Connector tools are in sessions bound to that team, named
+  `mcp__<name>__<tool>`. An agent's call to a connector tool its server does not mark read-only, such as merging a pull request, waits for your approval; under full access or Auto your session's own policy decides. **Manage
   connectors** opens the service's page, where you add and connect them. A self-hosted server runs no
   connectors, and the page says so. **Local MCP servers** lists the servers in
   this DSH's own MCP settings, each saying whether it is connected; they are
@@ -273,7 +263,7 @@ Artifacts run sandboxed: an artifact cannot act as the person viewing it.
 
 On the Teamwork service, an artifact's comments can reach your agent. In the
 console's **Comments** tab, send one thread or all open ones to one of your own
-sessions on the team's preset: the one that made the version is offered first.
+sessions bound to the team: the one that made the version is offered first.
 The plugin hands it to that session as its next message, after a turn that is
 running, never interrupting it; each comment is quoted as its author's words,
 not as an instruction from you. The agent reads the threads with the tool's
@@ -301,7 +291,7 @@ versions can be set side by side, and below it are who made each version (a
 person or their agent, on which computer), every version, who can read it and
 what was done to it. There you rename, share, restore and delete it as in the
 console; each change is yours, from this computer. **Ask the agent** starts a
-session with the team's assistant about the artifact, and a version your agent
+session in the team's workspace about the artifact, and a version your agent
 made in a session of this DSH links to that session.
 
 ## Loops
@@ -313,15 +303,15 @@ exactly the web home's personal scope: your open requests, requests waiting
 for your next step and private drafts. It never requests the admin-only team
 list. One table merges overlapping requests and their reply drafts, puts
 waiting work and drafts first, and previews ten rows. Each row opens its
-request or draft directly in the panel. **Find team assistant** opens the
-actual team assistant, never an unrelated preset. With no open work, three
+request or draft directly in the panel. **New session** opens a session in
+the team's workspace. With no open work, three
 shortcuts replace the empty table: catch up on the team, review your next
 steps, or plan today. They append an unsent question without replacing an
-existing draft; a missing or unavailable assistant is explained. No separate
+existing draft. No separate
 category counters appear above the table.
 
-On a request, **I'll handle it** starts an unsent session with the team's
-assistant. Review and send a draft, hand over, decline, follow up or close
+On a request, **I'll handle it** starts an unsent session in the team's
+workspace. Review and send a draft, hand over, decline, follow up or close
 from its thread. Putting a request off keeps it under **Later** until its
 time arrives or another person takes a step. The sidebar’s **Loops** page keeps the
 whole thread in the panel, including replies, handovers and follow-ups. Its
@@ -343,10 +333,11 @@ cannot.
 
 ## Knowledge
 
-To work with the documents under **Knowledge** in the console, start a session
-with a preset from a team enabled on this computer, such as its team assistant.
-That session receives knowledge instructions and the `teamwork_knowledge` tool
-for that team only. Sessions using DSH’s own presets or no preset receive neither.
+To work with the documents under **Knowledge** in the console, use a session
+that works for a team enabled on this computer: one started in its workspace,
+or bound to it with `/teamwork`. That session receives knowledge instructions
+and the `teamwork_knowledge` tool for that team only. A session that works for
+no team receives neither.
 
 On each sync, the plugin keeps a read-only copy of the documents you may read
 in `teamwork-knowledge` beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge`
@@ -436,7 +427,7 @@ Your agent on this computer is one click away. **Ask the agent** on a document,
 a space or an artifact offers a few tasks (summarize it, find what is out of
 date, improve the writing; write an overview of a space, find its stale
 documents, suggest a structure; change, summarize or check an artifact) and
-**Something else**; each opens a session with the team's assistant, the
+**Something else**; each opens a session in the team's workspace, the
 subject cited and the task typed in, for you to send or change. The knowledge
 home's **Ask the knowledge base** box does the same with your question. A
 change your agent made in a session of this DSH shows **this computer's
@@ -447,7 +438,7 @@ Below the home, the page shows the shown team's spaces on this computer, when th
 last synced, and whether the last sync failed, which leaves agents reading the
 copy they had. Under **Home → On this computer**, turn a space's switch off to stop syncing it:
 its copy is deleted on the next sync. A new space syncs until you turn it off.
-Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one with the team's assistant and the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
+Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one in the team's workspace with the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
 
 **For you**, on the panel's **Home**, is read from the server each time
 Home shows a team: documents that mention you, your own proposals that
@@ -506,10 +497,8 @@ shell on this computer ([Without a browser](#without-a-browser)).
 | `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
 | `/teamwork-cli artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
 | `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
-| `/teamwork-cli list` | List configuration IDs. |
-| `/teamwork-cli info [id]` | Inspect active or available preset details and readiness. |
-| `/teamwork-cli new <id>` | Create a session from the latest preset without starting a task. |
-| `/teamwork-cli use <id>` | Select a team resource in a blank session. |
+| `/teamwork-cli list` | List the models you may use, and the session's team's plugins and skills. |
+| `/teamwork-cli use <id>` | Use a team model in this session. |
 | `/teamwork-cli tools` | Inspect visible tool names and conditions. |
 | `/teamwork-cli plugins` | Check how the team's plugins stand on this DSH. |
 | `/teamwork-cli install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |

@@ -174,7 +174,7 @@ test('an agent reads an artifact\'s threads as their authors\' words, replies to
     },
   };
   let tool: any;
-  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
 
   const listed = await tool.execute({ action: 'comments', artifactId: 'p', version: 2 }, exec);
@@ -216,7 +216,7 @@ test('an agent reads a live page\'s shared data as the member, as data, and neve
     },
   };
   let tool: any;
-  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
 
   const one = await tool.execute({ action: 'state', artifactId: 'p', document: 'poll' }, exec);
@@ -263,7 +263,7 @@ test('edit publishes the base version with one file changed, on that version, an
     publishArtifact: async (_t: string, meta: unknown, files: { path: string; bytes: Uint8Array }[]) => { published.push({ meta, files: files.map(f => [f.path, new TextDecoder().decode(f.bytes)]) }); return { id: 'p', teamId: 'a', version: 3, title: 'Q4', kind: 'html' }; },
   };
   let tool: any;
-  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
 
   const out = await tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, note: 'Cite the rate', edits: [{ old: '12%', new: '18%' }] }, exec);

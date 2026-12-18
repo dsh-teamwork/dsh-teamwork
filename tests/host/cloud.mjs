@@ -6,7 +6,7 @@ import { launchUrl } from './launch.mjs';
 import { join } from 'node:path';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'agentPresets'];
+export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'systemPrompt'];
 export function apply(ctx) {
   const timer = setTimeout(async () => {
     try {
@@ -22,7 +22,7 @@ export function apply(ctx) {
       assert.notEqual(keyless.model.current()?.provider,'teamwork-platform-host-smoke');
       await automationTasks(ctx,snapshot);
       await reportResult({ passed: true, checks: ['personal cloud sessions never borrow team models', 'remote creation and old session denied outside team workspace',
-        'same-team renewal survives one configs 503 without refetching knowledge or losing its preset', 'scoped schedule operations and revocation of files, old sessions and task history'] });
+        'same-team renewal survives one configs 503 without refetching knowledge or losing its team', 'scoped schedule operations and revocation of files, old sessions and task history'] });
     } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
   }, 3000);
   ctx.effect(() => () => clearTimeout(timer));
@@ -50,12 +50,12 @@ async function automationTasks(ctx,snapshot) {
     for (let i=0;i<100;i++) { if(await check()) return; await new Promise(done=>setTimeout(done,100)); }
     assert.fail('timed out waiting for the supervisor credential transition');
   };
-  const preset='team:host-smoke:review', trial='renewal-preset-'+process.pid;
-  await ctx.agents.create({sessionId:trial,meta:{cwd:own,agentPreset:preset},setup:async child=>{await ctx.agentPresets.mount(child,preset);}});
+  // A session in the team's workspace works for that team (platform ADR 0112): its knowledge section names the team.
+  const trial='renewal-team-'+process.pid;
+  await ctx.agents.create({sessionId:trial,meta:{cwd:own}});
   const teamProvider='teamwork-platform-host-smoke';
   const model=value(await call('session/modelCatalog',{})).groups.find(g=>g.id===teamProvider).models[0].id;
   const testSession=value(await call('session/create',{cwd:own})).sessionId;
-  assert.ok(!ctx.agentPresets.serviceFor(ctx.agents.get(testSession),'teamworkPreset'));
   value(await call('teamwork/selectModel',{sessionId:testSession,provider:teamProvider,model}));
   const prompt=requestId=>call('session/prompt',{sessionId:testSession,requestId,mode:'queue',content:[{type:'text',text:'Fixture prompt'}]});
   value(await prompt('regression-enabled-model'));
@@ -66,8 +66,11 @@ async function automationTasks(ctx,snapshot) {
   assert.equal(blocked.body.result.error.details.code,'access.modelTeam');assert.ok(blocked.body.result.error.message);
   assert.equal(ctx.agents.get(testSession).model.current()?.model,model,'withdrawal does not switch the selected model');
   await syncTeams(ctx,[snapshot],{computer:true});
-  const mounted=()=>ctx.agentPresets.serviceFor(ctx.agents.get(trial),'teamworkPreset');
-  const original=mounted();assert.ok(original);
+  const mounted=async()=>{
+    const assembly=await ctx.systemPrompt.assemble({scope:ctx.agents.get(trial)});
+    return assembly.sections.find(section=>section.name==='teamwork:knowledge')?.text;
+  };
+  await until(async()=>/Host smoke/.test(await mounted()??''));const original=await mounted();
   const doc=join(process.env.DSH_TEAMWORK_TEST_CWD,'teamwork-knowledge','Host smoke','Handbook','Renewal.md');
   const installed=await stat(doc); assert.match(await readFile(doc,'utf8'),/Committed knowledge/);
   let confirmedTeam=snapshot.teamId;
@@ -94,12 +97,12 @@ async function automationTasks(ctx,snapshot) {
   await until(async ()=>(await (await fetch(hold)).json()).observed);
   await rotate('renewed-computer-token',snapshot,async()=>{
     const progress=await (await fetch(process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation')).json();assert.equal(progress.failed,true);assert.equal(progress.documentFetches,1);
-    assert.equal(mounted(),original);assert.equal((await stat(doc)).ino,installed.ino);
+    assert.notEqual(await mounted(),undefined,'the session keeps its team while the credential is verified');assert.equal((await stat(doc)).ino,installed.ino);
     await fetch(hold,{method:'DELETE'});
     await new Promise(done=>setTimeout(done,40));
     assert.equal(completed,false,'old knowledge results wait for identity verification, without blocking it');
   });
-  await previous;assert.equal(mounted(),original);assert.equal((await stat(doc)).ino,installed.ino);
+  await previous;assert.equal(await mounted(),original);assert.equal((await stat(doc)).ino,installed.ino);
   assert.equal((await (await fetch(process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation')).json()).documentFetches,1);
   assert.equal(value(await call('teamwork/configuration',{})).teamDirectories[snapshot.teamId],own);
   value(await call('session/state',{sessionId}));
