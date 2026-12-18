@@ -2155,7 +2155,7 @@ const zhCN: Record<PanelMessage, string> = {
   'preset.details': '详情',
   'preset.newSession': '开启会话',
   'preset.toolsMissing': '缺少必需工具 {tools}，请在 DSH 插件管理器中安装或启用。',
-  'tabs.connectors': '连接器',
+  'tabs.connectors': 'MCP 连接器',
   'more.team': '团队',
   'more.users': '{count} 人在用',
   'more.recommended': '团队推荐 · v{version}',
