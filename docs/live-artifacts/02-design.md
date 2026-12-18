@@ -68,6 +68,8 @@
 | `resolve` | `threadId`，可选 `body` | 先回复（如有）再解决；只能解决本 Agent 收到的发送中的串，否则服务端拒绝并如实转述 |
 | `edit` | `artifactId`、`baseVersion`、`edits:[{old,new}]` | 读取该版本入口文件，逐条精确替换；某条找不到或不唯一即整体拒绝；成功后走现有 `update` 发布新版本；`artifact_stale` 时提示先 `open` |
 
+| `state`（Premium 阶段 2） | `artifactId`、`get:path` 或 `query:{path,where,orderBy,limit}` | 以本成员的身份、按页面清单规则只读页面共享数据，不写。用于盲审、投票：评审各写 `ballots/{self}`，只有所有者能读全部，所有者的 Agent 汇总后发新版本 |
+
 服务器返回 404（社区版或旧服务器）时，工具返回固定说明，不重试。
 
 ## 5. CLI
