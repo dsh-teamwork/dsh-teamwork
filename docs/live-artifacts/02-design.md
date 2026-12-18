@@ -14,14 +14,16 @@
 | `src/client.ts:127-138`、`:359` | `actingHeaders` 写 `Teamwork-Actor/Session/Computer`；`teamApi` 默认 15 秒超时 | 回复和解决记录会话来源；长轮询须单独传入约 35 秒的超时 |
 | `src/config-sync.ts`、`src/index.ts:392` | 配置同步 60 秒一轮，失败指数退避 | 领取循环独立于 ConfigSync，不复用其队列（`enqueue`），避免互相阻塞 |
 | `src/relay.ts:334-341` | 每台电脑持久化 `clientId` | 作为 `connectionKey` 的一部分：`hash(clientId, sessionId)` |
-| `src/task-session.ts:94`、`src/skill-turn.ts:71` | `agent.followup(...)` 可注入，但会话忙时拒绝 | 不用于送达（忙时会失败） |
-| `src/bridge.ts:47`、`:240`、`:419` | 手机端提示走 DSH Remote API `session/prompt`，DSH 在回合运行时排队 | 送达走同一路径，并复用手机提示前的会话准入与就绪检查（以 S3 验证为准） |
-| `src/bridge.ts:78` | `session/updateQueue` 只是手机桥的透传 | 不用它送达 |
+| `src/task-session.ts:61,94`、`src/skill-turn.ts:71` | `agent.followup(...)` 本身不拒绝忙碌会话，拒绝来自插件自己的 `assertIdle`；但它只对已加载的 agent 有效（冷会话 `ctx.agents.get` 为 undefined），且没有持久去重 | 不用于送达，也不复用 `assertIdle` |
+| `src/bridge.ts:47`、`:240`、`:419`；DSH `dsh-api-session-controller/src/commands.ts:346-414` | `session/prompt` 即 `sessionController.prompt`：`mode:'queue'` 进入会话的持久收件箱，按 `requestId` 去重（跨 DSH 重启）；`mode:'steer'` 会并入当前回合 | 进程内调用 `sessionController.prompt`，始终显式 `mode:'queue'` |
+| `src/bridge.ts:78` | `session/updateQueue` 是 DSH 自己的方法，手机桥透传 | 不用它送达；送达后主人仍可在 DSH 或手机上编辑、删除或改为 steer |
 | `src/web/attention-rules.ts` | 未知 key 的 `extensions[key]` 记为 actions | Platform 的共享规则把 `artifacts` 映射到 Artifacts 区，插件同步拷贝 |
 | `src/team-commands.ts:34`、`:264` | CLI 的 `artifact` 只有 create、update | 新增六个子命令 |
 | Platform `internal/httpapi/identity.go` | CLI 令牌只开放 `cliRoutes`，edition 路由拒绝 CLI | 依赖开放接缝 S-client（Platform ADR 0110） |
 
-**待验证而非既定能力：** `session/prompt` 在回合运行和压缩期间是否只排队、不 steer；插件能否在进程内调用与手机桥相同的提交路径；会话归档时如何得知。未验证不得上线。
+**S3 已验证（DSH 0.3.0-rc.4，2026-12-18，模拟模型实跑）：** 空闲时 2–19 ms 接受（冷会话恢复 77–128 ms）；回合运行中排队，回合正常结束后成为下一回合，不 steer；手动 `/compact` 与自动压缩期间均先暂存后送达；同一 `requestId` 重发不重复入队；未知会话返回 `session/not-found`。**陷阱：** 已归档的空闲会话返回 `{accepted:true}`，随后回合被 `archived-session-gate` 拦下，消息丢失，因此必须先查归档。
+
+**仍未验证：** Cloud DSH、服务端领取循环与租约到期重新入队、正在等待审批或 `ask_user` 的回合（源码上算运行中，发送会一直等）、真实插件包。
 
 ## 2. 结构
 
@@ -32,9 +34,14 @@
  ├─ ClaimLoop       POST /api/agents/claims?wait=25  {agents:[本进程的 id]}
  │                  204 → 立即再领；网络错误 → 1s 起指数退避，上限 30s
  │                  200 → Deliver(send)
- ├─ Deliver         renderSend(send) → 会话就绪检查 → session/prompt
+ ├─ Deliver         renderSend(send)
+ │                  → archivedSessionIds 含该会话？→ failed session_archived
+ │                  → 手机提交前的就绪检查（src/index.ts:663）
+ │                  → ctx.sessionController.prompt({sessionId, requestId:'teamwork-send:'+sendId,
+ │                       mode:'queue', content:[{type:'text',text}]}, signal)
  │                  被接受 → POST /api/agent-sends/{sid}/delivered
- │                  会话不存在/归档/拒绝 → …/failed {reason}
+ │                  session/not-found → failed session_not_found；其他拒绝 → failed session_refused
+ │                  无 sessionController（旧 DSH）→ 不注册，退回 mailbox 级
  └─ teamwork_artifact comments | reply | resolve | edit
 ```
 
@@ -86,6 +93,6 @@
 ## 7. 安全
 
 - 只领取本进程注册、属于当前成员的 Agent 的发送；令牌不能发起发送。
-- 消息只作为下一条消息排队，不打断、不 steer 正在运行的回合。
+- 消息只作为下一条消息排队，不打断、不 steer 正在运行的回合：每次调用都显式传 `mode:'queue'`，不依赖 DSH 的默认值。
 - 评论内容一律以作者原话呈现并剥离不可见字符；`edit` 只做精确替换，不执行任何页面代码。
 - 长轮询与 relay、ConfigSync 相互独立，任一失败不影响其他。

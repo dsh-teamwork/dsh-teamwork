@@ -11,22 +11,22 @@
 | S-client：`Identity.Client`、`Host.CLIRoute` | Platform | 计划中（ADR 0110） |
 | S-attention：`artifacts` key 映射 | Platform `packages/shared/src/attention-rules.ts` | 计划中 |
 | 评论、Agent、发送路由 | Premium `liveartifacts` | 计划中 |
-| `session/prompt` 排队语义 | DSH | 由 S3 验证 |
+| `session/prompt` 排队语义 | DSH | S3 已验证（0.3.0-rc.4）；Cloud DSH 未测 |
 
 ## 2. 任务
 
 | 编号 | 交付物与完成定义 | 依赖 | 人日 |
 |---|---|---|---:|
-| P0 | S3 验证（用完即弃）：注册、单进程长轮询、`session/prompt` 送达；运行中排队、压缩期间暂缓、中途杀进程后租约到期重新入队、会话归档后失败；笔记本与 Cloud DSH 各一遍 | 无 | 2–3 |
+| P0 | S3 验证（用完即弃）。**已完成**：本机 `dsh web` 上的运行中排队、压缩期间暂缓、`requestId` 去重、冷会话恢复、未知会话失败，并发现归档陷阱。**仍欠**：Cloud DSH 一遍、服务端领取循环与租约到期重新入队（随 P2 在真实服务端上补） | 无 | 剩 1 |
 | P1 | `src/artifact-send.ts` 渲染器与共享夹具；Unicode 剥离测试 | 服务端夹具 | 1 |
 | P2 | AgentRegistry 与 ClaimLoop：独立超时、退避、进程退出时 disconnect；单元测试覆盖 204/200/网络错误/租约丢失 | P0 | 3–4 |
-| P3 | Deliver：就绪检查、`session/prompt`、delivered/failed 上报；会话不存在、归档、拒绝三种失败 | P0,P2 | 2–3 |
+| P3 | Deliver：归档预检、就绪检查、进程内 `sessionController.prompt`（`mode:'queue'`、`requestId` `teamwork-send:{sendId}`）、delivered/failed 上报；`session_archived`、`session_not_found`、`session_refused` 三种失败，及无 `sessionController` 时退回 mailbox | P0,P2 | 2–3 |
 | P4 | 工具四个动作及 404 降级；`edit` 的精确替换（缺失、不唯一、`artifact_stale`） | 服务端路由 | 3 |
 | P5 | CLI 六个子命令、待处理提示、OpenCode 适配 | S-client | 3–4 |
 | P6 | 面板注意力 key、共享规则拷贝 | S-attention | 0.5 |
 | P7 | 文档：`docs/en/guide.md`、`docs/zh-CN/guide.md`、`docs/development.md`、发布说明 | P2–P6 | 1 |
 
-合计约 15.5–19.5 人日。
+合计约 14.5–17.5 人日（P0 已完成大部分）。
 
 ## 3. 验收
 
