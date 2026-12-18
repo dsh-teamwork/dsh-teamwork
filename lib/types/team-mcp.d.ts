@@ -3,7 +3,7 @@ import type { McpState, PanelLocalMcp } from './panel.js';
 export type McpServer = Extract<TeamConfig, {
     kind: 'mcp';
 }>;
-export type PresetMcpRegister = (name: string, entry: {
+export type SessionMcpRegister = (name: string, entry: {
     transport: 'streamable-http';
     url: string;
     headers: Record<string, string>;
@@ -72,8 +72,8 @@ export declare class TeamMcp {
     /** Only the unfiltered account inventory is evidence that a bound connector was removed. */
     private installed?;
     private registered;
-    /** Mount only in an authenticated team preset scope; never delegate to the profile-wide MCP manager. */
-    attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown): () => void;
+    /** Mount only in one session's team scope (src/session-team.ts); never delegate to the profile-wide MCP manager. */
+    attachSession(teamId: string, register: SessionMcpRegister, status?: (name: string) => unknown): () => void;
     private operations;
     constructor(file: string, warn: (message: string) => void);
     /**

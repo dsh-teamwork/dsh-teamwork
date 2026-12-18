@@ -32,7 +32,7 @@ export class TeamSkills {
   constructor(private root: string, private download: (teamId: string, archiveId: string, sha256: string) => Promise<Uint8Array>,
     private warn: (message: string) => void) {}
 
-  /** Register only into the calling team's preset scope; never register globally. */
+  /** Register only into one session's team scope (src/session-team.ts); never register globally. */
   attachTeam(team: string, registry: SkillRegistry) {
     const scope = { team, registry, handles: new Map<string, () => void>() };
     this.scopes.add(scope);
@@ -70,7 +70,7 @@ export class TeamSkills {
 
   private async reconcile(snapshot: Snapshot | undefined) {
     const desired = new Map<string, { teamId: string; skill: Skill }>();
-    // Names must be unique within a team, not across independent preset scopes.
+    // Names must be unique within a team, not across independent session scopes.
     const names = new Set<string>();
     for (const team of snapshot?.teams ?? []) for (const config of team.configs) {
       if (config.kind !== 'skill') continue;

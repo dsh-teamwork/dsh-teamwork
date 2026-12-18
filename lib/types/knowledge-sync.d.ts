@@ -155,8 +155,6 @@ export declare class KnowledgeSync {
         folder: string;
         documents: number;
     }[];
-    /** Resolve a guide only when handing its directory to a session; never traverse individual documents here. */
-    guideFolder(teamId: string): string | undefined;
     private readState;
     private writeState;
     /** One incremental flight at a time; a save during a run asks for one more delta pass after it. */

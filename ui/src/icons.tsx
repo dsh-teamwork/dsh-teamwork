@@ -13,7 +13,7 @@
  *   Lucide Contributors 2025 and, for portions, Cole Bemis 2013-2023 (Feather,
  *   MIT), on lucide's 24-unit grid with its round caps and joins; the stroke is
  *   scaled so both families draw the same line at any size.
- * - Teamwork's own concepts that no library has (loops, presets, plugins,
+ * - Teamwork's own concepts that no library has (loops, plugins,
  *   skills and MCP servers) come from `concept-icons.ts`, a byte-for-byte copy
  *   of the platform's `packages/shared/src/concept-icons.ts`: the same glyph
  *   the web console and the phone app draw for each.
@@ -26,7 +26,6 @@ import { CONCEPT_ICONS } from './concept-icons.js';
 
 const ART = {
   loops: CONCEPT_ICONS.loops,
-  preset: CONCEPT_ICONS.presets,
   plugin: CONCEPT_ICONS.plugins,
   skill: CONCEPT_ICONS.skills,
   mcp: CONCEPT_ICONS.mcp,

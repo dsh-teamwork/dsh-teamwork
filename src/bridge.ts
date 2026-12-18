@@ -206,7 +206,7 @@ export class Bridge {
 
   protected forgetPreview(pairingId:string) { const link=this.links.get(pairingId); if (link) link.preview=undefined; }
 
-  /** WorkspaceBridge rechecks scope after asynchronous model/preset readiness. */
+  /** WorkspaceBridge rechecks scope after asynchronous model readiness. */
   protected composerAllowed(_sessionId: string) { return true; }
 
   private drop(pairingId: string) {

@@ -3,33 +3,17 @@ import { TeamOverlay, TeamworkClient, deviceName, type Snapshot } from '../src/c
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-const team1 = { teamId: 'team1', teamName: 'Team one', role: 'member' as const, configs: [{ id: 'p1', name: 'Same name', kind: 'preset' as const, version: 1, data: { systemPrompt: 'Review' } }] };
+const team1 = { teamId: 'team1', teamName: 'Team one', role: 'member' as const, configs: [{ id: 'p1', name: 'Same name', kind: 'plugin' as const, version: 1, data: { package: '@a/p', version: '1.0.0', description: '' } }] };
 const snapshot: Snapshot = { teams: [team1] };
-test('team updates and removal never touch a same-named local registration', async () => {
-  const registrations = new Map<string, string>([['local', 'Same name']]); let count = 0;
-  const overlay = new TeamOverlay(async (id, config) => { if (registrations.has(id)) throw new Error('collision'); registrations.set(id, config.name); count++; return async () => { registrations.delete(id); }; }, () => {});
-  await overlay.apply(snapshot); await overlay.apply(snapshot); expect(count).toBe(1);
-  await overlay.apply({ teams: [{ ...team1, configs: [{ ...team1.configs[0]!, name: 'Updated', version: 2 }] }] });
-  expect(registrations.get('local')).toBe('Same name'); expect(registrations.get('team:team1:p1')).toBe('Updated');
-  await overlay.apply(); expect([...registrations]).toEqual([['local', 'Same name']]);
-});
-test('registers every team’s entries under its own team, and re-registers a team that was renamed', async () => {
-  const registrations = new Map<string, string>();
-  const overlay = new TeamOverlay(async (id, config, team) => { registrations.set(id, `[${team.teamName}] ${config.name}`); return async () => { registrations.delete(id); }; }, () => {});
-  const team2 = { teamId: 'team2', teamName: 'Team two', role: 'admin' as const, configs: [{ ...team1.configs[0]!, id: 'p2' }] };
-  await overlay.apply({ teams: [team1, team2] });
-  expect(Object.fromEntries(registrations)).toEqual({ 'team:team1:p1': '[Team one] Same name', 'team:team2:p2': '[Team two] Same name' });
-  await overlay.apply({ teams: [{ ...team1, teamName: 'Team uno' }, team2] });
-  expect(registrations.get('team:team1:p1')).toBe('[Team uno] Same name');
-  await overlay.apply({ teams: [team2] });
-  expect([...registrations.keys()]).toEqual(['team:team2:p2']);
-});
-test('registers presets only: a team model stays in the model picker, not the mode menu', async () => {
-  const registered: string[] = [];
-  const overlay = new TeamOverlay(async id => { registered.push(id); return async () => {}; }, () => {});
-  const model = { id: 'm1', modelId: 'm1', name: 'Flash', kind: 'model' as const, version: 1, data: { provider: 'deepseek', model: 'chat', contextWindow: 65536 } };
-  await overlay.apply({ teams: [{ ...team1, configs: [...team1.configs, model] }] });
-  expect(registered).toEqual(['team:team1:p1']);
+test('applies one configuration at a time, in the order asked', async () => {
+  const order: string[] = []; let release!: () => void; let first = true;
+  const overlay = new TeamOverlay(async () => {
+    if (first) { first = false; order.push('start'); await new Promise<void>(resolve => { release = resolve; }); order.push('end'); }
+    else order.push('next');
+  });
+  const one = overlay.apply(snapshot), two = overlay.apply();
+  await Promise.resolve(); await Promise.resolve(); release(); await Promise.all([one, two]);
+  expect(order).toEqual(['start', 'end', 'next']);
 });
 test('network and malformed replies preserve cache; revoked membership clears it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'teamwork-')); const path = join(dir, 'cache.json'); let mode = 'ok';

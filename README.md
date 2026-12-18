@@ -4,7 +4,7 @@
 
 # DSH Teamwork
 
-**Keep using your DSH from your phone.<br>Publish your team's models, presets and plugins once; every member syncs them.**
+**Keep using your DSH from your phone.<br>Publish your team's models, plugins, skills and MCP servers once; every member syncs them.**
 
 [![npm](https://badgen.net/npm/v/@dsh-teamwork/dsh-teamwork)](https://www.npmjs.com/package/@dsh-teamwork/dsh-teamwork)
 [![CI](https://github.com/dsh-teamwork/dsh-teamwork/actions/workflows/ci.yml/badge.svg)](https://github.com/dsh-teamwork/dsh-teamwork/actions/workflows/ci.yml)
@@ -61,8 +61,8 @@ ends confirm.
 
 ## As a team
 
-- ✅ **A good preset or plugin, shared once, for everyone.** A member publishes
-  a preset or a local plugin package to the team catalog; an administrator can
+- ✅ **A good plugin, skill or MCP server, shared once, for everyone.** A member
+  publishes one to the team catalog; an administrator can
   recommend a version to the team. Every publication is versioned, so it can be
   compared, exported as a backup and restored. Publishing never installs code
   on a member's computer: installing a plugin stays their choice.
@@ -79,7 +79,8 @@ ends confirm.
   **Knowledge** sync to a read-only copy on each member's computer; agents
   search it, cite the document and heading they rely on, and propose changes
   that an editor accepts, or save them directly in a space that allows it. A
-  session with a team's preset reads only that team's knowledge. Read, edit
+  session started in a team's workspace works for that team and reads only its
+  knowledge. Read, edit
   and discuss it in the panel as in the console, choose which spaces sync, and
   hand a document or a space to your agent in one click.
 - ✅ **Artifacts.** An agent publishes the report, deck or dashboard it made
@@ -87,28 +88,31 @@ ends confirm.
   shows each one, which computer and session made each version, and opens that
   session when it was this computer's.
 - ✅ **A workbench in DSH.** The Teamwork panel's navigation leads to Home
-  (start sessions with team presets, what waits for you, the open session),
-  Artifacts, Knowledge, Presets, Plugins, Skills, MCP servers and My usage; DSH’s Teamwork settings page has three tabs: **Account and server**, **Devices and remote access** and **Customize navigation**.
+  (start a session in the team's workspace, what waits for you, the open
+  session), Artifacts, Knowledge, Plugins, Skills, MCP servers and My usage; DSH’s Teamwork settings page has three tabs: **Account and server**, **Devices and remote access** and **Customize navigation**.
 
 Publishing and recommendation happen inside the selected team. A publication
 becomes available to its members; it installs nothing on their computers, and
-nothing but the team assistant reaches a DSH until its member installs it there.
-Each of the panel's **Presets**, **Plugins**, **Skills** and **MCP servers**
+a plugin reaches a DSH only when its member installs it there.
+Each of the panel's **Plugins**, **Skills** and **MCP servers**
 pages lists what this DSH has, more from the team, and your own to share: local
-presets, local plugins (prepared with npm's package-file rules without running
+plugins (prepared with npm's package-file rules without running
 npm, lifecycle scripts or any subprocess), the skills in DSH's skills folder,
 and a pasted remote MCP server with its secrets taken out in the panel. Each
-share publishes only after the final preview is confirmed. A session using an enabled team's preset
-can also publish a complete preset to that team; persona-only native presets can be
-converted without dropping custom plugin behavior.
+share publishes only after the final preview is confirmed.
 
-In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions, without a preset. A session still needs a preset issued by that team to work with its knowledge base or publish to it. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
+A session belongs to at most one team. One started in a team's workspace works
+for that team; elsewhere, `/teamwork` binds it to the team you pick, once. A
+session with a team sees that team's skills, MCP servers and knowledge, and may
+publish to it; any session keeps DSH's own preset and model.
+
+In local Teamwork settings, open **Account and server → My teams**. The switch to the right of each team is on by default. Turning one off affects only this DSH, not your membership. Editing a document yourself in the panel uses your member permissions. A session works with a team's knowledge base or publishes to it only once it belongs to that team. Web and mobile share one workspace setting on this computer for your account on this Teamwork service. By default, only enabled teams’ workspaces are accessible. To allow selected additional workspaces or all eligible workspaces, open **Devices and remote access** and scroll below **Security**. Switching teams does not change that choice; a disabled team’s workspace stays blocked.
 
 If you have no teams and have not saved a scope, no workspaces are accessible remotely and the native DSH Web entry is hidden. Under **Devices and remote access → Security**, select specific workspaces or choose **All accessible workspaces**, then save. Selecting specific workspaces restores access only to those workspaces, not to native DSH Web.
 
-Publishing a new version of a preset does not interrupt sessions already using it. Removing that preset or disabling its team still revokes access. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again.
+Disabling a team, or leaving it, revokes the access of the sessions that belong to it. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again.
 
-On this computer, you can choose a model from any enabled team without switching presets. Choosing a model does not grant access to that team’s knowledge or let the session publish for it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
+On this computer, you can choose a model from any enabled team in any session. Choosing a model does not grant access to that team’s knowledge or let the session publish for it. Workspace limits apply to Teamwork access to this computer; the full remote DSH web interface is unavailable while limits apply. These settings are not operating-system file permissions or a policy on a cloud host’s separate direct connection.
 
 ## Install
 
@@ -151,23 +155,22 @@ follow their own build-script and installation policies. See
    code instead, and paste the code the page shows.
 3. Select a team and refresh its resources. Create or join a team in the web
    console if you have no membership yet.
-4. Select the team's assistant preset and create a new session. New teams receive
-   an assistant named after the team; existing teams are not automatically changed.
+4. Choose **New session** on the team's home: it opens in the team's
+   workspace, on DSH's default preset, and works for that team.
 
 Try asking:
 
 > Sync my team's configuration and show my usage for this month.
 
-The assistant runs on your session's model, like every preset. It needs a
-working model to act: choose a team model or one of your own.
+The session runs on the model you choose: a team model or one of your own.
 
 ## Members and administrators
 
 | Member | Team administrator |
 | --- | --- |
 | Read shared resources and personal usage; inspect applicable budgets. | Read authorized team usage and manage team/member/provider budgets. |
-| Publish presets and local plugin packages, including updates. | Recommend member assets and manage team-owned versions. |
-| Use published presets and explicitly install plugins. | Manage team configuration and prepare historical restorations. |
+| Publish local plugins, skills and MCP servers, including updates. | Recommend member assets and manage team-owned versions. |
+| Use the team's skills and MCP servers, and explicitly install plugins. | Manage team configuration and prepare historical restorations. |
 
 Mutations use DSH's real approval flow and the server rechecks permissions.
 Enter provider keys and account passwords through the console's secure forms.

@@ -17,7 +17,7 @@ import type { Snapshot, TeamConfig } from './client.js';
 import type { McpState, PanelLocalMcp } from './panel.js';
 
 export type McpServer = Extract<TeamConfig, { kind: 'mcp' }>;
-export type PresetMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
+export type SessionMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
 /** What the plugin uses of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`). */
 export interface McpManager {
   list(): Array<{ name: string; status?: unknown }>;
@@ -75,13 +75,13 @@ export class TeamMcp {
   private manager?: McpManager;
   private credentials?: Credentials;
   private servers = new Map<string, { teamId: string; server: McpServer }>();
-  private readonly scopes = new Set<{ teamId: string; register: PresetMcpRegister; status?: (name: string) => unknown; registrations: Map<string, { version: number; dispose: () => void }> }>();
+  private readonly scopes = new Set<{ teamId: string; register: SessionMcpRegister; status?: (name: string) => unknown; registrations: Map<string, { version: number; dispose: () => void }> }>();
   private bindings?: Record<string, Binding>;
   /** Only the unfiltered account inventory is evidence that a bound connector was removed. */
   private installed?: Set<string>;
   private registered(key: string) { return [...this.scopes].some(scope => scope.registrations.has(key)); }
-  /** Mount only in an authenticated team preset scope; never delegate to the profile-wide MCP manager. */
-  attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown) {
+  /** Mount only in one session's team scope (src/session-team.ts); never delegate to the profile-wide MCP manager. */
+  attachSession(teamId: string, register: SessionMcpRegister, status?: (name: string) => unknown) {
     const scope = { teamId, register, status, registrations: new Map<string, { version: number; dispose: () => void }>() };
     this.scopes.add(scope);
     void this.background();
@@ -196,7 +196,7 @@ export class TeamMcp {
   private async reconcile() {
     const bindings = await this.load();
     const wanted = new Map<string, McpServer>();
-    // A name may appear in different teams but only once within a team's preset scope.
+    // A name may appear in different teams but only once within a session's team scope.
     const names = new Map<string, string>();
     let changed = false;
     for (const [key, { teamId, server }] of this.servers) {

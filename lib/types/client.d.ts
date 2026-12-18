@@ -43,26 +43,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 contextWindow: z.ZodOptional<z.ZodNumber>;
                 maxTokens: z.ZodOptional<z.ZodNumber>;
             }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
-            id: z.ZodString;
-            name: z.ZodString;
-            version: z.ZodNumber;
-            updatedAt: z.ZodOptional<z.ZodString>;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"preset">;
-            data: z.ZodObject<{
-                avatar: z.ZodOptional<z.ZodString>;
-                description: z.ZodOptional<z.ZodString>;
-                instructions: z.ZodOptional<z.ZodString>;
-                outputDescription: z.ZodOptional<z.ZodString>;
-                requiredTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                optionalTools: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                systemPrompt: z.ZodDefault<z.ZodString>;
-                sandbox: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
-                    "read-only": "read-only";
-                }>>>;
-            }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
@@ -78,7 +58,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 description: z.ZodDefault<z.ZodString>;
                 icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
@@ -93,7 +72,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 files: z.ZodDefault<z.ZodArray<z.ZodString>>;
                 icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
@@ -113,7 +91,6 @@ export declare const snapshotSchema: z.ZodObject<{
                 description: z.ZodDefault<z.ZodString>;
                 icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
             }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
             id: z.ZodString;
             name: z.ZodString;
             version: z.ZodNumber;
@@ -141,24 +118,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     id: string;
     name: string;
     version: number;
-    builtin?: "team-assistant" | undefined;
-    updatedAt?: string | undefined;
-} | {
-    kind: "preset";
-    data: {
-        systemPrompt: string;
-        avatar?: string | undefined;
-        description?: string | undefined;
-        instructions?: string | undefined;
-        outputDescription?: string | undefined;
-        requiredTools?: string[] | undefined;
-        optionalTools?: string[] | undefined;
-        sandbox?: "read-only" | undefined;
-    };
-    id: string;
-    name: string;
-    version: number;
-    builtin?: "team-assistant" | undefined;
     updatedAt?: string | undefined;
 } | {
     kind: "plugin";
@@ -174,7 +133,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     id: string;
     name: string;
     version: number;
-    builtin?: "team-assistant" | undefined;
     updatedAt?: string | undefined;
 } | {
     kind: "skill";
@@ -189,7 +147,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     id: string;
     name: string;
     version: number;
-    builtin?: "team-assistant" | undefined;
     updatedAt?: string | undefined;
 } | {
     kind: "mcp";
@@ -209,7 +166,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
     id: string;
     name: string;
     version: number;
-    builtin?: "team-assistant" | undefined;
     updatedAt?: string | undefined;
 } | undefined;
 /** The team a configuration belongs to. */
@@ -229,7 +185,6 @@ export declare const teamModel: (snapshot: Snapshot | undefined, teamId: string,
     id: string;
     name: string;
     version: number;
-    builtin?: "team-assistant" | undefined;
     updatedAt?: string | undefined;
 } | undefined;
 export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) => {
@@ -251,24 +206,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         id: string;
         name: string;
         version: number;
-        builtin?: "team-assistant" | undefined;
-        updatedAt?: string | undefined;
-    } | {
-        kind: "preset";
-        data: {
-            systemPrompt: string;
-            avatar?: string | undefined;
-            description?: string | undefined;
-            instructions?: string | undefined;
-            outputDescription?: string | undefined;
-            requiredTools?: string[] | undefined;
-            optionalTools?: string[] | undefined;
-            sandbox?: "read-only" | undefined;
-        };
-        id: string;
-        name: string;
-        version: number;
-        builtin?: "team-assistant" | undefined;
         updatedAt?: string | undefined;
     } | {
         kind: "plugin";
@@ -284,7 +221,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         id: string;
         name: string;
         version: number;
-        builtin?: "team-assistant" | undefined;
         updatedAt?: string | undefined;
     } | {
         kind: "skill";
@@ -299,7 +235,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         id: string;
         name: string;
         version: number;
-        builtin?: "team-assistant" | undefined;
         updatedAt?: string | undefined;
     } | {
         kind: "mcp";
@@ -319,7 +254,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         id: string;
         name: string;
         version: number;
-        builtin?: "team-assistant" | undefined;
         updatedAt?: string | undefined;
     })[];
     teamIcon?: string | null | undefined;
@@ -584,8 +518,8 @@ export declare class TeamworkClient {
     /** Creates a member's own shared item, or a new version of one (`configId` and its base version): the panel's sharing. */
     saveConfig(teamId: string, configId: string | undefined, input: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
     /**
-     * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
-     * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
+     * Everything a team shares, for the panel to browse beyond what syncs here: its plugins, skills and MCP servers
+     * with their recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
      * its members' names. Read with the plugin's own sign-in.
      */
     catalog(teamId: string): Promise<{
@@ -596,7 +530,6 @@ export declare class TeamworkClient {
             version: number;
             data: Record<string, unknown>;
             updatedAt?: string | undefined;
-            builtin?: string | undefined;
             assetOwnerId?: string | undefined;
             assetArchived?: boolean | undefined;
             recommendedVersion?: number | undefined;
@@ -616,7 +549,6 @@ export declare class TeamworkClient {
                 version: number;
                 data: Record<string, unknown>;
                 updatedAt?: string | undefined;
-                builtin?: string | undefined;
                 assetOwnerId?: string | undefined;
                 assetArchived?: boolean | undefined;
                 recommendedVersion?: number | undefined;
@@ -631,7 +563,7 @@ export declare class TeamworkClient {
         }[];
     }>;
     /**
-     * Installs a team preset or plugin on this computer alone, following its latest version or pinned to one, or takes it
+     * Installs a team plugin, skill or MCP server on this computer alone, following its latest version or pinned to one, or takes it
      * off this computer with null (`PUT` and `DELETE …/installs/{id}`).
      */
     setHere(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
@@ -660,24 +592,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "preset";
-                data: {
-                    systemPrompt: string;
-                    avatar?: string | undefined;
-                    description?: string | undefined;
-                    instructions?: string | undefined;
-                    outputDescription?: string | undefined;
-                    requiredTools?: string[] | undefined;
-                    optionalTools?: string[] | undefined;
-                    sandbox?: "read-only" | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
@@ -693,7 +607,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "skill";
@@ -708,7 +621,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "mcp";
@@ -728,7 +640,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
@@ -756,24 +667,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "preset";
-                data: {
-                    systemPrompt: string;
-                    avatar?: string | undefined;
-                    description?: string | undefined;
-                    instructions?: string | undefined;
-                    outputDescription?: string | undefined;
-                    requiredTools?: string[] | undefined;
-                    optionalTools?: string[] | undefined;
-                    sandbox?: "read-only" | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
@@ -789,7 +682,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "skill";
@@ -804,7 +696,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "mcp";
@@ -824,7 +715,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
@@ -864,24 +754,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "preset";
-                data: {
-                    systemPrompt: string;
-                    avatar?: string | undefined;
-                    description?: string | undefined;
-                    instructions?: string | undefined;
-                    outputDescription?: string | undefined;
-                    requiredTools?: string[] | undefined;
-                    optionalTools?: string[] | undefined;
-                    sandbox?: "read-only" | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
@@ -897,7 +769,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "skill";
@@ -912,7 +783,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "mcp";
@@ -932,7 +802,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
@@ -958,24 +827,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "preset";
-                data: {
-                    systemPrompt: string;
-                    avatar?: string | undefined;
-                    description?: string | undefined;
-                    instructions?: string | undefined;
-                    outputDescription?: string | undefined;
-                    requiredTools?: string[] | undefined;
-                    optionalTools?: string[] | undefined;
-                    sandbox?: "read-only" | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "plugin";
@@ -991,7 +842,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "skill";
@@ -1006,7 +856,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             } | {
                 kind: "mcp";
@@ -1026,7 +875,6 @@ export declare class TeamworkClient {
                 id: string;
                 name: string;
                 version: number;
-                builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
@@ -1061,22 +909,14 @@ export declare class TeamworkClient {
     private logoutOnce;
 }
 /**
- * Reconcile only registrations owned by this plugin, for every team at once. The host's local registry is never
- * enumerated or mutated. A registration is `team:<teamId>:<configId>`, and a team's new name re-registers its entries.
- * Only presets are registered: a team model is already in the model picker through `platformAdapter`, and an
- * empty preset that only selected it listed every model a second time in the mode menu.
+ * Applies the synced configuration where the host keeps it (the teams' model providers, skills and MCP servers), one
+ * apply at a time and in the order asked, so an apply that signs out never runs under one still settling a sync.
  */
 export declare class TeamOverlay {
-    private register;
     private teams;
-    private owned;
-    /** `teams` runs first on every apply, with the teams as synced: the plugin keeps one model provider per team there. */
-    constructor(register: (id: string, preset: Extract<TeamConfig, {
-        kind: 'preset';
-    }>, team: TeamSnapshot) => Promise<() => Promise<void>>, teams: () => void | Promise<void>);
+    constructor(teams: () => void | Promise<void>);
     private operations;
-    apply(snapshot?: Snapshot): Promise<void>;
-    private reconcile;
+    apply(_snapshot?: Snapshot): Promise<void>;
 }
 /** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */
 export declare function pinnedPlugin(snapshot: Snapshot | undefined, id: string, version: string): Extract<TeamConfig, {

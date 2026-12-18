@@ -12,7 +12,7 @@ import { archiveDirectory, recordDownload } from './package-archives.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, PanelPerson, PanelProfile, PanelSummary, PanelTeamUsage } from './panel.js';
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
-const common = { builtin: z.literal('team-assistant').optional(), id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
+const common = { id: z.string().min(1), name: z.string(), version: z.number().int().positive(), updatedAt: z.string().optional() };
 const route = { provider: z.string().min(1), model: z.string().min(1), contextWindow: z.number().int().positive().max(10000000).optional(), maxTokens: z.number().int().positive().max(10000000).optional() };
 /**
  * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
@@ -27,14 +27,6 @@ const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), t
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
   // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
   z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
-  // A preset names no model, as DSH's own agent presets do (platform ADR 0079): the session chooses its model.
-  z.object({ ...common, kind: z.literal('preset'), data: z.object({
-    avatar: z.string().optional(), description: z.string().optional(), instructions: z.string().optional(), outputDescription: z.string().optional(),
-    requiredTools: z.array(z.string().min(1)).optional(), optionalTools: z.array(z.string().min(1)).optional(),
-    systemPrompt: z.string().default(''),
-    // A preset may start its sessions in DSH's read-only sandbox; a mode this plugin does not know is dropped.
-    sandbox: z.enum(['read-only']).optional().catch(undefined),
-  }) }),
   z.object({ ...common, kind: z.literal('plugin'), data: pluginDataSchema }),
   // A skill published from an uploaded archive (platform docs/tech/team-catalogue.md); src/team-skills.ts installs it.
   z.object({ ...common, kind: z.literal('skill'), data: z.object({
@@ -554,8 +546,8 @@ export class TeamworkClient {
     const result=response.status===204?null:await response.json();if(epoch!==this.epoch)throw new Error('Account changed during operation');return result;
   }
   /**
-   * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
-   * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
+   * Everything a team shares, for the panel to browse beyond what syncs here: its plugins, skills and MCP servers
+   * with their recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
    * its members' names. Read with the plugin's own sign-in.
    */
   async catalog(teamId: string) {
@@ -569,7 +561,7 @@ export class TeamworkClient {
     const [configs, catalogue, team] = await Promise.all([get('/configs'), get('/catalogue'), get('')]);
     if (epoch !== this.epoch) throw new Error('Account changed during the catalog read');
     const config = z.object({
-      id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(), builtin: z.string().optional(),
+      id: z.string(), kind: z.string(), name: z.string(), version: z.number(), updatedAt: z.string().optional(),
       assetOwnerId: z.string().optional(), assetArchived: z.boolean().optional(), recommendedVersion: z.number().optional(), data: z.record(z.string(), z.unknown()),
     });
     return {
@@ -585,7 +577,7 @@ export class TeamworkClient {
     };
   }
   /**
-   * Installs a team preset or plugin on this computer alone, following its latest version or pinned to one, or takes it
+   * Installs a team plugin, skill or MCP server on this computer alone, following its latest version or pinned to one, or takes it
    * off this computer with null (`PUT` and `DELETE …/installs/{id}`).
    */
   async setHere(teamId: string, id: string, keep: PanelKeep | null) {
@@ -842,27 +834,13 @@ export class TeamworkClient {
   }
 }
 /**
- * Reconcile only registrations owned by this plugin, for every team at once. The host's local registry is never
- * enumerated or mutated. A registration is `team:<teamId>:<configId>`, and a team's new name re-registers its entries.
- * Only presets are registered: a team model is already in the model picker through `platformAdapter`, and an
- * empty preset that only selected it listed every model a second time in the mode menu.
+ * Applies the synced configuration where the host keeps it (the teams' model providers, skills and MCP servers), one
+ * apply at a time and in the order asked, so an apply that signs out never runs under one still settling a sync.
  */
 export class TeamOverlay {
-  private owned = new Map<string, { signature: string; dispose: () => Promise<void> }>();
-  /** `teams` runs first on every apply, with the teams as synced: the plugin keeps one model provider per team there. */
-  constructor(private register: (id: string, preset: Extract<TeamConfig, { kind: 'preset' }>, team: TeamSnapshot) => Promise<() => Promise<void>>,
-    private teams: () => void | Promise<void>) {}
+  constructor(private teams: () => void | Promise<void>) {}
   private operations: Promise<void> = Promise.resolve();
-  apply(snapshot?: Snapshot) { const next = this.operations.then(() => this.reconcile(snapshot)); this.operations = next.catch(() => {}); return next; }
-  private async reconcile(snapshot?: Snapshot) {
-    await this.teams();
-    const desired = new Map((snapshot?.teams ?? []).flatMap(team => team.configs.filter((c): c is Extract<TeamConfig, { kind: 'preset' }> => c.kind === 'preset')
-      .map(config => [`team:${team.teamId}:${config.id}` as string, { config, team, signature: JSON.stringify([team.teamName, config]) }] as const)));
-    for (const [id, old] of this.owned) if (old.signature !== desired.get(id)?.signature) { await old.dispose(); this.owned.delete(id); }
-    for (const [id, { config, team, signature }] of desired) if (!this.owned.has(id)) {
-      const dispose = await this.register(id, config, team); this.owned.set(id, { signature, dispose });
-    }
-  }
+  apply(_snapshot?: Snapshot) { const next = this.operations.then(() => this.teams()); this.operations = next.catch(() => {}); return next; }
 }
 
 /** A team plugin while it is still pinned at the version the member confirmed; a sync that moved the pin finds none. */

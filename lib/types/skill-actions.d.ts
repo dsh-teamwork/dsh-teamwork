@@ -44,7 +44,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         } | undefined;
         configId?: {
             readonly type: "string";
-            readonly description: "A model, preset, plugin, skill or MCP server id from admin_models or admin_catalogue";
+            readonly description: "A model, plugin, skill or MCP server id from admin_models or admin_catalogue";
         } | undefined;
         offset?: {
             readonly type: "integer";

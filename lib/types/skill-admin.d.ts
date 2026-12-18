@@ -25,9 +25,9 @@ declare const changes: readonly [z.ZodObject<{
 }, z.core.$strict>, z.ZodObject<{
     action: z.ZodLiteral<"admin_set_budget">;
     scope: z.ZodEnum<{
-        provider: "provider";
         member: "member";
         team: "team";
+        provider: "provider";
         default_member: "default_member";
     }>;
     subjectId: z.ZodDefault<z.ZodString>;
@@ -119,9 +119,9 @@ export declare const adminSchemas: readonly [z.ZodObject<{
 }, z.core.$strict>, z.ZodObject<{
     action: z.ZodLiteral<"admin_set_budget">;
     scope: z.ZodEnum<{
-        provider: "provider";
         member: "member";
         team: "team";
+        provider: "provider";
         default_member: "default_member";
     }>;
     subjectId: z.ZodDefault<z.ZodString>;
@@ -186,9 +186,9 @@ export declare const adminChangeSchemas: readonly [z.ZodObject<{
 }, z.core.$strict>, z.ZodObject<{
     action: z.ZodLiteral<"admin_set_budget">;
     scope: z.ZodEnum<{
-        provider: "provider";
         member: "member";
         team: "team";
+        provider: "provider";
         default_member: "default_member";
     }>;
     subjectId: z.ZodDefault<z.ZodString>;
@@ -267,7 +267,7 @@ export declare const adminParameters: {
     };
     readonly configId: {
         readonly type: "string";
-        readonly description: "A model, preset, plugin, skill or MCP server id from admin_models or admin_catalogue";
+        readonly description: "A model, plugin, skill or MCP server id from admin_models or admin_catalogue";
     };
     readonly offset: {
         readonly type: "integer";

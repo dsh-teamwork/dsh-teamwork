@@ -70,13 +70,16 @@ export function Byline({ person, children }: { person: PanelPerson; children: Re
 }
 
 /**
- * What the panel's screens hand to an agent on this computer: a session started with the browsed team's assistant, its
+ * What the panel's screens hand to an agent on this computer: a session started in the browsed team's workspace, its
  * prompt typed in and left unsent; and a session of this DSH that made a change, to open it.
  */
 export interface AgentEntry {
-  /** Starts a session with the team's assistant; a prompt is typed but left unsent. Absent while no team preset can start one. */
+  /**
+   * Starts a session on DSH's default preset in the team's workspace, so it works for that team (platform ADR 0108); a
+   * prompt is typed but left unsent. Absent before the panel's state has loaded.
+   */
   start?(prompt?: string): void;
-  /** Replaces the new-session draft with an unsent handoff using the team preset if available, otherwise the local DSH default. */
+  /** Replaces the new-session draft in the team's workspace with an unsent handoff. */
   startDraft?(prompt: string): void;
   /** The session of this DSH by its id, as the platform recorded it on a change; none for another computer's. */
   session(id: string): { title: string; open(): void } | undefined;

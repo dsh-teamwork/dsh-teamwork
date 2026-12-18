@@ -48,7 +48,7 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
             [--subject document:<id>|artifact:<id>] [--refs <ref,…>] [--due <ISO 8601 with offset>] [--draft <id>]
   loop reply <loop> [--team <id>] --file <path> [--refs <ref,…>] [--draft <id>]
 
---team may be left out when you are in one team, or in DSH when the session's preset is a team's.`;
+--team may be left out when you are in one team, or in DSH when the session works for a team.`;
 
 /** Arguments: the words, and every --flag with its value (a flag with no value is "true"). */
 export function parse(argv: string[]) {

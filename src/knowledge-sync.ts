@@ -10,7 +10,6 @@
  * which digest of each attachment is on disk and where, so a sync fetches only new and changed ones, moves a renamed
  * one, and deletes what the member no longer reads. Signing out removes both (`TeamworkClient.clear`).
  */
-import { lstatSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { renameSync } from 'node:fs';
 import { chmod, link, lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
@@ -422,13 +421,6 @@ export class KnowledgeSync {
     const order = new Map(this.client.current()?.teams.map((t, i) => [t.teamId, i]));
     return this.summary.rows.filter(row => this.allowed(row.teamId)).sort((a, b) =>
       (order.get(a.teamId) ?? Infinity) - (order.get(b.teamId) ?? Infinity));
-  }
-
-  /** Resolve a guide only when handing its directory to a session; never traverse individual documents here. */
-  guideFolder(teamId: string) {
-    const folder = this.teams().find(row => row.teamId === teamId)?.folder;
-    if (!folder) return;
-    try { if (lstatSync(this.root).isDirectory() && lstatSync(folder).isDirectory()) return folder; } catch { /* removed after sync */ }
   }
 
   private async readState(recover=false): Promise<Stored> {

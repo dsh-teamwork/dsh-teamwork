@@ -5,18 +5,16 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
 import { api, setRequestLocale } from '../../src/web/api.js';
 import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
-import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), localPresets: vi.fn(), preparePresetShare: vi.fn(), sharePreset: vi.fn(), discardPresetShare: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), mcpTargets: vi.fn(), shareMcp: vi.fn(), credential: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
   locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
   sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
   teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }, { id: 'b', name: 'Beta', role: 'member', consoleUrl: 'https://example.com/teams/b', workspace: '/home/ada' }],
-  presets: ['a', 'b'].map(id => ({ id: `preset-${id}`, teamId: id, teamName: id, name: `Preset ${id}`, version: 1, description: 'Review', assistant: false, tools: [], plugins: [] })),
   models: [], plugins: [], skills: [],
 };
 /** DSH's workspaces: '/home/ada/work' is one, '/home/ada' (where DSH started) is not. */
@@ -34,7 +32,7 @@ const host: Host = {
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localPresets).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.discardPresetShare).mockResolvedValue(undefined); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue([]); vi.mocked(api.mcpTargets).mockResolvedValue([]); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('remote and lookalike origins do not request access settings', async () => {
   for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
@@ -152,35 +150,8 @@ test('a limited home budget shows its remaining points and use meter', async () 
   expect(document.querySelector('.twui-shell-nav-foot [role="progressbar"]')).toBeNull();
   expect(meter?.getAttribute('aria-valuenow')).toBe('75');
   expect(meter?.firstElementChild?.getAttribute('style')).toContain('width: 75%');
-  await navTo('DSH 预设');
+  await navTo('DSH 插件');
   expect(document.querySelector('.twui-shell-footer')).toBeNull();
-});
-
-test('offers local preset sharing with the same inline preview as plugins', async () => {
-  vi.mocked(api.localPresets).mockResolvedValue([
-    { id: 'local-reviewer', name: 'Local reviewer', description: 'Review locally', shareable: true },
-    { id: 'custom', name: 'Custom composition', description: '', shareable: false, problem: 'Custom plugins cannot be converted' },
-  ]);
-  vi.mocked(api.preparePresetShare).mockResolvedValue({
-    previewId: 'preset-preview', teamId: 'a', localId: 'local-reviewer', targetId: '', targets: [],
-    config: { kind: 'preset', name: 'Local reviewer', data: { description: 'Review locally', systemPrompt: 'Review the code' } },
-  });
-  await mount();
-  await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  await navTo('DSH 预设');
-  await act(async () => { await Promise.resolve(); });
-  expect(document.body.textContent).toContain('本地预设');
-  expect(document.body.textContent).toContain('Custom plugins cannot be converted');
-  const localSection = [...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === '本地预设')!;
-  const share = [...localSection.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('上传到团队'));
-  expect(share).toHaveLength(2);
-  expect(localSection.textContent).toContain('未上传');
-  const enabled = share.filter(button => !button.disabled);
-  expect(enabled).toHaveLength(1);
-  await act(async () => { enabled[0].click(); await Promise.resolve(); });
-  expect(api.preparePresetShare).toHaveBeenCalledWith('a', 'local-reviewer');
-  expect(document.body.textContent).toContain('Review the code');
-  expect(document.body.textContent).toContain('把预设「Local reviewer」发布到「Alpha」？');
 });
 
 test('hides sharing for Teamwork-installed plugins but keeps it for manual installs', async () => {
@@ -214,7 +185,7 @@ test.each([
   ['退出登录', '确认退出'],
 ])('confirms %s before returning to sign-in', async (action, confirm) => {
   vi.mocked(api.logout).mockImplementation(async () => {
-    vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [], presets: [] });
+    vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [] });
   });
   await mount();
   await settings('账号与服务器'); await click(action);
@@ -307,9 +278,9 @@ test('the English home title uses Teamwork Space', async () => {
 });
 
 test.each([0, 1, 2])('completes first sign-in and lands correctly with %i teams', async count => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [], presets: [] });
+  vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [] });
   vi.mocked(api.login).mockImplementation(async (manual) => ({ url: 'https://example.com/plugin', automatic: !manual }));
-  vi.mocked(api.authorize).mockImplementation(async () => { vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, count), presets: [] }); });
+  vi.mocked(api.authorize).mockImplementation(async () => { vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, count) }); });
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
     await mount(); await click('在浏览器中继续');
@@ -352,9 +323,8 @@ test('switches teams and survives a removed membership without changing the phon
   expect([...document.querySelectorAll('[role="option"]')].map(option => option.getAttribute('data-index'))).toEqual(['0', '1']);
   await act(async () => document.querySelector('[role="option"][data-index="1"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Beta');
-  expect(document.querySelector('.twui-home-presets')).toBeNull();
   await settings('设备与远程访问');
-  vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, 1), presets: state.presets.slice(0, 1) });
+  vi.mocked(api.state).mockResolvedValue({ ...state, teams: state.teams.slice(0, 1) });
   await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
   expect(document.body.textContent).toContain('用手机 App 或网页「我的 DSH」操作');
   await navTo('首页');
@@ -389,9 +359,9 @@ test('the home header opens the team overview after remote access, without a dup
     expect(document.querySelector('.twui-home-team-settings')?.textContent).not.toContain('管理团队');
     const title = document.getElementById('teamwork-home-collaboration')!;
     const note = title.nextElementSibling!;
-    expect(note.textContent).toBe('继续推进事项，或和团队助理开始新工作');
+    expect(note.textContent).toBe('继续推进事项，或在团队工作区开始新会话');
     expect(note.classList.contains('twui-group-note')).toBe(true);
-    expect(note.nextElementSibling?.textContent).toContain('找团队助理');
+    expect(note.nextElementSibling?.textContent).toContain('新会话');
     await click('管理团队');
     expect(opened).toHaveBeenCalledWith('https://example.com/teams/a/overview', '_blank', 'noopener');
   } finally {
@@ -543,7 +513,7 @@ test('My usage says so when the usage cannot be read, and why', async () => {
 test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, my usage, then each kind of resource', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', 'MCP 服务器'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 插件', 'Skill 技能', 'MCP 服务器'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
@@ -745,7 +715,6 @@ test('chooses a team, filters its resources without changing sessions, and shows
   await mount(); expect(document.body.textContent).toContain('先从哪个团队开始');
   await act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
   expect(document.querySelector('.twui-shell-header')?.textContent).toContain('Alpha');
-  expect(document.querySelector('.twui-home-presets')).toBeNull();
   expect(api.use).not.toHaveBeenCalled(); expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
   // The team menu leads the navigation; sync and refresh sit in the home page's thin footer.
   expect(document.querySelector('nav .twui-select')).not.toBeNull();
@@ -826,70 +795,21 @@ test('words a request that never reached the host in the panel’s language', as
   expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
-test('finds the selected team assistant from home and leads the preset grid with it', async () => {
-  const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
-  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [assistant, ...state.presets] });
-  await mount(); await click('Choose');
-  const featured = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Find team assistant'))!;
-  expect(featured.disabled).toBe(false);
-  expect(document.querySelector('.twui-home-presets')).toBeNull();
-  expect(document.body.textContent).not.toContain('Preset b');
-  await act(async () => featured.click());
-  // Team a's default folder is a DSH workspace, so the session opens there.
-  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
-  // On the presets page the assistant is the grid's first card, with nothing to install or remove.
-  await navTo('Presets');
-  const cards = [...document.querySelectorAll('.twui-team-card')];
-  expect(cards[0]?.querySelector('h4')?.textContent).toBe('Alpha assistant');
-  // Asking it is the card's one action; its details wait in the menu.
-  expect(cardButtons(cards[0]!)).toEqual(['Ask the assistant']);
-  expect((await cardMenu(cards[0]!)).map(b => b.textContent)).toEqual(['Details']);
-  expect(document.querySelector('.twui-featured')).toBeNull();
-  // The team's other presets follow as cards: what syncs here shows even before the catalogue lists it.
-  const card = cards.find(c => c.querySelector('h4')?.textContent === 'Preset a');
-  expect(card?.querySelector('.twui-team-card-meta')?.textContent).toContain('v1');
-  expect(card?.textContent).toContain('On this DSH');
-});
-
-test('still offers a new session with the assistant while the open session already uses it', async () => {
-  const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
-  const session = { id: 's1', model: null, preset: { id: 'assistant-a', teamId: 'a', name: 'Alpha assistant', version: 1 }, started: false, produced: { artifacts: 0, proposals: 0 } };
-  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session, presets: [assistant, ...state.presets] });
-  await mount(); await click('Choose');
-  const featured = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('Find team assistant'))!;
-  expect(featured.textContent).not.toContain('In use'); expect(featured.textContent).not.toContain('Use here');
-  await act(async () => featured.click());
-  expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a' });
-});
-
-test('a preset always starts a session, even the one a started open session uses, and never switches the open one', async () => {
-  const session = { id: 's1', model: null, preset: { id: 'preset-a', teamId: 'a', name: 'Preset a', version: 1 }, started: true, produced: { artifacts: 0, proposals: 0 } };
+test('starts a new session from home in the team workspace, on DSH\'s default preset', async () => {
+  const session = { id: 's1', model: null, started: true, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session });
   await mount(); await click('Choose');
-  await navTo('Presets');
-  const rows = document.querySelector('.twui-resource-list')!;
-  expect(rows.textContent).not.toContain('Use here');
-  const start = [...rows.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start a session')!;
+  const start = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('New session'))!;
   expect(start.disabled).toBe(false);
   await act(async () => start.click());
-  expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:preset-a' });
+  // Team a's default folder is a DSH workspace, so the session opens there, and works for the team (platform ADR 0108).
+  expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', {});
   expect(api.use).not.toHaveBeenCalled();
 });
 
-test('draws each preset with the avatar its admin chose, or the one its name picks', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', presets: [{ ...state.presets[0], avatar: 'legal' }, state.presets[1]] });
-  await mount(); await click('Choose');
-  await navTo('Presets');
-  const plate = () => document.querySelector('.twui-resource-list .twui-tile-media rect')?.getAttribute('fill');
-  expect(plate()).toBe(presetAvatar('legal', 'Preset a').plate);
-  await act(async () => document.querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
-  await act(async () => document.querySelector<HTMLElement>('[role="option"][data-index="1"]')!.click());
-  expect(plate()).toBe(presetAvatar(undefined, 'Preset b').plate);
-});
-
-test('shows every team preset as a card, and installs one on this DSH alone or follows its latest version', async () => {
+test('shows every team skill as a card, and installs one on this DSH alone or follows its latest version', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
-  const item = { kind: 'preset' as const, description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: 0, withdrawn: false, mine: false };
+  const item = { kind: 'skill' as const, description: 'Standup notes', version: 2, author: 'Alice', authorPerson: { id: 'alice', name: 'Alice', handle: 'alice', image: null }, users: 3, recommended: 0, withdrawn: false, mine: false };
   vi.mocked(api.catalog).mockResolvedValue([
     { ...item, id: 'x', name: 'Daily notes' },
     { ...item, id: 'pinned', name: 'Pinned notes', recommended: 2, installed: { mode: 'pinned', version: 1 } },
@@ -897,11 +817,12 @@ test('shows every team preset as a card, and installs one on this DSH alone or f
     { ...item, id: 'gone', name: 'Withdrawn notes', withdrawn: true },
   ]);
   vi.mocked(api.here).mockResolvedValue(undefined);
-  await mount(); await click('Choose'); await navTo('Presets');
+  vi.mocked(api.localSkills).mockResolvedValue([]);
+  await mount(); await click('Choose'); await navTo('Skills');
   await act(async () => { await Promise.resolve(); });
-  // Every team preset is a card, installed or not, recommended at its top and what this DSH has at its foot.
+  // Every team skill is a card, installed or not, recommended at its top and what this DSH has at its foot.
   const card = (name: string) => [...document.querySelectorAll('.twui-team-card')].find(c => c.querySelector('h4')?.textContent === name)!;
-  expect(document.body.textContent).toContain('Team presets');
+  expect(document.body.textContent).toContain('Team skills');
   expect(card('Daily notes').textContent).toContain('Alice');
   expect(card('Daily notes').textContent).toContain('3 using');
   // The recommendation sits beside the name; what this DSH has leads the one line of facts under it.
@@ -1080,16 +1001,13 @@ test('home replaces preset cards and publication recommendations with collaborat
   expect(section.querySelector('h2, h3')?.textContent).toBe('开始工作');
   expect(document.body.textContent).not.toContain('等你处理');
   expect([...document.querySelectorAll('button')].filter(b => b.textContent === '全部协作事项')).toHaveLength(0);
-  expect([...section.querySelectorAll('button')].some(b => b.textContent?.includes('找团队助理'))).toBe(true);
-  expect(document.querySelector('.twui-home-presets')).toBeNull();
+  expect([...section.querySelectorAll('button')].some(b => b.textContent?.includes('新会话'))).toBe(true);
   expect(document.getElementById('teamwork-home-updates')).toBeNull();
   await act(async () => [...section.querySelectorAll('button')].find(b => b.textContent === '核对发布方案')!.click());
   expect(document.querySelector('nav button[aria-current="page"]')?.textContent).toContain('协作事项');
 });
 
-test('home quick starts use the real team assistant and append an unsent prompt without replacing a draft', async () => {
-  const assistant = { ...state.presets[0], id: 'assistant-a', assistant: true };
-  vi.mocked(api.state).mockResolvedValue({ ...state, presets: [assistant, ...state.presets] });
+test('home quick starts open a session in the team workspace and append an unsent prompt without replacing a draft', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path) => {
     if (path.endsWith('/loops')) return { loops: [] } as never;
     if (path.endsWith('/loop-drafts')) return { drafts: [] } as never;
@@ -1100,7 +1018,7 @@ test('home quick starts use the real team assistant and append an unsent prompt 
   const shortcut = document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')!;
   expect(shortcut.textContent).toContain('了解团队近况');
   await act(async () => shortcut.click());
-  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: expect.stringContaining('团队近期的协作事项'), whenDraftExists: 'append' });
+  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { prompt: expect.stringContaining('团队近期的协作事项'), whenDraftExists: 'append' });
 });
 
 test('the navigation leads back home from any settings section', async () => {
@@ -1156,7 +1074,7 @@ test('the workbench shows the team’s knowledge on this computer, and a failed 
   expect(text).toContain('本机 1 个空间 · 3 篇');
   expect(text).toContain('Handbook');
   expect(text).not.toContain('Beta notes');
-  expect(text).toContain('用本团队预设的会话只读本团队的文档');
+  expect(text).toContain('属于本团队的会话只读本团队的文档');
   expect(text).toContain('知识文档同步失败');
   expect(text).toContain('同步的副本');
   // The host's English failure is for the terminal; the panel words it.
@@ -1194,9 +1112,8 @@ test('Settings › Teams lists the shown team’s spaces, and a switch chooses w
 });
 
 test('the home does not show the current session even when one is open', async () => {
-  const preset = { ...state.presets[0], version: 3, tools: [{ name: 'read', required: true, state: 'available' as const }] };
-  const session = { id: 's1', model: { provider: 'teamwork-a', model: 'deepseek-v4', team: true }, preset: { id: preset.id, teamId: 'a', name: preset.name, version: 2 }, started: true, produced: { artifacts: 1, proposals: 2 } };
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [preset, state.presets[1]], session });
+  const session = { id: 's1', model: { provider: 'teamwork-a', model: 'deepseek-v4', team: true }, started: true, produced: { artifacts: 1, proposals: 2 } };
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, session });
   host.sessions.list.getSnapshot = () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } } }) as never;
   try {
     await mount(); await pick();
@@ -1206,8 +1123,7 @@ test('the home does not show the current session even when one is open', async (
 
 test('a search of the team’s knowledge lists matches, and one starts a session citing it, or copies its citation', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [assistant, ...state.presets] });
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.searchKnowledge).mockResolvedValue([{ documentId: 'doc_8f2a', version: 15, title: 'Release runbook', place: ['Handbook', 'Ops'], snippet: '…roll back within ten minutes…' }]);
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -1219,7 +1135,7 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   const text = document.body.textContent!;
   for (const shown of ['Release runbook', 'Handbook · Ops · v15', '…roll back within ten minutes…']) expect(text).toContain(shown);
   await click('在新会话中使用');
-  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { agentPreset: 'team:a:assistant-a', prompt: '参考团队知识文档《Release runbook》（knowledge:doc_8f2a@15）：', whenDraftExists: 'replace' });
+  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { prompt: '参考团队知识文档《Release runbook》（knowledge:doc_8f2a@15）：', whenDraftExists: 'replace' });
   await click('复制引用');
   expect(writeText).toHaveBeenCalledWith('knowledge:doc_8f2a@15');
   vi.mocked(api.searchKnowledge).mockResolvedValue([]);
@@ -1236,9 +1152,8 @@ test('a search of the team’s knowledge lists matches, and one starts a session
   expect(item.textContent).toContain('打开');
 });
 
-test('knowledge opens its first space and hands the current document to the team assistant', async () => {
-  const assistant = { ...state.presets[0], id: 'assistant-a', name: 'Alpha assistant', assistant: true };
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, presets: [assistant, ...state.presets] });
+test('knowledge opens its first space and hands the current document to a session in the team workspace', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   sessionsById = { 's-here': { id: 's-here', title: 'Release prep', displayTitle: 'Release prep' } };
   const at = new Date().toISOString();
   const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
@@ -1304,7 +1219,7 @@ test('knowledge opens its first space and hands the current document to the team
     expect(document.querySelector('.twui-kb-doc-head')!.contains(ask)).toBe(false);
     await click('问智能体');
     expect(host.uiWorkspace.startSession).toHaveBeenCalledTimes(1);
-    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', { agentPreset: 'team:a:assistant-a',
+    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', {
       prompt: '团队知识文档《Runbook》（knowledge:d1@3）。\n\n请根据这篇文档回答，并注明依据的章节。\n\n我的问题：【在这里替换为你的问题】\n\n例如：\n- 这篇文档的核心要点是什么？\n- 按文档完成【具体任务】时，有哪些步骤和注意事项？\n- 哪些内容不清楚、前后矛盾或可能已经过时？', whenDraftExists: 'replace' });
     expect(document.querySelector('.twui-kb-agent')).toBeNull();
     expect(document.querySelector('input[aria-label="就这篇文档提问"]')).toBeNull();
@@ -1362,7 +1277,7 @@ test('the home keeps knowledge and artifacts without recommendations, and artifa
     if (path === 'teams/a/knowledge/changes') return { changes: [{ documentId: 'doc_3', title: 'Pricing', spaceId: 'sp1', number: 7, author, actor: 'agent', client: 'plugin', computer: '', sessionId: '', note: 'New tiers', createdAt: iso(60 * 30) }] };
     if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'doc_3', folderId: '', title: 'Pricing', icon: 'tw:roadmap', currentVersion: 7, updatedAt: iso(60 * 30), updatedBy: author }] }] };
     if (path === 'teams/a/configs') return [
-      { id: 'preset-1', kind: 'preset', name: 'Researcher', version: 3, updatedAt: iso(20) },
+      { id: 'skill-1', kind: 'skill', name: 'Researcher', version: 3, updatedAt: iso(20) },
       { id: 'plugin-1', kind: 'plugin', name: 'Usage Stats', version: 2, updatedAt: iso(40) },
       { id: 'model-1', kind: 'model', name: 'DeepSeek', version: 1, updatedAt: iso(60) },
     ];
@@ -1699,7 +1614,7 @@ test('one team has no team-switch affordance but keeps the collapse control', as
 
 test('canceling global space creation preserves the page underneath', async () => {
   vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/knowledge') ? { canCreateSpace: true, spaces: [] } : { members: [] });
-  await mount(); await pick(); await navTo('DSH 预设');
+  await mount(); await pick(); await navTo('DSH 插件');
   const title = document.querySelector('.twui-shell-title')?.textContent;
   await press('新建空间');
   expect(document.querySelector('.twui-confirm')).not.toBeNull();

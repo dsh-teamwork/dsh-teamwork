@@ -3,14 +3,12 @@ import { reportResult } from './result.mjs';
 import { readFile, mkdir, rename, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 
 // Signing in and out are the panel's and `teamwork dsh`'s, not `/teamwork`'s: the tests reach them as `teamwork dsh` does.
 const { call: socketCall } = await import(new URL('../../lib/dsh-commands.js', import.meta.url));
 const { controlSocketPath } = await import(new URL('../../lib/control-socket.js', import.meta.url));
 const teamworkRoute = (route, body) => socketCall(controlSocketPath(process.env.DSH_TEAMWORK_TEST_CACHE), route, body);
-export const inject = ['dshTeamwork', 'agentPresets', 'agents', 'commands', 'pluginManager', 'workspaceRegistry', 'connection', 'webServer', 'profileContext'];
+export const inject = ['dshTeamwork', 'agents', 'commands', 'pluginManager', 'workspaceRegistry', 'connection', 'webServer', 'profileContext'];
 export function apply(ctx) {
  const timer = setTimeout(async () => {
   try {
@@ -75,36 +73,26 @@ export function apply(ctx) {
    if (desktopProfile) {
      await reportResult({passed:true, checks:['desktop profile confirmed', 'desktop-forwarded team switch read back in browser', 'desktop-forwarded selected workspace scope read back in browser', 'desktop-forwarded settings restored']}); return;
    }
-   const releaseLocal = await ctx.agentPresets.register({ id: 'local-review', name: '[Host smoke] Review', plugins: [] });
-   const originalRoster = await ctx.agentPresets.list();
-   assert(originalRoster.some(p => p.id === 'team:host-smoke:review'));
+   // A session in the team's workspace works for that team (platform ADR 0108) and keeps the host's model.
    const id = `teamwork-host-${process.pid}`;
-   await ctx.agents.create({ sessionId: id, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD, agentPreset: 'team:host-smoke:review' }, setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, 'team:host-smoke:review'); } });
+   await ctx.agents.create({ sessionId: id, meta: { cwd: teamDir.path } });
    const agent = ctx.agents.get(id);
    assert(ctx.commands.list(agent).some(c => c.name === 'teamwork'));
-   // A preset names no model (platform ADR 0079): a session created under one keeps the host's choice.
    const hostModel = agent.model.current();
    assert.notEqual(hostModel?.provider, 'teamwork-platform-host-smoke');
-   const require = createRequire(process.env.DSH_CLI);
-   const { renderPrompt } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-system-prompt')).href);
-   const promptAssembly = await agent.ctx.systemPrompt.assemble({ agent, scope: agent, modelSelection: agent.model.current() });
-   // Render the contributed section before a model turn supplies the host's
-   // other dynamic variables (model, working directory, etc.).
-   const teamSections = promptAssembly.sections.filter(section => section.name === 'teamwork:prompt');
-   assert.equal(renderPrompt({ ...promptAssembly, sections: teamSections }), 'Review {{literal_team_token}}.');
-   assert(promptAssembly.sections.some(section => section.name === 'teamwork:prompt'));
-   assert(promptAssembly.sections.some(section => section.name !== 'teamwork:prompt'), 'Team text must not replace the local prompt');
    const execute = line => ctx.commands.execute(agent, line, [], new AbortController().signal);
+   const session = await execute('/teamwork-cli session');
+   assert.match(session.result.text, new RegExp(`^Team: ${snapshot.teamName}$`, 'm'), session.result.text);
    const unprompted = await execute('/teamwork-cli install fixture confirm');
    assert.equal(unprompted.result.kind, 'error');
    const prompt = await execute('/teamwork-cli install fixture');
    assert.equal(prompt.result.kind, 'success'); assert.match(prompt.result.text, /confirm/);
    assert.equal(ctx.get('teamworkFixture'), undefined, 'Unconfirmed install must not run code');
-   snapshot.configs[1].data.version = '2.0.0';
+   snapshot.configs[0].data.version = '2.0.0';
    await syncTeams(ctx, [snapshot]);
    const staleConfirmation = await execute('/teamwork-cli install fixture confirm');
    assert.equal(staleConfirmation.result.kind, 'error');
-   snapshot.configs[1].data.version = '1.0.0';
+   snapshot.configs[0].data.version = '1.0.0';
    await syncTeams(ctx, [snapshot]);
    await execute('/teamwork-cli install fixture');
    const install = await execute('/teamwork-cli install fixture confirm');
@@ -124,12 +112,8 @@ export function apply(ctx) {
    assert.equal(ctx.get('teamworkOverride'), undefined, 'Override bundle code must never run');
    const afterPlugins = await ctx.pluginManager.listPlugins();
    for (const before of originalPlugins) { const after = afterPlugins.find(p => p.entryId === before.entryId); assert.equal(after?.enabled, before.enabled, `Changed local plugin ${before.entryId}`); }
-   snapshot.configs[0].version = 2; snapshot.configs[0].name = 'Updated review';
-   await syncTeams(ctx, [snapshot]);
-   const updated = await ctx.agentPresets.list(); assert(updated.some(p => p.id === 'team:host-smoke:review' && p.name === '[Host smoke] Updated review'));
-   assert(updated.some(p => p.id === 'local-review'));
-   const use = await execute('/teamwork-cli use review'); assert.equal(use.result.kind, 'success', use.result.text);
-   assert.deepEqual(agent.model.current(), hostModel, 'Choosing a preset leaves the session model as it is');
+   assert.equal((await execute('/teamwork-cli use fixture')).result.kind, 'error', 'Only a team model can be used');
+   assert.deepEqual(agent.model.current(), hostModel);
    assert.equal((await execute('/teamwork-cli login')).result.kind, 'error', '/teamwork-cli no longer signs in');
    const movedPath=join(process.env.DSH_TEAMWORK_TEST_CWD,'moved team'); await rename(teamDir.path,movedPath);
    const moved=await ctx.workspaceRegistry.create(movedPath,'Moved team folder'); await syncTeams(ctx,[snapshot]);
@@ -146,11 +130,8 @@ export function apply(ctx) {
    assert.match(callback ?? '', /^http:\/\/127\.0\.0\.1:\d+\/callback$/, 'Login must listen on loopback inside the real host');
    assert.equal((await fetch(`${callback}?code=not-a-code`)).status, 400, 'A wrong code must be refused by the listener');
    await teamworkRoute('logout', {});
-   const remaining = await ctx.agentPresets.list(); assert(!remaining.some(p => p.id.startsWith('team:host-smoke:')));
-   for (const preset of originalRoster.filter(p => !p.id.startsWith('team:host-smoke:'))) assert(remaining.some(p => p.id === preset.id), `Lost local preset ${preset.id}`);
    assert((await ctx.pluginManager.listBundles()).some(b => b.name === '@teamwork-test/fixture'), 'Logout must not uninstall a user-approved plugin');
-   await releaseLocal();
-   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', `${ctx.profileContext.name} team switch`, `${ctx.profileContext.name} selected workspace scope`, 'loopback sign-in listener', 'preset registration', 'session model selection', 'literal additive team prompt', 'install confirmation', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'preset update', 'local preset preservation', 'logout cleanup', 'installed plugin preserved after logout'] });
+   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', `${ctx.profileContext.name} team switch`, `${ctx.profileContext.name} selected workspace scope`, 'loopback sign-in listener', 'team workspace session', 'session model kept', 'install confirmation', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'only team models are used', 'logout cleanup', 'installed plugin preserved after logout'] });
   } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
  }, 3000);
  ctx.effect(() => () => clearTimeout(timer));

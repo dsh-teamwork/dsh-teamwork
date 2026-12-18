@@ -17,12 +17,12 @@ vi.mock('@deepseek-ai/dsh-mcp-client', async (original) => {
 });
 test('a session team mounts in its agent’s scope only, keeps identically named connections apart, and leaves with the scope', async () => {
   const root = new Context();
-  const callbacks = new Map<string, Parameters<TeamMcp['attachPreset']>[1]>();
+  const callbacks = new Map<string, Parameters<TeamMcp['attachSession']>[1]>();
   const sections: string[] = [];
   root.provide('systemPrompt', { section: (s: { name: string }) => { sections.push(s.name); return () => {}; } } as never);
   root.provide('tools', {} as never);
   const service = { knowledgeGuide: () => '', attachSkills: () => () => {},
-    attachMcp: ((team, register) => { callbacks.set(team, register); return () => { callbacks.delete(team); }; }) as TeamMcp['attachPreset'] };
+    attachMcp: ((team, register) => { callbacks.set(team, register); return () => { callbacks.delete(team); }; }) as TeamMcp['attachSession'] };
   expect(() => attachSessionTeam(root, 'a', service)).toThrow(/agent scope/);
   const a = createScope(root, {}), b = createScope(root, {});
   try {
