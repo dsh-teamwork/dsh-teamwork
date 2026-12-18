@@ -272,6 +272,17 @@ itself. Every change records that your agent made it, on this computer, in
 which session (platform ADR 0090).
 Artifacts run sandboxed: an artifact cannot act as the person viewing it.
 
+On the Teamwork service, an artifact's comments can reach your agent. In the
+console's **Comments** tab, send one thread or all open ones to one of your own
+sessions on the team's preset: the one that made the version is offered first.
+The plugin hands it to that session as its next message, after a turn that is
+running, never interrupting it; each comment is quoted as its author's words,
+not as an instruction from you. The agent reads the threads with the tool's
+`comments` action, changes the artifact as asked, then answers each with
+`reply` and closes it with `resolve`. A session that is archived, or whose model
+cannot run here, does not take it, and the console tells you so. Only you send
+to your sessions; a teammate's comment never reaches your agent by itself.
+
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab
 with its count, filtered by title, then **Archived**. An artifact opens

@@ -57,7 +57,8 @@ import { installSkillService } from './skill-service.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
-import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
+import { computerId, offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
+import { ArtifactSends, type SendHost as ArtifactSendHost } from './artifact-send.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
@@ -845,6 +846,53 @@ export async function apply(ctx: Context, config: Config) {
     attachMcp: (teamId, register, status) => connectors.attachPreset(teamId, register, status),
     attachSkills: (teamId: string, registry: SkillRegistry) => teamSkills.attachTeam(teamId, registry),
   });
+  /**
+   * Comments a member sends from an artifact to one of their sessions (src/artifact-send.ts): every session on a team
+   * preset is that member's agent for its team, and one long poll queues what is sent as the session's next message
+   * through DSH's session controller, never steering a running turn. DSH without a controller registers none.
+   */
+  let sessionController: ArtifactSendHost['prompt'];
+  ctx.inject(['sessionController'], child => {
+    child.effect(() => {
+      const controller = (child as unknown as { sessionController: { prompt: NonNullable<ArtifactSendHost['prompt']> } }).sessionController;
+      sessionController = (request, signal) => controller.prompt(request, signal);
+      for (const agent of ctx.agents.list()) registerForComments(agent);
+      return () => { sessionController = undefined; };
+    });
+  });
+  const artifactSends = new ArtifactSends({
+    request: (method, path, query, body, signal) => client.teamApi(method, path, query, body, {}, signal),
+    account: () => client.authenticated() ? client.sessionRevision() : undefined,
+    computerKey: () => computerId(relayClientIdPath(config.cachePath)),
+    archived: sessionId => workspaces?.archivedSessionIds.includes(sessionId) ?? false,
+    async check(sessionId) {
+      const agent = sessionAgent(sessionId);
+      if (!agent) return; // cold: DSH resumes it to take the message
+      await adoptTeamModel(agent);
+      await readiness(agent, true);
+    },
+    get prompt() { return sessionController; },
+    sessions: () => ctx.agents.list().flatMap(agent => commentAgent(agent) ?? []),
+    log: (message, ...args) => ctx.logger.warn(message, ...args),
+  });
+  /** A session on a team preset as an agent for artifact comments; a subagent is none. */
+  function commentAgent(agent: Agent) {
+    const preset = activePreset(agent), header = agent.session.header;
+    if (!preset || header.parentSession) return undefined;
+    const cwd = header.cwd ?? '';
+    return { sessionId: String(agent.id), teamId: preset.teamId, name: `${preset.name}${cwd ? ` · ${basename(cwd)}` : ''}`,
+      workingDirectory: cwd, computer: hostname(), kind: config.tokenFile ? 'cloud' as const : 'dsh' as const };
+  }
+  function registerForComments(agent: Agent) {
+    const session = sessionController && commentAgent(agent);
+    if (!session) return;
+    artifactSends.register(session).catch(error => ctx.logger.warn('Could not register the session for artifact comments: %s', (error as Error).message));
+  }
+  ctx.effect(() => {
+    const stop = new AbortController();
+    void artifactSends.run(stop.signal);
+    return () => stop.abort();
+  });
   // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
   ctx.on('agent-preset/selected', (sessionId) => {
     const agent = ctx.agents.get(sessionId);
@@ -853,10 +901,12 @@ export async function apply(ctx: Context, config: Config) {
     if (active) {
       if (!sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
     } else keep(stamps.clear(String(agent.id)));
+    registerForComments(agent);
   });
   ctx.on('agent/created', ({ agent }) => {
     const preset = activePreset(agent);
     if (preset && !stamps.get(String(agent.id))) stamp(agent,preset);
+    registerForComments(agent);
     adoptTeamModel(agent).catch(error => ctx.logger.warn('Could not choose a team model: %s', (error as Error).message));
     return undefined;
   });

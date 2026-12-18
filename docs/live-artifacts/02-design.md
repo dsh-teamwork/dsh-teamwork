@@ -1,6 +1,6 @@
 # Live Artifacts：评论送达 Agent｜插件侧技术设计
 
-版本 1.0 · 设计提案，非已上线 API · [产品需求](01-prd.md) · [开发计划](03-plan.md)
+版本 1.1 · 送达桥接与工具的 `comments`、`reply`、`resolve` 已实现（2026-12-18），`edit`、`state` 与 CLI 未做 · [产品需求](01-prd.md) · [开发计划](03-plan.md)
 
 服务端协议、数据表和安全模型见 Premium `premium/docs/tech/live-artifacts.md`（“Sending threads to an agent”“API”）。本文只定插件和 CLI 的实现。
 

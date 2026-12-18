@@ -149,6 +149,27 @@ own `@deepseek-ai/dsh-scope`, both imported through the plugin's loader entry (`
 plugin for its peer ranges hold another scope symbol and connection cache: through them no team server
 ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
 
+## Artifact comments
+
+On the hosted service a member sends comment threads on an artifact to one of their own sessions
+(the closed edition's live artifacts). `src/artifact-send.ts` is the bridge. Every session on a team preset,
+except a subagent, registers as the member's agent for that preset's team (`POST /api/agents`, upserted by
+a `connectionKey` hashed from the relay's computer id and the session id), as DSH creates or resumes it,
+selects a preset on it, or once the loop finds it after a sign-in; the registrations last the process and are
+dropped when the account changes. One loop per process long-polls `POST /api/agents/claims?wait=25` with all
+of them; the claim is also the heartbeat. A claimed send is refused as `session_archived` when DSH archived the
+session (DSH would accept the message and then drop it), as the phone's readiness code when a live session's
+model or preset cannot run, and otherwise rendered as one message (`renderSend`: each comment its author's
+words, bidi and invisible characters stripped, never a leading slash) and queued through DSH's in-process
+`sessionController.prompt` with `mode: 'queue'` and `requestId: teamwork-send:{sendId}`, so it waits for a
+running turn and a lease that lapses delivers it once. `session/not-found` fails it as `session_not_found`,
+any other refusal as `session_refused`; an acceptance reports `delivered`. DSH without a session controller
+registers nothing, and a server that answers 404 is not asked again until the account changes.
+
+`teamwork_artifact`'s `comments`, `reply` and `resolve` read an artifact's threads and answer them as the
+agent, through `…/artifacts/{id}/threads`; the server lets an agent resolve only a thread of a send its
+member made.
+
 ## Team knowledge
 
 `src/knowledge-sync.ts` (`KnowledgeSync`) keeps a read-only copy of what the member reads of
