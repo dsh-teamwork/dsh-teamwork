@@ -49,6 +49,14 @@ every 60 seconds. Use the team selector to browse teams enabled on this DSH.
 Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
+An amber dot in the team selector or DSH sidebar means a loop needs your
+response or a knowledge proposal needs your decision. A muted dot stays on
+**Artifacts** or **Knowledge** for a page shared directly with you, a new
+mention or an edit by another member's agent in a space you own. Open
+**Shared with me** to see new shares or the mentions list to see new mentions.
+Searching the shared list doesn't clear its new markers. Usage, budget levels
+and available plugin updates don't trigger dots.
+
 The panel is laid out as DSH's own windows are: a navigation column on the left
 with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
 and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
@@ -214,9 +222,10 @@ own.
   connectors** lists every one you have in the chosen team, the team's (added
   by an admin) and yours (added by you, seen by nobody else), with its owner
   and your state: ready, not connected, sign-in expired, or kept out by a
-  team connector of the same name. Each that waits on you has a button that
-  opens it on the service's page and puts a dot on
-  **Connectors**. Their tools are in sessions on that team's presets, named
+  team connector of the same name. An expired sign-in or a name conflict
+  shows a warning icon beside **Connectors**. A connector you haven't connected
+  before shows no warning. Use the button in its row to open it on the
+  service's page. Connector tools are in sessions on that team's presets, named
   `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. An agent's call to a connector tool its server does not mark read-only, such as merging a pull request, waits for your approval; under full access or Auto your session's own policy decides. **Manage
   connectors** opens the service's page, where you add and connect them. A self-hosted server runs no
   connectors, and the page says so. **Local MCP servers** lists the servers in

@@ -9,7 +9,7 @@ import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, setRequestLocale } from './api.js';
 import { describe } from './request-error.js';
-import { navSignals, refreshAttention, useAttention, useMarkSeen, waitsOn } from './attention.js';
+import { navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
 import { TeamDirectoryPicker } from './TeamDirectoryPicker.js';
@@ -162,7 +162,11 @@ function useTeamworkHost(dsh: Host) {
     request.current = (async () => {
       try {
         const next = await api.state(session);
-        if (context.current === session && revision === workspaceRevision.current) { setLoadedSession(session); setState(next); setLoadError(undefined); }
+        if (context.current === session && revision === workspaceRevision.current) {
+          // Invalidate the old account before a keyed page can capture its first seen mark.
+          setAttentionIdentity(next.server, next.authRevision, next.authenticated);
+          setLoadedSession(session); setState(next); setLoadError(undefined);
+        }
       } catch (error) { setLoadError(error); }
       finally { request.current = undefined; }
     })();
@@ -350,13 +354,8 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   }, [authenticated, selectedTeam, team]);
 
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
-  // The amber dots, as the platform says them; opening Shared with me or Knowledge moves the member's seen mark there.
+  // Local updates never light the team switcher. Only a visible, loaded summary acknowledges them.
   const attention = useAttention();
-  // Another sign-in or server is another member's attention: read it at once rather than at the next tick.
-  useEffect(() => { void refreshAttention(); }, [state?.server, state?.authRevision, state?.authenticated]);
-  const looking = !!state?.authenticated && !!browsed;
-  useMarkSeen(browsed?.id, 'artifacts', looking && page === 'artifacts' && artifactView.kind === 'list' && artifactView.list === 'shared');
-  useMarkSeen(browsed?.id, 'knowledge', looking && page === 'knowledge');
   const agent = useAgentEntry(dsh, state, team, t);
   const assistantPreset = state?.presets.find(p => p.teamId === team && p.assistant);
   const assistantUnavailable = assistantPreset && state ? presetState(t, assistantPreset, state).blocked : t('home.work.quick.noAssistant');
@@ -366,9 +365,9 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   } : undefined;
 
   // A connector whose sign-in lapsed, or that a team connector's name holds out, keeps its tools from this team's
-  // sessions until the member acts on the service: the Connectors entry's dot, read from what the last sync brought.
+  // sessions until the member acts on the service: a local warning, not an action badge.
   const [mcp] = useRead(() => api.localMcp(), [team, state?.server, state?.sync.lastSuccess]);
-  const connectorsWait = !!mcp?.servers.some(item => item.team === team && waitingConnector(item));
+  const connectorsWait = mcp?.servers.filter(item => item.team === team && waitingConnector(item)).length ?? 0;
 
   if (!state) {
     return (
@@ -414,7 +413,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const spacePage = spaceLanding && (knowledgeView.kind !== 'space' || knowledgeView.id === place?.spacePage?.id) ? place?.spacePage : undefined;
   const loadingSpace = spaceLanding && !!team && (place?.loading ?? true);
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
-  const signals = navSignals(attention.get(team));
+  const here = attention.get(team);
   const title: Record<Page, string> = {
     loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
     presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), connectors: t('tabs.connectors'),
@@ -436,17 +435,17 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
         // rule the team catalogue's four kinds: they are installed here, so the panel is where a member uses them.
         nav={<>
           <NavItem icon="home" label={t('page.home')} current={shown === 'home'} onClick={() => navigate('home')} />
-          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} signal={signals.loops} onClick={() => openLoops()} />
-          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} signal={signals.artifacts} onClick={() => navigate('artifacts')} />
+          <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} signal={navSignal(here, 'loops', t)} onClick={() => openLoops()} />
+          <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} signal={navSignal(here, 'artifacts', t)} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place?.spaceId}
-            signal={signals.knowledge || !!state.knowledge.lastError} onClick={() => openKnowledge({ kind: 'home' })}
+            signal={navSignal(here, 'knowledge', t)} warning={state.knowledge.lastError ? t('sync.failed') : undefined} onClick={() => openKnowledge({ kind: 'home' })}
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
-          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} signal={signals.usage} onClick={() => navigate('usage')} />
+          <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}
           <hr className="twui-nav-divider" />
-          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} signal={x.id === 'connectors' && connectorsWait} onClick={() => navigate(x.id)} />)}
+          {TABS.map(x => <NavItem key={x.id} icon={x.icon} label={t(`tabs.${x.id}`)} current={shown === x.id} warning={x.id === 'connectors' && connectorsWait ? t('connectors.waiting', { count: connectorsWait }) : undefined} onClick={() => navigate(x.id)} />)}
         </>}
         navFoot={<NavFoot profile={profile} detail={browsed ? role(t, browsed.role) : host(state.server)}
           onProfile={() => { if (!(inWindow && settingsWindow.open())) openSettings('account'); }}
@@ -478,11 +477,11 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           </>)
           : !state.teams.length ? noTeam
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
-          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${team}`} state={state} team={team} notify={notify}
+          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${team}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
           : shown === 'loops' ? <Agent.Provider value={agent}><LoopWorkspace initialView={loopEntry?.team === team ? loopEntry.view : undefined} actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} /></Agent.Provider>
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
@@ -639,7 +638,6 @@ function TeamworkVersion() {
           setOpen(true);
           if (status === 'current' || status === 'failed') void check(undefined, true);
         }}>
-        {available && <span className="twui-update-dot" aria-hidden="true" />}
         {(failed || status === 'incompatible') && <Icon name="warning" size={14} />}
         {status === 'applied' && <Icon name="check" size={14} />}
         {quiet ? current : failed ? t('update.attention') : status === 'incompatible' ? t('update.blocked') : label}
@@ -1329,7 +1327,7 @@ function Budget({ budget, spent }: { budget: PanelSummary['budget']; spent: stri
   const total = used + remaining;
   const percent = budget.exhausted ? 100 : total > 0 && Number.isFinite(total) ? Math.min(100, Math.max(0, used / total * 100)) : 0;
   return <span className="twui-budget-body" title={t('budget.hint')}>
-    <span className="twui-footer-service" role="status">{budget.exhausted && <span className="twui-signal-dot" aria-hidden="true" />}{budgetLabel(t, budget)}</span>
+    <span className="twui-footer-service" role="status">{budget.exhausted && <Icon name="alert" size={14} />}{budgetLabel(t, budget)}</span>
     <span className="twui-budget-track" role="progressbar" aria-label={t('team.budgetTitle')}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)}>
       <span style={{ width: `${percent}%` }} />
@@ -1715,8 +1713,8 @@ function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogIt
   );
 }
 
-/** Whether a connector keeps its tools from the member's sessions until they act on the service's page. */
-const waitingConnector = (item: PanelLocalMcp) => item.access !== undefined && item.access !== 'connected';
+/** An optional first sign-in is not an outage. Only expired access and name conflicts warn. */
+const waitingConnector = (item: PanelLocalMcp) => item.access === 'reconnect' || item.access === 'held_out';
 
 /**
  * The Connectors page (src/team-connectors.ts): every connector the member sees in this team, which the Teamwork
@@ -1737,7 +1735,7 @@ function ConnectorsPage({ team, server, query }: { team: string; server: string;
   const waiting = connectors.filter(waitingConnector).length;
   const status = (item: PanelLocalMcp) => item.access === 'connected'
     ? <Badge tone={mcpLocalTone[item.state]} dot>{t(item.state === 'connected' || item.state === 'closed' ? 'connectors.state.ready' : `mcpLocal.state.${item.state}`)}</Badge>
-    : <Badge tone={item.access === 'connect' ? 'neutral' : 'warning'} dot>{t(`connectors.state.${item.access ?? 'connect'}`)}</Badge>;
+    : <Badge tone={waitingConnector(item) ? 'warning' : 'neutral'}>{t(`connectors.state.${item.access ?? 'connect'}`)}</Badge>;
   const action = (item: PanelLocalMcp) => item.access && item.access !== 'connected' && item.id
     ? <a className="twui-btn" data-variant={item.access === 'connect' ? 'secondary' : 'primary'} data-size="sm" style={{ textDecoration: 'none' }} href={`${page}?connector=${encodeURIComponent(item.id)}`} target="_blank" rel="noopener noreferrer">
       {t(item.access === 'held_out' ? 'connectors.rename' : item.access === 'reconnect' ? 'connectors.reconnect' : 'connectors.connect')}</a>

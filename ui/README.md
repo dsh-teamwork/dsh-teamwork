@@ -29,7 +29,8 @@ Nothing is published yet: the plugin's browser bundle compiles it in.
   Teamwork's neutral black and white. `--twui-brand` (navy, the team's own)
   and `--twui-signal` (amber, something waits on the reader) never come from
   the host: a `brand` badge marks an admin or the team edition, and a
-  `twui-signal-dot` sits beside what needs attention.
+  `twui-signal-dot` marks an action such as a proposal to decide. Local updates use
+  the smaller, muted `twui-info-dot`; service problems use warning icons and text.
 
 ## Components
 
