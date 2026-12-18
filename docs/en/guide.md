@@ -256,7 +256,7 @@ installs nothing.
 Ask the agent for a report, a deck, a dashboard or a diagram and to publish it:
 its `teamwork_artifact` tool uploads the artifact to your team, private to you, and the
 agent gives you its link in the console; the conversation also shows a card
-that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. An artifact is
+that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. A small change (a number, a sentence, a colour) is made in place with the tool's `edit` action, exact replacements in one file of the version, so the agent does not resend the whole page. An artifact is
 an `index.html` with the files it loads, or one `index.svg`,
 from a folder in the session's workspace; at most 255 files, 32 MiB a file
 and 64 MiB a version. An artifact shared with you can be opened into

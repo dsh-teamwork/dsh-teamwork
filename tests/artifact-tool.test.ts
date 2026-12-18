@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import { mkdtemp, mkdir, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { approvalText, artifactFiles, artifactNeedsApproval, artifactTeam, doneText, listText, registerArtifactTool, writeArtifact, LIMITS } from '../src/artifact-tool.js';
+import { applyEdits, approvalText, artifactFiles, artifactNeedsApproval, artifactTeam, doneText, listText, registerArtifactTool, writeArtifact, LIMITS } from '../src/artifact-tool.js';
 import { artifactUrl } from '../src/console-links.js';
 import type { Snapshot } from '../src/client.js';
 
@@ -200,4 +200,37 @@ test('an agent reads an artifact\'s threads as their authors\' words, replies to
   await expect(tool.execute({ action: 'reply', artifactId: 'p', threadId: 'th1' }, exec)).rejects.toThrow();
   await expect(tool.execute({ action: 'comments', artifactId: 'p', threadId: 'th1' }, exec)).rejects.toThrow();
   await expect(tool.execute({ action: 'rename', artifactId: 'p', title: 'x', body: 'y' }, exec)).rejects.toThrow();
+});
+
+test('edits land exactly once each, in order, or not at all', () => {
+  expect(applyEdits('<p>12%</p><p>Q4</p>', [{ old: '12%', new: '18%' }, { old: '18%</p>', new: '18% (Q3 run rate)</p>' }])).toBe('<p>18% (Q3 run rate)</p><p>Q4</p>');
+  expect(() => applyEdits('<p>a</p><p>a</p>', [{ old: '<p>a</p>', new: 'b' }])).toThrow(/Edit 1: its old text occurs more than once/);
+  expect(() => applyEdits('<p>a</p>', [{ old: 'a', new: 'b' }, { old: 'a', new: 'c' }])).toThrow(/Edit 2: its old text is not in the file/);
+});
+
+test('edit publishes the base version with one file changed, on that version, and refuses what it cannot apply', async () => {
+  const enc = (t: string) => new TextEncoder().encode(t), published: any[] = [];
+  const client = {
+    endpoint: 'https://t.example', current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }] }),
+    readArtifact: async (_t: string, id: string, version: number) => { if (version === 9) throw Object.assign(new (await import('../src/client.js')).ArtifactError(404, 'not_found', ''), {}); expect(id).toBe('p'); return [{ path: 'index.html', bytes: enc('<h1>Q4</h1><p>12%</p>') }, { path: 'app.js', bytes: enc('x()') }, { path: 'logo.png', bytes: new Uint8Array([0xff, 0xfe]) }]; },
+    publishArtifact: async (_t: string, meta: unknown, files: { path: string; bytes: Uint8Array }[]) => { published.push({ meta, files: files.map(f => [f.path, new TextDecoder().decode(f.bytes)]) }); return { id: 'p', teamId: 'a', version: 3, title: 'Q4', kind: 'html' }; },
+  };
+  let tool: any;
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
+
+  const out = await tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, note: 'Cite the rate', edits: [{ old: '12%', new: '18%' }] }, exec);
+  expect(out).toMatchObject({ artifactId: 'p', version: 3, url: 'https://t.example/teams/a/artifacts/p' });
+  expect(published[0].meta).toMatchObject({ artifactId: 'p', kind: 'html', baseVersion: 2, note: 'Cite the rate', sessionId: 's1' });
+  expect(published[0].files.slice(0, 2)).toEqual([['index.html', '<h1>Q4</h1><p>18%</p>'], ['app.js', 'x()']]);
+  await tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, path: 'app.js', edits: [{ old: 'x()', new: 'y()' }] }, exec);
+  expect(published[1].files[1]).toEqual(['app.js', 'y()']);
+
+  await expect(tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, edits: [{ old: '20%', new: '18%' }] }, exec)).rejects.toThrow(/not in the file/);
+  await expect(tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, path: 'logo.png', edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow(/not text/);
+  await expect(tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, path: 'x.css', edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow(/has no file x.css/);
+  await expect(tool.execute({ action: 'edit', artifactId: 'p', baseVersion: 9, edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow(/not one this member may read/);
+  await expect(tool.execute({ action: 'edit', artifactId: 'p', edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow();
+  await expect(tool.execute({ action: 'update', artifactId: 'p', baseVersion: 2, kind: 'html', content: '<p>', edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow();
+  expect(published).toHaveLength(2);
 });

@@ -29,7 +29,7 @@ const entries: Record<Kind, string> = { html: 'index.html', svg: 'index.svg' };
 
 const input = z
   .object({
-    action: z.enum(['create', 'update', 'open', 'list', 'rename', 'restore', 'share', 'delete', 'comments', 'reply', 'resolve']),
+    action: z.enum(['create', 'update', 'edit', 'open', 'list', 'rename', 'restore', 'share', 'delete', 'comments', 'reply', 'resolve']),
     threadId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(),
     body: z.string().trim().min(1).max(8192).optional(),
     sharing: z.enum(['private', 'members', 'team']).optional(),
@@ -45,8 +45,13 @@ const input = z
     note: z.string().trim().max(200).default(''),
     content: z.string().optional(),
     directory: z.string().min(1).optional(),
+    path: z.string().min(1).max(512).optional(),
+    edits: z.array(z.object({ old: z.string().min(1), new: z.string() }).strict()).min(1).max(50).optional(),
   })
   .strict()
+  .refine((v) => (v.action === 'edit') === (v.edits !== undefined) && (v.path === undefined || v.action === 'edit'), 'edits and path are for edit alone')
+  .refine((v) => v.action !== 'edit' || (!!v.artifactId && v.baseVersion !== undefined && v.kind === undefined && v.content === undefined && v.directory === undefined && v.title === undefined),
+    'edit takes artifactId, baseVersion, edits, and optionally path and note')
   .refine((v) => !commenting(v.action) || (!!v.artifactId && v.kind === undefined && v.content === undefined && v.directory === undefined && v.list === undefined && v.before === undefined
     && (v.action === 'comments' ? v.threadId === undefined && v.body === undefined : !!v.threadId && (v.action === 'resolve' || !!v.body))),
     'comments takes artifactId and an optional version; reply takes artifactId, threadId and body; resolve takes artifactId, threadId and an optional body')
@@ -57,8 +62,8 @@ const input = z
   .refine((v) => v.action !== 'restore' || !!v.version, 'restore needs the version to restore')
   .refine((v) => v.action === 'share' ? !!v.sharing && (v.sharing === 'members') === !!v.members?.length : v.sharing === undefined && v.members === undefined,
     'share needs sharing, and members exactly when sharing is members')
-  .refine((v) => commenting(v.action) || managing(v.action) || (v.action === 'list' ? v.kind === undefined && v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined), 'list takes only list, before and teamId')
-  .refine((v) => commenting(v.action) || managing(v.action) || v.action === 'list' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
+  .refine((v) => commenting(v.action) || managing(v.action) || v.action === 'edit' || (v.action === 'list' ? v.kind === undefined && v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined), 'list takes only list, before and teamId')
+  .refine((v) => commenting(v.action) || managing(v.action) || v.action === 'list' || v.action === 'edit' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
   .refine((v) => v.action !== 'create' || (!!v.title && !v.artifactId), 'create needs a title')
   .refine((v) => v.action !== 'update' || (!!v.artifactId && v.baseVersion !== undefined), 'update needs artifactId and baseVersion');
 export type ArtifactInput = z.infer<typeof input>;
@@ -251,6 +256,21 @@ export function threadsText(threads: ThreadListed[]) {
 }
 
 /** Lists, replies to and resolves comment threads, as the member's agent, in the words a refusal deserves. */
+/** A version's files with one of them edited: what edit publishes on top of that version. */
+async function edited(client: TeamworkClient, teamId: string, args: ArtifactInput, signal: AbortSignal) {
+  const files = await client.readArtifact(teamId, args.artifactId!, args.baseVersion!, signal).catch((error) => {
+    if (error instanceof ArtifactError && error.status === 404) throw new Error(`Artifact ${args.artifactId} version ${args.baseVersion} is not one this member may read`);
+    throw error;
+  });
+  const kind: Kind = files.some(f => f.path === entries.svg) ? 'svg' : 'html';
+  const path = args.path ?? entries[kind], file = files.find(f => f.path === path);
+  if (!file) throw new Error(`Version ${args.baseVersion} has no file ${path}; it has ${files.map(f => f.path).join(', ')}`);
+  let text: string;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(file.bytes); } catch { throw new Error(`${path} is not text, so it cannot be edited`); }
+  const next = new TextEncoder().encode(applyEdits(text, args.edits!));
+  return { kind, files: files.map(f => f === file ? { path, bytes: next } : f) };
+}
+
 async function comment(client: TeamworkClient, teamId: string, args: ArtifactInput, acting: Acting, signal: AbortSignal) {
   const base = `teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(args.artifactId!)}/threads`;
   try {
@@ -297,6 +317,20 @@ async function memberIds(client: TeamworkClient, teamId: string, named: string[]
   });
 }
 
+/**
+ * Applies exact replacements to one file's text, in order: each `old` must occur exactly once in the text as the
+ * edits before it left it, so a change lands where the agent meant and nowhere else. Refused whole, never in part.
+ */
+export function applyEdits(text: string, edits: { old: string; new: string }[]) {
+  edits.forEach((edit, i) => {
+    const at = text.indexOf(edit.old);
+    if (at < 0) throw new Error(`Edit ${i + 1}: its old text is not in the file. Copy it exactly from the version, or open the version to read it`);
+    if (text.indexOf(edit.old, at + 1) >= 0) throw new Error(`Edit ${i + 1}: its old text occurs more than once. Include more of the text around it`);
+    text = text.slice(0, at) + edit.new + text.slice(at + edit.old.length);
+  });
+  return text;
+}
+
 export interface ArtifactToolOptions {
   client: TeamworkClient;
   preset: (agent: Agent) => PresetContext | undefined;
@@ -327,6 +361,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         'Publish an artifact you made for the member to see (a report, a deck, a dashboard, a diagram) to their Teamwork team, where they can open it on any device. Not for agent presets or plugin packages. ' +
         'kind html: an index.html and the files it loads (relative paths; scripts and styles may also come from cdnjs, jsdelivr or unpkg); svg: one index.svg. ' +
         'Give content for a single file, or directory for a folder in this workspace. create makes a new artifact, private to the member; update adds a version on top of baseVersion; ' +
+        'edit adds one by exact replacements in one file of baseVersion (the entry file unless path names another): each old must occur exactly once, so a small fix need not resend the page; ' +
         'list finds artifacts to change: the member\'s own (the default), those shared with them, or with all every one of the team for its administrator, newest change first; continue with before. ' +
         'open writes a version of an artifact the member may read into a new folder of this workspace, to change it and update it. ' +
         'As the member could in the console: rename gives one they own a new title; restore makes an earlier version the newest again; ' +
@@ -337,7 +372,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['create', 'update', 'open', 'list', 'rename', 'restore', 'share', 'delete', 'comments', 'reply', 'resolve'] },
+          action: { type: 'string', enum: ['create', 'update', 'edit', 'open', 'list', 'rename', 'restore', 'share', 'delete', 'comments', 'reply', 'resolve'] },
           threadId: { type: 'string', description: 'reply and resolve: the thread' },
           body: { type: 'string', maxLength: 8192, description: 'reply: the answer; resolve: an optional last reply' },
           sharing: { type: 'string', enum: ['private', 'members', 'team'], description: 'share: who reads it' },
@@ -346,7 +381,12 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           before: { type: 'string', description: "list: the previous page's next" },
           artifactId: { type: 'string', description: 'Every action but create and list: the artifact' },
           version: { type: 'integer', minimum: 1, description: 'open: the version to open; restore: the version to make the newest; comments: only that version\'s threads' },
-          baseVersion: { type: 'integer', minimum: 1, description: 'update: the version your change starts from' },
+          baseVersion: { type: 'integer', minimum: 1, description: 'update and edit: the version your change starts from' },
+          path: { type: 'string', description: 'edit: the file to change, as the version names it; the entry file by default' },
+          edits: {
+            type: 'array', minItems: 1, maxItems: 50, description: 'edit: replacements applied in order, each old occurring exactly once in the text as it stands',
+            items: { type: 'object', properties: { old: { type: 'string', minLength: 1 }, new: { type: 'string' } }, required: ['old', 'new'], additionalProperties: false },
+          },
           teamId: { type: 'string', description: "Only when asked to choose: one of the member's teams" },
           title: { type: 'string', maxLength: 120, description: 'create and rename' },
           kind: { type: 'string', enum: [...kinds] },
@@ -411,11 +451,13 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           });
           return { teamId, artifactId: args.artifactId!, version: args.version!, directory: args.directory!, files: await writeArtifact(cwd, args.directory!, opened) };
         }
-        const files = await artifactFiles(cwd ?? '', args.kind!, args.content, args.directory);
+        let kind = args.kind!, files: { path: string; bytes: Uint8Array }[];
+        if (args.action === 'edit') ({ kind, files } = await edited(client, teamId, args, exec.signal));
+        else files = await artifactFiles(cwd ?? '', kind, args.content, args.directory);
         try {
           const artifact = await client.publishArtifact(teamId, {
-            artifactId: args.artifactId, title: args.title, kind: args.kind!, note: args.note, sessionId, computer: hostname(),
-            baseVersion: args.action === 'update' ? args.baseVersion : undefined,
+            artifactId: args.artifactId, title: args.title, kind, note: args.note, sessionId, computer: hostname(),
+            baseVersion: args.action === 'update' || args.action === 'edit' ? args.baseVersion : undefined,
           }, files, exec.signal);
           return { teamId, artifactId: artifact.id, version: artifact.version, title: artifact.title, kind: artifact.kind, url: artifactUrl(client.endpoint, teamId, artifact.id) };
         } catch (error) {

@@ -21,7 +21,7 @@
 | P1 | `src/artifact-send.ts` 渲染器与共享夹具；Unicode 剥离测试。**渲染器已完成**；与 Go 共用的夹具未做 | 服务端夹具 | 1 |
 | P2 | AgentRegistry 与 ClaimLoop：独立超时、退避；单元测试覆盖 204/200/网络错误/租约丢失。**已完成**（`src/artifact-send.ts`）：只注册团队预设会话，会话关闭不 disconnect（消息会重新打开会话），由服务端 7 天清理 | P0 | 3–4 |
 | P3 | **已完成。** Deliver：归档预检、就绪检查、进程内 `sessionController.prompt`（`mode:'queue'`、`requestId` `teamwork-send:{sendId}`）、delivered/failed 上报；`session_archived`、`session_not_found`、`session_refused` 三种失败，及无 `sessionController` 时退回 mailbox | P0,P2 | 2–3 |
-| P4 | 工具四个动作及 404 降级；`edit` 的精确替换（缺失、不唯一、`artifact_stale`）。**`comments`、`reply`、`resolve` 已完成；`edit` 未做** | 服务端路由 | 3 |
+| P4 | 工具四个动作及 404 降级；`edit` 的精确替换（缺失、不唯一、`artifact_stale`）。**`comments`、`reply`、`resolve`、`edit` 已完成** | 服务端路由 | 3 |
 | P5 | CLI 六个子命令、待处理提示、OpenCode 适配 | S-client | 3–4 |
 | P6 | 面板注意力 key、共享规则拷贝 | S-attention | 0.5 |
 | P7 | 文档：`docs/en/guide.md`、`docs/zh-CN/guide.md`、`docs/development.md`、发布说明 | P2–P6 | 1 |

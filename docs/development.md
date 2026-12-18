@@ -168,7 +168,10 @@ registers nothing, and a server that answers 404 is not asked again until the ac
 
 `teamwork_artifact`'s `comments`, `reply` and `resolve` read an artifact's threads and answer them as the
 agent, through `…/artifacts/{id}/threads`; the server lets an agent resolve only a thread of a send its
-member made.
+member made. Its `edit` (`applyEdits`, `src/artifact-tool.ts`) reads `baseVersion`, applies exact
+`old → new` replacements to one text file (the entry file unless `path` names another), each refused
+unless its `old` occurs exactly once in the text as it stands, and publishes every file as one version on
+`baseVersion`, so a version added meanwhile is `artifact_stale`. It needs no live-artifacts route.
 
 ## Team knowledge
 
