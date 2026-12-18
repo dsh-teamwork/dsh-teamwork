@@ -9,7 +9,7 @@ import { pickLocale, type Locale } from '../locale.js';
 import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelLocalPreset, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelPreset, PanelPresetPreview, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState, ToolState } from '../panel.js';
 import { api, setRequestLocale } from './api.js';
 import { describe } from './request-error.js';
-import { navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
+import { knowledgeUpdates, navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
 import { PresetAvatar } from './PresetAvatar.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
 import { TeamDirectoryPicker } from './TeamDirectoryPicker.js';
@@ -414,6 +414,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const loadingSpace = spaceLanding && !!team && (place?.loading ?? true);
   const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
   const here = attention.get(team);
+  const updatedSpaces = new Set(knowledgeUpdates(here?.fresh).map(d => d.spaceId));
   const title: Record<Page, string> = {
     loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
     presets: t('tabs.presets'), plugins: t('tabs.plugins'), skills: t('tabs.skills'), connectors: t('tabs.connectors'),
@@ -441,6 +442,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
             signal={navSignal(here, 'knowledge', t)} warning={state.knowledge.lastError ? t('sync.failed') : undefined} onClick={() => openKnowledge({ kind: 'home' })}
             action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
+            update={updatedSpaces.has(space.id) ? t('kb.newUpdate') : undefined}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
           {/* A rule sets the catalogue's four pages apart from the workspace pages above them. */}

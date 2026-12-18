@@ -669,7 +669,8 @@ export const css = String.raw`
 .twui-budget-track { display: block; flex: none; width: 64px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--twui-skeleton); }
 .twui-budget-track > span { display: block; height: 100%; border-radius: inherit; background: var(--twui-brand); transition: width .2s ease; }
 .twui-budget-track[aria-valuenow="100"] > span { background: var(--twui-danger); }
-.twui-nav-item-with-action { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--twui-radius-md); }
+.twui-nav-item-with-action { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--twui-radius-md); }
+.twui-nav-item-with-action > .twui-nav-count { box-sizing: content-box; padding-inline-end: 10px; }
 .twui-nav-item-with-action:hover { background: var(--twui-hover); }
 .twui-nav-item-with-action:has([aria-current="page"]) { background: var(--twui-fill); }
 .twui-nav-item-with-action .twui-nav-item, .twui-nav-item-with-action .twui-nav-item:hover, .twui-nav-item-with-action .twui-nav-item[aria-current="page"] { background: transparent; }
@@ -682,7 +683,7 @@ export const css = String.raw`
 .twui-nav-item > svg { color: var(--twui-fg-muted); }
 .twui-nav-item[aria-current="page"] > svg { color: var(--twui-fg); }
 .twui-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
+.twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 6px; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
 .twui-nav-divider { height: 1px; margin: 6px 10px; border: 0; background: var(--twui-border); }
 .twui-nav-children { position: relative; display: grid; gap: 2px; }
 .twui-nav-children::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 18px; width: 1px; background: var(--twui-border); }
@@ -758,7 +759,7 @@ export const css = String.raw`
 .twui-shell[data-nav-collapsed="true"] .twui-nav-children, .twui-shell[data-nav-collapsed="true"] .twui-nav-sub, .twui-shell[data-nav-collapsed="true"] .twui-nav-team, .twui-shell[data-nav-collapsed="true"] .twui-nav-collapse { display: none; }
 .twui-shell[data-nav-collapsed="true"] .twui-nav-expand { display: grid; }
 .twui-shell[data-nav-collapsed="true"] .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
-.twui-shell[data-nav-collapsed="true"] .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-count { position: absolute; top: 8px; right: 8px; padding: 0; }
 .twui-shell[data-nav-collapsed="true"] [data-wide-only] { display: none; }
 @container (max-width: 720px) {
 .twui-shell:not([data-nav-collapsed="false"]) .twui-shell-nav { width: 60px; align-items: stretch; }
@@ -776,7 +777,7 @@ export const css = String.raw`
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-children, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-sub, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-team, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-collapse { display: none; }
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-expand { display: grid; }
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
-.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-count { position: absolute; top: 8px; right: 8px; padding: 0; }
 .twui-shell:not([data-nav-collapsed="false"]) [data-wide-only] { display: none; }
 .twui-shell-header { padding-inline: 16px; }
 .twui-shell-content { padding: 16px; }

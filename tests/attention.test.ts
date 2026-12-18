@@ -31,28 +31,24 @@ describe('the panel’s attention', () => {
 
 describe('Knowledge’s document dots', () => {
   const proposal = (documentId: string, author: string, canDecide = true, state = 'pending') => ({ documentId, author: { id: author }, canDecide, state });
-  const mention = (id: string, mentionedAt: string) => ({ id, mentionedAt, updatedAt: '2026-12-31T00:00:00Z' });
+  const update = (documentId: string) => ({ documentId, spaceId: 'space', through: '2026-12-31T00:00:00Z' });
 
   it('marks a proposal the member decides, never their own or one they cannot decide', () => {
-    const dots = documentDots('me', [proposal('a', 'other'), proposal('b', 'me'), proposal('c', 'other', false), proposal('d', 'other', true, 'accepted')], [], null, new Set());
+    const dots = documentDots('me', [proposal('a', 'other'), proposal('b', 'me'), proposal('c', 'other', false), proposal('d', 'other', true, 'accepted')]);
     expect([...dots]).toEqual([['a', 'action']]);
   });
 
-  it('marks only mentions newer than the mark the page opened with, and none before it is read', () => {
-    const mentions = [mention('old', '2026-12-01T00:00:00Z'), mention('new', '2026-12-09T00:00:00Z')];
-    expect([...documentDots('me', [], mentions, '2026-12-05T00:00:00Z', new Set())]).toEqual([['new', 'info']]);
-    expect([...documentDots('me', [], mentions, null, new Set())]).toEqual([['old', 'info'], ['new', 'info']]);
-    expect([...documentDots('me', [], mentions, undefined, new Set())]).toEqual([]);
+  it('follows the latest unread documents, keeping an agent edit after a mention was read elsewhere', () => {
+    const knowledgeMentions = { ...news, documents: [update('a'), update('b')] };
+    const knowledgeEdits = { ...news, documents: [update('b')] };
+    expect([...documentDots('me', [])]).toEqual([]);
+    expect([...documentDots('me', [], { ...fresh, knowledgeMentions, knowledgeEdits })]).toEqual([['a', 'info'], ['b', 'info']]);
+    expect([...documentDots('me', [], { ...fresh, knowledgeEdits })]).toEqual([['b', 'info']]);
   });
 
-  it('drops a mention once the member opens it', () => {
-    expect([...documentDots('me', [], [mention('new', '2026-12-09T00:00:00Z')], null, new Set(['new']))]).toEqual([]);
-  });
-
-  it('retains a proposal after its mention was opened', () => {
-    const mentions = [mention('a', '2026-12-09T00:00:00Z')];
-    for (const opened of [new Set<string>(), new Set(['a'])]) {
-      expect(documentDots('me', [proposal('a', 'other')], mentions, null, opened).get('a')).toBe('action');
+  it('retains a proposal before and after a mention is read', () => {
+    for (const documents of [[], [update('a')]]) {
+      expect(documentDots('me', [proposal('a', 'other')], { ...fresh, knowledgeMentions: { ...news, documents } }).get('a')).toBe('action');
     }
   });
 });

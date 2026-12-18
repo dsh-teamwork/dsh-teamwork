@@ -26,7 +26,7 @@ import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
-import { documentDots, refreshAttention, useAttention, useSeenSummary } from './attention.js';
+import { documentDots, refreshAttention, useAttention, useSeenMention, useSeenSummary } from './attention.js';
 import { isNew } from './attention-rules.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
@@ -47,7 +47,7 @@ type Doc = KnowledgeDocumentSummary & {
 };
 type Change = Origin & { documentId: string; title: string; spaceId: string; number: number; author: Person; note: string; createdAt: string };
 type Found = { id: string; title: string; spaceId: string; version: number; titleMatch: boolean; heading: string; snippet: string; updatedAt: string };
-type Mention = Found & { mentionedAt?: string };
+type Mention = Found & { mentionedAt?: string; mentionSeen?: boolean };
 type ProposalState = 'pending' | 'accepted' | 'declined' | 'withdrawn';
 type Proposal = Origin & {
   id: string; documentId: string; documentTitle: string; spaceId: string; baseVersion: number; author: Person; note: string;
@@ -132,11 +132,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   const first = view.kind === 'home' && tree ? tree.spaces[0] : undefined;
   const currentView: View = first ? { kind: 'space', id: first.id } : view;
-  // The mentions new since the mark this page opened with keep their dot while it is open, each until it is opened.
-  const fresh = useAttention().get(team)?.fresh.knowledgeMentions;
-  const [mark, setMark] = useState<{ team: string; seen: string | null; opened: ReadonlySet<string> } | null>(null);
-  if (fresh && mark?.team !== team) setMark({ team, seen: fresh.seen, opened: new Set() });
-  else if (mark && currentView.kind === 'document' && !mark.opened.has(currentView.id)) setMark({ ...mark, opened: new Set([...mark.opened, currentView.id]) });
+  const fresh = useAttention().get(team)?.fresh;
 
   const openDocument = currentView.kind === 'document' && tree ? findDocument(tree, currentView.id) : null;
   const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
@@ -161,7 +157,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   }
 
   const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
-    mentionsReady: !!mentions, dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], mentions?.documents ?? [], mark?.team === team ? mark.seen : undefined, mark?.opened ?? new Set()) };
+    mentionsReady: !!mentions, dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], fresh) };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
     : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} headerActionsTarget={headerActionsTarget} />
@@ -205,7 +201,7 @@ interface Ctx {
 function DocumentDot({ level }: { level?: 'action' | 'info' }) {
   const t = useT();
   if (!level) return null;
-  const label = t(level === 'action' ? 'kb.attention' : 'kb.newMention');
+  const label = t(level === 'action' ? 'kb.attention' : 'kb.newUpdate');
   return <span className={`twui-kb-attention ${level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'}`} title={label} role="img" aria-label={label} />;
 }
 
@@ -542,7 +538,7 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
   const overview = !!space && !query.trim();
   const attention = useAttention().get(ctx.team);
   const mentions = attention?.fresh.knowledgeMentions.count ?? 0;
-  const edits = useSeenSummary(ctx.team, 'knowledgeEdits', overview && !!changes);
+  const edits = useSeenSummary(ctx.team, 'knowledgeEdits', overview && !!changes && space.ownerId === ctx.me && space.edits === 'direct');
   // A proposal to create a document has no row to mark, especially in an empty first space.
   const reviews = attention?.actions.proposals ?? 0;
   if (!space) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
@@ -678,6 +674,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const title = doc?.title ?? summary?.document.title ?? '';
   const text = fromCopy ? fromCopy.text : doc?.text;
   const shownVersion = fromCopy ? fromCopy.version : doc?.version;
+  const current = doc?.versions.find(v => v.number === shownVersion);
+  const readRef = useSeenMention(ctx.team, view.id, latestShown && !fromCopy && !doc.archived && tab === 'read' && kui !== undefined ? current?.createdAt : undefined);
   const spaceId = doc?.spaceId ?? summary?.space.id ?? '';
   const space = ctx.tree.spaces.find(s => s.id === spaceId);
   const set = (next: Partial<Extract<View, { kind: 'document' }>>) => ctx.go({ ...view, ...next });
@@ -721,7 +719,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   };
   if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
   if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <DocumentSkeleton />;
-  const current = doc?.versions.find(v => v.number === shownVersion);
   const canChange = !!doc && doc.canEdit;
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
   const body = readableBody(text, title);
@@ -813,7 +810,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
     </div>
     <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
-      <div className="twui-kb-main">
+      <div className="twui-kb-main" ref={readRef}>
         {kui === undefined && <DocumentSkeleton />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
@@ -1026,6 +1023,8 @@ function Mentions({ ctx }: { ctx: Ctx }) {
   const t = useT();
   const [data, reload] = useRead(() => api.team<{ documents: Mention[] }>('GET', `${ctx.base}/mentions`), [ctx.base]);
   const mentions = useSeenSummary(ctx.team, 'knowledgeMentions', !!data);
+  const unread = mentions.documents && new Map(mentions.documents.map(d => [d.documentId, d.through]));
+  const isUnread = (d: Mention) => !d.mentionSeen && (unread ? !!d.mentionedAt && unread.get(d.id) === d.mentionedAt : isNew(d.mentionedAt, mentions.seen));
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
   return <section className="twui-stack" aria-label={t('kb.mentions')}>
     <Head title={t('kb.mentions')} note={t('kb.mentionsNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/mentions`} />
@@ -1034,7 +1033,7 @@ function Mentions({ ctx }: { ctx: Ctx }) {
     {data === null && <Failed retry={reload} />}
     {data && !data.documents.length && <p className="twui-muted">{t('kb.noMentions')}</p>}
     {data && !!data.documents.length && <div className="twui-resource-list">
-      {data.documents.map(d => <Item key={d.id} icon="atSign" title={isNew(d.mentionedAt, mentions.seen) ? <><strong>{d.title}</strong><DocumentDot level="info" /></> : d.title}
+      {data.documents.map(d => <Item key={d.id} icon="atSign" title={isUnread(d) ? <><strong>{d.title}</strong><DocumentDot level="info" /></> : d.title}
         onActivate={() => ctx.go({ kind: 'document', id: d.id, anchor: d.heading ? headingSlug(d.heading) : undefined })}
         subtitle={<span className="twui-subtle">{[spaceName.get(d.spaceId), d.mentionedAt && ago(t, d.mentionedAt)].filter(Boolean).join(' · ')}</span>}
         description={mentionLine(t, ctx, d.snippet)} />)}

@@ -106,14 +106,15 @@ export function NavItem({ icon, label, current = false, count, signal, warning, 
   action?: { label: string; text?: string; icon?: IconName; onClick(): void };
 }) {
   const description = [signal?.label, warning].filter(Boolean).join(' · ');
+  const dot = signal && <span className={signal.level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'} aria-hidden="true" />;
   const item = (
     <Tooltip label={description ? `${label} · ${description}` : label} side="right" describe={false} when={description ? undefined : labelHidden}>
     <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} aria-description={description || undefined} onClick={onClick}>
       <Icon name={icon} size={16} />
       <span className="twui-nav-label">{label}</span>
-      {(count !== undefined || signal || warning) && <span className="twui-nav-count">
+      {(count !== undefined || (!action && signal) || (warning && !signal)) && <span className="twui-nav-count">
         {warning && !signal && <Icon name="alert" size={13} />}
-        {signal && <span className={signal.level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'} aria-hidden="true" />}
+        {!action && dot}
         {count !== undefined && <span className="twui-nav-label">{count}</span>}
       </span>}
     </button>
@@ -127,6 +128,7 @@ export function NavItem({ icon, label, current = false, count, signal, warning, 
         {action.text && <span>{action.text}</span>}
       </button>
     </Tooltip>
+    {dot && <span className="twui-nav-count">{dot}</span>}
   </div>;
 }
 
@@ -134,9 +136,10 @@ export function NavItem({ icon, label, current = false, count, signal, warning, 
  * An entry under a `NavItem`, as the console lists a section's spaces under it: indented, a bar beside the open one.
  * The folded rail leaves it out.
  */
-export function NavSubItem({ label, icon, current = false, onClick }: { label: string; icon?: IconName; current?: boolean; onClick(): void }) {
+export function NavSubItem({ label, icon, current = false, update, onClick }: { label: string; icon?: IconName; current?: boolean; update?: string; onClick(): void }) {
   return <button type="button" className="twui-nav-sub" data-icon={icon ? '' : undefined} aria-current={current ? 'page' : undefined} onClick={onClick}>
     {icon && <Icon name={icon} size={12} />}<span className="twui-nav-label">{label}</span>
+    {update && <span className="twui-nav-count"><span className="twui-info-dot" role="img" aria-label={update} title={update} /></span>}
   </button>;
 }
 

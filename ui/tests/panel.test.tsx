@@ -621,7 +621,7 @@ test('a new login in the same team takes its own mention mark on the first Knowl
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_, path) => {
     if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
-      fresh: { artifactShares: none, knowledgeMentions: { count: seen ? 0 : 1, seen, through: mentionedAt }, knowledgeEdits: none }, extensions: {} }] };
+      fresh: { artifactShares: none, knowledgeMentions: { count: seen ? 0 : 1, seen, through: mentionedAt, documents: seen ? [] : [{ spaceId: space.id, documentId: doc.id, through: mentionedAt }] }, knowledgeEdits: none }, extensions: {} }] };
     if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
     if (path.endsWith('/mentions')) return { documents: [{ ...doc, spaceId: space.id, mentionedAt, snippet: '' }] };
     return { members: [], proposals: [], changes: [], entries: [] };
@@ -637,6 +637,70 @@ test('a new login in the same team takes its own mention mark on the first Knowl
   expect(dots()).toHaveLength(1);
 });
 
+test('only a visible, loaded current version clears its own mention, preserving updates in other spaces', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
+  vi.mocked(api.knowledgeFiles).mockRejectedValue(new Error('Unavailable'));
+  const through = '2026-12-17T00:00:00Z';
+  const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
+  const page = { id: 'page', folderId: '', title: 'Design', icon: '', currentVersion: 2, updatedAt: through, updatedBy: who };
+  const space = { id: 's1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [page] };
+  const posts: unknown[] = [];
+  const mentions = [{ spaceId: 's1', documentId: 'page', through }, { spaceId: 's2', documentId: 'other', through }];
+  let createdAt = '2026-12-16T00:00:00Z';
+  vi.mocked(api.team).mockImplementation(async (_, path, options) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
+      fresh: { artifactShares: { count: 0 }, knowledgeMentions: { count: mentions.length, through, seen: null, documents: mentions.slice() }, knowledgeEdits: { count: 0 } }, extensions: {} }] };
+    if (path === 'teams/a/seen') { posts.push(options?.body); mentions.shift(); return {}; }
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
+    if (path.endsWith('/documents/page')) return { ...page, spaceId: 's1', version: 2, text: 'Read me', versions: [{ number: 2, author: who, createdAt }], attachments: [], backlinks: [] };
+    return { members: [], proposals: [], changes: [], entries: [], documents: [], comments: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  const spaces = () => [...document.querySelectorAll('.twui-nav-sub:has(.twui-info-dot)')].map(node => node.textContent);
+  expect(spaces()).toEqual(['Handbook', 'Sales']);
+  expect(document.querySelector('.twui-kb-space-documents .twui-info-dot')).not.toBeNull();
+  const read = async () => act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click());
+  await read();
+  expect(posts).toEqual([]);
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click());
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    createdAt = through;
+    await read();
+    expect(posts).toEqual([]);
+    visibility.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(posts).toEqual([{ area: 'knowledgeMentions', documentId: 'page', through }]);
+    expect(spaces()).toEqual(['Sales']);
+    await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click());
+    expect(document.querySelector('.twui-kb-space-documents .twui-info-dot')).toBeNull();
+  } finally { visibility.mockRestore(); }
+});
+
+test('opening an unrelated space cannot acknowledge agent edits in an owned space', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  const through = '2026-12-17T00:00:00Z';
+  const none = { count: 0, seen: null, through: null };
+  const space = { id: 's1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'other', edits: 'direct', folders: [], documents: [] };
+  const posts: unknown[] = [];
+  vi.mocked(api.team).mockImplementation(async (_, path, options) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
+      fresh: { artifactShares: none, knowledgeMentions: none, knowledgeEdits: posts.length ? none : { count: 1, seen: null, through, documents: [{ spaceId: 's2', documentId: 'other', through }] } }, extensions: {} }] };
+    if (path === 'teams/a/seen') { posts.push(options?.body); return {}; }
+    if (path === 'teams/a/knowledge') return { canCreateSpace: true, spaces: [space, { ...space, id: 's2', name: 'Sales', ownerId: profile.id }] };
+    return { members: [], proposals: [], changes: [], entries: [], documents: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  expect(posts).toEqual([]);
+  expect(document.querySelector('.twui-nav-item-with-action > .twui-nav-count .twui-info-dot')).not.toBeNull();
+  const sales = document.querySelector<HTMLButtonElement>('.twui-nav-sub:has(.twui-info-dot)')!;
+  expect(sales.textContent).toBe('Sales');
+  await act(async () => sales.click());
+  expect(posts).toEqual([{ area: 'knowledgeEdits', through }]);
+  expect(document.querySelector('.twui-nav-sub .twui-info-dot')).toBeNull();
+});
+
 test('opening a space keeps mentions fresh; their list keeps marking only new mentions after acknowledging them', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const none = { count: 0, through: null, seen: null };
@@ -649,7 +713,7 @@ test('opening a space keeps mentions fresh; their list keeps marking only new me
       fresh: { artifactShares: none, knowledgeMentions: acknowledged.length ? { ...none, seen: through } : { count: 1, through, seen: before }, knowledgeEdits: none }, extensions: {} }] };
     if (path === 'teams/a/seen') { acknowledged.push(options?.body); return {}; }
     if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
-    if (path.endsWith('/mentions')) return { documents: [before, through].map((mentionedAt, i) => ({ id: `d${i}`, title: `Page ${i}`, spaceId: space.id, mentionedAt, updatedAt: through, snippet: '' })) };
+    if (path.endsWith('/mentions')) return { documents: [before, through, through].map((mentionedAt, i) => ({ id: `d${i}`, title: `Page ${i}`, spaceId: space.id, mentionedAt, mentionSeen: i === 2, updatedAt: through, snippet: '' })) };
     return { members: [], proposals: [], changes: [], entries: [] };
   });
   await mount(); await pick(); await navTo('知识文档');

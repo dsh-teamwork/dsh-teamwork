@@ -52,8 +52,10 @@ phone pairing to that team. A person may belong to several teams.
 An amber dot in the team selector or DSH sidebar means a loop needs your
 response or a knowledge proposal needs your decision. A muted dot stays on
 **Artifacts** or **Knowledge** for a page shared directly with you, a new
-mention or an edit by another member's agent in a space you own. Open
-**Shared with me** to see new shares or the mentions list to see new mentions.
+mention or an edit by another member's agent in a space you own. The affected
+spaces and documents also have dots. Viewing the current document clears only
+its mention across devices. Viewing the mentions summary clears all mentions
+included in that summary. Open **Shared with me** to see new shares.
 Searching the shared list doesn't clear its new markers. Usage, budget levels
 and available plugin updates don't trigger dots.
 

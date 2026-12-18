@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from './api.js';
-import { actionCount, attentionLevel, isNew, sectionAttention, type Fresh, type SeenArea, type TeamAttention } from './attention-rules.js';
+import { actionCount, attentionLevel, sectionAttention, type Fresh, type SeenArea, type TeamAttention } from './attention-rules.js';
 import type { Translate } from './messages.js';
 
 export function navSignal(a: TeamAttention | undefined, key: 'loops' | 'artifacts' | 'knowledge', t: Translate) {
@@ -95,20 +95,18 @@ export function useAttention(): ReadonlyMap<string, TeamAttention> {
   return useSyncExternalStore(subscribe, () => teams, () => teams);
 }
 
-/**
- * The documents Knowledge's tree marks, by the platform's attention rules: a pending proposal the member may decide
- * and did not write, and a mention newer than `seen`, their mark as the page opened (undefined until read, when no
- * mention is new), until they open that document (`opened`).
- */
+/** Both levels of the tree follow the same live server snapshot, including reads on another device. */
+export function knowledgeUpdates(fresh?: TeamAttention['fresh']) {
+  return [...(fresh?.knowledgeMentions.documents ?? []), ...(fresh?.knowledgeEdits.documents ?? [])];
+}
+
 export function documentDots(
   me: string,
   proposals: readonly { documentId: string; state: string; canDecide: boolean; author: { id: string } }[],
-  mentions: readonly { id: string; mentionedAt?: string }[],
-  seen: string | null | undefined,
-  opened: ReadonlySet<string>,
+  fresh?: TeamAttention['fresh'],
 ): Map<string, 'info' | 'action'> {
   const dots = new Map<string, 'info' | 'action'>();
-  for (const m of mentions) if (!opened.has(m.id) && isNew(m.mentionedAt, seen)) dots.set(m.id, 'info');
+  for (const update of knowledgeUpdates(fresh)) dots.set(update.documentId, 'info');
   if (me) for (const p of proposals) if (p.state === 'pending' && p.canDecide && p.author.id !== me && p.documentId) dots.set(p.documentId, 'action');
   return dots;
 }
@@ -121,18 +119,29 @@ export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean, a
   const [snapshot, setSnapshot] = useState<Fresh>();
   if (!active && snapshot) setSnapshot(undefined);
   if (active && ready && current && !snapshot) setSnapshot({ ...current });
-  const ref = useRef<HTMLSpanElement>(null);
-  const sent = useRef<Fresh>();
+  const ref = useSeenWhenVisible<HTMLSpanElement>(teamId, area, ready && snapshot?.count ? snapshot.through : undefined);
+  return { ref, count: ready ? snapshot?.count ?? 0 : 0, seen: snapshot?.seen, documents: snapshot?.documents };
+}
+
+/** Only a current, visible server version can acknowledge its own mention, never a newer one. */
+export function useSeenMention(teamId: string, documentId: string, versionTime?: string) {
+  const through = useAttention().get(teamId)?.fresh.knowledgeMentions.documents?.find(d => d.documentId === documentId)?.through;
+  const shown = through && versionTime && Date.parse(versionTime) >= Date.parse(through);
+  return useSeenWhenVisible<HTMLDivElement>(teamId, 'knowledgeMentions', shown ? through : undefined, documentId);
+}
+
+function useSeenWhenVisible<T extends HTMLElement>(teamId: string, area: SeenArea, through?: string | null, documentId?: string) {
+  const ref = useRef<T>(null);
+  const sent = useRef<string>();
   useEffect(() => {
     const node = ref.current;
-    if (!ready || !snapshot?.count || !snapshot.through || !node) return;
-    const through = snapshot.through;
+    if (!through || !node) return;
     let visible = typeof IntersectionObserver === 'undefined';
     const acknowledge = () => {
-      if (!visible || hidden() || sent.current === snapshot || !node.isConnected) return;
-      sent.current = snapshot;
-      api.team('POST', `teams/${encodeURIComponent(teamId)}/seen`, { body: { area, through } })
-        .then(refreshAttention, () => { if (sent.current === snapshot) sent.current = undefined; });
+      if (!visible || document.visibilityState !== 'visible' || sent.current === through || !node.isConnected) return;
+      sent.current = through;
+      api.team('POST', `teams/${encodeURIComponent(teamId)}/seen`, { body: { area, through, ...(documentId && { documentId }) } })
+        .then(refreshAttention, () => { if (sent.current === through) sent.current = undefined; });
     };
     const observer = visible ? null : new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;
@@ -142,6 +151,6 @@ export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean, a
     document.addEventListener('visibilitychange', acknowledge);
     acknowledge();
     return () => { observer?.disconnect(); document.removeEventListener('visibilitychange', acknowledge); };
-  }, [teamId, area, ready, snapshot]);
-  return { ref, count: ready ? snapshot?.count ?? 0 : 0, seen: snapshot?.seen };
+  }, [teamId, area, through, documentId]);
+  return ref;
 }
