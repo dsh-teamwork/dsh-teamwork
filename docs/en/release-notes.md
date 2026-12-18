@@ -1,14 +1,9 @@
 # Release notes
 
-## 0.35.0
+## Unreleased
 
-- Teamwork groups settings, credentials, persistent state and caches under `$DSH_HOME/dsh-teamwork/`. Stop older hosts before the first start. The plugin migrates its previous default layout automatically. The development launcher also recognizes its former flat layout. Custom cache locations retain their existing layout.
-- The CLI continues to use the same control socket. Do not delete the whole data directory to clear the cache: it also holds sign-in and device information.
-
-## 0.34.1
-
-- Missing notification fields no longer break the sidebar or workspace after sign-in.
-- The workspace and settings now show an error and a retry button if rendering fails. The sidebar keeps a fallback icon.
+- A session's team is its workspace's, or the one you pick with `/teamwork`, once: its team's skills, MCP servers and knowledge come with it.
+- Administrators manage the team from `/teamwork`: members, join requests, invitations, usage, budgets, models and the catalogue. Every change is shown exactly as it will be sent and happens only when you allow it. The team assistant's `teamwork_query`, `teamwork_manage`, `teamwork_export_usage`, `teamwork_new_session`, preset and plugin tools are gone; sharing stays in the panel and the CLI.
 
 ## 0.34.0
 

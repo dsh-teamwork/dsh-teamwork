@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import { askSkillUpdate } from '../src/skill-approval.js';
+import { askSkillApproval, needsApproval } from '../src/skill-approval.js';
 
 type Card = { id: string; question: string; detail: string; intent: { approve: string; reject: string }; options: { label: string }[] };
 type Request = { agent: Agent; questions: [Card]; signal: AbortSignal };
@@ -15,7 +15,7 @@ function setup() {
   const services:Record<string, unknown> = {userQuestions:{ask},approval:{overrideOf:policy,config:{policy:'never'}}};
   const ctx = {get:(key:string)=>services[key],agents:{get:live}} as unknown as Context;
   const input = {action:'knowledge_update',documentId:'doc-1',baseVersion:7,note:'Corrected title',content:'# Full\n\nActual text'};
-  const run = () => askSkillUpdate(ctx,agent,'team-1',input,controller.signal);
+  const run = () => askSkillApproval(ctx,agent,'team-1',input,controller.signal);
   return {agent,controller,ask,policy,live,services,input,run};
 }
 describe('Teamwork document approval', () => {
@@ -82,4 +82,21 @@ describe('Teamwork document approval', () => {
       expect(await run()).toBe(false);
     }
   });
+  it('shows an administrator\'s change exactly as it will be sent, and asks for nothing it does not change', async () => {
+    const {ask,services,agent,controller} = setup();
+    const ctx = {get:(key:string)=>services[key],agents:{get:()=>agent}} as unknown as Context;
+    const removal = {action:'admin_remove_member',userId:'u1'};
+    expect(needsApproval(removal)).toBe(true);
+    expect(needsApproval({action:'admin_members'})).toBe(false);
+    expect(await askSkillApproval(ctx,agent,'team-1',removal,controller.signal)).toBe(true);
+    const [q] = ask.mock.calls[0]![0].questions;
+    expect(q.question).toContain('u1');
+    expect(q.question).toContain('team-1');
+    expect(JSON.parse(q.detail)).toEqual(removal);
+    for (const input of [{action:'admin_members'},{...removal,userId:'../x'},{...removal,extra:true}]) {
+      expect(await askSkillApproval(ctx,agent,'team-1',input,controller.signal)).toBe(false);
+    }
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
 });
+

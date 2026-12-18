@@ -1,10 +1,11 @@
-/** One foreground, owner-routed confirmation. A pre-execute policy decision or
- * an automatic approval answer is not evidence the member reviewed the edit. */
+/** One foreground, owner-routed confirmation of a knowledge update or an administrator's change, shown exactly as it
+ * will be sent. A pre-execute policy decision or an automatic approval answer is not evidence the member reviewed it. */
 import { randomUUID } from 'node:crypto';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import { proposalText } from './knowledge-tool.js';
+import { adminChangeSchemas, adminPreview, isAdminChange } from './skill-admin.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/);
@@ -12,7 +13,8 @@ const update = z.strictObject({
   action: z.literal('knowledge_update'), documentId: id, baseVersion: z.number().int().positive().safe(),
   content: z.string().min(1).max(1 << 20), note: z.string().trim().min(1).max(200),
 });
-const approve = 'Allow this update once';
+const change = z.discriminatedUnion('action', adminChangeSchemas);
+const approve = 'Allow this once';
 const reject = 'Cancel';
 const answer = z.strictObject({ answers: z.tuple([z.strictObject({
   id: z.string(), selected: z.tuple([z.literal(approve)]), custom: z.literal('').optional(),
@@ -23,7 +25,28 @@ const answer = z.strictObject({ answers: z.tuple([z.strictObject({
 // (answerable after the original call), or the auto-reviewable approval channel.
 interface Questions { ask(request: {agent: Agent; questions: object[]; signal: AbortSignal}): Promise<unknown> }
 
-export async function askSkillUpdate(ctx: Context, agent: Agent, teamId: string, input: unknown, signal: AbortSignal): Promise<boolean> {
+/** Whether `teamwork_task` asks before running these arguments. */
+export const needsApproval = (input: unknown) => {
+  const action = (input as { action?: unknown } | null)?.action;
+  return action === 'knowledge_update' || isAdminChange(action);
+};
+
+async function preview(teamId: string, input: unknown): Promise<{ data: unknown; en: string; zh: string; detail: string } | undefined> {
+  if ((input as { action?: unknown } | null)?.action === 'knowledge_update') {
+    const data = update.parse(input);
+    const content = await proposalText(undefined, data.documentId, data.baseVersion, data.content, undefined);
+    if (!content.trim()) return undefined;
+    const target = `${teamId} / ${data.documentId} · v${data.baseVersion}`;
+    return { data, en: `Replace the knowledge document ${target} or submit this replacement for review?`,
+      zh: `确认替换知识库文档 ${target} 的内容或提交替换提案？`,
+      detail: `Note / 说明: ${JSON.stringify(data.note)}\n\nFull replacement / 完整替换正文:\n${content}` };
+  }
+  const data = change.parse(input);
+  const words = adminPreview(data);
+  return { data, en: `${words.en} (team ${teamId})`, zh: `${words.zh}（团队 ${teamId}）`, detail: words.detail };
+}
+
+export async function askSkillApproval(ctx: Context, agent: Agent, teamId: string, input: unknown, signal: AbortSignal): Promise<boolean> {
   try {
     const permitsInteraction = () => {
       if (signal.aborted || ctx.agents.get(agent.id) !== agent || agent.session.header.origin === 'subagent') return false;
@@ -34,21 +57,18 @@ export async function askSkillUpdate(ctx: Context, agent: Agent, teamId: string,
     if (!id.safeParse(teamId).success || !permitsInteraction()) return false;
     const service = ctx.get('userQuestions') as Questions | undefined;
     if (typeof service?.ask !== 'function') return false;
-    const data = update.parse(input);
-    const content = await proposalText(undefined, data.documentId, data.baseVersion, data.content, undefined);
-    if (!content.trim() || !permitsInteraction()) return false;
+    const shown = await preview(teamId, input);
+    if (!shown || !permitsInteraction()) return false;
 
     const questionId = randomUUID();
-    const target = `${teamId} / ${data.documentId} · v${data.baseVersion}`;
-    const question = `Replace the knowledge document ${target} or submit this replacement for review?`;
-    const detail = `Note / 说明: ${JSON.stringify(data.note)}\n\nFull replacement / 完整替换正文:\n${content}`;
+    const { data, en: question, zh, detail } = shown;
     const item = {
       id: questionId, question, detail, options: [{ label: reject }, { label: approve }],
       intent: {
         kind: 'approval', approve, reject, subject: { name: 'Teamwork' },
         display: {
-          question: { en: question, 'zh-CN': `确认替换知识库文档 ${target} 的内容或提交替换提案？` },
-          approve: { en: approve, 'zh-CN': '仅允许本次更新' },
+          question: { en: question, 'zh-CN': zh },
+          approve: { en: approve, 'zh-CN': '仅允许这一次' },
         },
       },
     };
@@ -56,7 +76,7 @@ export async function askSkillUpdate(ctx: Context, agent: Agent, teamId: string,
     if (Buffer.byteLength(JSON.stringify(item)) > MAX_MESSAGE - 16384) return false;
     const reply = answer.safeParse(await service.ask({ agent, questions: [item], signal }));
     return reply.success && reply.data.answers[0].id === questionId && permitsInteraction() &&
-      JSON.stringify(update.parse(input)) === JSON.stringify(data);
+      JSON.stringify((await preview(teamId, input))?.data) === JSON.stringify(data);
   } catch {
     // Includes absent providers, an invalid version marker and cancelled/late replies.
     return false;

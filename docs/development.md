@@ -358,34 +358,27 @@ Goal reads and lifecycle mutations use DSH's native `goals/get`, `goals/edit`,
 allow-list. The exact `{ id, revision }` CAS ref and edit request pass through
 unchanged; process-local `goal/activation-changed` notifications ride `$events`.
 
-## Assistant and private resources
+## Administration and private resources
 
-Management tools bind to the active preset's team and current account epoch.
-Preset preparation and publication require a preset issued by the enabled destination team. A caller-supplied team id cannot override that binding. DSH's actual approval pipeline gates mutations, even in
-permissive sessions. An approval is bound to the account and destination, and to
-the active preset generation when one exists. Review reads frozen server contents
-and checks revisions. Provider secrets and initial account passwords use the
-console's forms. Server membership/role checks remain authoritative.
-
-`teamwork_prepare_preset` reads the native and default declarations from DSH's
-loader. Conversion is allowed only when every plugin entry and configuration is
-identical except the persona prefix; anything else is refused rather than
-presenting a team preset as equivalent while dropping behavior. Publication
-accepts the console's portable JSON (ownership is always set by the host), then
-attempts sync and returns the config id, version, console URL and separate
-publication/selection/sync outcomes. A failed sync is not retried as a new
-publication. The real-host assistant suite drives this complete path over a
-fixture Teamwork server, including the failed-sync case.
-
-The tools' parameter schemas spell out a preset's fields (`PresetData`) and each
-read's filters under the server's own names (`since`/`until` for usage), and a
-filter a route would ignore is refused; a refused change returns the server's
-error code and its field issues, so the model can correct itself. The built-in
-assistant (`builtin: team-assistant`) also gets `ASSISTANT_GUIDE`
-(`src/preset-context.ts`), a system prompt section ahead of the team's own
-prompt: it is proactive, acts within the member's role, drafts a complete preset
-before proposing or changing one, and uses only the Teamwork tools. It ships
-with the plugin, so teams created before it get it too.
+There are no `teamwork_*` management tools. An administrator manages the team
+through `/teamwork`: `teamwork_task` (`src/skill-actions.ts`) adds the
+`admin_*` actions of `src/skill-admin.ts` to its parameters only while the
+signed-in snapshot reads the member as the session team's admin, refuses them
+otherwise before any request, and the server's role check stays the authority.
+Reads (members without addresses, activity, join requests, invitations, usage,
+budgets and notices, models with their providers' names and addresses but never
+a key, the catalogue with how many members have each item, history) run
+directly. Each change (deciding a join request, creating or revoking an
+invitation, removing a member, setting a budget against its revision, editing
+or deleting a model, recommending or clearing a version, withdrawing an item,
+restoring a version) runs only after `askSkillApproval` (`src/skill-approval.ts`)
+showed the member the exact request in DSH and they chose it; a session whose
+permission mode never asks, or a subagent, cannot approve, so the change is
+refused. A change runs at most once per task, action and target
+(`src/skill-receipts.ts`); an invitation's link is shown on its first run only.
+A model edit reads the model first and sends the version it read. Providers and
+their keys, passwords, gateway keys, admin roles, the team's name and icon and
+deleting the team stay in the web console.
 
 Local packages use npm's packlist rules in process, without npm, lifecycle
 scripts or any subprocess, and their actual archives are inspected before upload.
