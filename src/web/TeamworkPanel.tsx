@@ -162,7 +162,11 @@ function useTeamworkHost(dsh: Host) {
     request.current = (async () => {
       try {
         const next = await api.state(session);
-        if (context.current === session && revision === workspaceRevision.current) { setLoadedSession(session); setState(next); setLoadError(undefined); }
+        if (context.current === session && revision === workspaceRevision.current) {
+          // Invalidate the old account before a keyed page can capture its first seen mark.
+          setAttentionIdentity(next.server, next.authRevision, next.authenticated);
+          setLoadedSession(session); setState(next); setLoadError(undefined);
+        }
       } catch (error) { setLoadError(error); }
       finally { request.current = undefined; }
     })();
@@ -352,9 +356,6 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
   // Local updates never light the team switcher. Only a visible, loaded summary acknowledges them.
   const attention = useAttention();
-  useEffect(() => {
-    if (state) setAttentionIdentity(state.server, state.authRevision, state.authenticated);
-  }, [state?.server, state?.authRevision, state?.authenticated]);
   const agent = useAgentEntry(dsh, state, team, t);
   const assistantPreset = state?.presets.find(p => p.teamId === team && p.assistant);
   const assistantUnavailable = assistantPreset && state ? presetState(t, assistantPreset, state).blocked : t('home.work.quick.noAssistant');

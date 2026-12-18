@@ -611,6 +611,32 @@ test('an empty first space still leads to a proposal to create its first documen
   expect(document.querySelector('.twui-resource-list')?.textContent).toContain(proposal.documentTitle);
 });
 
+test('a new login in the same team takes its own mention mark on the first Knowledge render', async () => {
+  vi.useFakeTimers();
+  const mentionedAt = '2026-12-16T00:00:00Z';
+  const doc = { id: 'page', folderId: '', title: 'Design', currentVersion: 1, updatedAt: mentionedAt, updatedBy: { id: 'other', name: 'Kim' } };
+  const space = { id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'other', edits: 'direct', folders: [], documents: [doc] };
+  const none = { count: 0, through: null, seen: null };
+  let seen: string | null = mentionedAt;
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  vi.mocked(api.team).mockImplementation(async (_, path) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
+      fresh: { artifactShares: none, knowledgeMentions: { count: seen ? 0 : 1, seen, through: mentionedAt }, knowledgeEdits: none }, extensions: {} }] };
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
+    if (path.endsWith('/mentions')) return { documents: [{ ...doc, spaceId: space.id, mentionedAt, snippet: '' }] };
+    return { members: [], proposals: [], changes: [], entries: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  const dots = () => document.querySelectorAll('.twui-kb-space-documents .twui-info-dot');
+  expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Design');
+  expect(dots()).toHaveLength(0);
+  seen = null;
+  vi.mocked(api.profile).mockResolvedValue({ ...profile, id: 'next-member' });
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, authRevision: state.authRevision + 1 });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
+  expect(dots()).toHaveLength(1);
+});
+
 test('opening a space keeps mentions fresh; their list keeps marking only new mentions after acknowledging them', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const none = { count: 0, through: null, seen: null };
@@ -1202,6 +1228,40 @@ test('shares stay local, acknowledge the displayed page summary only in front an
     await act(async () => { await refreshAttention(); });
     expect(seen).toEqual([{ area: 'artifactShares', through: first }]);
   } finally { visibility.mockRestore(); }
+});
+
+test.each(['search', 'failed refresh'])('Shared keeps its first summary and row markers through a %s', async interruption => {
+  const first = '2026-12-16T00:00:00Z';
+  const none = { count: 0, through: null, seen: null };
+  const posts: unknown[] = [];
+  vi.mocked(api.team).mockImplementation(async (_, path, options) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
+      fresh: { artifactShares: posts.length ? { ...none, seen: first } : { count: 1, through: first, seen: null }, knowledgeMentions: none, knowledgeEdits: none }, extensions: {} }] };
+    if (path === 'teams/a/seen') { posts.push(options?.body); return {}; }
+    throw new Error('Unavailable');
+  });
+  vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [{ id: 'sample', title: 'Design', kind: 'html', sharing: 'members',
+    owner: { id: 'owner', name: null }, currentVersion: 1, updatedAt: first, sharedAt: first, via: 'you' }], next: null, counts: { mine: 0, shared: 1 } });
+  await mount(); await pick(); await navTo('共享页面'); await click('共享给我的1');
+  const summary = () => document.body.textContent?.includes('1 项新分享给你的作品');
+  expect(summary()).toBe(true);
+  expect(posts).toHaveLength(1);
+  if (interruption === 'search') {
+    await input('input[type="search"]', 'Design');
+    expect(summary()).toBe(false);
+    await input('input[type="search"]', '');
+  } else {
+    vi.mocked(api.artifacts).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(document.querySelector('.twui-artifacts [role="alert"]')).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+  }
+  expect(summary()).toBe(true);
+  expect(document.querySelector('.twui-artifact-row-title .twui-info-dot')).not.toBeNull();
+  expect(posts).toEqual([{ area: 'artifactShares', through: first }]);
+  await click('我的0'); await click('共享给我的1');
+  expect(summary()).toBe(false);
+  expect(document.querySelector('.twui-artifact-row-title .twui-info-dot')).toBeNull();
 });
 
 test('the workbench shows the team’s knowledge on this computer, and a failed sync with the copy agents still read', async () => {

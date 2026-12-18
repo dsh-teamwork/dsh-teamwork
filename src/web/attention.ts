@@ -114,24 +114,25 @@ export function documentDots(
 }
 
 /** A successful list displays the team's whole update count, even when paged. Only acknowledge that
- * snapshot while the summary itself is in view. A subsequent poll cannot advance the open page. */
-export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean) {
+ * snapshot while the summary itself is in view. A filter or failed refresh can hide the summary
+ * without ending the visit; only leaving the tab or unmounting the page starts another one. */
+export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean, active = true) {
   const current = useAttention().get(teamId)?.fresh[area];
   const [snapshot, setSnapshot] = useState<Fresh>();
-  if (!ready && snapshot) setSnapshot(undefined);
-  if (ready && current && !snapshot) setSnapshot(current);
+  if (!active && snapshot) setSnapshot(undefined);
+  if (active && ready && current && !snapshot) setSnapshot({ ...current });
   const ref = useRef<HTMLSpanElement>(null);
-  const through = ready && snapshot?.count ? snapshot.through : null;
+  const sent = useRef<Fresh>();
   useEffect(() => {
     const node = ref.current;
-    if (!through || !node) return;
+    if (!ready || !snapshot?.count || !snapshot.through || !node) return;
+    const through = snapshot.through;
     let visible = typeof IntersectionObserver === 'undefined';
-    let sent = false;
     const acknowledge = () => {
-      if (!visible || hidden() || sent || !node.isConnected) return;
-      sent = true;
+      if (!visible || hidden() || sent.current === snapshot || !node.isConnected) return;
+      sent.current = snapshot;
       api.team('POST', `teams/${encodeURIComponent(teamId)}/seen`, { body: { area, through } })
-        .then(refreshAttention, () => { sent = false; });
+        .then(refreshAttention, () => { if (sent.current === snapshot) sent.current = undefined; });
     };
     const observer = visible ? null : new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;
@@ -141,6 +142,6 @@ export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean) {
     document.addEventListener('visibilitychange', acknowledge);
     acknowledge();
     return () => { observer?.disconnect(); document.removeEventListener('visibilitychange', acknowledge); };
-  }, [teamId, area, through]);
+  }, [teamId, area, ready, snapshot]);
   return { ref, count: ready ? snapshot?.count ?? 0 : 0, seen: snapshot?.seen };
 }

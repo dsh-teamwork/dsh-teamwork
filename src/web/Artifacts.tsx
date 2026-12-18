@@ -151,7 +151,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
   const tab = deleted ? 'deleted' : list;
   const fresh = useAttention().get(team)?.fresh.artifactShares;
   const shared = tab === 'shared' && !listed.stale && !!listed.items && !listed.error;
-  const summary = useSeenSummary(team, 'artifactShares', shared && !words);
+  const summary = useSeenSummary(team, 'artifactShares', shared && !words, tab === 'shared');
   const title = (a: Summary) => <span className="twui-artifact-row-title">
     {shared && isNew(a.sharedAt, summary.seen) && <span className="twui-info-dot" role="img" aria-label={t('artifacts.newShare')} />}{a.title}
   </span>;
