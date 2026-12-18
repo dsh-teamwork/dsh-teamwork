@@ -59,7 +59,7 @@ export interface SendHost {
             text: string;
         }[];
     }, signal: AbortSignal) => Promise<unknown>) | undefined;
-    /** The live sessions on a team preset, registered as the loop finds them (after signing in, say). */
+    /** The live sessions bound to a team, registered as the loop finds them (after signing in, say). */
     sessions(): SessionAgent[];
     log(message: string, ...args: unknown[]): void;
 }
@@ -92,7 +92,7 @@ export declare class ArtifactSends {
     /** The agent ids this process claims for. */
     ids(): string[];
     private forgetIfChanged;
-    /** Registers a session on a team preset as the member's agent; nothing where DSH cannot queue a message. */
+    /** Registers a session bound to a team as the member's agent; nothing where DSH cannot queue a message. */
     register(session: SessionAgent, signal?: AbortSignal): Promise<void>;
     /** Registers every live session not registered yet; a failure waits for the next round. */
     private registerAll;

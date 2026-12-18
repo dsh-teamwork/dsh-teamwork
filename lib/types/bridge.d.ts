@@ -93,7 +93,7 @@ export declare class Bridge {
     dropAll(): void;
     private link;
     protected forgetPreview(pairingId: string): void;
-    /** WorkspaceBridge rechecks scope after asynchronous model/preset readiness. */
+    /** WorkspaceBridge rechecks scope after asynchronous model readiness. */
     protected composerAllowed(_sessionId: string): boolean;
     private drop;
     private call;

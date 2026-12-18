@@ -8,7 +8,7 @@ export declare function startDirectories(started: string, workspaces: {
     path: string;
 }[]): string[];
 export declare const teamWorkspacesPath: (cachePath: string) => string;
-/** A folder another team holds, or the shared default folder: a folder is at most one team's (platform ADR 0108). */
+/** A folder another team holds, or the shared default folder: a folder is at most one team's (platform ADR 0112). */
 export declare class WorkspaceTaken extends Error {
     constructor();
 }

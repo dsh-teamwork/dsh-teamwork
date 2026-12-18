@@ -60,8 +60,7 @@ npm install --prefix /tmp/dsh-test-runtime --no-package-lock @deepseek-ai/dsh@0.
 export DSH_CLI=/tmp/dsh-test-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js
 export PATH=/tmp/dsh-test-runtime/node_modules/.bin:$PATH
 pnpm test:host
-pnpm test:presets
-pnpm test:assistant
+pnpm test:cloud
 ```
 
 CI repeats this on Linux against DSH 0.3.0-rc.4 as the primary host, DSH's
@@ -218,13 +217,12 @@ the configuration's sync. A server without `GET /api/knowledge` (404) holds no k
 - `TeamworkClient.clear` (sign-out, a new sign-in, a 401/403 on `configs`) removes the copy and its
   state; a sync that finds the account changed under it removes them again when it finishes.
 
-While the copy holds a document, every session gets the `teamwork:knowledge` system prompt section
-(`knowledgeGuide` in `src/preset-context.ts`, order 95): the copy's absolute path, that it is
-read-only, to search it with grep rather than list it, to cite
-`knowledge:{documentId}@{version}#{heading}`, to name a conflict between documents and a gap in
-them, to find a document's attachments in `{title}.files/` and that its text names them as
-`![[name]]` or `[[name]]`, and to change a document only by proposing. It says "documents (pages)"
-(platform ADR 0069).
+A session with a team (below) gets the `teamwork:knowledge` system prompt section in its own agent scope
+(`knowledgeGuide` in `src/session-team.ts`, order 95): that it works only for that team, to find and read
+its pages with `teamwork_knowledge` rather than the local copy, to cite
+`knowledge:{documentId}@{version}#{heading}`, how a document names its attachments, links, callouts,
+mentions and embedded artifacts, and to warn beside a citation of a draft, outdated or overdue page. It
+says "documents (pages)" (platform ADR 0069). A session with no team gets no section.
 
 `src/knowledge-tool.ts` registers `teamwork_knowledge` with one action, `propose`: `documentId`,
 `baseVersion`, `note`, `content` or `path` (a file inside the session's folder, after following
@@ -273,12 +271,6 @@ host, so the browser sends only package name and version. `prepare-share` packs 
 then attempts sync. Cancelling discards its temporary directory, account changes
 invalidate it, and a bounded host-owned map evicts abandoned previews.
 
-The Presets tab reads the native roster on demand. It filters the current
-default, installation/official bundle preset rows and every `team:` id, then
-uses the same `nativePresetDraft` conversion as the assistant. Only converted
-configs cross to the browser; publication retains a host preview and accepts
-only name, description, target and base version.
-
 The server selection persists beside the cache as `<cache>.server.json`. The owner's native Web switch (`NativeWebSwitch`, `src/web-relay.ts`) is `<cache>.web.json`, mode 0600, whose presence means on; signing out or changing server removes it. `WebTunnels` in the same file counts the tunnels it serves for the panel and status, and `disconnectNativeWeb` ends them and sends the relay `webRevoke`.
 Changing it revokes the old token at its server and clears old identity/resources.
 The token persists as `<cache>.token.json` (`{ server, token }`, mode 0600,
@@ -294,7 +286,7 @@ requests coalesce; unload stops timers and waits before releasing registrations.
 401/403 clear team resources and suspend automatic sync. Network/schema failures
 retain the previous snapshot. Sync never installs plugins or uploads conversations.
 
-## Models and preset generations
+## Models and session teams
 
 Each team is its own provider, `teamwork-platform-<teamId>`, named `Teamwork <team>`
 (`teamGroupName`), so DSH's model menu groups a team's models under that heading,
@@ -317,32 +309,26 @@ A synced `maxTokens` is only the model's output capability, not a request defaul
 forwarded and the gateway rejects one above the capability. A missing output
 limit uses 4096, bounded by the context window, to size the model only.
 A hosted model its service took out of service carries `offline: true` in its
-`data` and stays in the team: the adapter does not offer it, or a preset on it,
+`data` and stays in the team: the adapter does not offer it,
 `modelLimitProblem` says `model.offline` first, and the panel words
 `modelOffline`. It is offered again as soon as a sync brings it back without
 the mark.
 Multimodal input and other provider protocols are not implemented by this adapter.
 
-Presets use native `agentPresets` registration, mounting, selection and revisions.
-A team preset composes the plugin rows of the profile's declared default preset
-(DSH's `standard`: its tools, persona, compaction and planning, read from the
-loader as the preset registers) and then its own team context, so a template's
-required tools such as `read`, `bash` or `web_search` are DSH's own. A profile
-whose default is not a `dsh-agent-preset` row gives team presets no host rows,
-and the plugin logs a warning. A preset names no model, as DSH's own do (platform ADR 0079): selecting one,
-or creating a session under one, leaves the session's model as it is, and a preset's ID is never a model of
-the team's provider. Human-readable instructions/output notes are not system
-instructions; behavior belongs in `systemPrompt`. Team prompts are additive.
-Required tools and pinned plugin dependencies are checked when selecting and
-before team inference; optional tools warn. Tool registration is not permission.
-Package-to-tool ownership is declared by the team, not inferred from DSH.
-
-Started sessions keep their native generation. `<cache>.sessions.json` privately
-records team/preset/version stamps instead of adding unknown events to DSH logs.
-A restored session with an incompatible stamp is blocked; historical deleted
-preset definitions are not reconstructed. Unstamped/forked sessions are stamped
-on first inference. A pinned revision does not freeze current server permissions,
-routing or budgets.
+The team brings no presets (platform ADR 0112): a session runs on whichever of
+DSH's own presets the member chose, and the plugin reads them only to list them
+to a phone (`phonePresets`). What a team brings follows the session's team
+instead. A session works for the team whose workspace (`workspaceTeam`) it
+starts in, the innermost where two nest, or for the team `/teamwork`, a phone
+or the console binds it to; `SessionTeams` (`<cache>.session-teams.json`,
+`src/session-team.ts`) keeps the binding, once, so a later `cd` or a renamed
+folder leaves it as it was and another team is refused (`SessionTeamBound`,
+platform ADR 0113). `attachSessionTeam` gives the agent, in a scope of its own
+(`createScope(ctx, agent)`), the team's skills, connected tools and knowledge
+section, and `teamwork/session-team` tells the tools to recompute what they
+show; disposing the agent disposes the scope. A delegated agent binds no team.
+Choosing a model never changes the session's team, and a team's model works in
+any session while that team is enabled.
 
 Task summaries use native session projections; `teamworkStep` gives the phone's
 session list a running turn's tool-call count and the latest call's target (its
@@ -386,7 +372,7 @@ After publication, private downloads authenticate to the service, verify SHA-256
 persist a private content-addressed archive before installing disabled and checking
 conflicts. Exact historical pins remain installable. Existing local plugins use
 the host's separate update flow. See the community server's
-[resource contract](https://github.com/dsh-teamwork/dsh-teamwork-platform/blob/main/docs/tech/team-assistant.md).
+[resource contract](https://github.com/dsh-teamwork/dsh-teamwork-platform/blob/main/docs/tech/team-catalogue.md).
 
 ## Host-provided token
 
@@ -395,7 +381,7 @@ as a DSH Teamwork cloud computer, where a supervisor writes a short-lived token
 after DSH has booted. The file is polled once a second with `watchFile`, which
 sees an atomic replacement that a directory watch can miss, and only a changed
 value reaches `TeamworkClient.useToken`. Renewing one token with another keeps
-the session revision, so pending approvals and preset stamps survive renewal;
+the session revision, so pending approvals and session teams survive renewal;
 gaining or losing a token moves it, and losing one drops the cache. A 401/403
 still clears the token until the file changes. In this mode the relay is never
 opened, and sign-in, sign-out and server changes are refused: the server reaches

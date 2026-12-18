@@ -4,7 +4,6 @@ import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { create as createTar, entries } from 'tar';
 import { say } from './messages.js';
 
@@ -104,37 +103,4 @@ export async function preparePlugin(cwd: string, input: string, signal: AbortSig
   if (rel === '..' || rel.startsWith('../') || resolve(workspace, rel) !== root)
     throw Error('Choose a directory inside this session workspace');
   return preparePackage(root, signal);
-}
-
-export interface NativePresetDefinition {
-  id: string;
-  name?: string;
-  description?: string;
-  plugins: unknown[];
-}
-/** A local preset is convertible only when its sole behavioral change from the host default is the persona prefix. */
-export function nativePresetDraft(local: NativePresetDefinition, host: NativePresetDefinition) {
-  const comparable = (preset: NativePresetDefinition) => preset.plugins.map(plugin => {
-    if (!plugin || typeof plugin !== 'object' || (plugin as { name?: unknown }).name !== '@deepseek-ai/dsh-persona') return plugin;
-    const entry = plugin as { config?: unknown };
-    if (!entry.config || typeof entry.config !== 'object') return plugin;
-    return { ...plugin, config: Object.fromEntries(Object.entries(entry.config).filter(([key]) => key !== 'prefix')) };
-  });
-  if (!isDeepStrictEqual(comparable(local), comparable(host)))
-    throw Error(say('preset.notPersonaOnly'));
-  const persona = local.plugins.find(plugin => plugin && typeof plugin === 'object' && (plugin as { name?: unknown }).name === '@deepseek-ai/dsh-persona') as { config?: { prefix?: unknown } } | undefined;
-  if (typeof persona?.config?.prefix !== 'string' || !persona.config.prefix.trim())
-    throw Error(say('preset.noPersona'));
-  return {
-    kind: 'preset' as const,
-    name: local.name ?? local.id,
-    data: {
-      description: local.description ?? '',
-      systemPrompt: persona.config.prefix,
-      outputDescription: '',
-      instructions: '',
-      requiredTools: [],
-      optionalTools: [],
-    },
-  };
 }

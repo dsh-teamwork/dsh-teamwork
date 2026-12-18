@@ -149,9 +149,9 @@ async function openRow(title: string) {
   const button = [...document.querySelectorAll<HTMLButtonElement>('.twlp-home-title')].find(b => b.textContent?.includes(title));
   expect(button, title).toBeTruthy(); await act(async () => button!.click());
 }
-async function mountHome(onOpen = vi.fn(), assistant?: (prompt?: string) => void) {
+async function mountHome(onOpen = vi.fn(), start: (prompt?: string) => void = vi.fn()) {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-  await act(async () => root.render(<Words.Provider value={words('en')}><HomeCollaboration team="a" server="https://teamwork.example" onOpen={onOpen} assistant={assistant} /></Words.Provider>));
+  await act(async () => root.render(<Words.Provider value={words('en')}><HomeCollaboration team="a" server="https://teamwork.example" onOpen={onOpen} start={start} /></Words.Provider>));
   return onOpen;
 }
 test('home reads only personal mine, waiting and draft routes, including for an ordinary member', async () => {
@@ -213,28 +213,22 @@ test('workspace opens a request selected from home directly instead of falling b
 function emptyHome() {
   vi.mocked(api.team).mockImplementation(async (_method, path) => path.endsWith('/loop-drafts') ? { drafts: [] } : { loops: [] });
 }
-test('empty home hides the table and offers three assistant prompts without starting automatically', async () => {
-  emptyHome(); const assistant = vi.fn(); await mountHome(vi.fn(), assistant);
-  expect(document.querySelector('table')).toBeNull(); expect(assistant).not.toHaveBeenCalled();
+test('empty home hides the table and offers three prompts in a new session without starting automatically', async () => {
+  emptyHome(); const start = vi.fn(); await mountHome(vi.fn(), start);
+  expect(document.querySelector('table')).toBeNull(); expect(start).not.toHaveBeenCalled();
   expect(document.querySelectorAll('.twlp-home-shortcut')).toHaveLength(3);
   const first = document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')!;
   expect(first.textContent).toContain('Catch up on the team');
   await act(async () => first.click());
-  expect(assistant).toHaveBeenCalledWith(expect.stringContaining("Read the team's recent loops"));
+  expect(start).toHaveBeenCalledWith(expect.stringContaining("Read the team's recent loops"));
   expect(document.body.textContent).not.toContain('Nothing is sent until you confirm');
-  await click('Find team assistant'); expect(assistant).toHaveBeenLastCalledWith(undefined);
+  await click('New session'); expect(start).toHaveBeenLastCalledWith(undefined);
 });
-test('empty home explains an unavailable team assistant rather than launching a different preset', async () => {
-  emptyHome(); await mountHome(); expect(document.querySelector('table')).toBeNull();
-  expect(document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')?.disabled).toBe(true);
-  expect(document.body.textContent).toContain('This team has no team assistant configured');
-  expect([...document.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Find team assistant')?.disabled).toBe(true);
-});
-test('home never offers empty-state shortcuts when a request failed and can find the assistant with work present', async () => {
+test('home never offers empty-state shortcuts when a request failed and starts a session with work present', async () => {
   const original = vi.mocked(api.team).getMockImplementation()!;
   vi.mocked(api.team).mockImplementation(async (...args) => { if (args[2]?.query?.box === 'waiting') throw new Error('Unavailable'); return original(...args); });
-  const assistant = vi.fn(); await mountHome(vi.fn(), assistant);
+  const start = vi.fn(); await mountHome(vi.fn(), start);
   expect(document.querySelector('[role=alert]')).toBeTruthy(); expect(document.querySelector('table')).toBeTruthy();
   expect(document.querySelector('.twlp-home-shortcuts')).toBeNull();
-  await click('Find team assistant'); expect(assistant).toHaveBeenCalledWith(undefined);
+  await click('New session'); expect(start).toHaveBeenCalledWith(undefined);
 });

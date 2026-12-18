@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelLocalPreset, type PanelPairingOffer, type PanelPresetPreview, type PanelPresetShareInput, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
 import type { PanelAccess, PanelAccessChange } from '../panel.js';
 import type { Locale } from '../locale.js';
 
@@ -114,10 +114,6 @@ export const api = {
   prepareShare: (teamId: string, name: string, version: string) => call<PanelSharePreview>('prepare-share', { teamId, name, version }),
   sharePlugin: (input: PanelShareInput) => call<PanelShareResult>('share-plugin', { ...input }),
   discardShare: (previewId: string) => call<void>('discard-share', { previewId }),
-  localPresets: () => call<PanelLocalPreset[]>('local-presets'),
-  preparePresetShare: (teamId: string, localId: string) => call<PanelPresetPreview>('prepare-preset-share', { teamId, localId }),
-  sharePreset: (input: PanelPresetShareInput) => call<PanelShareResult>('share-preset', { ...input }),
-  discardPresetShare: (previewId: string) => call<void>('discard-preset-share', { previewId }),
   localSkills: () => call<PanelLocalSkill[]>('local-skills'),
   localMcp: () => call<PanelMcpList>('local-mcp'),
   prepareSkillShare: (teamId: string, localId: string) => call<PanelSkillPreview>('prepare-skill-share', { teamId, localId }),

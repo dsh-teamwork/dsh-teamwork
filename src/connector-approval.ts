@@ -81,7 +81,7 @@ export function rpcMessage(body: string, type: string, id: number): { result?: u
 interface ApprovalLike { overrideOf(session: unknown): string | undefined; config?: { policy?: string } }
 
 export function registerConnectorApproval(ctx: Context, options: {
-  /** The connected connectors of the agent's team, none outside a team preset. */
+  /** The connected connectors of the agent's team, none without a bound team. */
   connectors: (agent: unknown) => TeamConnector[];
   token: () => string | undefined;
   fetcher?: typeof fetch;

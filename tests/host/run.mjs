@@ -9,8 +9,6 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 const trustedRemote = process.argv.includes('--desktop-trusted');
 const desktopOnly = trustedRemote || process.argv.includes('--desktop');
-const presetsOnly = process.argv.includes('--presets');
-const assistantOnly = process.argv.includes('--assistant');
 // A cloud computer's plugin: a host-written token file, no sign-in of its own.
 const cloudOnly = process.argv.includes('--cloud');
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -65,7 +63,6 @@ await mkdir(fixtureProfile, { recursive: true });
 await writeFile(join(fixtureProfile, 'pnpm-workspace.yaml'), 'allowBuilds:\n  "@google/genai": false\n  protobufjs: false\n');
 // Initial platform configuration; suites synchronize it using the signed-in host.
 const snapshot = { teamId: 'host-smoke', teamName: 'Host smoke', role: 'member', configs: [
-  { id: 'review', kind: 'preset', name: 'Review', version: 1, data: { systemPrompt: 'Review {{literal_team_token}}.' } },
   { id: 'fixture', kind: 'plugin', name: 'Fixture', version: 1, data: { package: '@teamwork-test/fixture', version: '1.0.0', description: 'Local install fixture' } },
   { id: 'override', kind: 'plugin', name: 'Override fixture', version: 1, data: { package: '@teamwork-test/override', version: '1.0.0', description: 'Must remain disabled' } },
 ] };
@@ -76,7 +73,6 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
   let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate, documentFetches=0;
 
   let betaCalls=0;
-  const publications = [];
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (cloudOnly && req.url === '/__test/hold-knowledge') {
@@ -136,18 +132,11 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
       if(rotation?.failOnce&&!rotation.failed){rotation.failed=true;json(503,{error:'temporarily_unavailable'});return;}
       if (rotation) { rotation.observed=true; await rotation.gate; }
       if (teamServer.failNextSync) { teamServer.failNextSync = false; json(500, { error: 'sync_fixture' }); return; }
-      json(200, { teams: teams.map(team => team.teamId === snapshot.teamId ? {...team,configs:[...team.configs,...publications]} : team) }); return;
+      json(200, { teams }); return;
     }
     if (req.method === 'PATCH' && req.url === '/api/teams/host-smoke/knowledge/documents/example') { json(req.headers['teamwork-actor'] === 'person' && !req.headers['teamwork-session'] ? 200 : 403, { edited:true }); return; }
     if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {
       json(200, { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }); return;
-    }
-    if (req.method === 'POST' && req.url === '/api/teams/host-smoke/configs') {
-      let raw = ''; for await (const chunk of req) raw += chunk;
-      const body = JSON.parse(raw);
-      if (body.kind !== 'preset' || body.memberAsset !== true || !body.name || !body.data || 'inheritModel' in body.data || 'modelConfigId' in body.data) { json(400, { error: 'invalid_request' }); return; }
-      const config = { id: `shared-${publications.length + 1}`, kind: 'preset', name: body.name, version: 1, data: body.data, updatedAt: new Date().toISOString() };
-      publications.push(config); json(201, config); return;
     }
     json(404, { error: 'not_found' });
   });
@@ -158,7 +147,7 @@ await writeFile(localArchive, packages.get('fixture').tarball);
 await writeFile(expectedSnapshot, JSON.stringify(snapshot));
 await writeFile(cache, 'invalid-cache-json');
 const patch = join(work, 'patch.yml');
-await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: ${teamEndpoint}\n    cachePath: ${JSON.stringify(cache)}\n    autoSync: false\n${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : assistantOnly ? 'tests/host/assistant.mjs' : presetsOnly ? 'tests/host/presets.mjs' : 'tests/host/validate.mjs'))}\n`);
+await writeFile(patch, `- id: plugin-manager\n  config:\n    registry: ${registryUrl}\n    fallbackRegistries: []\n- id: dsh-teamwork\n  config:\n    apiEndpoint: ${teamEndpoint}\n    cachePath: ${JSON.stringify(cache)}\n    autoSync: false\n${cloudOnly ? `    tokenFile: ${JSON.stringify(join(work, 'token'))}\n` : ''}- insert:\n    - id: teamwork-test\n      name: ${JSON.stringify(join(repo, cloudOnly ? 'tests/host/cloud.mjs' : 'tests/host/validate.mjs'))}\n`);
 // Every cache and store the host writes stays under `work`. pnpm puts its store under
 // $PNPM_HOME before $XDG_DATA_HOME, and CI sets PNPM_HOME and caches that store, so the
 // store directory is named explicitly; otherwise a fixture left there by an earlier run
@@ -184,7 +173,7 @@ try {
     try {
       const report = JSON.parse(await readFile(result, 'utf8'));
       if (!report.passed) throw new Error(report.error);
-      if (!desktopOnly && !presetsOnly && !assistantOnly && !cloudOnly && !downloads) throw new Error('Package manager did not download the fixture tarball');
+      if (!desktopOnly && !cloudOnly && !downloads) throw new Error('Package manager did not download the fixture tarball');
       console.log(JSON.stringify({ ...report, pluginInstalled: true, tarballDownloads: downloads }, null, 2)); success = true; break;
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (child.exitCode !== null) throw new Error(`DSH exited: ${child.exitCode}`);

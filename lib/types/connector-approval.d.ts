@@ -28,7 +28,7 @@ export declare function rpcMessage(body: string, type: string, id: number): {
     error?: unknown;
 };
 export declare function registerConnectorApproval(ctx: Context, options: {
-    /** The connected connectors of the agent's team, none outside a team preset. */
+    /** The connected connectors of the agent's team, none without a bound team. */
     connectors: (agent: unknown) => TeamConnector[];
     token: () => string | undefined;
     fetcher?: typeof fetch;

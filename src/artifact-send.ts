@@ -1,7 +1,7 @@
 /**
  * Comments sent to a session (docs/live-artifacts/02-design.md; the hosted service's live artifacts, its
  * `docs/tech/live-artifacts.md`): a member picks threads on an artifact in the console and sends them to one of their
- * own DSH sessions. Each session on a team preset is registered as that member's agent for its team; one long poll per
+ * own DSH sessions. Each session bound to a team is registered as that member's agent for its team; one long poll per
  * process claims what was sent to any of them, renders it as one message and queues it as the session's next message,
  * never steering a running turn. A server without live artifacts answers 404, and the plugin then stops asking.
  */
@@ -65,7 +65,7 @@ export interface SendHost {
   check(sessionId: string): Promise<void>;
   /** DSH's session controller, queuing the message as the session's next one; undefined where DSH has none. */
   prompt: ((request: { sessionId: string; requestId: string; mode: 'queue'; content: { type: 'text'; text: string }[] }, signal: AbortSignal) => Promise<unknown>) | undefined;
-  /** The live sessions on a team preset, registered as the loop finds them (after signing in, say). */
+  /** The live sessions bound to a team, registered as the loop finds them (after signing in, say). */
   sessions(): SessionAgent[];
   log(message: string, ...args: unknown[]): void;
 }
@@ -109,7 +109,7 @@ export class ArtifactSends {
     this.unsupported = false;
   }
 
-  /** Registers a session on a team preset as the member's agent; nothing where DSH cannot queue a message. */
+  /** Registers a session bound to a team as the member's agent; nothing where DSH cannot queue a message. */
   async register(session: SessionAgent, signal: AbortSignal = AbortSignal.timeout(15000)) {
     this.forgetIfChanged();
     if (!this.host.prompt || this.unsupported || this.account === undefined) return;

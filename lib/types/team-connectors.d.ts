@@ -1,7 +1,7 @@
 /**
  * Team connectors (premium docs/tech/connectors.md, "The plugin"): the remote MCP servers a member connected in a
  * team on the Teamwork service, which runs them, so nothing about them is configured on this computer. Each is
- * attached in that team's preset scope only, as a streamable-http server at the service's proxy, whose bearer is
+ * attached in that team's session scope only, as a streamable-http server at the service's proxy, whose bearer is
  * `${credential:TEAMWORK_TOKEN}`: DSH expands it from its own credential store, where the plugin keeps its Teamwork
  * token under that one name, so the token never sits in a preset's rows. The upstream's credential stays on the
  * service.
@@ -11,8 +11,8 @@
  */
 import type { TeamConnector } from './client.js';
 import type { PanelLocalMcp } from './panel.js';
-/** How a team preset scope mounts a remote MCP server (src/preset-context.ts); the returned function removes it. */
-export type PresetMcpRegister = (name: string, entry: {
+/** How a team session scope mounts a remote MCP server (src/session-team.ts); the returned function removes it. */
+export type SessionMcpRegister = (name: string, entry: {
     transport: 'streamable-http';
     url: string;
     headers: Record<string, string>;
@@ -58,8 +58,8 @@ export declare class TeamConnectors {
     private written?;
     private operations;
     constructor(warn: (message: string) => void);
-    /** Mount in an authenticated team preset scope, never through DSH's profile-wide MCP manager. */
-    attachPreset(teamId: string, register: PresetMcpRegister, status?: (name: string) => unknown): () => void;
+    /** Mount in an authenticated team session scope, never through DSH's profile-wide MCP manager. */
+    attachSession(teamId: string, register: SessionMcpRegister, status?: (name: string) => unknown): () => void;
     /** DSH's MCP manager arrived, or left with undefined: only the panel's list of the member's own servers reads it. */
     attachManager(manager: McpManager | undefined): void;
     /** DSH's credential store arrived, or left with undefined: the token is written again before anything attaches. */
@@ -79,7 +79,7 @@ export declare class TeamConnectors {
         servers: PanelLocalMcp[];
         connectors: boolean;
     };
-    /** The connectors a team's preset scope attaches: those the member has connected in that team. */
+    /** The connectors a team's session scope attaches: those the member has connected in that team. */
     connected(teamId: string): {
         id: string;
         name: string;

@@ -3,9 +3,20 @@ import type * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import type * as HostScope from '@deepseek-ai/dsh-scope';
 import type { TeamConnectors } from './team-connectors.js';
 import type { SkillRegistry } from './team-skills.js';
+declare module '@deepseek-ai/cordis' {
+    interface Events {
+        /** A session was given its team (src/index.ts): the team's tools now show to it (src/agent-tool.ts). */
+        'teamwork/session-team'(agent: import('@deepseek-ai/dsh-agent').Agent): void;
+    }
+}
+/**
+ * Where the team's knowledge is and how to use it (platform docs/tech/knowledge.md), for a session with a team. People say "page" for a document too (platform ADR 0069),
+ * so both words are here.
+ */
+export declare const knowledgeGuide: (team: string) => string;
 /** The team whose workspace contains `directory`, through real paths; the innermost when two nest; none without one. */
 export declare function workspaceTeam(directory: string, workspaces: Readonly<Record<string, string>>): string | undefined;
-/** A session already bound to another team: a binding is never replaced (ADR 0109). */
+/** A session already bound to another team: a binding is never replaced (ADR 0113). */
 export declare class SessionTeamBound extends Error {
     readonly teamId: string;
     constructor(teamId: string);
@@ -40,14 +51,13 @@ export interface McpHost {
 }
 export interface SessionTeamService {
     mcpHost: McpHost;
-    attachMcp: TeamConnectors['attachPreset'];
+    attachMcp: TeamConnectors['attachSession'];
     attachSkills(teamId: string, registry: SkillRegistry): () => void;
     knowledgeGuide(teamId: string): string;
 }
 /**
  * Gives one agent its team's skills, MCP servers and knowledge section, through a context scoped to that agent
- * (`createScope(ctx, agent)`), so no other session sees them and disposing the scope takes them all away. The
- * section shadows the plugin's root `teamwork:knowledge` by name.
+ * (`createScope(ctx, agent)`), so no other session sees them and disposing the scope takes them all away.
  */
 export declare function attachSessionTeam(ctx: Context, teamId: string, service: SessionTeamService): void;
 //# sourceMappingURL=session-team.d.ts.map

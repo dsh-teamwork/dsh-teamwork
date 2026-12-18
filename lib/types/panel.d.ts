@@ -13,7 +13,6 @@ import { type Locale } from './locale.js';
 export type { PluginState };
 /** Only a loopback HTTP(S) origin can identify a local settings page. */
 export declare function localPanelOrigin(url: URL): boolean;
-export type ToolState = 'available' | 'conditional' | 'missing' | 'unknown';
 export interface PanelPlugin {
     id: string;
     teamId?: string;
@@ -101,38 +100,12 @@ export interface PanelShareResult {
     selected: boolean;
     synced: boolean;
 }
-export interface PanelLocalPreset {
-    id: string;
-    name: string;
-    description: string;
-    shareable: boolean;
-    problem?: string;
-}
-export interface PanelPresetTarget {
+/** One of the member's own items in a team, which sharing again publishes a new version of. */
+export interface PanelConfigTarget {
     id: string;
     name: string;
     version: number;
     description: string;
-}
-export interface PanelPresetPreview {
-    previewId: string;
-    teamId: string;
-    localId: string;
-    config: {
-        kind: 'preset';
-        name: string;
-        data: Record<string, unknown>;
-    };
-    targetId: string;
-    targets: PanelPresetTarget[];
-}
-export interface PanelPresetShareInput {
-    previewId: string;
-    teamId: string;
-    name: string;
-    description: string;
-    configId?: string;
-    baseVersion: number;
 }
 /** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
 /**
@@ -186,7 +159,7 @@ export interface PanelSkillPreview {
     files: string[];
     /** The member's own skill of that name in the team, which this would update; empty for a new one. */
     targetId: string;
-    targets: PanelPresetTarget[];
+    targets: PanelConfigTarget[];
 }
 export interface PanelSkillShareInput {
     previewId: string;
@@ -195,22 +168,21 @@ export interface PanelSkillShareInput {
     configId?: string;
     baseVersion: number;
 }
-/** How this computer keeps a team preset or plugin (the server's ADR 0098): following its latest version, or pinned to one. */
+/** How this computer keeps a team plugin (the server's ADR 0098): following its latest version, or pinned to one. */
 export type PanelKeep = {
     mode: 'latest';
 } | {
     mode: 'pinned';
     version: number;
 };
-/** A team preset or plugin, and how this computer has it, for the panel and a paired device to install, update or remove. */
+/** A team plugin or skill, and how this computer has it, for the panel and a paired device to install, update or remove. */
 export interface PanelCatalogItem {
     id: string;
-    kind: 'preset' | 'plugin' | 'skill';
+    kind: 'plugin' | 'skill';
     name: string;
     description: string;
     version: number;
     updatedAt?: string;
-    avatar?: string;
     /** A plugin's or skill's own icon, as the platform read it (platform ADR 0104): an image data URL. */
     icon?: string;
     /** Who shares it; empty for the team's own. */
@@ -234,26 +206,6 @@ export interface PanelCatalogItem {
     withdrawn: boolean;
     /** The version this DSH still runs while it syncs the one it is installed at (`installed`), when they differ. */
     running?: number;
-}
-export interface PanelPreset {
-    id: string;
-    /** The team that publishes it; a member in several teams sees each team's presets. */
-    teamId: string;
-    teamName: string;
-    name: string;
-    version: number;
-    updatedAt?: string;
-    /** Its avatar's id in the platform's shared library, which the console and the phone draw; none when the admin chose none. */
-    avatar?: string;
-    description: string;
-    /** The assistant every team is given (`builtin: team-assistant`), shown first. */
-    assistant: boolean;
-    /** Checked against the current session; `unknown` without one. */
-    tools: Array<{
-        name: string;
-        required: boolean;
-        state: ToolState;
-    }>;
 }
 /**
  * The outbound link to the hosted mobile relay (`src/relay.ts`). `off`: not
@@ -350,13 +302,6 @@ export interface PanelState {
                 name: string;
             };
         } | null;
-        preset: {
-            id: string;
-            teamId: string;
-            name: string;
-            version: number;
-        } | null;
-        /** A preset can be chosen only before the first turn. */
         started: boolean;
         /** What this session published: artifacts (each counted once) and knowledge changes sent. */
         produced: {
@@ -364,7 +309,6 @@ export interface PanelState {
             proposals: number;
         };
     } | null;
-    presets: PanelPreset[];
     /** `contextWindowMissing`: the model has no context window configured; `modelOffline`: its service took it out of service. Either way it cannot be selected. */
     models: Array<{
         id: string;
@@ -683,7 +627,7 @@ export interface PanelOps {
     setWorkspace(teamId: string, path: string): Promise<void>;
     /** Points the plugin at another server, or back to the default with `null`; signs out of the current one. */
     setServer(server: string | null): Promise<void>;
-    /** Selects a team model or preset for the session; returns what changed. */
+    /** Selects a team model for the session; returns what changed. */
     use(sessionId: string, id: string): Promise<string>;
     /** Installs a pinned plugin at exactly the version the member confirmed. */
     install(id: string, version: string): Promise<string>;
@@ -695,7 +639,7 @@ export interface PanelOps {
      * (`teamId` and `id`), its install record; with no such bundle it only drops the record.
      */
     uninstallPlugin(teamId: string | null, id: string | null, name: string): Promise<string>;
-    /** Withdraws a preset, plugin or skill the member shared; anyone's install of it stays. Someone else's is refused. */
+    /** Withdraws a plugin or skill the member shared; anyone's install of it stays. Someone else's is refused. */
     withdraw(teamId: string, id: string): Promise<string>;
     /** Turns a third-party bundle of this DSH profile (never Teamwork itself) on or off. */
     setPluginEnabled(name: string, enabled: boolean): Promise<string>;
@@ -707,11 +651,6 @@ export interface PanelOps {
     sharePlugin(input: PanelShareInput): Promise<PanelShareResult>;
     /** Discard a preview that the member cancelled. */
     discardPluginShare(previewId: string): Promise<void>;
-    /** User-authored native presets; DSH built-ins and synchronized team presets are excluded. */
-    localPresets(): Promise<PanelLocalPreset[]>;
-    preparePresetShare(teamId: string, localId: string): Promise<PanelPresetPreview>;
-    sharePreset(input: PanelPresetShareInput): Promise<PanelShareResult>;
-    discardPresetShare(previewId: string): Promise<void>;
     /** The skills DSH reads from this computer's shared agents root; team skills live elsewhere and never appear. */
     localSkills(): Promise<PanelLocalSkill[]>;
     /** Packs and checks one local skill, by its folder's name; nothing leaves this computer until `shareSkill`. */
@@ -721,9 +660,9 @@ export interface PanelOps {
     discardSkillShare(previewId: string): Promise<void>;
     /** The servers in DSH's own MCP settings on this computer, then the team connectors the service lists. */
     localMcp(): Promise<PanelMcpList>;
-    /** The team's presets and plugins, each with how this computer has it. */
+    /** The team's skills and plugins, each with how this computer has it. */
     catalog(teamId: string): Promise<PanelCatalogItem[]>;
-    /** Installs a team preset or plugin on this computer alone, or takes it off this computer with null, then syncs. */
+    /** Installs a team plugin or skill on this computer alone, or takes it off this computer with null, then syncs. */
     here(teamId: string, id: string, keep: PanelKeep | null): Promise<void>;
     /** A fresh pairing code from the relay; earlier unused codes stop working. */
     setOwnerPin(pin: string | null): Promise<void>;

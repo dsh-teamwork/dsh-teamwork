@@ -1,6 +1,6 @@
 /**
- * The team a session works for (platform docs/adr/0108-a-sessions-team-is-its-workspace.md and
- * 0109-a-session-is-bound-to-a-team-once.md): the team whose workspace holds the folder it started in, else the one
+ * The team a session works for (platform docs/adr/0112-a-sessions-team-is-its-workspace.md and
+ * 0113-a-session-is-bound-to-a-team-once.md): the team whose workspace holds the folder it started in, else the one
  * its member binds it to, once. Stored beside the configuration cache and read back, never recomputed, so a later
  * `cd`, a renamed folder or a changed default leaves it as it was, and a resumed session has it again.
  */
@@ -16,6 +16,30 @@ import { z } from 'zod';
 import type { TeamConnectors } from './team-connectors.js';
 import type { SkillRegistry } from './team-skills.js';
 import { workspaceLocation } from './team-workspaces.js';
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /** A session was given its team (src/index.ts): the team's tools now show to it (src/agent-tool.ts). */
+    'teamwork/session-team'(agent: import('@deepseek-ai/dsh-agent').Agent): void;
+  }
+}
+
+/**
+ * Where the team's knowledge is and how to use it (platform docs/tech/knowledge.md), for a session with a team. People say "page" for a document too (platform ADR 0069),
+ * so both words are here.
+ */
+export const knowledgeGuide = (team: string) => `## Team knowledge
+This session works only for ${team}. Use teamwork_knowledge search and read to find and read this team's pages. Never inspect local Teamwork caches or other teams' resources. Use the returned knowledge: line for document identity and version.
+
+- Cite what an answer rests on, beside the claim, as knowledge:{documentId}@{version}#{heading}, where heading is the slug of the nearest heading above it (lower case, spaces as hyphens).
+- Its text names attachments as ![[name]] or [[name]]. Do not look for them in private caches.
+- Front matter may also give a document's owner, status, tags and a one-line summary. When a status says it is a draft or outdated, say so beside the citation.
+- A file whose front matter has knowledge-review-by: {date} with that date past has not changed since its space wanted it reviewed: it may be out of date. When you cite it, say so beside the citation, and suggest the member checks it with whoever owns it.
+- [[Title]] or [[Title#Heading]] links another document by its title. A quote opening with [!kind] (such as > [!warning] Title) is a callout, and a mermaid code block is a diagram whose source is the text; write them the same way in a proposal.
+- @[Name](member-id) mentions a team member, and ![[artifact:{id}]] embeds a Teamwork artifact by its id; keep both exactly as written.
+- When two documents disagree, say so and cite both; do not pick one silently.
+- When the knowledge does not hold the answer, say so rather than guessing or filling the gap.
+- The copy is read-only and replaced on every sync: never edit it. To change a document, use teamwork_knowledge (its documentId and version from the front matter line as baseVersion, the complete new text, a one-line note, and as attachments any new file the text names). Where the member edits the space and it takes changes directly, the change is saved at once and the space's owner is told; otherwise an editor accepts or declines it, and until then the document is unchanged. The result says which; tell the member. When what the member wants kept has no document yet, propose a new one with teamwork_knowledge create, in a space and folders the copy holds, rather than stretching an unrelated document. Only when the member asks, teamwork_knowledge also comments on a document or resolves a thread, renames or moves it, restores an earlier version, archives it (which the member approves) or brings it back from the archive, and accepts or declines a proposal; in a space it makes, renames and deletes empty folders, and changes who reads and edits it (letting more people in waits for the member's approval).`;
 
 /**
  * DSH 0.3 moved status out of the MCP package root. Read its compiled status module through the package manifest, so
@@ -47,7 +71,7 @@ export function workspaceTeam(directory: string, workspaces: Readonly<Record<str
   return found?.team;
 }
 
-/** A session already bound to another team: a binding is never replaced (ADR 0109). */
+/** A session already bound to another team: a binding is never replaced (ADR 0113). */
 export class SessionTeamBound extends Error {
   constructor(readonly teamId: string) { super('This session already works for another team.'); }
 }
@@ -100,21 +124,20 @@ export const sessionTeamsPath = (cachePath: string) => cachePath.replace(/(\.jso
 export interface McpHost { client: typeof McpClient; scopeOf(ctx: Context): unknown; createScope: typeof HostScope.createScope }
 export interface SessionTeamService {
   mcpHost: McpHost;
-  attachMcp: TeamConnectors['attachPreset'];
+  attachMcp: TeamConnectors['attachSession'];
   attachSkills(teamId: string, registry: SkillRegistry): () => void;
   knowledgeGuide(teamId: string): string;
 }
 
 /**
  * Gives one agent its team's skills, MCP servers and knowledge section, through a context scoped to that agent
- * (`createScope(ctx, agent)`), so no other session sees them and disposing the scope takes them all away. The
- * section shadows the plugin's root `teamwork:knowledge` by name.
+ * (`createScope(ctx, agent)`), so no other session sees them and disposing the scope takes them all away.
  */
 export function attachSessionTeam(ctx: Context, teamId: string, service: SessionTeamService) {
   if (!service.mcpHost.scopeOf(ctx)) throw new Error('A session team attaches only in an agent scope.');
-  ctx.effect(() => ctx.systemPrompt.section({
+  ctx.inject(['systemPrompt'], child => child.effect(() => child.systemPrompt.section({
     name: 'teamwork:knowledge', order: 95, text: () => service.knowledgeGuide(teamId), interpolate: false,
-  }));
+  })));
   ctx.inject(['skills' as never], child => child.effect(() => {
     const registry = child.get('skills' as never) as SkillRegistry | undefined;
     return registry ? service.attachSkills(teamId, registry) : () => {};

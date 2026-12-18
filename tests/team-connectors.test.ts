@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TeamConnector } from '../src/client.js';
 import { TeamConnectors, TOKEN_CREDENTIAL } from '../src/team-connectors.js';
-import type { Credentials, McpManager, PresetMcpRegister } from '../src/team-connectors.js';
+import type { Credentials, McpManager, SessionMcpRegister } from '../src/team-connectors.js';
 
 const endpoint = 'https://teamwork.example.com';
 const connector = (id: string, name: string, connectedAt = '2026-12-14T00:00:00Z', url = `${endpoint}/api/mcp/teams/team-1/connectors/${id}`): TeamConnector =>
@@ -17,7 +17,7 @@ function fakes() {
   const scope = () => {
     const attached = new Map<string, { url: string; headers: Record<string, string> }>();
     let registrations = 0;
-    const register: PresetMcpRegister = (name, entry) => {
+    const register: SessionMcpRegister = (name, entry) => {
       if (attached.has(name)) throw new Error('taken');
       attached.set(name, entry);
       registrations++;
@@ -33,8 +33,8 @@ describe('team connectors', () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope(), b = f.scope();
-    connectors.attachPreset('team-1', a.register);
-    connectors.attachPreset('team-2', b.register);
+    connectors.attachSession('team-1', a.register);
+    connectors.attachSession('team-2', b.register);
     connectors.attach(f.credentials);
     await connectors.refresh('tok-1', endpoint, async () => ({
       'team-1': [connector('c1', 'github')],
@@ -50,7 +50,7 @@ describe('team connectors', () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register);
+    connectors.attachSession('team-1', a.register);
     connectors.attach(f.credentials);
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github', undefined, 'https://elsewhere.example.com/mcp')] }));
     expect(a.attached.size).toBe(0);
@@ -60,7 +60,7 @@ describe('team connectors', () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register);
+    connectors.attachSession('team-1', a.register);
     connectors.attach(f.credentials);
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
     await connectors.refresh('tok-1', endpoint, async () => undefined);
@@ -77,7 +77,7 @@ describe('team connectors', () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register);
+    connectors.attachSession('team-1', a.register);
     connectors.attach(f.credentials);
     const list = async () => ({ 'team-1': [connector('c1', 'github')] });
     await connectors.refresh('tok-1', endpoint, list);
@@ -97,7 +97,7 @@ describe('team connectors', () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register);
+    connectors.attachSession('team-1', a.register);
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')] }));
     expect(a.attached.size).toBe(0);
     connectors.attach(f.credentials);
@@ -112,7 +112,7 @@ describe('team connectors', () => {
     const connectors = new TeamConnectors(() => {});
     connectors.attach(f.credentials);
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register);
+    connectors.attachSession('team-1', a.register);
     const waiting: TeamConnector = { ...connector('c2', 'linear'), state: 'connect', connectedAt: undefined };
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github'), waiting] }));
     expect([...a.attached.keys()]).toEqual(['github']);
@@ -131,7 +131,7 @@ describe('team connectors', () => {
     connectors.attachManager(manager);
     connectors.attach(f.credentials);
     const a = f.scope();
-    connectors.attachPreset('team-1', a.register, name => manager.list().find(view => view.name === name)?.status);
+    connectors.attachSession('team-1', a.register, name => manager.list().find(view => view.name === name)?.status);
     expect(connectors.local()).toEqual({ servers: [{ name: 'local-docs', transport: 'streamable-http', url: 'https://docs.example.com/mcp', command: '', state: 'connected' }], connectors: false });
     await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github')], 'team-2': [{ ...connector('c2', 'linear'), owner: 'me' }] }));
     expect(connectors.local()).toEqual({ connectors: true, servers: [

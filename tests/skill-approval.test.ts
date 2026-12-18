@@ -99,4 +99,3 @@ describe('Teamwork document approval', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 });
-

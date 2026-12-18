@@ -9,7 +9,7 @@ import * as knowledgeStorage from '../src/knowledge-storage.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePaths, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
 import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
 import { LocalAccess } from '../src/local-access.js';
-import { knowledgeGuide } from '../src/preset-context.js';
+import { knowledgeGuide } from '../src/session-team.js';
 
 test('a path segment is safe on every file system and never hidden', () => {
   expect(segment('Runbook')).toBe('Runbook');
@@ -691,11 +691,11 @@ test('a search finds a team\'s documents by every word, title matches first, wit
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('only a session with a team gets a knowledge guide and no cache path is disclosed', () => {
-  const guide = knowledgeGuide({team:'Core',folder:'/k/Core'});
+test('a session\'s knowledge guide names its team and discloses no cache path', () => {
+  const guide = knowledgeGuide('Core');
+  expect(guide).toContain('This session works only for Core');
   expect(guide).toContain('teamwork_knowledge search and read');
-  expect(guide).not.toContain('/k/Core');
-  expect(knowledgeGuide({root:'/k',teams:['Core']})).toBe('');
+  expect(guide).not.toMatch(/teamwork-cache|knowledge\//);
 });
 
 test('a sync keeps attachments read-only beside their document, fetching new and changed digests, moving and deleting them', async () => {

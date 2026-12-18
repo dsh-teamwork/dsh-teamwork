@@ -11,7 +11,6 @@ import { apply } from '../src/index.js';
 import { TeamworkClient } from '../src/client.js';
 import { recordDownload } from '../src/package-archives.js';
 import { sessionTeamsPath } from '../src/session-team.js';
-import { presetStampPath } from '../src/preset-session.js';
 import type { FetchRoute, PanelState } from '../src/panel.js';
 
 async function boundCache(path:string,snapshot:object) {
@@ -26,25 +25,17 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
   const teamworkArchive = `file:${join(dir, 'teamwork-packages', `${'a'.repeat(64)}.tgz`)}`;
   const configs = [
     { id: 'plugin', kind: 'plugin', name: 'Plugin', version: 1, data: { package: 'fixture', version: '1.0.0' } },
-    ...Array.from({ length: 8 }, (_, i) => ({ id: `preset-${i}`, kind: 'preset', name: `Preset ${i}`, version: 1,
-      data: { provider: 'fixture', model: 'model' } })),
   ];
   const snapshot = { teams: [{ teamId: 'team', teamName: 'Team', role: 'member', configs }] };
   await boundCache(cachePath,snapshot);
   const network = vi.spyOn(globalThis,'fetch').mockImplementation(async () => new Response(null,{status:503}));
   let enabled = true;
   const registry = { items: [] as { id: string; path: string; title: string }[], list() { return this.items; } };
-  const persona = (prefix: string) => ({ name: '@deepseek-ai/dsh-persona', config: { prefix } });
-  const presetEntry = (entryId: string, id: string, name: string, plugins: unknown[]) => ({ options: { id: entryId, name: '@deepseek-ai/dsh-agent-preset', config: { id, name, plugins } } });
   const manager = {
     listBundles: vi.fn(async () => [
       { name: '@dsh-teamwork/dsh-teamwork', version: '0.26.0', availability: 'profile', installed: true, enabled, meta: { title: 'DSH Teamwork', description: 'Teamwork itself' }, rows: [{ entryId: 'self' }] },
       { name: 'fixture', version: '1.0.0', availability: 'profile', installed: true, enabled, meta: { title: 'Local fixture', description: 'Local description' }, rows: [{ entryId: 'entry' }] },
       { name: 'team-installed', version: '1.0.0', availability: 'profile', installed: true, enabled, source: teamworkArchive, meta: { title: 'Team installed' }, rows: [{ entryId: 'team-entry' }] },
-      { name: '@deepseek-ai/dsh-base', availability: 'installation', official: true, installed: true, rows: [
-        { rowId: 'preset-standard', moduleName: '@deepseek-ai/dsh-agent-preset' },
-        { rowId: 'preset-ptc', moduleName: '@deepseek-ai/dsh-agent-preset' },
-      ] },
     ]),
     listPlugins: vi.fn(async () => [{ entryId: 'entry', enabled, fiberPhase: 'active' }]),
     removeBundle: vi.fn(async (_name: string) => ({ application: 'applied' })),
@@ -56,27 +47,11 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
   const services: Record<string, any> = {
     pluginManager: manager,
     pluginPackages: { packageOf: vi.fn((name: string) => ({ name, version: '1.0.0', dir: `/private/${name}`, manifest: {} })) },
-    loader: { entries: () => [
-      presetEntry('preset-standard', 'standard', 'Standard', [persona('Host')]),
-      presetEntry('preset-ptc', 'ptc', 'PTC', [persona('Host')]),
-      presetEntry('local-review-row', 'local-review', 'Local review', [persona('Review the code')]),
-      presetEntry('custom-row', 'custom', 'Custom composition', []),
-    ] },
   };
   const ctx: any = {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
-    agentPresets: {
-      config: { default: 'standard' },
-      register: async () => async () => {},
-      remoteExportList: async () => ({ presets: [
-        { id: 'standard', name: 'Standard', isDefault: true },
-        { id: 'ptc', name: 'PTC', isDefault: false },
-        { id: 'team:team:plugin', name: 'Synced team', isDefault: false },
-        { id: 'local-review', name: 'Local review', description: 'Review locally', isDefault: false },
-        { id: 'custom', name: 'Custom composition', isDefault: false },
-      ] }),
-    },
+    agentPresets: { remoteExportList: async () => ({ presets: [{ id: 'standard', name: 'Standard', isDefault: true }] }) },
     agents: { get: () => undefined },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
@@ -111,8 +86,6 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     expect((await setWorkspace({ teamId: 'team', path: '/not/a/workspace' })).status).toBe(400);
     expect((await setWorkspace({ teamId: 'other', path: started })).status).toBe(400);
     expect((await setWorkspace({ teamId: 'team', path: started })).status).toBe(200);
-    expect(first.presets).toHaveLength(8);
-    expect(first.presets.every(p => !('plugins' in p))).toBe(true);
     expect(first.plugins.map(p => p.state)).toEqual(['ready']);
     expect(manager.listBundles).toHaveBeenCalledTimes(1);
     expect(manager.listPlugins).toHaveBeenCalledTimes(1);
@@ -155,7 +128,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     const withdraw = vi.spyOn(TeamworkClient.prototype, 'withdraw').mockResolvedValue(undefined);
     const profile = vi.spyOn(TeamworkClient.prototype, 'profile').mockResolvedValue({ id: 'me' } as Awaited<ReturnType<TeamworkClient['profile']>>);
     const catalog = vi.spyOn(TeamworkClient.prototype, 'catalog').mockResolvedValue({ configs: [
-      { id: 'mine', kind: 'skill', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'preset' }, { id: 'model', kind: 'model', assetOwnerId: 'me' },
+      { id: 'mine', kind: 'skill', assetOwnerId: 'me' }, { id: 'theirs', kind: 'plugin', assetOwnerId: 'them' }, { id: 'team-owned', kind: 'plugin' }, { id: 'model', kind: 'model', assetOwnerId: 'me' },
     ] } as unknown as Awaited<ReturnType<TeamworkClient['catalog']>>);
     const withdrawing = (id: string) => routes.get('/api/teamwork/withdraw')!.fetch(new Request('http://localhost/api/teamwork/withdraw', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ teamId: 'team', id }) }));
     for (const id of ['theirs', 'team-owned', 'model', 'unknown']) expect((await withdrawing(id)).status).toBe(400);
@@ -207,14 +180,6 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
       { name: 'fixture', title: 'Local fixture', version: '1.0.0', description: 'Local description', shareable: true, fromTeamwork: false, enabled },
       { name: 'team-installed', title: 'Team installed', version: '1.0.0', description: '', shareable: false, fromTeamwork: true, enabled },
     ]);
-    const localPresets = await routes.get('/api/teamwork/local-presets')!.fetch(new Request('http://localhost/api/teamwork/local-presets', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
-    }));
-    expect(localPresets.status).toBe(200);
-    expect(await localPresets.json()).toEqual([
-      { id: 'local-review', name: 'Local review', description: 'Review locally', shareable: true },
-      expect.objectContaining({ id: 'custom', name: 'Custom composition', shareable: false, problem: expect.stringContaining('changes plugins') }),
-    ]);
   } finally {
     network.mockRestore();
     for (const dispose of cleanup.reverse()) await dispose();
@@ -228,17 +193,16 @@ test('a team model without its context window is shown as not ready and stops a 
   const configs = [
     { id: 'sized', kind: 'model', modelId:'sized', name: 'Sized', version: 1, data: { provider: 'kimi', model: 'k2', contextWindow: 131072, maxTokens: 8192, vision: true } },
     { id: 'unsized', kind: 'model', modelId:'unsized', name: 'DeepSeek Flash', version: 1, data: { provider: 'hosted:billing', model: 'deepseek-flash' } },
-    { id: 'writer', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
   ];
   await boundCache(cachePath,{teams:[{teamId:'team',teamName:'Team',role:'member',configs}]});
   const routes = new Map<string, FetchRoute>();
   const listeners = new Map<string, (...args: any[]) => unknown>();
   const services: Record<string, any> = {};
-  let active: unknown, chosen: unknown;
+  let chosen: unknown;
   const ctx: any = {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
-    agentPresets: { register: async () => async () => {}, presetForSession: () => undefined, serviceFor: () => active },
+    agentPresets: { presetForSession: () => undefined },
     agents: { get: () => chosen },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
@@ -254,28 +218,19 @@ test('a team model without its context window is shown as not ready and stops a 
     const state: PanelState = await response.json();
     expect(state.models.find(m => m.id === 'sized')).toMatchObject({ contextWindow: 131072, maxTokens: 8192, vision: true, contextWindowMissing: false });
     expect(state.models.find(m => m.id === 'unsized')?.contextWindowMissing).toBe(true);
-    // A preset names no model (platform ADR 0079), so the panel shows none for it.
-    expect(state.presets[0]).not.toHaveProperty('model');
 
     const request = listeners.get('agent/request')!;
     const agent = (model: string) => ({ id: 's', model: { current: () => ({ provider: 'teamwork-platform-team', model }) }, session: {} });
-    active = { teamId: 'team', id: 'writer', name: 'Writer', version: 1, requiredTools: [], optionalTools: [] };
     const next = vi.fn(async () => 'config');
     await expect(request({ agent: agent('unsized') }, next)).rejects.toThrow('“DeepSeek Flash” has no context window');
     expect(next).not.toHaveBeenCalled();
     await expect(request({ agent: agent('sized') }, next)).resolves.toBe('config');
 
-    // Choosing a team preset, or a session created under one, leaves the session's model as it is, as DSH's own do.
+    // A session created on a local model keeps it: only a cloud computer with no local key adopts a team model.
     const select = vi.fn();
     chosen = { id: 'chosen', status: 'idle', model: { current: () => ({ provider: 'kimi', model: 'k2' }), select }, session: { header: {} } };
-    active = { teamId: 'team', id: 'writer', name: 'Writer', version: 1, description: '', instructions: '', outputDescription: '', systemPrompt: 'Write', requiredTools: [], optionalTools: [] };
-    listeners.get('agent-preset/selected')!('chosen');
     listeners.get('agent/created')!({ agent: chosen, source: 'new' });
     expect(select).not.toHaveBeenCalled();
-    // Choosing the preset stamps the session, and binds it to the preset's team, in the background; both writes land
-    // before the directory goes.
-    await vi.waitFor(() => expect(existsSync(presetStampPath(cachePath))).toBe(true));
-    await vi.waitFor(() => expect(existsSync(sessionTeamsPath(cachePath))).toBe(true));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -291,17 +246,7 @@ test('native Web is off by default, refused while it cannot work, kept across a 
     const ctx: any = {
       llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
       sessionProjections: { register: async () => ({ dispose() {} }) },
-      agentPresets: {
-      config: { default: 'standard' },
-      register: async () => async () => {},
-      remoteExportList: async () => ({ presets: [
-        { id: 'standard', name: 'Standard', isDefault: true },
-        { id: 'ptc', name: 'PTC', isDefault: false },
-        { id: 'team:team:plugin', name: 'Synced team', isDefault: false },
-        { id: 'local-review', name: 'Local review', description: 'Review locally', isDefault: false },
-        { id: 'custom', name: 'Custom composition', isDefault: false },
-      ] }),
-    },
+      agentPresets: { remoteExportList: async () => ({ presets: [{ id: 'standard', name: 'Standard', isDefault: true }] }) },
       agents: { get: () => undefined },
       logger: { warn: vi.fn(), debug() {} },
       get: (name: string) => services[name],
