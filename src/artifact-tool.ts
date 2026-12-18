@@ -16,7 +16,6 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
 import { artifactUrl } from './console-links.js';
-import type { PresetContext } from './preset-context.js';
 import { registerAgentTool } from './agent-tool.js';
 import { plain } from './artifact-send.js';
 
@@ -118,10 +117,10 @@ export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApp
 }
 
 /** An explicit team is an assertion, never an alternate source of authority. */
-export function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined) {
-  if (!presetTeam || !snapshot?.teams.some(team => team.teamId === presetTeam)) throw new Error('Use an enabled team preset to access Teamwork.');
-  if (requested !== undefined && requested !== presetTeam) throw new Error(`This session's preset belongs to team ${presetTeam}`);
-  return presetTeam;
+export function artifactTeam(snapshot: Snapshot | undefined, sessionTeam: string | undefined, requested: string | undefined) {
+  if (!sessionTeam || !snapshot?.teams.some(team => team.teamId === sessionTeam)) throw new Error('This session works for no team. Start it in a team workspace, or choose its team with /teamwork.');
+  if (requested !== undefined && requested !== sessionTeam) throw new Error(`This session works for team ${sessionTeam}`);
+  return sessionTeam;
 }
 
 /**
@@ -400,11 +399,11 @@ export function applyEdits(text: string, edits: { old: string; new: string }[]) 
 
 export interface ArtifactToolOptions {
   client: TeamworkClient;
-  preset: (agent: Agent) => PresetContext | undefined;
+  team: (agent: Agent) => string | undefined;
 }
 
 export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions) {
-  const { client, preset } = options;
+  const { client, team: sessionTeam } = options;
   // Sharing with anyone and deleting wait for the member, whatever any other policy allows; a refusal stands.
   ctx.on('tools/pre-execute', async (exec, next) => {
     if (exec.name !== 'teamwork_artifact') return next();
@@ -413,7 +412,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
     if (!ask || policy.kind === 'deny' || policy.kind === 'cancel') return policy;
     let title = ask.artifactId;
     try {
-      const teamId = artifactTeam(client.current(), exec.agent ? preset(exec.agent)?.teamId : undefined, (exec.arguments as { teamId?: string }).teamId);
+      const teamId = artifactTeam(client.current(), exec.agent ? sessionTeam(exec.agent) : undefined, (exec.arguments as { teamId?: string }).teamId);
       const got = await client.teamApi('GET', `teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(ask.artifactId)}`, '', undefined, { actor: 'agent' }, exec.signal);
       if (got.status === 200 && typeof (got.body as { title?: unknown }).title === 'string') title = (got.body as { title: string }).title;
     } catch { /* the approval names the artifact by its id */ }
@@ -515,7 +514,7 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         const sessionId = agent ? String(agent.session.header.id) : '';
         const cwd = agent?.session.header.cwd;
         if (!cwd && args.directory) throw new Error("This session has no workspace to publish a folder from");
-        const teamId = artifactTeam(client.current(), agent ? preset(agent)?.teamId : undefined, args.teamId);
+        const teamId = artifactTeam(client.current(), agent ? sessionTeam(agent) : undefined, args.teamId);
         if (args.action === 'list') {
           const page = await client.listArtifacts(teamId, args.list ?? 'mine', args.before, exec.signal);
           return {
@@ -550,6 +549,6 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
         }
       },
     },
-    agent => !!client.current()?.teams.some(team => team.teamId === preset(agent)?.teamId),
+    agent => !!client.current()?.teams.some(team => team.teamId === sessionTeam(agent)),
   );
 }

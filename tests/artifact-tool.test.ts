@@ -8,14 +8,14 @@ import type { Snapshot } from '../src/client.js';
 
 const team = (teamId: string) => ({ teamId, teamName: teamId.toUpperCase(), role: 'member' as const, configs: [] });
 
-test('an artifact goes to the preset team, the only team, or the one named among the member\'s', () => {
+test('an artifact goes to the session\'s team, the only team, or the one named among the member\'s', () => {
   const two: Snapshot = { teams: [team('a'), team('b')] };
   expect(artifactTeam(two, 'b', undefined)).toBe('b');
-  expect(() => artifactTeam({ teams: [team('a')] }, undefined, undefined)).toThrow(/enabled team preset/);
-  expect(() => artifactTeam(two, undefined, 'a')).toThrow(/enabled team preset/);
-  expect(() => artifactTeam(two, 'gone', undefined)).toThrow(/enabled team preset/);
-  expect(() => artifactTeam(two, 'a', 'b')).toThrow(/preset belongs to team a/);
-  expect(() => artifactTeam({ teams: [] }, undefined, undefined)).toThrow(/enabled team preset/);
+  expect(() => artifactTeam({ teams: [team('a')] }, undefined, undefined)).toThrow(/works for no team/);
+  expect(() => artifactTeam(two, undefined, 'a')).toThrow(/works for no team/);
+  expect(() => artifactTeam(two, 'gone', undefined)).toThrow(/works for no team/);
+  expect(() => artifactTeam(two, 'a', 'b')).toThrow(/works for team a/);
+  expect(() => artifactTeam({ teams: [] }, undefined, undefined)).toThrow(/works for no team/);
 });
 
 test('an artifact folder is read whole, inside the workspace, and refused before upload when it breaks a rule', async () => {
@@ -86,7 +86,7 @@ test('list reads a page of the team\'s artifacts for the agent, and takes nothin
     listArtifacts: async (...args: unknown[]) => { asked.push(args.slice(0, 3)); return { artifacts: [{ id: 'art_1', title: 'Q4', kind: 'html', sharing: 'team', owner: { id: 'u', name: null }, currentVersion: 2, updatedAt: '2026-12-01T00:00:00Z', via: 'team' }], next: null, counts: { mine: 0, shared: 1 } }; },
   };
   let tool: any;
-  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
   const page = await tool.execute({ action: 'list', list: 'shared' }, exec);
   expect(asked).toEqual([['a', 'shared', undefined]]);
@@ -106,7 +106,7 @@ function managed(answer: (method: string, path: string, body: unknown) => { stat
     teamApi: async (method: string, path: string, _query: string, body: unknown, acting: unknown) => { asked.push([method, path, body, acting]); return answer(method, path, body); },
   };
   let tool: any, gate: any;
-  registerArtifactTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, preset: () => ({ teamId: 'a' } as never) });
+  registerArtifactTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
   return { tool, gate, exec, asked };
 }

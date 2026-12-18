@@ -1,40 +1,40 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { SkillBindings, type SkillScope } from '../src/skill-binding.js';
 
-const scope: SkillScope = { accountId: 'alice', sessionId: '../session', epoch: 1, preset: 'personal',
+const scope: SkillScope = { accountId: 'alice', sessionId: 'session', epoch: 1,
   teams: [{id:'A',name:'Team A'},{id:'B',name:'Team B'}], provider:'provider', model:'model' };
-const directory = mkdtempSync(join(tmpdir(), 'team-skill-'));
-const bindings = new SkillBindings(directory);
-afterEach(() => rmSync(directory, { force:true, recursive:true }));
 
-it('persists a choice across devices, but rejects another device’s stale selection', () => {
+it('asks an unbound session, and the answer binds it once', () => {
+  const bind = vi.fn();
+  const bindings = new SkillBindings(bind);
   const before = bindings.context(scope);
-  expect(before.teamId).toBeUndefined();
+  expect(before).toMatchObject({ teamId: undefined, fixed: false, requiresDisclosure: true });
+  expect(bindings.accepts(scope, 'A', before.revision)).toBe(false);
   const after = bindings.select(scope, 'A', before.revision);
-  expect(new SkillBindings(directory).accepts(scope, 'A', after.revision)).toBe(true);
-  expect(() => bindings.select(scope, 'B', before.revision)).toThrow('preset_changed');
-  expect(bindings.accepts(scope, 'B', after.revision)).toBe(false);
-  for (const changed of [{epoch:2},{accountId:'bob'},{sessionId:'other'},{preset:'other'}, {model:'other'}, {teams:scope.teams.slice(1)}]) {
-    expect(bindings.accepts({...scope,...changed}, 'A', after.revision)).toBe(false);
-  }
+  expect(bind).toHaveBeenCalledTimes(1); expect(bind).toHaveBeenCalledWith('session', 'A');
+  expect(after).toMatchObject({ teamId: 'A', fixed: true, requiresDisclosure: false, teams: [scope.teams[0]] });
+  expect(() => bindings.select(scope, 'B', after.revision)).toThrow('preset_changed');
 });
 
-it('preselects a sole team without treating preselection as user consent', () => {
-  const single = {...scope, teams: scope.teams.slice(0,1)};
-  const initial = bindings.context(single);
-  expect(initial).toMatchObject({teamId:'A', requiresDisclosure:true});
-  expect(bindings.accepts(single, 'A', initial.revision)).toBe(false);
-  expect(() => bindings.select(single, 'B', initial.revision)).toThrow('invalid_request');
+it('preselects nothing for a sole team: binding is the member’s action', () => {
+  const single = { ...scope, teams: scope.teams.slice(0, 1) };
+  const initial = new SkillBindings(() => {}).context(single);
+  expect(initial).toMatchObject({ teamId: undefined, requiresDisclosure: true });
 });
 
-it('never falls back from an unavailable fixed preset or lists other teams', () => {
-  const fixed = {...scope, fixedTeam:'A'};
-  const initial = bindings.context(fixed);
+it('a bound session is never rebound, offers no other team, and refuses when its team is gone', () => {
+  const bind = vi.fn();
+  const bindings = new SkillBindings(bind);
+  const bound = { ...scope, team: 'A' };
+  const initial = bindings.context(bound);
   expect(initial.teams).toEqual([scope.teams[0]]);
-  expect(bindings.accepts(fixed,'A',initial.revision)).toBe(true);
-  expect(() => bindings.select(fixed,'B',initial.revision)).toThrow('invalid_request');
-  expect(() => bindings.context({...fixed,teams:scope.teams.slice(1)})).toThrow('preset_unavailable');
+  expect(initial.crossTeams).toEqual([scope.teams[1]]);
+  expect(bindings.accepts(bound, 'A', initial.revision)).toBe(true);
+  expect(() => bindings.select(bound, 'B', initial.revision)).toThrow('invalid_request');
+  expect(bindings.select(bound, 'A', initial.revision).teamId).toBe('A');
+  expect(bind).not.toHaveBeenCalled();
+  for (const changed of [{ epoch: 2 }, { accountId: 'bob' }, { sessionId: 'other' }, { teams: [scope.teams[0]!, { id: 'B', name: 'Renamed' }] }]) {
+    expect(bindings.accepts({ ...bound, ...changed }, 'A', initial.revision)).toBe(false);
+  }
+  expect(() => bindings.context({ ...bound, teams: scope.teams.slice(1) })).toThrow('preset_unavailable');
 });

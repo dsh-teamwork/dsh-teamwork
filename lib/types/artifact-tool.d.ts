@@ -12,7 +12,6 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import { type Snapshot, type TeamworkClient } from './client.js';
-import type { PresetContext } from './preset-context.js';
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
 export declare const LIMITS: {
     files: number;
@@ -112,7 +111,7 @@ export declare function approvalText(ask: NonNullable<ReturnType<typeof artifact
     zh: string;
 };
 /** An explicit team is an assertion, never an alternate source of authority. */
-export declare function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined): string;
+export declare function artifactTeam(snapshot: Snapshot | undefined, sessionTeam: string | undefined, requested: string | undefined): string;
 /**
  * The files an artifact holds: `content` as the kind's one entry file, or every file under `directory`, which must
  * resolve inside the session's folder after following links. Hidden files and anything past the limits are refused
@@ -185,7 +184,7 @@ export declare function applyEdits(text: string, edits: {
 }[]): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
-    preset: (agent: Agent) => PresetContext | undefined;
+    team: (agent: Agent) => string | undefined;
 }
 export declare function registerArtifactTool(ctx: Context, options: ArtifactToolOptions): void;
 export {};
