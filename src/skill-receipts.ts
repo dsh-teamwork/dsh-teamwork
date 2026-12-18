@@ -17,7 +17,7 @@ const keySchema = z.object({
 export type SkillReceiptKey = z.infer<typeof keySchema>;
 
 const reference = z.object({
-  kind: z.enum(['document', 'proposal', 'artifact', 'loopDraft']),
+  kind: z.enum(['document', 'proposal', 'artifact', 'loopDraft', 'admin']),
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   version: z.number().int().positive().safe().optional(),
 }).strict();

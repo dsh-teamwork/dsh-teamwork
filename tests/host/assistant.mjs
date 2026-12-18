@@ -62,20 +62,8 @@ export function apply(ctx) {
       const publisher = ctx.agents.get(publisherId);
       publisher.model.select({ provider: 'local-fixture', model: 'local-model' });
       await ctx.agentPresets.select(publisher, preset);
-      // DSH 0.2.2 resolves a step's tool set before a batch runs it; 0.2.3 runs a batch from the agent's own tools.
-      const resolveTools = async agent => typeof ctx.tools.resolve === 'function'
-        ? await ctx.tools.resolve({ agent, modelSelection: agent.model.current(), signal: new AbortController().signal })
-        : undefined;
-      let nativeTools = await resolveTools(publisher);
-      const prepared = await ctx.tools.execute({
-        agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
-        calls: [{ type: 'tool-call', id: 'prepare-native', name: 'teamwork_prepare_preset', arguments: '{"localPresetId":"standard"}' }],
-      });
-      assert(!JSON.stringify(prepared).includes('published":false'), 'A personal preset cannot run a team tool');
-      nativeTools?.dispose();
       const teamPreset = `team:${snapshot.teamId}:assistant`;
       await ctx.agentPresets.select(publisher, teamPreset);
-      nativeTools = await resolveTools(publisher);
       // The legacy grammar is not a model request. The skill must offer migration, even for a retired command.
       const legacy = await ctx.commands.execute(publisher, '/teamwork status', [], new AbortController().signal);
       assert.match(legacy.result.text, /\/teamwork-cli help/);
@@ -92,31 +80,6 @@ export function apply(ctx) {
       const unknown = await ctx.commands.execute(publisher, '/teamwork-cli status', [], new AbortController().signal);
       assert.equal(unknown.result.kind, 'error');
       assert.match(unknown.result.text, /Unknown \/teamwork-cli command: status/);
-      publisher.session.append('turn/start', { turn: 1 });
-      publisher.session.append('approval/policy', { policy: 'ask' });
-      const approveShare = ctx.on('approval/request', async (req, next) => req.toolName === 'teamwork_share_preset' ? 'allowed-once' : next(), { prepend: true });
-      const publishNative = async (name) => JSON.stringify(await ctx.tools.execute({
-        agent: publisher, toolSet: nativeTools, signal: new AbortController().signal,
-        calls: [{
-          type: 'tool-call', id: `publish-${name}`, name: 'teamwork_share_preset',
-          arguments: JSON.stringify({ config: { kind: 'preset', name, data: { description: 'Native share', systemPrompt: 'Shared native persona', requiredTools: [], optionalTools: [] } }, baseVersion: 0 }),
-        }],
-      }));
-      try {
-        const published = await publishNative('Native shared');
-        assert(published.includes('published":true') && published.includes('synced":true'), published);
-        // The result names the entry; it links nowhere, since members find it in DSH's panel.
-        assert(published.includes('configVersion":1') && published.includes('configId":"shared-1') && !published.includes('?item='), published);
-        assert(!published.includes('host-token'), 'The tool result never exposes the platform token');
-        assert((await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-1'), 'Publication sync immediately registers the team preset');
-        assert.equal(ctx.agentPresets.presetForSession(publisher.session), teamPreset, 'Publishing does not change the team session preset');
-        await fetch(`${process.env.DSH_TEAMWORK_TEST_SERVER}/__test/fail-next-sync`, { method: 'POST' });
-        const unsynced = await publishNative('Native unsynced');
-        assert(unsynced.includes('published":true') && unsynced.includes('synced":false'), unsynced);
-        assert(!(await ctx.agentPresets.list()).some(item => item.id === 'team:host-smoke:shared-2'), 'A failed sync never claims the new preset is available');
-      } finally {
-        approveShare(); nativeTools?.dispose();
-      }
       await signOut();
       await syncTeams(ctx,[snapshot]);
       const selection = await ctx.commands.execute(
@@ -145,95 +108,6 @@ export function apply(ctx) {
         agent.model.current(),
         'New inherited session retains the current model',
       );
-      const toolSet = await resolveTools(agent);
-      const query = await ctx.tools.execute({
-        agent,
-        toolSet,
-        signal: new AbortController().signal,
-        calls: [
-          {
-            type: 'tool-call',
-            id: 'assistant-status',
-            name: 'teamwork_query',
-            arguments: '{"action":"status"}',
-          },
-        ],
-      });
-      assert(JSON.stringify(query).includes('host-smoke'), 'Query uses the bound team');
-      agent.session.append('turn/start', { turn: 1 });
-      agent.session.append('approval/policy', { policy: 'never' });
-      const denied = await ctx.tools.execute({
-        agent,
-        toolSet,
-        signal: new AbortController().signal,
-        calls: [
-          {
-            type: 'tool-call',
-            id: 'teamwork-real-denied',
-            name: 'teamwork_manage',
-            arguments: JSON.stringify({
-              action: 'createConfig',
-              input: { kind: 'preset', name: 'Never publish', data: { systemPrompt: '' } },
-            }),
-          },
-        ],
-      });
-      assert(
-        /denied|DENIED|rejected/.test(JSON.stringify(denied)),
-        'Real Teamwork mutation cannot bypass host approval',
-      );
-      agent.session.append('approval/policy', { policy: 'ask' });
-      let invalidate = false;
-      const answer = ctx.on(
-        'approval/request',
-        async (req, next) => {
-          if (req.toolName !== 'teamwork_new_session') return next();
-          if (invalidate)
-            await signOut();
-          return 'allowed-once';
-        },
-        { prepend: true },
-      );
-      try {
-        const accepted = await ctx.tools.execute({
-          agent,
-          toolSet,
-          signal: new AbortController().signal,
-          calls: [
-            {
-              type: 'tool-call',
-              id: 'teamwork-approved',
-              name: 'teamwork_new_session',
-              arguments: '{"id":"assistant"}',
-            },
-          ],
-        });
-        assert(
-          JSON.stringify(accepted).includes('Created session'),
-          'Trusted host approval executes the real Teamwork operation',
-        );
-        invalidate = true;
-        const expired = await ctx.tools.execute({
-          agent,
-          toolSet,
-          signal: new AbortController().signal,
-          calls: [
-            {
-              type: 'tool-call',
-              id: 'teamwork-expired',
-              name: 'teamwork_new_session',
-              arguments: '{"id":"assistant"}',
-            },
-          ],
-        });
-        assert(
-          !JSON.stringify(expired).includes('Created session') && /expired|enabled team|team preset|not available|not executable/i.test(JSON.stringify(expired)),
-          `Account changes during host approval must invalidate the operation: ${JSON.stringify(expired)}`,
-        );
-      } finally {
-        answer();
-      }
-      toolSet?.dispose();
       let mutations = 0;
       disposers.push(
         ctx.tools.register({
@@ -266,6 +140,7 @@ export function apply(ctx) {
             : next(),
         ),
       );
+      agent.session.append('turn/start', { turn: 1 });
       agent.session.append('approval/policy', { policy: 'never' });
       const result = await ctx.tools.execute({
         agent,

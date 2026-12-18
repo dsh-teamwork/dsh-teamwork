@@ -33,8 +33,7 @@ import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
-import { preparePackage, type PreparedPlugin } from './local-share.js';
-import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
+import { nativePresetDraft, preparePackage, type NativePresetDefinition, type PreparedPlugin } from './local-share.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
@@ -376,12 +375,6 @@ export async function apply(ctx: Context, config: Config) {
     }
     return next();
   });
-  ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, id => {
-    const defaultId = ctx.agentPresets.config.default;
-    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
-    if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
-    return nativePresetDraft(local, host);
-  }, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
   // The relay admits an account in at least one team; one it refused for being in none rejoins once a sync finds one.
   // Teamwork search (src/web-search.ts) is offered while the signed-in server searches; each sync asks it again.
   const search = teamworkSearch(client);
@@ -1141,8 +1134,8 @@ export async function apply(ctx: Context, config: Config) {
         ...saved.config, name: input.name, memberAsset: true,
         data: { ...saved.config.data, description: input.description },
       };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
+      const result = await client.saveConfig(input.teamId, input.configId,
+        input.configId ? { ...config, version: input.baseVersion } : config, new AbortController().signal);
       const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
       panelPresetPreviews.delete(input.previewId);
       let synced = true;
@@ -1187,8 +1180,8 @@ export async function apply(ctx: Context, config: Config) {
       const uploaded = await client.uploadSkill(input.teamId, saved.archive, signal);
       const config = { kind: 'skill', name: input.name, memberAsset: true,
         data: { archiveId: uploaded.id, sha256: uploaded.sha256, name: uploaded.name, description: uploaded.description } };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, signal);
+      const result = await client.saveConfig(input.teamId, input.configId,
+        input.configId ? { ...config, version: input.baseVersion } : config, signal);
       const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
       panelSkillPreviews.delete(input.previewId);
       let synced = true;
@@ -1207,8 +1200,8 @@ export async function apply(ctx: Context, config: Config) {
     async shareMcp(input) {
       if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === input.teamId)) throw new Error(say('summary.team'));
       const config = { kind: 'mcp', name: input.name, memberAsset: true, data: input.data };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
+      const result = await client.saveConfig(input.teamId, input.configId,
+        input.configId ? { ...config, version: input.baseVersion } : config, new AbortController().signal);
       const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
       let synced = true;
       try { await configSync.sync(); } catch { synced = false; }

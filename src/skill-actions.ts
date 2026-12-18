@@ -7,6 +7,7 @@ import type { TeamworkClient } from './client.js';
 import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
 import { newDocumentText, proposalText } from './knowledge-tool.js';
 import { loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Summary } from './loop-text.js';
+import { adminAction, adminActions, adminParameters, adminSchemas, isAdminAction, isAdminArgs } from './skill-admin.js';
 import { skillPayloadHash, type SkillReceipts, type SkillResourceRef } from './skill-receipts.js';
 
 export interface SkillActionContext {
@@ -19,8 +20,8 @@ export interface SkillActionContext {
   /** Recheck the trusted task, account, session and binding, including after asynchronous work. */
   valid: () => boolean;
   signal?: AbortSignal;
-  /** True only after the Host consumed approval for these exact arguments and this task. */
-  approvedUpdate?: boolean;
+  /** True only after the member approved these exact arguments in DSH (src/skill-approval.ts), for this task. */
+  approved?: boolean;
   /** A standalone panel must not disclose the source team's conversation identifier. */
   isolatedOrigin?: string;
 }
@@ -48,14 +49,21 @@ const argsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('loop_draft'), title, body, kind: z.enum(['ask', 'do', 'review', 'handoff']),
     to: z.array(z.string().trim().min(1).max(64)).min(1).max(50), refs }),
   z.strictObject({ action: z.literal('loop_reply'), loopId: id, body, refs }),
+  ...adminSchemas,
 ]);
+const memberActions = argsSchema.options.map(option => option.shape.action.value).filter(action => !isAdminAction(action));
+
+/** The team's role for this member, as the signed-in snapshot reads it; the server still decides every request. */
+export const isTeamAdmin = (client: TeamworkClient, teamId: string) =>
+  client.current()?.teams.find(team => team.teamId === teamId)?.role === 'admin';
 
 // A flat parameter list for providers without discriminated unions. Execution is strict per action above.
-export const skillActionParameters = {
+// An administrator's list adds the admin_ actions and their fields; a member never sees them.
+export const skillActionParameters = (admin: boolean) => ({
   type: 'object' as const,
   properties: {
-    action: { type: 'string', enum: argsSchema.options.map(option => option.shape.action.value),
-      description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action per task. Updates require approval. No sharing or sending.' },
+    action: { type: 'string', enum: admin ? [...memberActions, ...adminActions] : memberActions,
+      description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action and target per task. Updates and admin_ changes require the member\'s approval. No sharing or sending.' },
     query: { type: 'string', maxLength: 100, description: 'Required for knowledge_search; optional member or current artifact page filter.' },
     documentId: { type: 'string', description: 'knowledge_read and knowledge_update' },
     baseVersion: { type: 'integer', minimum: 1, description: 'knowledge_update: version from knowledge_read; submit complete replacement Markdown in content.' },
@@ -72,9 +80,10 @@ export const skillActionParameters = {
     body: { type: 'string', maxLength: 20000, description: 'loop_draft or loop_reply: unsent draft text' },
     to: { type: 'array', items: { type: 'string' }, description: 'loop_draft: exact handles from members' },
     refs: { type: 'array', items: { type: 'string' }, description: 'loop_draft or loop_reply: document:<id> or artifact:<id>, does not grant access' },
+    ...(admin ? adminParameters : {}),
   },
   required: ['action'], additionalProperties: false,
-};
+});
 
 const memberList = z.object({ members: z.array(z.object({ userId: id, handle: z.string(), name: z.string().nullish() })) });
 const spaces = z.object({ spaces: z.array(z.object({ id, name: z.string(), canEdit: z.boolean() })) });
@@ -100,26 +109,35 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
   const timeout = AbortSignal.timeout(60_000);
   const signal = ctx.signal ? AbortSignal.any([timeout, ctx.signal]) : timeout;
   // Only literal routes and validated single-segment IDs reach this function. Never impersonate a person.
-  const call = async (path: string, params: Record<string, string> = {}, draft?: unknown) => {
+  const send = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, params: Record<string, string> = {}, draft?: unknown) => {
     check();
-    const res = await client.teamApi(draft === undefined ? 'GET' : 'POST', base + path,
+    const res = await client.teamApi(method, base + path,
       new URLSearchParams(params).toString(), draft, { actor: 'agent', ...origin }, signal);
     check();
-    if (res.status < 200 || res.status >= 300) throw new Error(`Teamwork request refused (${res.status})`);
+    if (res.status < 200 || res.status >= 300) {
+      const code = (res.body as { code?: unknown } | null)?.code;
+      throw new Error(`Teamwork request refused (${res.status}${typeof code === 'string' ? ` ${code.slice(0, 64)}` : ''})`);
+    }
     return res.body;
   };
+  const call = (path: string, params: Record<string, string> = {}, draft?: unknown) => send(draft === undefined ? 'GET' : 'POST', path, params, draft);
   const members = async () => memberList.parse(await call('')).members;
 
   // A logical slot is chosen by the Host, not a model-generated tool call ID. No second write with changed arguments.
-  const write = async (send: () => Promise<SkillResourceRef>, preflight?: () => Promise<void>) => {
+  const claim = async (stepId: string, perform: () => Promise<SkillResourceRef>, preflight?: () => Promise<void>) => {
     check();
-    const key = { accountId, teamId, sessionId, requestId, stepId: args.action, payloadHash: skillPayloadHash(JSON.stringify(args)) };
+    const key = { accountId, teamId, sessionId, requestId, stepId, payloadHash: skillPayloadHash(JSON.stringify(args)) };
     if (preflight && !await ctx.receipts.status(key)) await preflight();
     check();
     const result = await ctx.receipts.run(key, async () => {
       check();
-      return send();
+      return perform();
     });
+    check();
+    return result;
+  };
+  const write = async (perform: () => Promise<SkillResourceRef>, preflight?: () => Promise<void>) => {
+    const result = await claim(args.action, perform, preflight);
     check();
     if (result.state === 'unknown') return 'Outcome unknown. Do not repeat the write; ask the member to check Teamwork.';
     const ref = result.ref;
@@ -128,8 +146,27 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       case 'document': return `Saved document ${ref.id}, version ${ref.version}: ${knowledgeDocumentUrl(endpoint, teamId, ref.id)}`;
       case 'proposal': return `Submitted proposal ${ref.id} for review, not a confirmed document: ${knowledgeProposalUrl(endpoint, teamId, ref.id)}`;
       case 'loopDraft': return `Kept draft ${ref.id}. Nothing was sent. The member reviews and sends it: ${loopDraftUrl(endpoint, teamId, ref.id)}`;
+      case 'admin': return 'Already done earlier in this task; not repeated.';
     }
   };
+
+  if (isAdminArgs(args)) {
+    if (!isTeamAdmin(client, teamId)) throw new Error('Only a team administrator can do this');
+    return adminAction({
+      send,
+      inviteUrl: token => `${endpoint}/teams?invite=${encodeURIComponent(token)}`,
+      // One change per action and target per task: a second, different change to the same target is refused.
+      async once(target, change, preflight) {
+        let text: string | undefined;
+        const result = await claim(`${args.action}:${target}`, async () => {
+          text = await change();
+          return { kind: 'admin', id: 'done' };
+        }, preflight);
+        if (result.state === 'unknown') return 'Outcome unknown. Do not repeat the change; ask the member to check Teamwork.';
+        return text ?? 'Already done earlier in this task; not repeated.';
+      },
+    }, args, ctx.approved === true);
+  }
 
   switch (args.action) {
     case 'members': {
@@ -150,7 +187,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
     }
     case 'knowledge_create':
     case 'knowledge_update': {
-      if (args.action === 'knowledge_update' && ctx.approvedUpdate !== true) throw new Error('approval_required');
+      if (args.action === 'knowledge_update' && ctx.approved !== true) throw new Error('approval_required');
       const text = args.action === 'knowledge_create' ? await newDocumentText(undefined, args.content, undefined)
         : await proposalText(undefined, args.documentId, args.baseVersion, args.content, undefined);
       if (!text.trim()) throw new Error('Empty knowledge document');

@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- A session's team is its workspace's, or the one you pick with `/teamwork`, once: its team's skills, MCP servers and knowledge come with it.
+- Administrators manage the team from `/teamwork`: members, join requests, invitations, usage, budgets, models and the catalogue. Every change is shown exactly as it will be sent and happens only when you allow it. The team assistant's `teamwork_query`, `teamwork_manage`, `teamwork_export_usage`, `teamwork_new_session`, preset and plugin tools are gone; sharing stays in the panel and the CLI.
+
 ## 0.33.0
 
 - Use `/teamwork` for an explicit team task. The previous command syntax is available under `/teamwork-cli`. Compatible Web and mobile clients show the selected team on sent messages.

@@ -581,8 +581,8 @@ export declare class TeamworkClient {
         configId?: string;
         baseVersion: number;
     }, signal: AbortSignal): Promise<unknown>;
-    assistantChange(teamId: string, action: string, input: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
-    exportUsage(teamId: string, filters: Record<string, string>, signal: AbortSignal): Promise<string>;
+    /** Creates a member's own shared item, or a new version of one (`configId` and its base version): the panel's sharing. */
+    saveConfig(teamId: string, configId: string | undefined, input: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
     /**
      * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
      * recommendations, which computer this is and what each of the member's computers has (the server's ADR 0098), and
@@ -640,8 +640,6 @@ export declare class TeamworkClient {
      * owner as a withdrawal): it stays where it is installed and installs nowhere new.
      */
     withdraw(teamId: string, id: string): Promise<void>;
-    /** Narrow team operations; credentials never enter model-visible results. */
-    assistantRead(teamId: string, action: 'configs' | 'usage' | 'budgets' | 'members' | 'submissions' | 'history' | 'providers', signal: AbortSignal, filters?: Record<string, string>): Promise<any>;
     sync(): Promise<{
         teams: {
             teamId: string;

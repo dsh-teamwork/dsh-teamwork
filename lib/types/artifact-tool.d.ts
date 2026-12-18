@@ -23,11 +23,11 @@ type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
         list: "list";
-        restore: "restore";
         create: "create";
         update: "update";
         open: "open";
         rename: "rename";
+        restore: "restore";
         share: "share";
         delete: "delete";
     }>;
