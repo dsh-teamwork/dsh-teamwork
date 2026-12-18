@@ -19,11 +19,18 @@ const SKIPPED = new Set(['.git', 'node_modules']);
 
 export interface FileEntry { name: string; kind: 'file' | 'directory'; bytes?: number }
 
-/** The real path of `path` under `root`, or `not_found` when it does not exist or leaves `root`. */
+/**
+ * The real path of `path` under `root`: `outside_workspace` when it leaves `root`, so a client can say why it is not
+ * shown, and `not_found` when a path under `root` does not exist. A path named outside is never told apart by whether it
+ * exists there.
+ */
 async function within(root: string, path: string): Promise<{ base: string; target: string }> {
   const base = await realpath(root).catch(() => { throw new PhoneSessionError('not_found'); });
-  const target = await realpath(resolve(base, path || '.')).catch(() => { throw new PhoneSessionError('not_found'); });
-  if (target !== base && !target.startsWith(base + sep)) throw new PhoneSessionError('not_found');
+  const named = resolve(base, path || '.');
+  const under = (dir: string, place: string) => place === dir || place.startsWith(dir + sep);
+  const inside = under(resolve(root), named) || under(base, named);
+  const target = await realpath(named).catch(() => { throw new PhoneSessionError(inside ? 'not_found' : 'outside_workspace'); });
+  if (!under(base, target)) throw new PhoneSessionError('outside_workspace');
   return { base, target };
 }
 
@@ -258,7 +265,7 @@ export function changeSummary(changes: WorkspaceChanges | undefined, sessionId: 
 
 /**
  * DSH's comparison of one changed file, before and after its turn. Only a file under the session's working directory
- * is compared, as only such a file is read: one elsewhere on the computer is `not_found`. A comparison longer than one
+ * is compared, as only such a file is read: one elsewhere on the computer is `outside_workspace`. A comparison longer than one
  * message carries is cut after a whole line (`truncated`).
  */
 export async function changeDiff(changes: WorkspaceChanges | undefined, root: string, sessionId: string, seq: number, index: number) {
@@ -269,7 +276,7 @@ export async function changeDiff(changes: WorkspaceChanges | undefined, root: st
   const base = await realpath(root).catch(() => { throw new PhoneSessionError('not_found'); });
   const place = resolve(summary.cwd, file.path);
   const inside = (dir: string) => place === dir || place.startsWith(dir + sep);
-  if (!inside(resolve(root)) && !inside(base)) throw new PhoneSessionError('not_found');
+  if (!inside(resolve(root)) && !inside(base)) throw new PhoneSessionError('outside_workspace');
   // A file that still exists is held to its real path too, so a link cannot lead the comparison out.
   if (await lstat(place).then(() => true, () => false)) await within(root, place);
   const diff = await changes.diff(sessionId, seq, index, AbortSignal.timeout(20_000));

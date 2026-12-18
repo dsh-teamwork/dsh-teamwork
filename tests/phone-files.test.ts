@@ -37,11 +37,16 @@ describe('a session\'s files from a phone', () => {
 
   it('never reaches past the working directory, by .., an absolute path or a link', async () => {
     const { root, outside } = await workspace();
-    await expect(listDirectory(root, '..')).rejects.toSatisfy(refused('not_found'));
-    await expect(listDirectory(root, 'escape')).rejects.toSatisfy(refused('not_found'));
-    await expect(readText(root, join(outside, 'secret.txt'))).rejects.toSatisfy(refused('not_found'));
-    await expect(readText(root, 'secret-link.txt')).rejects.toSatisfy(refused('not_found'));
-    await expect(readText(root, 'src/../../x')).rejects.toSatisfy(refused('not_found'));
+    await expect(listDirectory(root, '..')).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(listDirectory(root, 'escape')).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(readText(root, join(outside, 'secret.txt'))).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(statFile(root, join(outside, 'secret.txt'))).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(readText(root, 'secret-link.txt')).rejects.toSatisfy(refused('outside_workspace'));
+    // Outside, a missing file is refused as one that exists is, so nothing there is told apart.
+    await expect(readText(root, 'src/../../x')).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(readText(root, join(outside, 'missing.txt'))).rejects.toSatisfy(refused('outside_workspace'));
+    // Inside, a missing file is just missing.
+    await expect(readText(root, 'missing.txt')).rejects.toSatisfy(refused('not_found'));
     // An absolute path inside is read, and shown relative.
     expect((await readText(root, join(root, 'src', 'app.ts'))).path).toBe('src/app.ts');
   });
@@ -96,7 +101,7 @@ describe('a session\'s files from a phone', () => {
     expect((await readText(root, 'README.md')).version).toBe(before.version);
     await writeFile(join(root, 'README.md'), '# Hello again\n');
     expect((await statFile(root, 'README.md')).version).not.toBe(before.version);
-    await expect(statFile(root, 'secret-link.txt')).rejects.toSatisfy(refused('not_found'));
+    await expect(statFile(root, 'secret-link.txt')).rejects.toSatisfy(refused('outside_workspace'));
     await expect(statFile(root, 'src')).rejects.toSatisfy(refused('not_found'));
   });
 
@@ -138,8 +143,8 @@ describe('a session\'s files from a phone', () => {
     // A very long line is cut to a bounded length.
     expect((diff as { hunks: { lines: string[] }[] }).hunks[0]!.lines[2]!.length).toBe(2000);
     // Outside the working directory, or through a link that leaves it, nothing is compared.
-    await expect(changeDiff(changes, root, 's1', 7, 1)).rejects.toSatisfy(refused('not_found'));
-    await expect(changeDiff(changes, root, 's1', 7, 2)).rejects.toSatisfy(refused('not_found'));
+    await expect(changeDiff(changes, root, 's1', 7, 1)).rejects.toSatisfy(refused('outside_workspace'));
+    await expect(changeDiff(changes, root, 's1', 7, 2)).rejects.toSatisfy(refused('outside_workspace'));
     await expect(changeDiff(changes, root, 's1', 7, 9)).rejects.toSatisfy(refused('not_found'));
     expect(asked).toEqual([0]);
   });
