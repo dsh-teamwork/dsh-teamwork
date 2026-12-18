@@ -14,6 +14,8 @@ import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import type { PanelArtifactList, PanelArtifactListName, PanelPerson, PanelState } from '../panel.js';
 import { api, TeamApiError } from './api.js';
+import { useAttention, useSeenSummary } from './attention.js';
+import { isNew } from './attention-rules.js';
 import { AgentSource, ago, Byline, open, personName, servedAddress, useAgent, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
 
@@ -147,6 +149,12 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
   const matching = words ? items.filter(a => a.title.toLocaleLowerCase().includes(words)) : items;
   const deleted = view.kind === 'deleted';
   const tab = deleted ? 'deleted' : list;
+  const fresh = useAttention().get(team)?.fresh.artifactShares;
+  const shared = tab === 'shared' && !listed.stale && !!listed.items && !listed.error;
+  const summary = useSeenSummary(team, 'artifactShares', shared && !words);
+  const title = (a: Summary) => <span className="twui-artifact-row-title">
+    {shared && isNew(a.sharedAt, summary.seen) && <span className="twui-info-dot" role="img" aria-label={t('artifacts.newShare')} />}{a.title}
+  </span>;
   const count = (n: number | null | undefined) => (n === undefined || n === null ? {} : { count: n });
   const openArtifact = (a: Summary) => setView({ kind: 'artifact', id: a.id, from: list });
   const via = (a: Summary) => <Byline person={a.owner}>{personName(a.owner) ?? t('inbox.someone')} · {t(a.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}</Byline>;
@@ -169,12 +177,13 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
         else { setList(id); setView({ kind: 'list', list: id }); }
       }} items={[
         { id: 'mine', label: t('artifacts.mine'), ...count(listed.counts?.mine) },
-        { id: 'shared', label: t('artifacts.shared'), ...count(listed.counts?.shared) },
+        { id: 'shared', label: <>{t('artifacts.shared')}{tab !== 'shared' && !!fresh?.count && <span className="twui-info-dot" role="img" aria-label={t('nav.shared', { count: fresh.count })} />}</>, ...count(listed.counts?.shared) },
         { id: 'deleted', label: <><Icon name="archive" size={14} />{t('artifacts.deletedTab')}</> },
       ]} />
     </div>
     {layoutTarget === undefined ? layoutControl : <Portal into={layoutTarget}>{layoutControl}</Portal>}
     {deleted ? <DeletedArtifacts team={team} person={person} notify={notify} onChanged={onChanged} /> : <>
+      {!!summary.count && <span ref={summary.ref} className="twui-subtle">{t('nav.shared', { count: summary.count })}</span>}
       {!listed.items && !listed.error && (layout === 'grid' ? <CardsSkeleton /> : <RowsSkeleton />)}
       {listed.error !== undefined && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={() => void listed.reload()}>{t('common.retry')}</Button></p>}
       {listed.items?.length === 0 && !listed.error && !listed.stale && (list === 'mine'
@@ -186,7 +195,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
           <button type="button" className="twui-artifact-row" onClick={() => openArtifact(a)}>
             <span className="twui-tile"><Icon name="shapes" size={18} /></span>
             <span className="twui-artifact-row-main">
-              <span className="twui-artifact-row-title">{a.title}</span>
+              {title(a)}
               <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}</span>
             </span>
             <span className="twui-artifact-time">{ago(t, a.updatedAt)}</span>
@@ -198,7 +207,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
           <button type="button" className="twui-artifact-card" onClick={() => openArtifact(a)}>
             <Preview team={team} artifact={a} />
             <span className="twui-artifact-card-copy">
-              <span className="twui-artifact-row-title">{a.title}</span>
+              {title(a)}
               <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}<span className="twui-artifact-time">{ago(t, a.updatedAt)}</span></span>
             </span>
           </button>

@@ -12,7 +12,7 @@
  * The fallbacks are DSH Teamwork's own neutral black and white (platform
  * docs/design.md, "Colour"). Two colours are the team edition's and never come
  * from the host: `--twui-brand` (navy) marks what belongs to the team, and
- * `--twui-signal` (amber) marks what needs attention, as a dot only.
+ * `--twui-signal` (amber) marks pending actions only; local updates use muted ink.
  *
  * Spacing is a 4 px unit. Class names carry the `twui-` prefix so they never
  * meet a host's own.
@@ -224,6 +224,9 @@ export const css = String.raw`
 .twui-badge:is([data-tone="accent"], [data-tone="brand"]) { color: var(--twui-accent); background: color-mix(in srgb, var(--twui-accent) 10%, transparent); }
 /* A lone attention dot beside a label (a button, a status line). */
 .twui-signal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--twui-signal); flex: none; }
+.twui-info-dot { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--twui-fg-subtle); flex: none; vertical-align: middle; }
+.twui-artifact-row-title .twui-info-dot { margin-inline-end: 6px; }
+.twui-artifact-row-title:has(.twui-info-dot), .twui-kb-document-title:has(.twui-info-dot) .twui-kb-label { font-weight: 600; }
 .twui-badge-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; flex: none; }
 .twui-badge[data-outline] { background: transparent; border: 0.5px solid var(--twui-control-stroke); color: var(--twui-fg-subtle); }
 
@@ -831,7 +834,6 @@ export const css = String.raw`
 .twui-footer-actions .twui-update { border-radius: 99px; font-variant-numeric: tabular-nums; gap: 5px; }
 .twui-footer-actions .twui-update:is([data-state="available"],[data-state="restart"],[data-state="applied"]) { background: var(--twui-brand); color: var(--twui-brand-fg); padding-inline: 10px; font-weight: 600; }
 .twui-footer-actions .twui-update[data-state="available"]:hover { background: var(--twui-link); }
-.twui-update-dot { width: 6px; height: 6px; background: var(--twui-signal); border-radius: 50%; }
 .twui-update-body { display: grid; gap: 14px; font-size: 13px; line-height: 1.6; }
 .twui-update-body a { justify-self: start; display: inline-flex; gap: 5px; align-items: center; }
 .twui-update-versions { display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--twui-card-fill); border-radius: var(--twui-radius-md); color: var(--twui-fg-muted); font-size: 12px; }
@@ -843,7 +845,7 @@ export const css = String.raw`
 @media (prefers-reduced-motion: no-preference) { .twui-update-track::before { animation: twui-update-slide 1.1s ease-in-out infinite alternate; } }
 @keyframes twui-update-slide { to { transform: translateX(150%); } }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.twui-footer-service svg { margin-inline-end: 6px; vertical-align: middle; }
 .twui-nav-team-signal { display: inline-block; margin-left: 6px; vertical-align: 2px; }
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1043,7 +1045,7 @@ export const css = String.raw`
 .twui-kb-folder:hover > .twui-menu-anchor, .twui-kb-folder > .twui-menu-anchor:focus-within, .twui-kb-folder > .twui-menu-anchor:has([aria-expanded="true"]) { opacity: 1; }
 .twui-kb-folder:hover { background: var(--twui-hover); }
 .twui-kb-folder:hover > .twui-kb-row:hover { background: none; }
-.twui-kb-attention { flex: none; width: 6px; height: 6px; margin-inline-start: 4px; border-radius: 50%; background: var(--twui-warning); }
+.twui-kb-attention { margin-inline-start: 4px; }
 .twui-kb-glyph .teamwork-kui-glyph { display: inline-flex; background: transparent; }
 .twui-menu-anchor { position: relative; display: inline-flex; flex: none; }
 .twui-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 180px; padding: 4px; border-radius: var(--twui-radius-md); background: var(--twui-card-fill); box-shadow: 0 0 0 0.5px var(--twui-border), 0 8px 24px rgba(0, 0, 0, 0.14); }

@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
 import { api, setRequestLocale } from '../../src/web/api.js';
+import { refreshAttention } from '../../src/web/attention.js';
 import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
 import { presetAvatar } from '../../src/web/avatars.js';
 import type { PanelState } from '../../src/panel.js';
@@ -591,6 +592,48 @@ test('knowledge space loads in the shell header and the space content grid', asy
   expect(document.querySelector('.twui-kb-space-skeleton')).toBeNull();
 });
 
+test('an empty first space still leads to a proposal to create its first document', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  const none = { count: 0, through: null, seen: null };
+  const space = { id: 'sp1', name: 'Empty space', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
+  const proposal = { id: 'p', spaceId: space.id, documentId: '', documentTitle: 'Proposed first page', author: { id: 'other', name: 'Lee' },
+    state: 'pending', canDecide: true, actor: 'person', baseVersion: 0, createdAt: '2026-12-17T00:00:00Z' };
+  vi.mocked(api.team).mockImplementation(async (_, path) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 1, joinRequests: 0 },
+      fresh: { artifactShares: none, knowledgeMentions: none, knowledgeEdits: none }, extensions: {} }] };
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
+    if (path.endsWith('/proposals')) return { proposals: [proposal] };
+    return { members: [], documents: [], changes: [], entries: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  expect(document.querySelector('nav [aria-label="知识文档"] .twui-signal-dot')).not.toBeNull();
+  await click('1 项待审批');
+  expect(document.querySelector('.twui-resource-list')?.textContent).toContain(proposal.documentTitle);
+});
+
+test('opening a space keeps mentions fresh; their list keeps marking only new mentions after acknowledging them', async () => {
+  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+  const none = { count: 0, through: null, seen: null };
+  const through = '2026-12-17T00:00:00Z';
+  const before = '2026-12-16T00:00:00Z';
+  const space = { id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
+  const acknowledged: unknown[] = [];
+  vi.mocked(api.team).mockImplementation(async (_, path, options) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
+      fresh: { artifactShares: none, knowledgeMentions: acknowledged.length ? { ...none, seen: through } : { count: 1, through, seen: before }, knowledgeEdits: none }, extensions: {} }] };
+    if (path === 'teams/a/seen') { acknowledged.push(options?.body); return {}; }
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
+    if (path.endsWith('/mentions')) return { documents: [before, through].map((mentionedAt, i) => ({ id: `d${i}`, title: `Page ${i}`, spaceId: space.id, mentionedAt, updatedAt: through, snippet: '' })) };
+    return { members: [], proposals: [], changes: [], entries: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  expect(acknowledged).toEqual([]);
+  await click('全部空间中有 1 条新提及');
+  expect(acknowledged).toEqual([{ area: 'knowledgeMentions', through }]);
+  expect(document.querySelectorAll('.twui-resource-list .twui-info-dot')).toHaveLength(1);
+  expect(document.querySelector('.twui-resource-list strong')?.textContent).toBe('Page 1');
+});
+
 test('returns from a session to the last Teamwork page and knowledge location', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
@@ -971,8 +1014,8 @@ test('the Connectors page lists the team’s connectors, linked to the service�
   vi.mocked(api.localMcp).mockResolvedValue({ connectors: true, servers: [
     { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', command: '', state: 'connected' },
     { name: 'files', transport: 'stdio', url: '', command: 'npx files-mcp', state: 'disabled' },
-    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
-    { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'me', state: 'closed' },
+    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting', access: 'reconnect', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
+    { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'me', state: 'closed', access: 'connect' },
     { name: 'sentry', transport: 'streamable-http', url: '', command: '', team: 'b', owner: 'team', state: 'connected' },
   ] });
   await mount(); await click('Choose'); await navTo('Connectors');
@@ -986,6 +1029,8 @@ test('the Connectors page lists the team’s connectors, linked to the service�
   expect(row(connectors, 'linear').querySelector('img')).toBeNull();
   expect(row(connectors, 'linear').textContent).toContain('Yours');
   expect(row(connectors, 'linear').textContent).toContain('Not connected');
+  expect(document.querySelector('nav [aria-label="Connectors"]')?.getAttribute('aria-description')).toContain('Unavailable connectors: 1.');
+  expect(document.body.textContent).toContain('Unavailable connectors: 1.');
   expect(connectors.textContent).not.toContain('sentry');
   expect(connectors.querySelector<HTMLAnchorElement>('a')!.href).toBe(`${state.server}/teams/a/connectors`);
   const local = document.querySelector('section[aria-labelledby="teamwork-local-mcp"]')!;
@@ -1129,6 +1174,35 @@ const knowledge: PanelState['knowledge'] = {
   ],
 };
 const pick = async () => act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+test('shares stay local, acknowledge the displayed page summary only in front and never follow later polls', async () => {
+  const first = '2026-12-16T00:00:00Z';
+  let through = first;
+  const none = { count: 0, through: null, seen: null };
+  const seen: unknown[] = [];
+  vi.mocked(api.team).mockImplementation(async (_, path, options) => {
+    if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 1, joinRequests: 0 },
+      fresh: { artifactShares: { count: 4, through, seen: null }, knowledgeMentions: none, knowledgeEdits: none }, extensions: {} }] };
+    if (path === 'teams/a/seen') { seen.push(options?.body); return {}; }
+    throw new Error('Unavailable');
+  });
+  vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [{ id: 'sample', title: 'Design', kind: 'html', sharing: 'members',
+    owner: { id: 'owner', name: null }, currentVersion: 1, updatedAt: first, sharedAt: first, via: 'you' }], next: 'next', counts: { mine: 0, shared: 4 } });
+  await mount(); await pick(); await navTo('共享页面');
+  expect(document.querySelector('nav [aria-label="共享页面"] .twui-info-dot')).not.toBeNull();
+  expect(document.querySelector('nav [aria-label="知识文档"] .twui-signal-dot')).not.toBeNull();
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    await click('共享给我的4');
+    expect(document.body.textContent).toContain('4 项新分享给你的作品');
+    expect(seen).toEqual([]);
+    through = '2026-12-17T00:00:00Z';
+    visibility.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => { await refreshAttention(); });
+    expect(seen).toEqual([{ area: 'artifactShares', through: first }]);
+  } finally { visibility.mockRestore(); }
+});
 
 test('the workbench shows the team’s knowledge on this computer, and a failed sync with the copy agents still read', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge: { ...knowledge, lastError: 'Teamwork knowledge sync failed: the server could not be reached' } });

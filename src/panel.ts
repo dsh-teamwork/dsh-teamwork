@@ -389,7 +389,7 @@ export interface PanelInbox {
 export type PanelArtifactListName = 'mine' | 'shared';
 /** One page of a team's artifacts, newest change first; `next` continues it. */
 export interface PanelArtifactList {
-  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; updatedBy?: PanelPerson; via: 'you' | 'team' | null }[];
+  artifacts: { id: string; title: string; kind: string; sharing: string; owner: PanelPerson; currentVersion: number; updatedAt: string; sharedAt?: string; updatedBy?: PanelPerson; via: 'you' | 'team' | null }[];
   next: string | null;
   counts: { mine: number; shared: number };
 }

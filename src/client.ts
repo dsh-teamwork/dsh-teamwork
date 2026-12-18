@@ -468,7 +468,7 @@ export class TeamworkClient {
   async listArtifacts(teamId:string,list:PanelArtifactListName,before?:string,signal?:AbortSignal):Promise<PanelArtifactList> {
     const epoch=this.epoch;
     const page=z.object({
-      artifacts:z.array(z.object({id:z.string(),title:z.string(),kind:z.string(),sharing:z.string(),owner:personSchema,currentVersion:z.number().int(),updatedAt:z.string(),updatedBy:personSchema.optional(),via:z.enum(['you','team']).nullable().default(null)})),
+      artifacts:z.array(z.object({id:z.string(),title:z.string(),kind:z.string(),sharing:z.string(),owner:personSchema,currentVersion:z.number().int(),updatedAt:z.string(),sharedAt:z.string().optional(),updatedBy:personSchema.optional(),via:z.enum(['you','team']).nullable().default(null)})),
       next:z.string().nullable().default(null),
       counts:z.object({mine:z.number().int(),shared:z.number().int(),all:z.number().int().nullable().default(null)}),
     }).parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/artifacts?${new URLSearchParams({list,...(before?{before}:{})})}`,{},signal));

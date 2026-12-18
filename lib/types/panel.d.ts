@@ -470,6 +470,7 @@ export interface PanelArtifactList {
         owner: PanelPerson;
         currentVersion: number;
         updatedAt: string;
+        sharedAt?: string;
         updatedBy?: PanelPerson;
         via: 'you' | 'team' | null;
     }[];

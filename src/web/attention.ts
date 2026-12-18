@@ -1,42 +1,29 @@
 /**
- * What waits on the member in each of their teams, as the platform says it (`GET /api/attention`, platform ADR 0107),
- * for the amber dots on the panel's navigation and on Teamwork's entries in DSH's sidebar. One read serves every
+ * What waits on the member in each of their teams, as the platform says it (`GET /api/attention`, platform ADR 0109),
+ * for local updates and the actions shown on Teamwork's entries in DSH's sidebar. One read serves every
  * entry: it runs every twenty seconds while anything shows a dot and DSH's window is in view, at once when it comes
  * back into view, and again after the member looks at an area, which
  * moves their seen mark on the platform so the web console and the phone drop the dot too.
  */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from './api.js';
+import { actionCount, attentionLevel, isNew, sectionAttention, type Fresh, type SeenArea, type TeamAttention } from './attention-rules.js';
+import type { Translate } from './messages.js';
 
-export interface Fresh { count: number; through: string | null; seen: string | null }
-export interface TeamAttention {
-  teamId: string;
-  loops: number;
-  proposals: number;
-  usage: number;
-  joinRequests: number;
-  overview: number;
-  artifacts: Fresh;
-  knowledge: Fresh;
-}
-export type SeenArea = 'artifacts' | 'knowledge';
-
-/** The panel's entries that carry a dot. Management (applications, the overview) is the web console's, not here. */
-export interface NavSignals { loops: boolean; artifacts: boolean; knowledge: boolean; usage: boolean }
-
-export function navSignals(a: TeamAttention | undefined): NavSignals {
-  return {
-    loops: !!a && a.loops > 0,
-    artifacts: !!a && a.artifacts.count > 0,
-    knowledge: !!a && (a.proposals > 0 || a.knowledge.count > 0),
-    usage: !!a && a.usage > 0,
-  };
+export function navSignal(a: TeamAttention | undefined, key: 'loops' | 'artifacts' | 'knowledge', t: Translate) {
+  const summary = sectionAttention(a, key);
+  const level = attentionLevel(summary);
+  if (level === 'none') return undefined;
+  const label = [
+    summary.actions && t(key === 'loops' ? 'nav.loopsWaiting' : 'nav.review', { count: summary.actions }),
+    summary.info && t(key === 'artifacts' ? 'nav.shared' : 'nav.updates', { count: summary.info }),
+  ].filter(Boolean).join(' · ');
+  return { level, label };
 }
 
 /** Whether anything the panel shows waits on the member in a team: its sidebar entry's dot. */
 export function waitsOn(a: TeamAttention | undefined): boolean {
-  const s = navSignals(a);
-  return s.loops || s.artifacts || s.knowledge || s.usage;
+  return actionCount(a, ['loops', 'knowledge']) > 0;
 }
 
 const REREAD_MS = 20_000;
@@ -44,8 +31,24 @@ let teams: ReadonlyMap<string, TeamAttention> = new Map();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let asked = 0;
+let identity: string | undefined;
 
-/** Reads it again now; a failure (signed out, offline, an older platform) keeps what was there. */
+function clearAttention() {
+  ++asked;
+  teams = new Map();
+  listeners.forEach(listener => listener());
+}
+
+/** Never retain a different account's result, including an in-flight read. */
+export function setAttentionIdentity(server: string, revision: number, authenticated: boolean) {
+  const next = authenticated ? `${server}:${revision}` : '';
+  if (identity === next) return;
+  identity = next;
+  clearAttention();
+  if (authenticated) void refreshAttention();
+}
+
+/** A transient connection failure must not make a pending action disappear. */
 export async function refreshAttention(): Promise<void> {
   const ask = ++asked;
   try {
@@ -53,12 +56,8 @@ export async function refreshAttention(): Promise<void> {
     if (ask !== asked) return;
     teams = new Map(got.teams.map(a => [a.teamId, a]));
     listeners.forEach(listener => listener());
-  } catch {
-    // Signed out, another account, offline or an older platform: no dot is better than a wrong one, so what the last
-    // read said is dropped, and the next read tries again.
-    if (ask !== asked || !teams.size) return;
-    teams = new Map();
-    listeners.forEach(listener => listener());
+  } catch (error) {
+    if (ask === asked && error instanceof Error && 'status' in error && (error.status === 401 || error.status === 403)) clearAttention();
   }
 }
 
@@ -96,14 +95,6 @@ export function useAttention(): ReadonlyMap<string, TeamAttention> {
   return useSyncExternalStore(subscribe, () => teams, () => teams);
 }
 
-/** Whether something changed at `updatedAt` after the member's mark `seen`: with no mark at all, everything is new. */
-export function changedSince(updatedAt: string, seen: string | null): boolean {
-  if (seen === null) return true;
-  const at = Date.parse(updatedAt);
-  const mark = Date.parse(seen);
-  return Number.isNaN(mark) || (!Number.isNaN(at) && at > mark);
-}
-
 /**
  * The documents Knowledge's tree marks, by the platform's attention rules: a pending proposal the member may decide
  * and did not write, and a mention newer than `seen`, their mark as the page opened (undefined until read, when no
@@ -112,23 +103,44 @@ export function changedSince(updatedAt: string, seen: string | null): boolean {
 export function documentDots(
   me: string,
   proposals: readonly { documentId: string; state: string; canDecide: boolean; author: { id: string } }[],
-  mentions: readonly { id: string; updatedAt: string }[],
+  mentions: readonly { id: string; mentionedAt?: string }[],
   seen: string | null | undefined,
   opened: ReadonlySet<string>,
-): Set<string> {
-  const dots = new Set<string>();
-  for (const p of proposals) if (p.state === 'pending' && p.canDecide && p.author.id !== me && p.documentId) dots.add(p.documentId);
-  if (seen !== undefined) for (const m of mentions) if (!opened.has(m.id) && changedSince(m.updatedAt, seen)) dots.add(m.id);
+): Map<string, 'info' | 'action'> {
+  const dots = new Map<string, 'info' | 'action'>();
+  for (const m of mentions) if (!opened.has(m.id) && isNew(m.mentionedAt, seen)) dots.set(m.id, 'info');
+  if (me) for (const p of proposals) if (p.state === 'pending' && p.canDecide && p.author.id !== me && p.documentId) dots.set(p.documentId, 'action');
   return dots;
 }
 
-/** While `looking`, moves the member's seen mark in an area of a team through its newest change. */
-export function useMarkSeen(teamId: string | undefined, area: SeenArea, looking: boolean) {
-  const fresh = useAttention().get(teamId ?? '')?.[area];
-  const through = fresh && fresh.count > 0 ? fresh.through : null;
+/** A successful list displays the team's whole update count, even when paged. Only acknowledge that
+ * snapshot while the summary itself is in view. A subsequent poll cannot advance the open page. */
+export function useSeenSummary(teamId: string, area: SeenArea, ready: boolean) {
+  const current = useAttention().get(teamId)?.fresh[area];
+  const [snapshot, setSnapshot] = useState<Fresh>();
+  if (!ready && snapshot) setSnapshot(undefined);
+  if (ready && current && !snapshot) setSnapshot(current);
+  const ref = useRef<HTMLSpanElement>(null);
+  const through = ready && snapshot?.count ? snapshot.through : null;
   useEffect(() => {
-    if (!looking || !teamId || !through) return;
-    api.team('POST', `teams/${encodeURIComponent(teamId)}/seen`, { body: { area, through } })
-      .then(refreshAttention, () => { /* The dot stays until a later look succeeds. */ });
-  }, [looking, teamId, area, through]);
+    const node = ref.current;
+    if (!through || !node) return;
+    let visible = typeof IntersectionObserver === 'undefined';
+    let sent = false;
+    const acknowledge = () => {
+      if (!visible || hidden() || sent || !node.isConnected) return;
+      sent = true;
+      api.team('POST', `teams/${encodeURIComponent(teamId)}/seen`, { body: { area, through } })
+        .then(refreshAttention, () => { sent = false; });
+    };
+    const observer = visible ? null : new IntersectionObserver(([entry]) => {
+      visible = !!entry?.isIntersecting;
+      acknowledge();
+    });
+    observer?.observe(node);
+    document.addEventListener('visibilitychange', acknowledge);
+    acknowledge();
+    return () => { observer?.disconnect(); document.removeEventListener('visibilitychange', acknowledge); };
+  }, [teamId, area, through]);
+  return { ref, count: ready ? snapshot?.count ?? 0 : 0, seen: snapshot?.seen };
 }

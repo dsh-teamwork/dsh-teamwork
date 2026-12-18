@@ -1,40 +1,47 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/web/api.js', () => ({ api: { team: vi.fn() } }));
-const { changedSince, documentDots, navSignals, waitsOn } = await import('../src/web/attention.js');
+const { documentDots, navSignal, waitsOn } = await import('../src/web/attention.js');
+const { words } = await import('../src/web/messages.js');
+const t = words('en');
 
 const none = { count: 0, through: null, seen: null };
-const calm = { teamId: 't', loops: 0, proposals: 0, usage: 0, joinRequests: 0, overview: 0, artifacts: none, knowledge: none };
+const fresh = { artifactShares: none, knowledgeMentions: none, knowledgeEdits: none };
+const actions = { loops: 0, proposals: 0, joinRequests: 0 };
+const calm = { teamId: 't', actions, fresh, extensions: {} };
+const news = { count: 3, through: '2026-12-01T00:00:00Z', seen: null };
 
-describe('the panel’s amber dots', () => {
-  it('lights each entry where something waits or is new', () => {
-    expect(navSignals({ ...calm, loops: 1 }).loops).toBe(true);
-    expect(navSignals({ ...calm, artifacts: { count: 1, through: 'x', seen: null } }).artifacts).toBe(true);
-    expect(navSignals({ ...calm, proposals: 1 }).knowledge).toBe(true);
-    expect(navSignals({ ...calm, knowledge: { count: 2, through: 'x', seen: 'y' } }).knowledge).toBe(true);
-    expect(navSignals({ ...calm, usage: 1 }).usage).toBe(true);
+describe('the panel’s attention', () => {
+  it('keeps updates local and gives an action precedence without losing the update count', () => {
+    const updates = { ...calm, fresh: { artifactShares: news, knowledgeMentions: news, knowledgeEdits: news } };
+    expect(navSignal(updates, 'artifacts', t)?.level).toBe('info');
+    expect(navSignal(updates, 'knowledge', t)?.level).toBe('info');
+    expect(waitsOn(updates)).toBe(false);
+    const mixed = { ...updates, actions: { ...actions, proposals: 1 } };
+    expect(navSignal(mixed, 'knowledge', t)).toEqual({ level: 'action', label: 'Proposals to review: 1 · New knowledge updates: 6' });
+    expect(waitsOn(mixed)).toBe(true);
   });
   it('leaves management to the web console, and is dark before the first read', () => {
-    expect(waitsOn({ ...calm, joinRequests: 3, overview: 2 })).toBe(false);
+    expect(waitsOn({ ...calm, actions: { ...actions, joinRequests: 3 }, extensions: { assistant: 1 } })).toBe(false);
     expect(waitsOn(undefined)).toBe(false);
-    expect(navSignals(undefined)).toEqual({ loops: false, artifacts: false, knowledge: false, usage: false });
-    expect(waitsOn({ ...calm, loops: 1 })).toBe(true);
+    expect(navSignal(undefined, 'loops', t)).toBeUndefined();
+    expect(waitsOn({ ...calm, actions: { ...actions, loops: 1 } })).toBe(true);
   });
 });
 
 describe('Knowledge’s document dots', () => {
   const proposal = (documentId: string, author: string, canDecide = true, state = 'pending') => ({ documentId, author: { id: author }, canDecide, state });
-  const mention = (id: string, updatedAt: string) => ({ id, updatedAt });
+  const mention = (id: string, mentionedAt: string) => ({ id, mentionedAt, updatedAt: '2026-12-31T00:00:00Z' });
 
   it('marks a proposal the member decides, never their own or one they cannot decide', () => {
     const dots = documentDots('me', [proposal('a', 'other'), proposal('b', 'me'), proposal('c', 'other', false), proposal('d', 'other', true, 'accepted')], [], null, new Set());
-    expect([...dots]).toEqual(['a']);
+    expect([...dots]).toEqual([['a', 'action']]);
   });
 
   it('marks only mentions newer than the mark the page opened with, and none before it is read', () => {
     const mentions = [mention('old', '2026-12-01T00:00:00Z'), mention('new', '2026-12-09T00:00:00Z')];
-    expect([...documentDots('me', [], mentions, '2026-12-05T00:00:00Z', new Set())]).toEqual(['new']);
-    expect([...documentDots('me', [], mentions, null, new Set())]).toEqual(['old', 'new']);
+    expect([...documentDots('me', [], mentions, '2026-12-05T00:00:00Z', new Set())]).toEqual([['new', 'info']]);
+    expect([...documentDots('me', [], mentions, null, new Set())]).toEqual([['old', 'info'], ['new', 'info']]);
     expect([...documentDots('me', [], mentions, undefined, new Set())]).toEqual([]);
   });
 
@@ -42,8 +49,10 @@ describe('Knowledge’s document dots', () => {
     expect([...documentDots('me', [], [mention('new', '2026-12-09T00:00:00Z')], null, new Set(['new']))]).toEqual([]);
   });
 
-  it('reads a later change as new and an equal one as seen', () => {
-    expect(changedSince('2026-12-09T00:00:01Z', '2026-12-09T00:00:00Z')).toBe(true);
-    expect(changedSince('2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')).toBe(false);
+  it('retains a proposal after its mention was opened', () => {
+    const mentions = [mention('a', '2026-12-09T00:00:00Z')];
+    for (const opened of [new Set<string>(), new Set(['a'])]) {
+      expect(documentDots('me', [proposal('a', 'other')], mentions, null, opened).get('a')).toBe('action');
+    }
   });
 });

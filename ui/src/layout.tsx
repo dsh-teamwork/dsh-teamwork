@@ -94,23 +94,28 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
  */
 const labelHidden = (anchor: HTMLElement) => anchor.querySelector('.twui-nav-label')?.getClientRects().length === 0;
 
-export function NavItem({ icon, label, current = false, count, signal = false, onClick, action }: {
+export function NavItem({ icon, label, current = false, count, signal, warning, onClick, action }: {
   icon: IconName;
   label: string;
   current?: boolean;
   count?: ReactNode;
-  signal?: boolean;
+  signal?: { level: 'action' | 'info'; label: string };
+  warning?: string;
   onClick(): void;
   /** A quiet action at the row's right, separate from opening the page. */
   action?: { label: string; text?: string; icon?: IconName; onClick(): void };
 }) {
+  const description = [signal?.label, warning].filter(Boolean).join(' · ');
   const item = (
-    // Folded to a rail, the label is hidden: the tooltip names the entry, as on DSH's own collapsed sidebar.
-    <Tooltip label={label} side="right" describe={false} when={labelHidden}>
-    <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} onClick={onClick}>
+    <Tooltip label={description ? `${label} · ${description}` : label} side="right" describe={false} when={description ? undefined : labelHidden}>
+    <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} aria-description={description || undefined} onClick={onClick}>
       <Icon name={icon} size={16} />
       <span className="twui-nav-label">{label}</span>
-      {(count !== undefined || signal) && <span className="twui-nav-count">{signal && <span className="twui-signal-dot" aria-hidden="true" />}{count !== undefined && <span className="twui-nav-label">{count}</span>}</span>}
+      {(count !== undefined || signal || warning) && <span className="twui-nav-count">
+        {warning && !signal && <Icon name="alert" size={13} />}
+        {signal && <span className={signal.level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'} aria-hidden="true" />}
+        {count !== undefined && <span className="twui-nav-label">{count}</span>}
+      </span>}
     </button>
     </Tooltip>
   );
