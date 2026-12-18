@@ -7,6 +7,8 @@ interface Options {
     client: TeamworkClient;
     lookup(id: string): Agent | undefined;
     scope(agent: Agent): SkillScope;
+    /** Binds the session to a team, once (src/session-team.ts); throws when another team holds it. */
+    bind(sessionId: string, teamId: string): void;
     ready(agent: Agent): Promise<void>;
 }
 export declare function installSkillService(ctx: Context, options: Options): {

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from '../src/team-workspaces.js';
+import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -47,6 +47,28 @@ describe('team workspaces', () => {
     await workspaces.set('b', '/manual');
     expect(await workspaces.defaults(['a','b','c','d'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
       .toEqual({a:'/a', b:'/manual', c:'/c', d:'/shared'});
+  });
+
+  it('gives a folder to one team at most, and the shared default folder to none', async () => {
+    const { cachePath, workspaces } = await store();
+    const work = join(cachePath, '..', 'work'), alias = join(cachePath, '..', 'alias');
+    await mkdir(work); await symlink(work, alias, 'junction');
+    await workspaces.set('a', work);
+    await expect(workspaces.set('b', alias)).rejects.toBeInstanceOf(WorkspaceTaken);
+    await expect(workspaces.set('b', '/shared', ['/shared'])).rejects.toBeInstanceOf(WorkspaceTaken);
+    await expect(workspaces.set('b', '/dedicated-a', ['/dedicated-a'])).rejects.toBeInstanceOf(WorkspaceTaken);
+    await workspaces.set('a', alias);
+    await workspaces.set('b', '/b');
+    expect(await workspaces.owned(['a', 'b', 'c'], [alias, '/b', '/shared'], '/shared', id => id === 'c' ? '/shared' : undefined))
+      .toEqual({ a: alias, b: '/b' });
+  });
+
+  it('resolves to no team a folder two teams claimed before folders became exclusive', async () => {
+    const { path } = await store();
+    await mkdir(join(path, '..'), { recursive: true });
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(path, JSON.stringify({ a: '/same', b: '/same', c: '/own' }));
+    expect(await new TeamWorkspaces(path).owned(['a', 'b', 'c'], ['/same', '/own'], undefined)).toEqual({ c: '/own' });
   });
 
   it('falls back when a chosen one is no longer offered', async () => {

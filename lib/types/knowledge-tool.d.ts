@@ -18,7 +18,6 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type TeamworkClient } from './client.js';
 import { type KnowledgeSync } from './knowledge-sync.js';
-import type { PresetContext } from './preset-context.js';
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export declare const MAX_TEXT: number;
 /** What waits for the member's approval: deleting a document, or opening a space to more people (the whole team, or anyone added). */
@@ -61,7 +60,7 @@ export declare function folderByNames(folders: {
  */
 export declare function newDocumentText(cwd: string | undefined, content: string | undefined, path: string | undefined): Promise<string>;
 /**
- * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team preset's
+ * The space a new document goes to: one the member reads whose id or name is `space`, in the session's team's
  * team, else the named team, else the only team holding such a space. None, or several to choose from, is refused
  * with the choices.
  */
@@ -69,7 +68,7 @@ export declare function spaceFor(spaces: {
     teamId: string;
     id: string;
     name: string;
-}[], space: string, presetTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string): {
+}[], space: string, sessionTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string): {
     teamId: string;
     id: string;
     name: string;
@@ -91,8 +90,8 @@ export declare function proposalText(cwd: string | undefined, documentId: string
 export interface KnowledgeToolOptions {
     client: TeamworkClient;
     knowledge: KnowledgeSync;
-    /** The session's team preset: its session changes only its own team's documents. */
-    preset?: (agent: Agent) => PresetContext | undefined;
+    /** The session's team (src/session-team.ts): its session changes only its own team's documents. */
+    team?: (agent: Agent) => string | undefined;
 }
 export declare function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions): void;
 //# sourceMappingURL=knowledge-tool.d.ts.map

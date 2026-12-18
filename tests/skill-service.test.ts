@@ -18,16 +18,17 @@ function setup(fixed = false) {
     tools:{ include:() => () => {} }} as unknown as Context;
   const followup = vi.fn();
   const agent = {id:'s',session:{header:{id:'s'}},status:'idle',inbox:{nextStep:[],nextTurn:[]},followup} as unknown as Agent;
-  const state = { accountId:'acct',epoch:1,sessionId:'s',preset:'default',provider:'local',model:'demo',
-    fixedTeam:fixed?'a':undefined, teams:[{id:'a',name:'A'},{id:'b',name:'B'}] };
+  const state: {accountId:string;epoch:number;sessionId:string;provider:string;model:string;team?:string;teams:{id:string;name:string}[]} =
+    { accountId:'acct',epoch:1,sessionId:'s',provider:'local',model:'demo', team:fixed?'a':undefined, teams:[{id:'a',name:'A'},{id:'b',name:'B'}] };
+  const bind = vi.fn((_session:string, team:string) => { if (state.team && state.team !== team) throw Error('bound'); state.team = team; });
   const ready = vi.fn(async () => {});
   const client = { endpoint:'https://example.test', authenticated:()=>true, current:()=>({teams:state.teams.map(t=>({teamId:t.id}))}),
     teamApi:vi.fn(), proposeNewKnowledge:vi.fn(), publishArtifact:vi.fn() };
-  const service = installSkillService(ctx,{directory,client:client as unknown as TeamworkClient,lookup:id=>id==='s'?agent:undefined,scope:()=>state,ready});
+  const service = installSkillService(ctx,{directory,client:client as unknown as TeamworkClient,lookup:id=>id==='s'?agent:undefined,scope:()=>state,bind,ready});
   const native = (task:string) => service.native(agent,task,new AbortController().signal);
   const request = (method:string, body:object={}, check=()=>true) => service.request('teamwork/'+method,{sessionId:'s',...body},check);
   const panel = (data:object,pairing='phone') => service.request('teamwork/crossTeamTask',{sessionId:'s',...data},()=>true,pairing);
-  return {request,native,ready,state,followup,panel,client,agent};
+  return {request,native,ready,state,followup,panel,client,agent,bind};
 }
 
 it('reads only the explicitly selected destination without granting the model cross-team access', async () => {
@@ -55,7 +56,7 @@ it('reads only the explicitly selected destination without granting the model cr
   expect(client.teamApi).toHaveBeenCalledTimes(1);
 });
 
-it.each(['knowledge_create','artifact_publish'])('binds %s approval to the exact payload, pairing and live preset', async operation => {
+it.each(['knowledge_create','artifact_publish'])('binds %s approval to the exact payload, pairing and live session team', async operation => {
   const {request,panel,client,state,followup} = setup(true);
   const context = await request('skillContext');
   if (!('revision' in context)) throw Error();
@@ -83,8 +84,8 @@ it.each(['knowledge_create','artifact_publish'])('binds %s approval to the exact
   expect(followup).not.toHaveBeenCalled();
 });
 
-it('reserves legacy commands, prompts for disclosure, consumes a selection once, and sends only the task',async()=>{
-  const {native,followup}=setup();
+it('reserves legacy commands, asks an unbound session for its team, binds it once, and sends only the task',async()=>{
+  const {native,followup,bind,request}=setup();
   for (const term of ['members','retry confirm','install abc confirm','authorize secret','LOGIN secret']) {
     const result = await native(term);
     expect(result).toContain('/teamwork-cli help');
@@ -99,17 +100,26 @@ it('reserves legacy commands, prompts for disclosure, consumes a selection once,
   expect(await native(`${code} Find the report`)).toContain('expired');
   expect(followup).toHaveBeenCalledTimes(1);
   expect(followup).toHaveBeenCalledWith(expect.objectContaining({teamwork:{id:'b',name:'B',icon:null},content:[{type:'text',text:'Find the report'}]}));
+  expect(bind).toHaveBeenCalledTimes(1); expect(bind).toHaveBeenCalledWith('s','b');
+  // Bound now: no question, and no other team on offer.
+  expect(await native('')).toContain('Team: B');
+  const context = await request('skillContext');
+  if (!('revision' in context)) throw Error();
+  expect(context).toMatchObject({teamId:'b',fixed:true,requiresDisclosure:false,teams:[{id:'b',name:'B'}]});
+  // The task still runs, so the session refuses any change; tests/skill-binding.test.ts pins the refusal once idle.
+  await expect(request('selectSkillTeam',{teamId:'a',expectedRevision:context.revision})).rejects.toThrow('busy');
+  expect(bind).toHaveBeenCalledTimes(1);
 });
 
-it('will not reinterpret a selection after a model change',async()=>{
+it('will not reinterpret a selection after the teams on offer change',async()=>{
   const {native,state,followup}=setup();
   const code = (await native('')).match(/A: \/teamwork (@[a-f0-9]+)/)![1];
-  state.model = 'another';
+  state.teams = [{id:'a',name:'Renamed'},{id:'b',name:'B'}];
   await expect(native(`${code} find notes`)).rejects.toThrow('preset_changed');
   expect(followup).not.toHaveBeenCalled();
 });
 
-it('pins the preset and deduplicates concurrent submissions, not different payloads',async()=>{
+it('pins the session team and deduplicates concurrent submissions, not different payloads',async()=>{
   const {request,followup}=setup(true);
   const context = await request('skillContext');
   if (!('revision' in context)) throw Error('Expected context');

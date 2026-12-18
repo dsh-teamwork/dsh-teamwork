@@ -86,6 +86,8 @@ const en = {
   'skill.localUnavailable': 'That skill is no longer in DSH’s skills folder. Refresh and choose again.',
   'workspace.unknownTeam': 'This DSH has not synced that team. Sync, then try again.',
   'workspace.unknownDirectory': 'That folder is not one of this DSH’s workspaces. Add it as a workspace in DSH first.',
+  'workspace.taken': 'That folder is another team’s workspace, or DSH’s shared default folder. A folder belongs to one team at most.',
+  'access.noTeam': 'This session works for no team. Start it in a team’s workspace, or choose its team with /teamwork.',
 };
 
 const zhCN: Record<keyof typeof en, string> = {
@@ -165,6 +167,8 @@ const zhCN: Record<keyof typeof en, string> = {
   'skill.localUnavailable': '这个技能已经不在 DSH 的技能文件夹里了，请刷新后重新选择。',
   'workspace.unknownTeam': '这台 DSH 还没有同步该团队，请先同步再试。',
   'workspace.unknownDirectory': '该文件夹不是这台 DSH 的工作区，请先在 DSH 中添加为工作区。',
+  'workspace.taken': '该文件夹已是另一个团队的工作区，或是 DSH 共用的默认文件夹。一个文件夹最多属于一个团队。',
+  'access.noTeam': '此会话尚未属于任何团队。请在团队工作区中开始会话，或用 /teamwork 选择它所属的团队。',
 };
 
 export type HostMessage = keyof typeof en;

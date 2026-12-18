@@ -39,11 +39,13 @@ interface Options {
   client:TeamworkClient;
   lookup(id:string):Agent | undefined;
   scope(agent:Agent):SkillScope;
+  /** Binds the session to a team, once (src/session-team.ts); throws when another team holds it. */
+  bind(sessionId:string, teamId:string):void;
   ready(agent:Agent):Promise<void>;
 }
 
 export function installSkillService(ctx:Context, options:Options) {
-  const bindings = new SkillBindings(join(options.directory,'bindings'));
+  const bindings = new SkillBindings(options.bind);
   const receipts = new SkillReceipts(join(options.directory,'writes'));
   const requests = join(options.directory,'requests');
   const live = new Map<Agent, Grant>();
@@ -202,7 +204,7 @@ export function installSkillService(ctx:Context, options:Options) {
       if (context.fixed || choice) lines.push(`Team: ${context.teams.find(t=>t.id===context.teamId)?.name}`);
       else {
         const codes = new Map<string,{teamId:string;revision:string;expires:number}>();
-        lines.push('This model will process team data. Choose a team for this session and add your task after the code:');
+        lines.push(`This session works for no team yet, and ${context.modelLabel} will process the team's data. Choose the team it works for from now on (this cannot be changed later), and add your task after the code:`);
         for (const team of context.teams) {
           const code = randomBytes(5).toString('hex');
           codes.set(code,{teamId:team.id,revision:context.revision,expires:Date.now()+300_000});
