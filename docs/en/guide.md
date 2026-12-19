@@ -95,6 +95,9 @@ one, once: answer `/teamwork`'s team question, or pick the team when a phone or 
 the session. The team is kept with the session, so a later `cd`, a renamed folder or a changed default
 leaves it as it was, and it cannot be changed or removed afterwards (ADR 0113). A folder is one team's
 workspace at most, and DSH's shared default folder is no team's.
+
+In a web or phone session, type `@` at the start of a message or after a space to reference a file, a folder, another session, a knowledge document or an artifact. File references send paths, not attachments. DSH includes snapshots of up to three referenced sessions per message. The agent reads documents and artifacts on demand, only from the session's team. Select a folder to continue inside it.
+
 New dedicated directories are created directly under `workspaces/` beside the cache. Their name is the team's name at creation, followed by ` - ` and the first eight characters of its ID (longer if needed to avoid a collision). Existing directories stay in place. A later sync updates the workspace title when the team is renamed, unless you have customized the title. It does not rename the folder or change your chosen default.
 
 If you move or rename the original directory, open its new location as a local DSH workspace. Under **Devices and remote access → Security**, confirm the new location, or use the relink command shown by `teamwork dsh access`. Until confirmed the team cannot access the moved folder. When moving between volumes, include hidden files so the computer can recognize the directory. A copy cannot take over while the original directory is still present.

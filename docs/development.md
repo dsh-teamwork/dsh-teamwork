@@ -493,6 +493,14 @@ Ungrouped, so a client groups the list as DSH's sidebar does. A client hides
 the actions where an item has no mark, an older plugin's list. Forking
 and opening a session in another app stay on the desktop.
 
+Composer references (platform `docs/tech/composer-references.md`) call `fileReferences/list` and
+`sessionReferenceResolver/candidates` with `{args:{agentId,query}}` after `session/state` admits that same session.
+Neither discovery request reads contents. DSH resolves session mentions at prompt time. Where remote workspaces
+are restricted, the bridge filters candidates and checks pasted session URIs in prompts and queue edits with
+DSH's parser. A missing discovery method affects only its group. `teamwork-knowledge:` and `teamwork-artifact:`
+are text: the agent uses its bound team's tools on demand, never a team supplied by the reference. Artifact `read`
+returns the current version's first 64 KiB of entry source as untrusted text, without writing or executing it.
+
 The Web session browser also uses native `session/search` with exactly `{ query }`, a trimmed non-blank string of at
 most 500 code units, and `workspace/follow` on the stream allow-list. The former reads content without activating an
 Agent; the latter carries DSH's Workspace baseline and ordered upsert/remove/order/archive/pin increments, including

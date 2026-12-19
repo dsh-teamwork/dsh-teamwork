@@ -54,12 +54,33 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
 }
 
 describe('the phone bridge', () => {
+  it.each(['fileReferences/list', 'sessionReferenceResolver/candidates'])('admits %s by agentId, not a second session or an arbitrary folder', async method => {
+    const body = { args: { agentId: 's1', query: '' } };
+    const { b, asked } = bridge();
+    for (const args of [{ request: body.args }, { args: body.args }, { ...body.args, cwd: '/elsewhere' }, { ...body.args, query: 'x'.repeat(4097) }]) {
+      expect((await b.answer('p', 'bad', method, { args })).body).toMatchObject({ result: { ok: false } });
+    }
+    expect(asked).toHaveLength(0);
+    expect((await b.answer('p', 'good', method, body)).status).toBe(200);
+    expect(asked[1]!.url).toContain('/session/state');
+    expect(JSON.parse(String(asked[1]!.init!.body)).payload).toEqual({ args: { request: { sessionId: 's1' } } });
+    expect(JSON.parse(String(asked[2]!.init!.body)).payload).toEqual(body);
+    const denied = bridge({ denied: true });
+    expect((await denied.b.answer('p', 'denied', method, body)).body).toMatchObject({ result: { ok: false } });
+    expect(denied.asked).toHaveLength(2);
+  });
+  it('reports only a missing discovery method as unsupported', async () => {
+    const b = new Bridge({ launchUrl: () => 'http://localhost:3080/?token=test', send: () => {},
+      request: async url => String(url).includes('/connect?') ? new Response(null, { headers: { 'set-cookie': 'dsh=test' } })
+        : String(url).endsWith('/session/state') ? Response.json({ result: { ok: true } }) : new Response(null, { status: 404 }) });
+    expect(await b.answer('p', 'x', 'fileReferences/list', { args: { agentId: 's', query: '' } })).toEqual({ status: 503, body: { error: 'configuration_unsupported' } });
+  });
   it('holds the allow-list', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
-      '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
+      '$events/result', 'fileReferences/list', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'sessionReferenceResolver/candidates', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
       'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
       'teamwork/selectSkillTeam', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
