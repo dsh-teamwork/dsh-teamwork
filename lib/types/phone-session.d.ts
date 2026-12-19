@@ -37,6 +37,7 @@ export interface PhoneSessionOps {
     selectPermission(request: {
         sessionId: string;
         preset: string;
+        offerId?: string;
     }): Promise<unknown>;
     /** The working directory a session's files are browsed under (src/phone-files.ts). */
     fileRoot(sessionId: string): Promise<string>;

@@ -17,7 +17,7 @@ export interface PhoneSessionOps {
   configuration(sessionId?: string): Promise<unknown>;
   selectModel(request: PhoneModel & { sessionId: string }): Promise<unknown>;
   /** Switches a session's permission preset as DSH's `/permission` does (src/phone-permission.ts). */
-  selectPermission(request: { sessionId: string; preset: string }): Promise<unknown>;
+  selectPermission(request: { sessionId: string; preset: string; offerId?: string }): Promise<unknown>;
   /** The working directory a session's files are browsed under (src/phone-files.ts). */
   fileRoot(sessionId: string): Promise<string>;
   officeKit?(): PreviewOfficeKit | undefined;

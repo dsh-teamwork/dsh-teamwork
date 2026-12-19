@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { phonePermissions, PRESET_NAME, type PermissionPresets } from '../src/phone-permission';
+import { FullAccessOffers, phonePermissions, PRESET_NAME, type PermissionPresets } from '../src/phone-permission';
 
 const specs: Record<string, { sandbox: string; approval: string }> = {
   'read-only': { sandbox: 'read-only', approval: 'ask' },
@@ -26,5 +26,43 @@ describe('a session\'s permission preset from a phone', () => {
   it('takes a preset name as one word', () => {
     expect(PRESET_NAME.test('danger-full-access')).toBe(true);
     for (const name of ['', 'a b', 'read-only\n/x', '-flag']) expect(PRESET_NAME.test(name)).toBe(false);
+  });
+
+  it('only switches the exact waiting session once on a distinct repeated escalation', async () => {
+    const full = 'danger-full-access';
+    const offers = new FullAccessOffers();
+    const calls = ['a', 'b', 'c', 'd', 'e'].map(callId => ({ type: 'tool/call', data: {
+      callId, name: 'pwsh', arguments: JSON.stringify({ sandbox_permissions: callId === 'c' ? 'workspace-write' : full }),
+    } }));
+    const session = { snapshotEvents: () => calls };
+    const other = { snapshotEvents: () => calls };
+    const writes: unknown[] = [];
+    const service = { ...presets, set: (target: unknown, name: string) => { writes.push([target, name]); } };
+    const request = (callId: string) => ({ callId, agent: { session }, toolName: 'pwsh', reason: full });
+    const read = () => offers.offer(session, service);
+    const none = () => expect(read()).toBeUndefined();
+    for (const id of ['missing', 'c', 'a', 'a']) await offers.track(request(id), none);
+    const controller = new AbortController();
+    let expired = '';
+    await offers.track({ ...request('b'), signal: controller.signal }, () => {
+      expired = read()!.id;
+      controller.abort();
+      none();
+    });
+    await offers.track(request('d'), async () => {
+      const offer = read()!;
+      expect(offer).toMatchObject({ preset: full, callId: 'd' });
+      expect(offers.offer(session, presets)).toBeUndefined();
+      expect(offers.offer(session, { ...service, resolve: () => specs.auto! })).toBeUndefined();
+      await offers.track(request('c'), none);
+      expect(offers.consume(other, service, full, offer.id)).toBe(false);
+      expect(offers.consume(session, service, 'auto', offer.id)).toBe(false);
+      expect(offers.consume(session, service, full, expired)).toBe(false);
+      expect(offers.consume(session, service, full, offer.id)).toBe(true);
+      expect(offers.consume(session, service, full, offer.id)).toBe(false);
+    });
+    await offers.track(request('e'), () => { expired = read()!.id; });
+    expect(offers.consume(session, service, full, expired)).toBe(false);
+    expect(writes).toEqual([[session, full]]);
   });
 });

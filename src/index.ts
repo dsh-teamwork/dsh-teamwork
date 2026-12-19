@@ -54,7 +54,7 @@ import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import { PhoneSessionError, phonePresets } from './phone-session.js';
 import { phoneCommands } from './phone-commands.js';
 import { installSkillService } from './skill-service.js';
-import { phonePermissions, type PermissionPresets } from './phone-permission.js';
+import { FullAccessOffers, phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
 import { computerId, offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
@@ -471,6 +471,7 @@ export async function apply(ctx: Context, config: Config) {
   });
   const directories = () => startDirectories(process.cwd(), workspaces?.list() ?? []);
   /** DSH's permission presets and its command registry, where it composes them (src/phone-permission.ts). */
+  const offers = new FullAccessOffers();
   const permissionPresets = () => (ctx as unknown as { get(name: string): unknown }).get('permissionPresets') as PermissionPresets | undefined;
   let commandRegistry: { execute(agent: unknown, line: string, attachments: readonly unknown[], signal: AbortSignal): Promise<{ result: { kind: string } } | undefined> } | undefined;
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
@@ -582,7 +583,7 @@ export async function apply(ctx: Context, config: Config) {
         return { presets: phonePresets(state, [...roster.presets]), ...directories, imageModels,
           ...(skillService ? {teamworkSkillV1:true} : {}), ...(ctx.get('commands')?.list ? {nativeCommandsV1:true} : {}),
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
-          permissions: presets ? phonePermissions(presets, agent?.session) : null,
+          permissions: presets ? phonePermissions(presets, agent?.session, agent && agent.status !== 'idle' ? offers.offer(agent.session, presets) : undefined) : null,
           // A session's files can be browsed, read only (src/phone-files.ts).
           files: true,
           current: agent ? {
@@ -617,9 +618,14 @@ export async function apply(ctx: Context, config: Config) {
       async selectPermission(request) {
         const agent = sessionAgent(request.sessionId);
         if (!agent) throw new PhoneSessionError('not_found');
-        if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
         const presets = permissionPresets();
-        if (!presets || !commandRegistry) throw new PhoneSessionError('unavailable');
+        if (!presets) throw new PhoneSessionError('unavailable');
+        if (request.offerId !== undefined) {
+          if (agent.status === 'idle' || !offers.consume(agent.session, presets, request.preset, request.offerId)) throw new PhoneSessionError('busy');
+          return { current: presets.current(agent.session) };
+        }
+        if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
+        if (!commandRegistry) throw new PhoneSessionError('unavailable');
         if (!phonePermissions(presets).options.some(item => item.id === request.preset)) throw new PhoneSessionError('invalid_request');
         // The way DSH's own picker switches it: its `/permission` command, logged in the session like any other.
         const run = await commandRegistry.execute(agent, `/permission ${request.preset}`, [], AbortSignal.timeout(10_000));
@@ -785,7 +791,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   const listen = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown, prepend: boolean) => () => boolean;
   listen('user-questions/request', reportWaiting('question'), true);
-  listen('approval/request', reportWaiting('approval'), true);
+  listen('approval/request', (request, next) => offers.track(request, () => reportWaiting('approval')(request, next)), true);
   // The loopback listener of the sign-in in progress, if any (src/login-callback.ts).
   let callback: LoginCallback | undefined;
   const stopCallback = () => { callback?.close(); callback = undefined; };
