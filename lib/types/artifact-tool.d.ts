@@ -29,6 +29,7 @@ declare const input: z.ZodObject<{
         update: "update";
         edit: "edit";
         open: "open";
+        read: "read";
         rename: "rename";
         restore: "restore";
         share: "share";

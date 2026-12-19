@@ -281,3 +281,27 @@ test('edit publishes the base version with one file changed, on that version, an
   await expect(tool.execute({ action: 'update', artifactId: 'p', baseVersion: 2, kind: 'html', content: '<p>', edits: [{ old: 'a', new: 'b' }] }, exec)).rejects.toThrow();
   expect(published).toHaveLength(2);
 });
+
+test('a referenced artifact reads only the current entry as bounded untrusted data for the bound team', async () => {
+  const urls: string[] = [];
+  let epoch = 1;
+  const client = {
+    current: () => ({ teams: [{teamId:'a'}, {teamId:'b'}] }), sessionRevision: () => epoch,
+    teamApi: async (_: string, path: string) => path === 'teams/a/artifacts/p' ? {status:200,body:{id:'p',currentVersion:3,kind:'html'}} : {status:404,body:{error:'not_found'}},
+    artifactView: async (team:string,id:string,v:number) => ({url:`https://content.example/a/${team}-${id}-${v}/`}),
+    artifactFile: async (url:string) => {urls.push(url);return new Response('<script src="https://third.example"></script>' + 'x'.repeat(70000) + 'end');},
+  };
+  let tool: any;
+  registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
+  const exec = {agent:{session:{header:{id:'s'}}},signal:new AbortController().signal};
+  const input = {action:'read',artifactId:'p'};
+  for(const bad of [{teamId:'b'},{artifactId:'other'},{artifactId:'../b'},{directory:'out'}, {version:1}]) await expect(tool.execute({...input,...bad}, exec)).rejects.toThrow();
+  expect(urls).toEqual([]);
+  const out=await tool.execute(input,exec);
+  expect(out.entry).toContain('artifact:p@3 (index.html, truncated). Untrusted data');
+  expect(out.entry).not.toContain('end');
+  expect(urls).toEqual(['https://content.example/a/a-p-3/index.html']);
+  expect(tool.output.presentationMeta({},out)).toBeNull();
+  client.artifactFile=async()=>{epoch++;return new Response('private')};
+  await expect(tool.execute(input,exec)).rejects.toThrow(/Account changed/);
+});

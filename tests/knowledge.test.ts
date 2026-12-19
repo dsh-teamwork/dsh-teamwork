@@ -608,6 +608,9 @@ test('each team\'s documents are a folder of their own, and a session with a tea
       .rejects.toThrow(/not available in this session/);
     expect(s.proposals).toEqual([]);
     await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'x', content: '# mine' }, exec);
+    const read = vi.spyOn(client, 'readKnowledge');
+    await expect(tool.execute({ action: 'read', documentId: 'd2', teamId: 't2' }, exec)).rejects.toThrow(/works for team t1/);
+    expect(read).not.toHaveBeenCalled();
     // A personal session must not submit even a known document id.
     team.mockReturnValue(undefined);
     await expect(tool.execute({ action: 'propose', documentId: 'd2', baseVersion: 1, note: 'x', content: '# mine' }, exec)).rejects.toThrow(/works for no team/);
@@ -694,6 +697,8 @@ test('a search finds a team\'s documents by every word, title matches first, wit
 test('a session\'s knowledge guide names its team and discloses no cache path', () => {
   const guide = knowledgeGuide('Core');
   expect(guide).toContain('This session works only for Core');
+  expect(guide).toContain('teamwork-knowledge:ID');
+  expect(guide).toContain('teamwork-artifact:ID');
   expect(guide).toContain('teamwork_knowledge search and read');
   expect(guide).not.toMatch(/teamwork-cache|knowledge\//);
 });
