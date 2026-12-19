@@ -30,18 +30,22 @@ describe('a session\'s permission preset from a phone', () => {
 
   it('only switches the exact waiting session once on a distinct repeated escalation', async () => {
     const full = 'danger-full-access';
-    const offers = new FullAccessOffers();
-    const calls = ['a', 'b', 'c', 'd', 'e'].map(callId => ({ type: 'tool/call', data: {
+    let offers = new FullAccessOffers();
+    const calls: { type: string; data: unknown }[] = ['a', 'b', 'c', 'd', 'e'].map(callId => ({ type: 'tool/call', data: {
       callId, name: 'pwsh', arguments: JSON.stringify({ sandbox_permissions: callId === 'c' ? 'workspace-write' : full }),
     } }));
     const session = { snapshotEvents: () => calls };
     const other = { snapshotEvents: () => calls };
     const writes: unknown[] = [];
     const service = { ...presets, set: (target: unknown, name: string) => { writes.push([target, name]); } };
-    const request = (callId: string) => ({ callId, agent: { session }, toolName: 'pwsh', reason: full });
+    const request = (callId: string) => {
+      calls.push({ type: 'approval/asked', data: { id: String(calls.length), callId, toolName: 'pwsh' } });
+      return { callId, agent: { session }, toolName: 'pwsh', reason: full };
+    };
     const read = () => offers.offer(session, service);
     const none = () => expect(read()).toBeUndefined();
     for (const id of ['missing', 'c', 'a', 'a']) await offers.track(request(id), none);
+    offers = new FullAccessOffers(); // Reload with only the persisted audit history.
     const controller = new AbortController();
     let expired = '';
     await offers.track({ ...request('b'), signal: controller.signal }, () => {
