@@ -27,6 +27,8 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   if (['session/list','session/search','teamwork/catalogue'].includes(method)) return true;
   if (goals.has(method) || REFERENCE_CALLS.has(method)) return sessionAllowed(policy, args.agentId);
   // DSH resolves pasted references as well as picker selections, including bare canonical URIs.
+  if (method === 'teamwork/invokeSkill' && !referencesAllowed(policy, req.prompt)) return false;
+  if (method === 'teamwork/executeCommand' && !referencesAllowed(policy, req.rawInput)) return false;
   if (method === 'session/prompt' && !referencesAllowed(policy, req.content)) return false;
   if (method === 'session/updateQueue' && !referencesAllowed(policy, object(req.action).content)) return false;
   // Parent/subagent addresses are not workspace registry identities. Do not forward a second target.
