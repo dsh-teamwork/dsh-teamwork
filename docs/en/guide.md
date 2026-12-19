@@ -283,6 +283,14 @@ not as an instruction from you. The agent reads the threads with the tool's
 cannot run here, does not take it, and the console tells you so. Only you send
 to your sessions; a teammate's comment never reaches your agent by itself.
 
+On the Teamwork service a page can also be used together: readers vote, hand in
+ballots only its owner sees, follow a presenter or ask it to show them
+something. Ask for one ("a poll for Friday's lunch", "planning poker for these
+stories") and the agent follows the bundled `teamwork-live-pages` skill. It
+reads what readers shared with the tool's `state` action, as you and under the
+page's own rules, so it can tally a vote or summarise a blind review; it never
+writes there.
+
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab
 with its count, filtered by title, then **Archived**. An artifact opens

@@ -1,6 +1,6 @@
 # Live Artifacts：评论送达 Agent｜插件侧技术设计
 
-版本 1.1 · 送达桥接与工具的 `comments`、`reply`、`resolve` 已实现（2026-12-18），`edit`、`state` 与 CLI 未做 · [产品需求](01-prd.md) · [开发计划](03-plan.md)
+版本 1.1 · 送达桥接与工具的 `comments`、`reply`、`resolve` 已实现（2026-12-18），`edit`、`state` 与自带技能 `teamwork-live-pages` 已实现（2026-12-19），CLI 未做 · [产品需求](01-prd.md) · [开发计划](03-plan.md)
 
 服务端协议、数据表和安全模型见 Premium `premium/docs/tech/live-artifacts.md`（“Sending threads to an agent”“API”）。本文只定插件和 CLI 的实现。
 
@@ -68,7 +68,7 @@
 | `resolve` | `threadId`，可选 `body` | 先回复（如有）再解决；只能解决本 Agent 收到的发送中的串，否则服务端拒绝并如实转述 |
 | `edit` | `artifactId`、`baseVersion`、`edits:[{old,new}]` | 读取该版本入口文件，逐条精确替换；某条找不到或不唯一即整体拒绝；成功后走现有 `update` 发布新版本；`artifact_stale` 时提示先 `open` |
 
-| `state`（Premium 阶段 2） | `artifactId`、`get:path` 或 `query:{path,where,orderBy,limit}` | 以本成员的身份、按页面清单规则只读页面共享数据，不写。用于盲审、投票：评审各写 `ballots/{self}`，只有所有者能读全部，所有者的 Agent 汇总后发新版本 |
+| `state`（Premium 阶段 2） | `artifactId`，以及 `document`（一个路径）或 `query:{collection,where,orderBy,limit}` 二选一 | 以本成员的身份、按页面清单规则只读页面共享数据，不写。用于盲审、投票：评审各写 `ballots/{self}`，只有所有者能读全部，所有者的 Agent 汇总后发新版本 |
 
 服务器返回 404（社区版或旧服务器）时，工具返回固定说明，不重试。
 

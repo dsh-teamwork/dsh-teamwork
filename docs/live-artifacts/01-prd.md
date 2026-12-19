@@ -37,6 +37,6 @@
 
 首发（Premium 阶段 1）：`teamwork_artifact` 新增 `comments`、`reply`、`resolve`、`edit`；发送桥（注册、长轮询领取、送达、失败上报、断开）；CLI 的 `artifact comments|reply|resolve|edit|agent|inbox`；面板注意力中的“等待处理的评论”。
 
-后置：`state` 只读动作（Premium 阶段 2，2026-12-18 已定：Agent 只读不写，用于盲审、投票）、页面 `agent` 能力（MCP Apps `ui/message` 暂存到会话草稿）、更多 Harness 适配器。
+`state` 只读动作已实现（Premium 阶段 2，Agent 只读不写，用于盲审、投票），自带技能 `teamwork-live-pages` 教 Agent 写多人共用的页面。后置：页面 `agent` 能力（MCP Apps `ui/message` 暂存到会话草稿）、更多 Harness 适配器。
 
 不做：插件内的评论 UI（评论在网页和手机上看）、替人发送、在会话忙时打断。

@@ -83,15 +83,20 @@ can contain a local browser token. Do not publish raw host logs.
 Each folder under `skills/` with a `SKILL.md` ships in the package, and `src/bundled-skills.ts`
 registers every one with DSH's skill registry (`ctx.skills.register`, resource base the skill's
 folder) wherever the host has one, so the console's templates and any session find them without
-an install. A skill is its `SKILL.md` (the model's instructions), a `template/` runtime the agent
-copies beside the data file it writes, and a `check.mjs` that runs the runtime's own
-`checks:start`…`checks:end` block on that file without a browser (a headless browser in the
-agent's shell proved too unreliable to rely on). The agent never writes HTML or CSS.
+an install. A skill is its `SKILL.md` (the model's instructions) and a `check.mjs` that checks the
+agent's work without a browser (a headless browser in the agent's shell proved too unreliable to rely
+on). The slides and research skills also hold a `template/` runtime the agent copies beside the data
+file it writes, and their `check.mjs` runs the runtime's own `checks:start`…`checks:end` block on that
+file; with them the agent never writes HTML or CSS.
 
 - `teamwork-slides`: `deck.js`. The runtime computes each layout once as positioned elements on a
   1280x720 canvas, draws them as HTML, prints them to PDF and exports the same elements with
   pptxgenjs (pinned on jsDelivr with its integrity hash), so the page and the PowerPoint file
   match and stay editable.
+- `teamwork-live-pages` has no template: it teaches the hosted service's page runtime (`window.dsh`, the
+  `artifact.json` manifest, `data-anchor`), and its `check.mjs` reads the manifest as the closed server's
+  `parseManifest` does, which drops a capability it cannot read rather than refusing the version, and lists
+  `data-anchor` ids in the folder's HTML that repeat or are not kebab-case.
 - `teamwork-research`: `report.js`. The runtime draws the answer, sections with numbered
   citations, gaps and sources; prints to PDF and saves Markdown with footnotes. Its checks hold the
   citations together: every `[n]` names a source, every source is cited, has a URL, an access date
@@ -172,6 +177,9 @@ member made. Its `edit` (`applyEdits`, `src/artifact-tool.ts`) reads `baseVersio
 `old → new` replacements to one text file (the entry file unless `path` names another), each refused
 unless its `old` occurs exactly once in the text as it stands, and publishes every file as one version on
 `baseVersion`, so a version added meanwhile is `artifact_stale`. It needs no live-artifacts route.
+Its `state` reads a live page's shared data as the agent: `document` through `GET …/state/{path}`, `query`
+through `POST …/state:query`, under the rules the current version's `artifact.json` declares at the member's
+level. It has no write: readers' data is theirs, and an agent acts on it by publishing a version or replying.
 
 ## Team knowledge
 

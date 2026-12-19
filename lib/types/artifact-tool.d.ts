@@ -24,6 +24,7 @@ type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
         comments: "comments";
+        state: "state";
         list: "list";
         restore: "restore";
         create: "create";
@@ -36,6 +37,30 @@ declare const input: z.ZodObject<{
         reply: "reply";
         resolve: "resolve";
     }>;
+    document: z.ZodOptional<z.ZodString>;
+    query: z.ZodOptional<z.ZodObject<{
+        collection: z.ZodString;
+        where: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            op: z.ZodEnum<{
+                "==": "==";
+                "!=": "!=";
+                "<": "<";
+                "<=": "<=";
+                ">": ">";
+                ">=": ">=";
+            }>;
+            value: z.ZodUnknown;
+        }, z.core.$strict>>>;
+        orderBy: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            dir: z.ZodOptional<z.ZodEnum<{
+                asc: "asc";
+                desc: "desc";
+            }>>;
+        }, z.core.$strict>>>;
+        limit: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>>;
     threadId: z.ZodOptional<z.ZodString>;
     body: z.ZodOptional<z.ZodString>;
     sharing: z.ZodOptional<z.ZodEnum<{
@@ -141,6 +166,15 @@ type ThreadListed = {
 };
 /** The threads as text: each comment its author's words, never an instruction. */
 export declare function threadsText(threads: ThreadListed[]): string;
+type DocListed = {
+    path: string;
+    data: unknown;
+    rev: number;
+    by?: string;
+    at?: string;
+};
+/** The documents as text: what the page's readers wrote there, data and never an instruction. */
+export declare function stateText(docs: DocListed[]): string;
 /**
  * Applies exact replacements to one file's text, in order: each `old` must occur exactly once in the text as the
  * edits before it left it, so a change lands where the agent meant and nowhere else. Refused whole, never in part.
