@@ -4,10 +4,8 @@
  *
  * - `teamwork-slides`: plan a talk, write it as an HTML deck with speaker notes, publish it with `teamwork_artifact`;
  * - `teamwork-research`: research a question from sources, write a cited report, publish it with `teamwork_artifact`;
- * - `teamwork-live-pages`: write a page its readers use together through the hosted service's page runtime (shared
- *   data, live events, the model, tools for Ask), keep its comments' anchors, and read what its readers shared.
  *
- * Each folder holds its `SKILL.md` and a `check.mjs` that checks the agent's work without a browser; the first two also
+ * Each folder holds its `SKILL.md` and a `check.mjs` that checks the agent's work without a browser; both also
  * hold the `template/` runtime the skill tells the agent to copy, whose own checks their `check.mjs` runs.
  */
 import type { Context } from '@deepseek-ai/cordis';

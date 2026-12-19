@@ -21,9 +21,7 @@ describe('bundled skills', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(manifest.files).toContain('skills');
     const found = Object.fromEntries(bundledSkills().map(dir => [parseSkill(readFileSync(dir + 'SKILL.md', 'utf8')).name, dir]));
-    expect(Object.keys(found).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
-    expect(parseSkill(readFileSync(found['teamwork-live-pages'] + 'SKILL.md', 'utf8')).content).toContain('check.mjs');
-    expect(existsSync(found['teamwork-live-pages'] + 'check.mjs')).toBe(true);
+    expect(Object.keys(found).sort()).toEqual(['teamwork-research', 'teamwork-slides']);
     for (const [name, data] of [['teamwork-slides', 'deck.js'], ['teamwork-research', 'report.js']]) {
       const skill = parseSkill(readFileSync(found[name] + 'SKILL.md', 'utf8'));
       expect(skill.description.length).toBeGreaterThan(40);
@@ -41,10 +39,10 @@ describe('bundled skills', () => {
       get: () => ({ register: (s: (typeof registered)[number]) => { registered.push(s); return () => { disposed++; }; } }),
       effect: (f: () => () => void) => { effects.push(f); },
     } as never);
-    expect(registered.map(s => s.name).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
+    expect(registered.map(s => s.name).sort()).toEqual(['teamwork-research', 'teamwork-slides']);
     for (const s of registered) expect(s.resourceBase.path).toBe(SKILLS_DIR + s.name + '/');
     effects.forEach(f => f()());
-    expect(disposed).toBe(3);
+    expect(disposed).toBe(2);
   });
 
   it('registers nothing on a host without a skill registry', () => {
@@ -141,39 +139,5 @@ describe('a SKILL.md front matter written for another harness', () => {
   });
   it('takes a folded description as the skill\'s', () => {
     expect(parseSkill(`---\n${front(' >\n  Write notes.')}\n---\nBody`)).toMatchObject({ name: 'notes', description: 'Write notes.', content: 'Body' });
-  });
-});
-
-describe('teamwork-live-pages', () => {
-  const page = (files: Record<string, string>) => {
-    const dir = mkdtempSync(join(tmpdir(), 'skill-'));
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-    return dir;
-  };
-
-  it('passes a page whose manifest the server reads whole and whose anchors are distinct', () => {
-    const manifest = { runtime: 1, capabilities: {
-      state: { rules: [{ path: 'ballots', read: 'owner' }, { path: 'ballots/*/{self}', read: 'interact', write: 'interact' }] },
-      live: { topics: { slide: 'owner' } }, model: {} } };
-    expect(check('teamwork-live-pages', page({
-      'index.html': '<section data-anchor="intro"><h2 data-anchor="intro-title">Q3</h2></section><script>list.innerHTML = rows.map(r => \'<li data-anchor="row-\' + r.slug + \'">\').join(\'\')</script>',
-      'artifact.json': JSON.stringify(manifest),
-    }))).toEqual({ code: 0, issues: [] });
-    expect(check('teamwork-live-pages', page({ 'index.html': '<p>No manifest is fine</p>' }))).toEqual({ code: 0, issues: [] });
-  });
-
-  // Each of these the server would not refuse: it would quietly drop the capability, or comments would land astray.
-  it('names what the server would ignore and the anchors that would mislead', () => {
-    const { code, issues } = check('teamwork-live-pages', page({
-      'index.html': '<h2 data-anchor="Risks">x</h2><li data-anchor="a"></li><li data-anchor="a"></li>',
-      'artifact.json': JSON.stringify({ runtime: 2, capabilities: {
-        state: { rules: [{ path: 'votes/../x', write: 'interact' }, { path: 'votes', read: 'reader' }, { path: 'poll' }] },
-        live: { topics: { 'a b': 'view' } }, model: true, agent: {} } }),
-    }));
-    expect(code).toBe(1);
-    expect(issues.join('\n')).toMatch(/runtime/);
-    for (const part of ['"votes/../x"', '"reader" is not a level', 'neither read nor write', '"a b"', 'capabilities.model', 'capabilities.agent', '"Risks"', '"a" is used 2 times'])
-      expect(issues.some(i => i.includes(part)), part).toBe(true);
-    expect(check('teamwork-live-pages', page({ 'index.html': '', 'artifact.json': '{' })).issues[0]).toMatch(/not JSON/);
   });
 });

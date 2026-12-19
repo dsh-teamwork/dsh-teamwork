@@ -92,10 +92,6 @@ file; with them the agent never writes HTML or CSS.
   1280x720 canvas, draws them as HTML, prints them to PDF and exports the same elements with
   pptxgenjs (pinned on jsDelivr with its integrity hash), so the page and the PowerPoint file
   match and stay editable.
-- `teamwork-live-pages` has no template: it teaches the hosted service's page runtime (`window.dsh`, the
-  `artifact.json` manifest, `data-anchor`), and its `check.mjs` reads the manifest as the closed server's
-  `parseManifest` does, which drops a capability it cannot read rather than refusing the version, and lists
-  `data-anchor` ids in the folder's HTML that repeat or are not kebab-case.
 - `teamwork-research`: `report.js`. The runtime draws the answer, sections with numbered
   citations, gaps and sources; prints to PDF and saves Markdown with footnotes. Its checks hold the
   citations together: every `[n]` names a source, every source is cited, has a URL, an access date
@@ -153,32 +149,14 @@ own `@deepseek-ai/dsh-scope`, both imported through the plugin's loader entry (`
 plugin for its peer ranges hold another scope symbol and connection cache: through them no team server
 ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
 
-## Artifact comments
+## Artifact publication and reading
 
-On the hosted service a member sends comment threads on an artifact to one of their own sessions
-(the closed edition's live artifacts). `src/artifact-send.ts` is the bridge. Every session on a team preset,
-except a subagent, registers as the member's agent for that preset's team (`POST /api/agents`, upserted by
-a `connectionKey` hashed from the relay's computer id and the session id), as DSH creates or resumes it,
-selects a preset on it, or once the loop finds it after a sign-in; the registrations last the process and are
-dropped when the account changes. One loop per process long-polls `POST /api/agents/claims?wait=25` with all
-of them; the claim is also the heartbeat. A claimed send is refused as `session_archived` when DSH archived the
-session (DSH would accept the message and then drop it), as the phone's readiness code when a live session's
-model or preset cannot run, and otherwise rendered as one message (`renderSend`: each comment its author's
-words, bidi and invisible characters stripped, never a leading slash) and queued through DSH's in-process
-`sessionController.prompt` with `mode: 'queue'` and `requestId: teamwork-send:{sendId}`, so it waits for a
-running turn and a lease that lapses delivers it once. `session/not-found` fails it as `session_not_found`,
-any other refusal as `session_refused`; an acceptance reports `delivered`. DSH without a session controller
-registers nothing, and a server that answers 404 is not asked again until the account changes.
+`teamwork_artifact` publishes and reads versions. `edit` applies exact replacements to one file of
+`baseVersion` and publishes the complete result as a new version. A stale base fails; `read` returns
+bounded, untrusted entry text without opening a working copy. The CLI offers create and update only.
 
-`teamwork_artifact`'s `comments`, `reply` and `resolve` read an artifact's threads and answer them as the
-agent, through `…/artifacts/{id}/threads`; the server lets an agent resolve only a thread of a send its
-member made. Its `edit` (`applyEdits`, `src/artifact-tool.ts`) reads `baseVersion`, applies exact
-`old → new` replacements to one text file (the entry file unless `path` names another), each refused
-unless its `old` occurs exactly once in the text as it stands, and publishes every file as one version on
-`baseVersion`, so a version added meanwhile is `artifact_stale`. It needs no live-artifacts route.
-Its `state` reads a live page's shared data as the agent: `document` through `GET …/state/{path}`, `query`
-through `POST …/state:query`, under the rules the current version's `artifact.json` declares at the member's
-level. It has no write: readers' data is theirs, and an agent acts on it by publishing a version or replying.
+Collaboration is a hosted team assistant feature. This plugin never registers a personal or cloud
+session as a destination, polls for deliveries or exposes page discussions or shared runtime state.
 
 ## Team knowledge
 

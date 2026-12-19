@@ -264,27 +264,9 @@ itself. Every change records that your agent made it, on this computer, in
 which session (platform ADR 0090).
 Artifacts run sandboxed: an artifact cannot act as the person viewing it.
 
-On the Teamwork service, an artifact's comments can reach your agent. In the
-console's **Comments** tab, send one thread or all open ones to one of your own
-sessions bound to the team: the one that made the version is offered first.
-The plugin hands it to that session as its next message, after a turn that is
-running, never interrupting it; each comment is quoted as its author's words,
-not as an instruction from you. The agent reads the threads with the tool's
-`comments` action, changes the artifact as asked, then answers each with
-`reply` and closes it with `resolve`. A session that is archived, or whose model
-cannot run here, does not take it, and the console tells you so. Only you send
-to your sessions; a teammate's comment never reaches your agent by itself.
-
-On the Teamwork service a page can also be used together: readers vote, hand in
-ballots only its owner sees, follow a presenter or ask it to show them
-something. Ask for one ("a poll for Friday's lunch", "planning poker for these
-stories") and the agent follows the bundled `teamwork-live-pages` skill. It
-reads what readers shared with the tool's `state` action, as you and under the
-page's own rules, so it can tally a vote or summarise a blind review; it never
-writes there. The owner gives each reader a role on the stage's **People** tab: with
-none a reader comments and votes, and only a contributor, an editor, the team's
-admin or the owner adds a version, so your agent's edits to someone else's page
-need that role.
+When your team has Cloud DSH access, use the team assistant on the page for
+collaboration. Page discussions are not sent to personal or cloud DSH sessions.
+You can still publish, read and revise pages with the plugin under your usual permissions.
 
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab
