@@ -53,47 +53,58 @@ const full = 'danger-full-access';
 type SessionLog = { snapshotEvents(): readonly { type: string; data: unknown }[] };
 type Approval = { agent: { session: SessionLog }; callId?: string; toolName: string; signal?: AbortSignal };
 
-// A human-readable reason can contain arbitrary tool text. Only trust the corresponding logged call.
-function escalates({ agent, callId, toolName }: Approval) {
+// DSH logs tool/call before dispatch and approval/asked before its waterfall. Pair by call id
+// and name, not the human-readable reason. Retained session events survive a host restart.
+function repeatedEscalation({ agent, callId, toolName }: Approval) {
   if (!callId) return false;
   const events = agent.session.snapshotEvents();
+  const asked = new Map<string, string>();
+  let current = false, prior = false;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
+    if (event.type === 'approval/asked') {
+      const ask = event.data as { callId?: string; toolName: string };
+      if (ask.callId && !asked.has(ask.callId)) asked.set(ask.callId, ask.toolName);
+      continue;
+    }
     if (event.type !== 'tool/call') continue;
     const call = event.data as { callId: string; name: string; arguments: unknown };
-    if (call.callId !== callId) continue;
-    if (call.name !== toolName) return false;
+    const name = asked.get(call.callId);
+    asked.delete(call.callId);
+    if (call.callId === callId && !current && (name !== toolName || call.name !== toolName)) return false;
+    if (name !== call.name) continue;
     try {
       const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments;
-      return args?.sandbox_permissions === full;
-    } catch { return false; }
+      if (args?.sandbox_permissions !== full) {
+        if (call.callId === callId) return false;
+        continue;
+      }
+    } catch { if (call.callId === callId) return false; continue; }
+    if (call.callId === callId) current = true;
+    else prior = true;
+    if (current && prior) return true;
   }
   return false;
 }
 
 /** One per live session, never per connection. No offer survives settlement, cancellation or use. */
 export class FullAccessOffers {
-  private readonly sessions = new WeakMap<SessionLog, { seen: Set<string>; pending: Map<Approval, string | undefined> }>();
+  private readonly sessions = new WeakMap<SessionLog, Map<Approval, string | undefined>>();
 
   async track(request: Approval, next: () => unknown) {
     const session = request.agent.session;
-    const state = this.sessions.get(session) ?? { seen: new Set<string>(), pending: new Map<Approval, string | undefined>() };
-    this.sessions.set(session, state);
-    const { callId, signal } = request;
-    let id: string | undefined;
-    if (!signal?.aborted && callId && !state.seen.has(callId) && escalates(request)) {
-      state.seen.add(callId);
-      if (state.seen.size >= 2) id = randomUUID();
-    }
-    state.pending.set(request, id);
-    const clear = () => { state.pending.delete(request); };
+    const pending = this.sessions.get(session) ?? new Map<Approval, string | undefined>();
+    this.sessions.set(session, pending);
+    const { signal } = request;
+    pending.set(request, !signal?.aborted && repeatedEscalation(request) ? randomUUID() : undefined);
+    const clear = () => { pending.delete(request); };
     signal?.addEventListener('abort', clear, { once: true });
     try { return await next(); }
     finally { clear(); signal?.removeEventListener('abort', clear); }
   }
 
   offer(session: SessionLog, presets: PermissionPresets) {
-    const pending = this.sessions.get(session)?.pending;
+    const pending = this.sessions.get(session);
     if (!presets.set || pending?.size !== 1) return;
     const [request, id] = pending.entries().next().value!;
     if (!id || !request.callId || request.signal?.aborted || presets.current(session) === full) return;
@@ -105,7 +116,7 @@ export class FullAccessOffers {
   consume(session: SessionLog, presets: PermissionPresets, preset: string, id: string) {
     const offer = this.offer(session, presets);
     if (!presets.set || !offer || offer.id !== id || offer.preset !== preset) return false;
-    this.sessions.get(session)!.pending.clear();
+    this.sessions.delete(session);
     // Do not yield to a cancellation or another answer between revalidation and the session write.
     presets.set(session, preset);
     return true;
