@@ -289,7 +289,10 @@ something. Ask for one ("a poll for Friday's lunch", "planning poker for these
 stories") and the agent follows the bundled `teamwork-live-pages` skill. It
 reads what readers shared with the tool's `state` action, as you and under the
 page's own rules, so it can tally a vote or summarise a blind review; it never
-writes there.
+writes there. The owner gives each reader a role on the stage's **People** tab: with
+none a reader comments and votes, and only a contributor, an editor, the team's
+admin or the owner adds a version, so your agent's edits to someone else's page
+need that role.
 
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab

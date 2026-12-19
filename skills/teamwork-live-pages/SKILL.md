@@ -43,13 +43,17 @@ server, a team without live artifacts, the file opened from disk) there is no `w
     "state": { "rules": [
       { "path": "poll", "read": "view", "write": "owner" },
       { "path": "votes/*", "read": "view" },
-      { "path": "votes/{self}", "write": "interact" } ] },
+      { "path": "votes/{self}", "write": "comment" } ] },
     "live": { "topics": { "slide": "owner", "cursor": "view" } },
     "model": {} } }
 ```
 
-- **Levels**, low to high: `view`, `comment`, `interact`, `editor`, `owner`. Today the artifact's owner is `owner`,
-  the team's admin `editor`, and every other reader its sharing admits `interact`.
+- **Levels**, low to high: `view`, `comment`, `interact`, `editor`, `owner`. The artifact's owner is `owner` and the
+  team's admin `editor`; every other reader its sharing admits has the level of the role the owner gave them on the
+  artifact: viewer `view`, commenter `comment`, contributor `interact`, editor `editor`. A reader with no role is a
+  commenter, so write a reader's own answer, vote or draft at `comment`, and keep `interact` for shared data only
+  contributors change. Adding a version, your `edit` and `update` included, needs the member you act for to be a
+  contributor or above.
 - **State rules.** A path is up to eight segments of letters, digits, `_`, `.` and `-`. In a rule, `*` is any one
   segment and `{self}` is the reader's own account id. A rule covers its path and everything under it; the longest
   rule that names the access decides (a name beats a pattern of the same length), and **no rule is no**. A rule may
@@ -66,7 +70,7 @@ server, a team without live artifacts, the file opened from disk) there is no `w
 const dsh = window.dsh;
 const who = dsh && await dsh.use('who');      // always there with the runtime
 const me = who && who.me();                    // { id, name, handle, image } or null
-const level = who && who.role();               // 'owner', 'editor', 'interact', …
+const level = who && who.role();               // 'owner', 'editor', 'interact', 'comment', 'view'
 const people = who ? await who.profiles(ids) : [];   // teammates by account id; never an email
 ```
 
@@ -144,11 +148,11 @@ the ones the member sent you.
 
 ## Patterns
 
-- **Poll or vote**: the question in `poll` (write `owner`), each answer in `votes/{self}` (write `interact`, read
+- **Poll or vote**: the question in `poll` (write `owner`), each answer in `votes/{self}` (write `comment`, read
   `view` for an open vote); the page counts the collection's snapshot.
 - **Blind review, planning poker**: only the owner reads every ballot (`{ "path": "ballots", "read": "owner" }`),
-  and each reader writes and reads back their own (`{ "path": "ballots/{self}", "read": "interact", "write":
-  "interact" }`, the longer rule). At the reveal the owner's page (or the owner's agent, through `state`) writes
+  and each reader writes and reads back their own (`{ "path": "ballots/{self}", "read": "comment", "write":
+  "comment" }`, the longer rule). At the reveal the owner's page (or the owner's agent, through `state`) writes
   the results to `results` (write `owner`, read `view`). For rounds, the round in `round` (write `owner`) and the
   ballots under `ballots/<round>/<id>`, with the rules on `ballots/*/{self}`.
 - **A deck that follows its presenter**: topic `slide` at `owner`; the presenter's tab emits and writes
