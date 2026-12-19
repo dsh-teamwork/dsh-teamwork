@@ -315,7 +315,7 @@ export class Bridge {
           'teamwork/commandCatalog': commandCatalog,
           'teamwork/executeCommand': executeCommand,
           'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
-          'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME) }).strict(),
+          'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME), offerId: z.string().uuid().optional() }).strict(),
           'teamwork/listFiles': z.object({ sessionId, path: z.string().max(4096) }).strict(),
           'teamwork/searchFiles': z.object({ sessionId, query: z.string().min(1).max(200) }).strict(),
           'teamwork/readDocument': z.object({
