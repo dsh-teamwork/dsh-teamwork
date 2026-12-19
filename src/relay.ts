@@ -335,8 +335,7 @@ export class RelayLink {
 }
 
 /**
- * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts and a
- * session's agent for artifact comments keeps its id (src/artifact-send.ts).
+ * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts.
  */
 export async function computerId(path: string) {
   const saved = await readFile(path, 'utf8').then(text => z.object({ clientId: z.string().min(8) }).parse(JSON.parse(text)).clientId, () => undefined);

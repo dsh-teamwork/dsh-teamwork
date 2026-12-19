@@ -150,8 +150,7 @@ export declare class RelayLink {
     private clientId;
 }
 /**
- * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts and a
- * session's agent for artifact comments keeps its id (src/artifact-send.ts).
+ * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts.
  */
 export declare function computerId(path: string): Promise<string>;
 /** Persistent per-computer identity, independent of the current team. */
