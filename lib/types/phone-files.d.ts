@@ -141,7 +141,7 @@ export declare function changeSummary(changes: WorkspaceChanges | undefined, ses
 };
 /**
  * DSH's comparison of one changed file, before and after its turn. Only a file under the session's working directory
- * is compared, as only such a file is read: one elsewhere on the computer is `not_found`. A comparison longer than one
+ * is compared, as only such a file is read: one elsewhere on the computer is `outside_workspace`. A comparison longer than one
  * message carries is cut after a whole line (`truncated`).
  */
 export declare function changeDiff(changes: WorkspaceChanges | undefined, root: string, sessionId: string, seq: number, index: number): Promise<{
