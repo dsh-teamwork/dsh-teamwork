@@ -24,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type { PresetContext } from './preset-context.js';
+import type { McpHost, PresetContext } from './preset-context.js';
 import { PresetStamps, presetStampPath, sameRevision, startingSandbox, modeChosen, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
@@ -32,7 +32,7 @@ import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelMcpTarget, type PanelMcpTemplate, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
+import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
@@ -43,7 +43,8 @@ import { knowledgeGuide } from './preset-context.js';
 import { parseSkill, registerBundledSkills } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
-import { mcpBindingsFile, TeamMcp, type Credentials, type McpManager } from './team-mcp.js';
+import { registerConnectorApproval } from './connector-approval.js';
+import { TeamConnectors, type Credentials, type McpManager } from './team-connectors.js';
 import { teamworkSearch } from './web-search.js';
 import { isTeamProvider, platformAdapter, teamIdOf, teamProvider, teamRoutes } from './platform-models.js';
 import { bridgeRoute } from './bridge.js';
@@ -56,7 +57,8 @@ import { installSkillService } from './skill-service.js';
 import { phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
-import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
+import { computerId, offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
+import { ArtifactSends, type SendHost as ArtifactSendHost } from './artifact-send.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
@@ -92,6 +94,18 @@ function profilePreset(ctx: Context, id: string): NativePresetDefinition | undef
  * planning a host session has; a template's required tools are DSH's own. Empty, with a warning, when the profile
  * declares its default some other way: the team preset then carries its context alone.
  */
+/**
+ * The host's MCP client and scope reader for team preset scopes (src/preset-context.ts, `McpHost`), imported through
+ * this plugin's own entry as the host imports a preset's rows. A host that loads it otherwise gets the plugin's copies.
+ */
+async function hostMcp(ctx: Context): Promise<McpHost> {
+  const tree = (ctx.fiber as unknown as { entry?: { parent?: { tree?: { import(name: string): Promise<unknown> } } } }).entry?.parent?.tree;
+  const [client, scope] = tree
+    ? await Promise.all([tree.import('@deepseek-ai/dsh-mcp-client'), tree.import('@deepseek-ai/dsh-scope')]) as [McpHost['client'], { scopeOf: McpHost['scopeOf'] }]
+    : await Promise.all([import('@deepseek-ai/dsh-mcp-client'), import('@deepseek-ai/dsh-scope')]);
+  return { client, scopeOf: scope.scopeOf as McpHost['scopeOf'] };
+}
+
 function hostComposition(ctx: Context): unknown[] {
   const id = ctx.agentPresets.config.default;
   const preset = id ? profilePreset(ctx, id) : undefined;
@@ -206,8 +220,8 @@ export async function apply(ctx: Context, config: Config) {
   // Team skills installed here (src/team-skills.ts) follow every apply of the configuration, signing out included.
   const teamSkills = new TeamSkills(skillsDirectory(config.cachePath), (teamId, archiveId, sha256) => client.downloadSkill(teamId, archiveId, sha256),
     message => ctx.logger.warn('%s', message));
-  // Team MCP servers installed here (src/team-mcp.ts) follow the same applies.
-  const teamMcp = new TeamMcp(mcpBindingsFile(config.cachePath), message => ctx.logger.warn('%s', message));
+  // Team connectors (src/team-connectors.ts), which the service runs, follow every apply too, signing out included.
+  const connectors = new TeamConnectors(message => ctx.logger.warn('%s', message));
   const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
     id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
     plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
@@ -219,7 +233,8 @@ export async function apply(ctx: Context, config: Config) {
   }), async () => {
     // A refused route set keeps the previous one; the presets still reconcile.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
-    await Promise.all([teamSkills.apply(client.current()), teamMcp.apply(client.current(), client.rawCurrent())]);
+    await Promise.all([teamSkills.apply(client.current()),
+      connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors())]);
   });
   const restartRequired = new Set<string>();
   const mountedPreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
@@ -658,9 +673,14 @@ export async function apply(ctx: Context, config: Config) {
   let keyScope: { revision: number; value: Promise<string> } | undefined;
   const phoneKeys = new PhoneKeys(config.cachePath.replace(/\.json$/, '') + '.phone-keys.json');
   ctx.inject(['skills'], registerBundledSkills);
-  ctx.inject(['mcpManager', 'credentials'], child => {
-    void teamMcp.attach(child.get('mcpManager' as never) as McpManager | undefined, child.get('credentials' as never) as Credentials | undefined);
-    child.effect(() => () => { void teamMcp.attach(undefined, undefined); });
+  ctx.inject(['mcpManager'], child => {
+    connectors.attachManager(child.get('mcpManager' as never) as McpManager | undefined);
+    child.effect(() => () => { connectors.attachManager(undefined); });
+  });
+  ctx.inject(['credentials'], child => {
+    connectors.attach(child.get('credentials' as never) as Credentials | undefined);
+    void connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors());
+    child.effect(() => () => { connectors.attach(undefined); });
   });
   ctx.inject(['web'], child => search.attach(child));
   // The legacy tools must recheck the boundary inside their handlers, even if a policy skips middleware.
@@ -673,6 +693,11 @@ export async function apply(ctx: Context, config: Config) {
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: ordinaryPreset }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: ordinaryPreset }));
+  // What an agent does through a team connector waits for the member unless the server marks it read-only.
+  ctx.inject(['tools'], child => registerConnectorApproval(child, {
+    connectors: agent => { const teamId = activePreset(agent as Agent)?.teamId; return teamId ? connectors.connected(teamId) : []; },
+    token: () => client.authenticated() ? client.platformCredential() : undefined,
+  }));
   /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
   const modelProblem = (selection: { provider: string; model: string }) => {
     const model = isTeamProvider(selection.provider) ? teamModel(client.current(), teamIdOf(selection.provider), selection.model) : undefined;
@@ -817,8 +842,56 @@ export async function apply(ctx: Context, config: Config) {
     list: () => client.current(),
     logout,
     knowledgeGuide: teamKnowledgeGuide,
-    attachMcp: teamMcp.attachPreset.bind(teamMcp),
+    mcpHost: await hostMcp(ctx).catch((error: unknown) => { ctx.logger.warn('Team MCP servers are unavailable: %s', (error as Error).message); return undefined; }),
+    attachMcp: (teamId, register, status) => connectors.attachPreset(teamId, register, status),
     attachSkills: (teamId: string, registry: SkillRegistry) => teamSkills.attachTeam(teamId, registry),
+  });
+  /**
+   * Comments a member sends from an artifact to one of their sessions (src/artifact-send.ts): every session on a team
+   * preset is that member's agent for its team, and one long poll queues what is sent as the session's next message
+   * through DSH's session controller, never steering a running turn. DSH without a controller registers none.
+   */
+  let sessionController: ArtifactSendHost['prompt'];
+  ctx.inject(['sessionController'], child => {
+    child.effect(() => {
+      const controller = (child as unknown as { sessionController: { prompt: NonNullable<ArtifactSendHost['prompt']> } }).sessionController;
+      sessionController = (request, signal) => controller.prompt(request, signal);
+      for (const agent of ctx.agents.list()) registerForComments(agent);
+      return () => { sessionController = undefined; };
+    });
+  });
+  const artifactSends = new ArtifactSends({
+    request: (method, path, query, body, signal) => client.teamApi(method, path, query, body, {}, signal),
+    account: () => client.authenticated() ? client.sessionRevision() : undefined,
+    computerKey: () => computerId(relayClientIdPath(config.cachePath)),
+    archived: sessionId => workspaces?.archivedSessionIds.includes(sessionId) ?? false,
+    async check(sessionId) {
+      const agent = sessionAgent(sessionId);
+      if (!agent) return; // cold: DSH resumes it to take the message
+      await adoptTeamModel(agent);
+      await readiness(agent, true);
+    },
+    get prompt() { return sessionController; },
+    sessions: () => ctx.agents.list().flatMap(agent => commentAgent(agent) ?? []),
+    log: (message, ...args) => ctx.logger.warn(message, ...args),
+  });
+  /** A session on a team preset as an agent for artifact comments; a subagent is none. */
+  function commentAgent(agent: Agent) {
+    const preset = activePreset(agent), header = agent.session.header;
+    if (!preset || header.parentSession) return undefined;
+    const cwd = header.cwd ?? '';
+    return { sessionId: String(agent.id), teamId: preset.teamId, name: `${preset.name}${cwd ? ` · ${basename(cwd)}` : ''}`,
+      workingDirectory: cwd, computer: hostname(), kind: config.tokenFile ? 'cloud' as const : 'dsh' as const };
+  }
+  function registerForComments(agent: Agent) {
+    const session = sessionController && commentAgent(agent);
+    if (!session) return;
+    artifactSends.register(session).catch(error => ctx.logger.warn('Could not register the session for artifact comments: %s', (error as Error).message));
+  }
+  ctx.effect(() => {
+    const stop = new AbortController();
+    void artifactSends.run(stop.signal);
+    return () => stop.abort();
   });
   // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
   ctx.on('agent-preset/selected', (sessionId) => {
@@ -828,10 +901,12 @@ export async function apply(ctx: Context, config: Config) {
     if (active) {
       if (!sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
     } else keep(stamps.clear(String(agent.id)));
+    registerForComments(agent);
   });
   ctx.on('agent/created', ({ agent }) => {
     const preset = activePreset(agent);
     if (preset && !stamps.get(String(agent.id))) stamp(agent,preset);
+    registerForComments(agent);
     adoptTeamModel(agent).catch(error => ctx.logger.warn('Could not choose a team model: %s', (error as Error).message));
     return undefined;
   });
@@ -840,7 +915,7 @@ export async function apply(ctx: Context, config: Config) {
   const useConfig = async (agent: Agent, id: string) => {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
-    if (!item || !team || item.kind === 'plugin' || item.kind === 'skill' || item.kind === 'mcp') throw new Error(say('use.pick'));
+    if (!item || !team || item.kind === 'plugin' || item.kind === 'skill') throw new Error(say('use.pick'));
     const limit = modelLimitProblem(item);
     if (limit) throw new Error(limit);
     if (item.kind === 'preset') {
@@ -940,7 +1015,7 @@ export async function apply(ctx: Context, config: Config) {
       // The version this DSH runs of each item, from its last sync, which the catalogue just read may be ahead of.
       const here = new Map((client.current()?.teams.find(team => team.teamId === teamId)?.configs ?? []).map(c => [c.id, c.version]));
       const items = [...configs, ...catalogue.archived]
-        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && !c.builtin)
+        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill') && !c.builtin)
         .map((c): PanelCatalogItem => {
           const member = c.assetOwnerId ? members.find(m => m.userId === c.assetOwnerId) : undefined;
           const install = catalogue.host ? catalogue.installs.find(i => i.configId === c.id && i.hostId === catalogue.host) : undefined;
@@ -949,7 +1024,7 @@ export async function apply(ctx: Context, config: Config) {
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             version: c.version, updatedAt: c.updatedAt,
             ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
-            ...((c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp') && itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
+            ...((c.kind === 'plugin' || c.kind === 'skill') && itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: catalogue.users[c.id] ?? 0,
@@ -958,9 +1033,8 @@ export async function apply(ctx: Context, config: Config) {
             mine: !!c.assetOwnerId && c.assetOwnerId === profile.id,
             ...(c.kind === 'plugin' ? { package: text(c.data.package), packageVersion: text(c.data.version) } : {}),
             ...(c.kind === 'skill' ? { skillName: text(c.data.name) } : {}),
-            ...(c.kind === 'mcp' ? { serverName: text(c.data.serverName) } : {}),
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
-            // A preset, skill or MCP server installed here whose version this DSH has not synced yet; a plugin waits
+            // A preset or skill installed here whose version this DSH has not synced yet; a plugin waits
             // for its own confirmation instead.
             ...(install && c.kind !== 'plugin' && here.has(c.id) && here.get(c.id) !== (install.mode === 'pinned' && install.version ? install.version : c.version)
               ? { running: here.get(c.id)! } : {}),
@@ -971,14 +1045,8 @@ export async function apply(ctx: Context, config: Config) {
         .sort((a, b) => Number(b.recommended > 0) - Number(a.recommended > 0) || b.users - a.users || a.name.localeCompare(b.name));
       // What is behind here syncs now rather than at the next interval; the panel reads the catalogue again after it.
       if (items.some(item => item.running !== undefined)) configSync.sync().catch(error => ctx.logger.warn('Could not sync the team configuration: %s', (error as Error).message));
-      // A team MCP server installed here says what it needs on this computer; nothing of it reaches the server.
-      return Promise.all(items.map(async item => {
-        const state = item.kind === 'mcp' && item.installed ? await teamMcp.state(teamId, item.id) : undefined;
-        return state ? { ...item, mcp: state } : item;
-      }));
+      return items;
     },
-    setCredential: (teamId, id, ref, value) => teamMcp.setCredential(teamId, id, ref, value),
-    confirmMcp: (teamId, id) => teamMcp.confirm(teamId, id),
     async localPlugins() {
       return (await readLocalPlugins()).map(({ directory: _directory, ...plugin }) => plugin);
     },
@@ -1076,7 +1144,7 @@ export async function apply(ctx: Context, config: Config) {
     },
     discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
     localSkills: readLocalSkills,
-    localMcp: async () => teamMcp.local(),
+    localMcp: async () => connectors.local(),
     async prepareSkillShare(teamId, localId) {
       if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
       const local = (await readLocalSkills()).find(skill => skill.id === localId);
@@ -1122,23 +1190,6 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: false, synced };
     },
     discardSkillShare: async previewId => { panelSkillPreviews.delete(previewId); },
-    async mcpTargets(teamId) {
-      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === teamId)) throw new Error(say('summary.team'));
-      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
-      return catalog.configs
-        .filter(item => item.kind === 'mcp' && item.assetOwnerId === profile.id && !item.assetArchived)
-        .map(item => ({ id: item.id, name: item.name, version: item.version, description: typeof item.data.description === 'string' ? item.data.description : '', data: item.data as unknown as PanelMcpTemplate }) satisfies PanelMcpTarget);
-    },
-    async shareMcp(input) {
-      if (!client.authenticated() || !client.current()?.teams.some(item => item.teamId === input.teamId)) throw new Error(say('summary.team'));
-      const config = { kind: 'mcp', name: input.name, memberAsset: true, data: input.data };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
-      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
-      let synced = true;
-      try { await configSync.sync(); } catch { synced = false; }
-      return { configId: published.id, configVersion: published.version, selected: false, synced };
-    },
     async here(teamId, id, keep) {
       await client.setHere(teamId, id, keep);
       await configSync.sync();
@@ -1346,7 +1397,7 @@ export async function apply(ctx: Context, config: Config) {
     },
     async withdraw(teamId, id) {
       const [{ configs }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
-      const item = configs.find(c => c.id === id && (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill' || c.kind === 'mcp'));
+      const item = configs.find(c => c.id === id && (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill'));
       // The route also deletes for an admin; the panel only ever withdraws what the member shared.
       if (!item || !item.assetOwnerId || item.assetOwnerId !== profile.id) throw new Error(say('withdraw.notMine'));
       await client.withdraw(teamId, id);

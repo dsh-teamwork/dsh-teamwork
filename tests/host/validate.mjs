@@ -19,7 +19,8 @@ export function apply(ctx) {
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await syncTeams(ctx, [snapshot]);
    const teamDir = ctx.workspaceRegistry.list().find(w => w.title === snapshot.teamName);
-   assert.ok(teamDir?.path.endsWith(`${snapshot.teamName} - ${snapshot.teamId.slice(0,8)}`));
+   // A new team folder is named by the team alone; only a collision adds a suffix (0.33.0).
+   assert.ok(teamDir?.path.endsWith(`/${snapshot.teamName}`), `team folder ${teamDir?.path}`);
    await syncTeams(ctx,[{...snapshot,teamName:'Renamed team'}]);
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'Renamed team');
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.path,teamDir.path);

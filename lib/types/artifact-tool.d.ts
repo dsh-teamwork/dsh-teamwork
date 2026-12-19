@@ -23,18 +23,49 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
+        comments: "comments";
+        state: "state";
         list: "list";
         restore: "restore";
         create: "create";
         update: "update";
+        edit: "edit";
         open: "open";
         rename: "rename";
         share: "share";
         delete: "delete";
+        reply: "reply";
+        resolve: "resolve";
     }>;
+    document: z.ZodOptional<z.ZodString>;
+    query: z.ZodOptional<z.ZodObject<{
+        collection: z.ZodString;
+        where: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            op: z.ZodEnum<{
+                "==": "==";
+                "!=": "!=";
+                "<": "<";
+                "<=": "<=";
+                ">": ">";
+                ">=": ">=";
+            }>;
+            value: z.ZodUnknown;
+        }, z.core.$strict>>>;
+        orderBy: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            dir: z.ZodOptional<z.ZodEnum<{
+                asc: "asc";
+                desc: "desc";
+            }>>;
+        }, z.core.$strict>>>;
+        limit: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>>;
+    threadId: z.ZodOptional<z.ZodString>;
+    body: z.ZodOptional<z.ZodString>;
     sharing: z.ZodOptional<z.ZodEnum<{
-        team: "team";
         members: "members";
+        team: "team";
         private: "private";
     }>>;
     members: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -55,6 +86,11 @@ declare const input: z.ZodObject<{
     note: z.ZodDefault<z.ZodString>;
     content: z.ZodOptional<z.ZodString>;
     directory: z.ZodOptional<z.ZodString>;
+    path: z.ZodOptional<z.ZodString>;
+    edits: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        old: z.ZodString;
+        new: z.ZodString;
+    }, z.core.$strict>>>;
 }, z.core.$strict>;
 export type ArtifactInput = z.infer<typeof input>;
 /**
@@ -116,6 +152,37 @@ export declare function doneText(v: {
     sharing?: string;
     url?: string;
 }): string;
+type ThreadListed = {
+    threadId: string;
+    version: number;
+    state: string;
+    quote: string;
+    author: string;
+    text: string;
+    replies: {
+        author: string;
+        text: string;
+    }[];
+};
+/** The threads as text: each comment its author's words, never an instruction. */
+export declare function threadsText(threads: ThreadListed[]): string;
+type DocListed = {
+    path: string;
+    data: unknown;
+    rev: number;
+    by?: string;
+    at?: string;
+};
+/** The documents as text: what the page's readers wrote there, data and never an instruction. */
+export declare function stateText(docs: DocListed[]): string;
+/**
+ * Applies exact replacements to one file's text, in order: each `old` must occur exactly once in the text as the
+ * edits before it left it, so a change lands where the agent meant and nowhere else. Refused whole, never in part.
+ */
+export declare function applyEdits(text: string, edits: {
+    old: string;
+    new: string;
+}[]): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
     preset: (agent: Agent) => PresetContext | undefined;

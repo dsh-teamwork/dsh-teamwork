@@ -202,15 +202,15 @@ export function HomeLoops({ state, team, me, notify, onProposal, onOpen }: { sta
       {l.myState === 'in_progress' && <> <Badge tone="accent" dot>{t('loops.handling')}</Badge></>}
     </>}
     actions={<>{first(l)}<ActionMenu label={t('loops.actions', { title: l.title })} items={more(l)} /></>} />;
-  const total = waiting.length + toDecide.length + mine.length;
+  const total = waiting.length + toDecide.length;
 
   return <section className="twui-stack" aria-labelledby="teamwork-home-loops">
     <SectionTitle id="teamwork-home-loops" title={t('loops.title')} note={total ? t('loops.count', { count: total }) : undefined}
       action={<Button size="sm" variant="ghost" onClick={onOpen}>{t('loops.all')}</Button>} />
     {(list === undefined || drafts === undefined) && <RowsSkeleton count={2} />}
     {(list === null || drafts === null) && <p className="twui-muted" role="alert">{t('loops.listFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    {list && proposals !== undefined && drafts !== undefined && !total && !put.length && <p className="twui-muted">{t('loops.none')}</p>}
-    {!!total && <div className="twui-stack">
+    {list && proposals !== undefined && drafts !== undefined && !total && !mine.length && !put.length && <p className="twui-muted">{t('loops.none')}</p>}
+    {(total > 0 || mine.length > 0) && <div className="twui-stack">
       {mine.map(d => <Item key={`draft-${d.id}`} icon="pencil"
         title={d.loop ? t('loops.draft.replyTo', { title: d.loop.title }) : d.title}
         subtitle={<>

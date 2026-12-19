@@ -26,7 +26,8 @@ import { accountImage } from '../team-icon.js';
 import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
-import { documentDots, refreshAttention, useAttention } from './attention.js';
+import { documentDots, refreshAttention, useAttention, useSeenMention, useSeenSummary } from './attention.js';
+import { isNew } from './attention-rules.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
@@ -46,6 +47,7 @@ type Doc = KnowledgeDocumentSummary & {
 };
 type Change = Origin & { documentId: string; title: string; spaceId: string; number: number; author: Person; note: string; createdAt: string };
 type Found = { id: string; title: string; spaceId: string; version: number; titleMatch: boolean; heading: string; snippet: string; updatedAt: string };
+type Mention = Found & { mentionedAt?: string; mentionSeen?: boolean };
 type ProposalState = 'pending' | 'accepted' | 'declined' | 'withdrawn';
 type Proposal = Origin & {
   id: string; documentId: string; documentTitle: string; spaceId: string; baseVersion: number; author: Person; note: string;
@@ -123,18 +125,14 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base, revision]);
   useResourceRefresh(reloadTree);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ proposals: Proposal[] }>('GET', `${base}/proposals`, { query: { state: 'pending' } }), [base]);
-  const [mentions, reloadMentions] = useRead(() => api.team<{ documents: Found[] }>('GET', `${base}/mentions`), [base]);
+  const [mentions, reloadMentions] = useRead(() => api.team<{ documents: Mention[] }>('GET', `${base}/mentions`), [base]);
   const [members] = useRead(() => api.team<{ members: Member[] }>('GET', `teams/${encodeURIComponent(team)}`).then(x => x.members), [team]);
   const [profile] = useRead(() => api.profile(), []);
   const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   const first = view.kind === 'home' && tree ? tree.spaces[0] : undefined;
   const currentView: View = first ? { kind: 'space', id: first.id } : view;
-  // The mentions new since the mark this page opened with keep their dot while it is open, each until it is opened.
-  const fresh = useAttention().get(team)?.knowledge;
-  const [mark, setMark] = useState<{ team: string; seen: string | null; opened: ReadonlySet<string> } | null>(null);
-  if (fresh && mark?.team !== team) setMark({ team, seen: fresh.seen, opened: new Set() });
-  else if (mark && currentView.kind === 'document' && !mark.opened.has(currentView.id)) setMark({ ...mark, opened: new Set([...mark.opened, currentView.id]) });
+  const fresh = useAttention().get(team)?.fresh;
 
   const openDocument = currentView.kind === 'document' && tree ? findDocument(tree, currentView.id) : null;
   const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
@@ -159,7 +157,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
   }
 
   const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
-    dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], mentions?.documents ?? [], mark?.team === team ? mark.seen : undefined, mark?.opened ?? new Set()) };
+    mentionsReady: !!mentions, dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], fresh) };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
     : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} headerActionsTarget={headerActionsTarget} />
@@ -194,13 +192,18 @@ interface Ctx {
   pending: Proposal[];
   reloadPending(): void;
   sync(): Promise<unknown>;
-  mentions: Found[];
+  mentions: Mention[];
+  mentionsReady: boolean;
   reloadMentions(): void;
-  /** The documents that carry the amber dot (`documentDots`). */
-  dots: ReadonlySet<string>;
+  dots: ReturnType<typeof documentDots>;
 }
 
-const hasAttention = (ctx: Ctx, id: string) => ctx.dots.has(id);
+function DocumentDot({ level }: { level?: 'action' | 'info' }) {
+  const t = useT();
+  if (!level) return null;
+  const label = t(level === 'action' ? 'kb.attention' : 'kb.newUpdate');
+  return <span className={`twui-kb-attention ${level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'}`} title={label} role="img" aria-label={label} />;
+}
 
 /** A document's own icon everywhere a document is listed, with the same neutral fallback. */
 export function KnowledgeGlyph({ icon }: { icon: string }) {
@@ -260,7 +263,7 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
       <span className="twui-kb-glyph" aria-hidden="true"><KnowledgeGlyph icon={d.icon} /></span>
       <span className="twui-kb-document-copy">
         <span className="twui-kb-document-title"><span className="twui-kb-label">{d.title}</span>
-          {hasAttention(ctx, d.id) && <span className="twui-kb-attention" title={t('kb.attention')} aria-hidden="true" />}</span>
+          <DocumentDot level={ctx.dots.get(d.id)} /></span>
         <span className="twui-kb-document-meta">
           <span className="twui-kb-document-author"><PersonAvatar id={d.updatedBy.id} name={d.updatedBy.name} image={ctx.person(d.updatedBy).image} size={16} />
             <span>{personName(ctx.person(d.updatedBy)) ?? t('inbox.someone')}</span></span>
@@ -398,7 +401,6 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
   ctx: Ctx; pending: Proposal[]; changes: Change[]; activity: Activity[]; deleted: Deleted[]; onChanged(): void; spaceId?: string;
 }) {
   const t = useT();
-  const [mentions] = useRead(() => api.team<{ documents: Found[] }>('GET', `${ctx.base}/mentions`), [ctx.base]);
   const { busy, act } = useAct(ctx.notify);
   const [undoing, setUndoing] = useState<Change | null>(null);
   const me = ctx.me;
@@ -411,8 +413,7 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
   const restorable = new Set(deleted.map(d => d.id));
   const live = new Set(ctx.tree.spaces.flatMap(s => s.documents.map(d => d.id)));
   const toDecide = pending.filter(p => p.canDecide && p.author.id !== me);
-  const scopedMentions = mentions?.documents.filter(d => !spaceId || d.spaceId === spaceId);
-  const named = scopedMentions?.slice(0, 3) ?? [];
+  const named = ctx.mentions.filter(d => !spaceId || d.spaceId === spaceId).slice(0, 3);
   const name = (p: Person) => personName(ctx.person(p)) ?? t('inbox.someone');
   const nothing = !toDecide.length && !told.length && !acted.length && !named.length;
   const icon = (icon: IconName, label: string, to: View) =>
@@ -426,7 +427,7 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
         {ctx.tree.spaces.some(s => s.canEdit) && icon('trash', t('kb.deleted'), { kind: 'deleted' })}
       </>}
     </div>
-    {nothing && mentions !== undefined && <p className="twui-muted twui-kb-card-note">{t('kb.nothingWaiting')}</p>}
+    {nothing && ctx.mentionsReady && <p className="twui-muted twui-kb-card-note">{t('kb.nothingWaiting')}</p>}
     <ul className="twui-kb-card-list">
       {toDecide.slice(0, 5).map(p => <li key={p.id}><button type="button" onClick={() => ctx.go({ kind: 'proposals', id: p.id })}>
         <Icon name="pullRequest" size={14} />
@@ -459,9 +460,9 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
           {d.snippet && !/^owner\s*:/.test(d.snippet) && <span className="twui-subtle twui-kb-clamp">{mentionLine(t, ctx, d.snippet)}</span>}</span>
       </button></li>)}
     </ul>
-    {!spaceId && (toDecide.length > 5 || (mentions?.documents.length ?? 0) > 3) && <div className="twui-kb-card-foot">
+    {!spaceId && (toDecide.length > 5 || ctx.mentions.length > 3) && <div className="twui-kb-card-foot">
       {toDecide.length > 5 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'proposals' })}>{t('kb.allSuggested')}</button>}
-      {(mentions?.documents.length ?? 0) > 3 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.allMentions')}</button>}
+      {ctx.mentions.length > 3 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.allMentions')}</button>}
     </div>}
     {undoing && <Confirm title={t('kb.undoTitle', { title: undoing.title })} description={t('kb.undoNote', { n: undoing.number - 1 })}
       confirmLabel={t('kb.undo')} cancelLabel={t('common.cancel')} busy={!!busy} onCancel={() => setUndoing(null)}
@@ -534,6 +535,12 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
   const [deleted, reloadDeleted] = useRead(() => editable ? api.team<{ documents: Deleted[] }>('GET', `${ctx.base}/deleted`).then(x => x.documents) : Promise.resolve([]), [ctx.base, editable]);
   const changed = () => { reloadChanges(); reloadActivity(); reloadDeleted(); ctx.reloadTree(); ctx.reloadPending(); };
   const { busy, act } = useAct(ctx.notify);
+  const overview = !!space && !query.trim();
+  const attention = useAttention().get(ctx.team);
+  const mentions = attention?.fresh.knowledgeMentions.count ?? 0;
+  const edits = useSeenSummary(ctx.team, 'knowledgeEdits', overview && !!changes && space.ownerId === ctx.me && space.edits === 'direct');
+  // A proposal to create a document has no row to mark, especially in an empty first space.
+  const reviews = attention?.actions.proposals ?? 0;
   if (!space) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
   const recent = [...space.documents].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 12);
   // The guide first, then the first document, which opens ready to write in.
@@ -546,6 +553,11 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
     ctx.go({ kind: 'document', id: first });
   });
   return <section className="twui-stack" aria-label={space.name}>
+    {(reviews > 0 || mentions > 0 || edits.count > 0) && <div className="twui-row twui-subtle">
+      {reviews > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'proposals' })}>{t('nav.review', { count: reviews })}</button>}
+      {mentions > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.newMentions', { count: mentions })}</button>}
+      {!!edits.count && <span ref={edits.ref}>{t('kb.newEdits', { count: edits.count })}</span>}
+    </div>}
     {space.canEdit && <Portal into={headerActionsTarget}>
       <Button size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
       <Button size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
@@ -662,6 +674,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const title = doc?.title ?? summary?.document.title ?? '';
   const text = fromCopy ? fromCopy.text : doc?.text;
   const shownVersion = fromCopy ? fromCopy.version : doc?.version;
+  const current = doc?.versions.find(v => v.number === shownVersion);
+  const readRef = useSeenMention(ctx.team, view.id, latestShown && !fromCopy && !doc.archived && tab === 'read' && kui !== undefined ? current?.createdAt : undefined);
   const spaceId = doc?.spaceId ?? summary?.space.id ?? '';
   const space = ctx.tree.spaces.find(s => s.id === spaceId);
   const set = (next: Partial<Extract<View, { kind: 'document' }>>) => ctx.go({ ...view, ...next });
@@ -705,7 +719,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   };
   if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
   if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <DocumentSkeleton />;
-  const current = doc?.versions.find(v => v.number === shownVersion);
   const canChange = !!doc && doc.canEdit;
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
   const body = readableBody(text, title);
@@ -797,7 +810,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
     </div>
     <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
-      <div className="twui-kb-main">
+      <div className="twui-kb-main" ref={readRef}>
         {kui === undefined && <DocumentSkeleton />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
@@ -1008,17 +1021,21 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
 /** The documents the member reads whose text mentions them, the newest change first. */
 function Mentions({ ctx }: { ctx: Ctx }) {
   const t = useT();
-  const [data, reload] = useRead(() => api.team<{ documents: Found[] }>('GET', `${ctx.base}/mentions`), [ctx.base]);
+  const [data, reload] = useRead(() => api.team<{ documents: Mention[] }>('GET', `${ctx.base}/mentions`), [ctx.base]);
+  const mentions = useSeenSummary(ctx.team, 'knowledgeMentions', !!data);
+  const unread = mentions.documents && new Map(mentions.documents.map(d => [d.documentId, d.through]));
+  const isUnread = (d: Mention) => !d.mentionSeen && (unread ? !!d.mentionedAt && unread.get(d.id) === d.mentionedAt : isNew(d.mentionedAt, mentions.seen));
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
   return <section className="twui-stack" aria-label={t('kb.mentions')}>
     <Head title={t('kb.mentions')} note={t('kb.mentionsNote')} link={ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/mentions`} />
+    {!!mentions.count && <span className="twui-subtle" ref={mentions.ref}>{t('kb.newMentions', { count: mentions.count })}</span>}
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {data && !data.documents.length && <p className="twui-muted">{t('kb.noMentions')}</p>}
     {data && !!data.documents.length && <div className="twui-resource-list">
-      {data.documents.map(d => <Item key={d.id} icon="atSign" title={d.title}
+      {data.documents.map(d => <Item key={d.id} icon="atSign" title={isUnread(d) ? <><strong>{d.title}</strong><DocumentDot level="info" /></> : d.title}
         onActivate={() => ctx.go({ kind: 'document', id: d.id, anchor: d.heading ? headingSlug(d.heading) : undefined })}
-        subtitle={<span className="twui-subtle">{[spaceName.get(d.spaceId), ago(t, d.updatedAt)].filter(Boolean).join(' · ')}</span>}
+        subtitle={<span className="twui-subtle">{[spaceName.get(d.spaceId), d.mentionedAt && ago(t, d.mentionedAt)].filter(Boolean).join(' · ')}</span>}
         description={mentionLine(t, ctx, d.snippet)} />)}
     </div>}
   </section>;

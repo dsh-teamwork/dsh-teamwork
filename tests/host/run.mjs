@@ -112,6 +112,25 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
       betaCalls++;res.writeHead(200,{'content-type':'text/event-stream'});
       res.end('data: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{role:'assistant',content:'OK'},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({id:'fixture',model:'beta-model',object:'chat.completion.chunk',choices:[{index:0,delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n');return;
     }
+    // Team connectors (premium docs/tech/connectors.md): one connected in host-smoke, served by this fixture as a
+    // minimal MCP server that answers only the plugin's own token.
+    if (req.method === 'POST' && req.url === '/__test/connectors') { let raw=''; for await (const chunk of req) raw+=chunk; teamServer.connectedAt=JSON.parse(raw).connectedAt; json(200,{}); return; }
+    if (req.method === 'GET' && req.url === '/__test/connector-sessions') { json(200,{sessions:teamServer.connectorSessions??0}); return; }
+    if (req.method === 'GET' && req.url?.startsWith('/api/connectors?')) {
+      const connected = teamServer.connectedAt ? { state: 'connected', connectedAt: teamServer.connectedAt } : { state: 'connect' };
+      json(200, { teams: new URL(req.url, teamEndpoint).searchParams.getAll('team').includes('host-smoke') ? { 'host-smoke': [{ id: 'c1', name: 'stub', title: 'Stub', owner: 'team', url: `${teamEndpoint}/api/mcp/teams/host-smoke/connectors/c1`, ...connected }] } : {} }); return;
+    }
+    if (req.url === '/api/mcp/teams/host-smoke/connectors/c1') {
+      if (req.method !== 'POST') { res.writeHead(405); res.end(); return; }
+      let raw=''; for await (const chunk of req) raw+=chunk;
+      const message=JSON.parse(raw);
+      if (message.id === undefined) { res.writeHead(202); res.end(); return; }
+      const reply = result => json(200, { jsonrpc: '2.0', id: message.id, result });
+      if (message.method === 'initialize') { teamServer.connectorSessions=(teamServer.connectorSessions??0)+1; reply({ protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'stub', version: '1.0.0' } }); return; }
+      if (message.method === 'tools/list') { reply({ tools: [{ name: 'echo', description: 'Echoes its text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }, { name: 'peek', description: 'Reads its text', inputSchema: { type: 'object', properties: { text: { type: 'string' } } }, annotations: { readOnlyHint: true } }] }); return; }
+      if (message.method === 'tools/call') { reply({ content: [{ type: 'text', text: `${message.params.name}: ${message.params.arguments?.text ?? ''}` }] }); return; }
+      json(200, { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: 'Method not found' } }); return;
+    }
     if (req.method === 'GET' && req.url === '/api/profile') { json(200, {id:'fixture-member',handle:'fixture',name:'Fixture',image:null,locale:'en'}); return; }
     if (req.method === 'GET' && req.url === '/api/configs') {
       if(rotation?.failOnce&&!rotation.failed){rotation.failed=true;json(503,{error:'temporarily_unavailable'});return;}

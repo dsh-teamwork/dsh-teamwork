@@ -83,15 +83,20 @@ can contain a local browser token. Do not publish raw host logs.
 Each folder under `skills/` with a `SKILL.md` ships in the package, and `src/bundled-skills.ts`
 registers every one with DSH's skill registry (`ctx.skills.register`, resource base the skill's
 folder) wherever the host has one, so the console's templates and any session find them without
-an install. A skill is its `SKILL.md` (the model's instructions), a `template/` runtime the agent
-copies beside the data file it writes, and a `check.mjs` that runs the runtime's own
-`checks:start`…`checks:end` block on that file without a browser (a headless browser in the
-agent's shell proved too unreliable to rely on). The agent never writes HTML or CSS.
+an install. A skill is its `SKILL.md` (the model's instructions) and a `check.mjs` that checks the
+agent's work without a browser (a headless browser in the agent's shell proved too unreliable to rely
+on). The slides and research skills also hold a `template/` runtime the agent copies beside the data
+file it writes, and their `check.mjs` runs the runtime's own `checks:start`…`checks:end` block on that
+file; with them the agent never writes HTML or CSS.
 
 - `teamwork-slides`: `deck.js`. The runtime computes each layout once as positioned elements on a
   1280x720 canvas, draws them as HTML, prints them to PDF and exports the same elements with
   pptxgenjs (pinned on jsDelivr with its integrity hash), so the page and the PowerPoint file
   match and stay editable.
+- `teamwork-live-pages` has no template: it teaches the hosted service's page runtime (`window.dsh`, the
+  `artifact.json` manifest, `data-anchor`), and its `check.mjs` reads the manifest as the closed server's
+  `parseManifest` does, which drops a capability it cannot read rather than refusing the version, and lists
+  `data-anchor` ids in the folder's HTML that repeat or are not kebab-case.
 - `teamwork-research`: `report.js`. The runtime draws the answer, sections with numbered
   citations, gaps and sources; prints to PDF and saves Markdown with footnotes. Its checks hold the
   citations together: every `[n]` names a source, every source is cited, has a URL, an access date
@@ -111,6 +116,70 @@ hosted service offers it on its own DeepSeek key; a self-hosted server has no su
 is registered there. DSH's default provider is unchanged: a member picks Teamwork under **Web search
 and fetch** in DSH's settings. A refusal is worded for the model: a spent daily allowance (429), a
 lapsed sign-in (401), any other failure with its status.
+
+## Team connectors
+
+`src/team-connectors.ts` attaches the remote MCP servers a member connected on the Teamwork service (the
+closed edition's connectors, which the service runs and proxies); it is the only way a team's MCP server
+reaches DSH, since the team MCP templates are gone. After each sync, signing out included, the plugin writes
+its own token to DSH's credential store as `TEAMWORK_TOKEN` (only when it changed, and deletes it on
+sign-out), then reads `GET /api/connectors?team=…`, naming every team of the last sync: for each, every connector the
+member sees there with its id, name, title, owner, proxy address and the member's `state` (`connected` with its
+`connectedAt`, `connect`, `reconnect` or `held_out`) and its `icon`, an image data URL or none, never a
+credential. Only a `connected` one is attached; the panel's Connectors page lists them all, each with its icon
+on the light plate provider marks use. A 404 means the server runs no connectors (a self-hosted
+one); a 401 or 403 means none; a server that could not be asked keeps what was attached. Each connector is
+mounted in that team's preset scope only, through `attachMcp`, as a streamable-http server whose header is
+`Authorization: Bearer ${credential:TEAMWORK_TOKEN}`, expanded by DSH; an address on another origin than
+the signed-in server is ignored. A connector whose `connectedAt` moves is attached anew, because DSH gives
+up on a server refused from its first request.
+
+DSH runs every MCP tool without asking: it drops a tool's annotations, so a server's `readOnlyHint` never
+reaches its approval. `src/connector-approval.ts` asks instead: its `tools/pre-execute` hook matches a call's
+`mcp__{name}__{tool}` against the connected connectors of the agent's team preset and, after the rest of the
+policy allows it, asks the member before any tool the server does not mark `readOnlyHint: true`. It learns that
+with an MCP handshake of its own through the proxy (initialize, `tools/list` up to ten pages, the session
+ended), read once a connector and connection; a server it cannot read is asked about, and read again next
+time. A session whose approval policy is `never` (full access, Auto, whose reviewer already reviews every
+call) keeps its policy, since an ask there would only refuse the call.
+
+The panel's Connectors page lists the team's connectors, attached or not, each with whose it is and its state, and
+links to the service's Connectors page (`/teams/{teamId}/connectors`) where the server answered the list;
+then the servers in DSH's own MCP settings, read from its MCP manager without their headers. Nothing there
+shares a server or takes a credential: connecting is the service's page.
+
+Team preset scopes mount the host's own `@deepseek-ai/dsh-mcp-client`, and read the scope with the host's
+own `@deepseek-ai/dsh-scope`, both imported through the plugin's loader entry (`hostMcp` in
+`src/index.ts`) as the host imports a preset's rows. The copies the package manager installs beside the
+plugin for its peer ranges hold another scope symbol and connection cache: through them no team server
+ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
+
+## Artifact comments
+
+On the hosted service a member sends comment threads on an artifact to one of their own sessions
+(the closed edition's live artifacts). `src/artifact-send.ts` is the bridge. Every session on a team preset,
+except a subagent, registers as the member's agent for that preset's team (`POST /api/agents`, upserted by
+a `connectionKey` hashed from the relay's computer id and the session id), as DSH creates or resumes it,
+selects a preset on it, or once the loop finds it after a sign-in; the registrations last the process and are
+dropped when the account changes. One loop per process long-polls `POST /api/agents/claims?wait=25` with all
+of them; the claim is also the heartbeat. A claimed send is refused as `session_archived` when DSH archived the
+session (DSH would accept the message and then drop it), as the phone's readiness code when a live session's
+model or preset cannot run, and otherwise rendered as one message (`renderSend`: each comment its author's
+words, bidi and invisible characters stripped, never a leading slash) and queued through DSH's in-process
+`sessionController.prompt` with `mode: 'queue'` and `requestId: teamwork-send:{sendId}`, so it waits for a
+running turn and a lease that lapses delivers it once. `session/not-found` fails it as `session_not_found`,
+any other refusal as `session_refused`; an acceptance reports `delivered`. DSH without a session controller
+registers nothing, and a server that answers 404 is not asked again until the account changes.
+
+`teamwork_artifact`'s `comments`, `reply` and `resolve` read an artifact's threads and answer them as the
+agent, through `…/artifacts/{id}/threads`; the server lets an agent resolve only a thread of a send its
+member made. Its `edit` (`applyEdits`, `src/artifact-tool.ts`) reads `baseVersion`, applies exact
+`old → new` replacements to one text file (the entry file unless `path` names another), each refused
+unless its `old` occurs exactly once in the text as it stands, and publishes every file as one version on
+`baseVersion`, so a version added meanwhile is `artifact_stale`. It needs no live-artifacts route.
+Its `state` reads a live page's shared data as the agent: `document` through `GET …/state/{path}`, `query`
+through `POST …/state:query`, under the rules the current version's `artifact.json` declares at the member's
+level. It has no write: readers' data is theirs, and an agent acts on it by publishing a version or replying.
 
 ## Team knowledge
 
