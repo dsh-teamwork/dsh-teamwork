@@ -2,8 +2,10 @@
  * `teamwork`, the Teamwork CLI: how a coding agent other than DSH reaches its team (platform
  * docs/tech/harness-access.md, "The CLI and its skill"). Every command takes `--json`.
  *
- *   teamwork login [--server <url>] [--paste]  sign in through the browser; the code comes back on loopback,
- *                                            or, with --paste (a browser on another machine), is pasted here
+ *   teamwork login [--server <url>] [--paste] [--read-only] [--team <id>[,<id>…]]
+ *                                            sign in through the browser; the code comes back on loopback,
+ *                                            or, with --paste (a browser on another machine), is pasted here;
+ *                                            --read-only and --team preselect what the sign-in reaches
  *   teamwork logout                          sign out, and revoke the sign-in
  *   teamwork status                          the server, the teams and their models, what is connected
  *   teamwork members | knowledge | artifact | loop …  the team's content, as src/team-commands.ts runs it for this CLI
@@ -47,7 +49,9 @@ const VERSION = typeof CLI_VERSION === 'string' ? CLI_VERSION : 'dev';
 
 const USAGE = `Usage: teamwork <command> [options]
 
-  login [--server <url>] [--paste]  Sign in through the browser; --paste when it runs on another machine
+  login [--server <url>] [--paste] [--read-only] [--team <id>[,<id>…]]
+                                  Sign in through the browser; --paste when it runs on another machine;
+                                  --read-only and --team preselect what the sign-in may reach
   logout                          Sign out and revoke this sign-in
   status                          The server, your teams and their models, what is connected
   skill list [--team <id>]        A team's skills, or with no team those installed into OpenCode
@@ -106,7 +110,8 @@ async function login(home: string, flags: Record<string, string>, notice: (line:
   const done = new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; });
   const paste = flags.paste === 'true';
   const listener = paste ? undefined : await listenForCode(async (code) => finish(await redeem(server, code, verifier)), undefined, 'the terminal');
-  notice(`Open this link to sign in to ${server}:\n\n  ${signInLink(server, challenge, listener?.uri)}\n`);
+  const teams = flags.team?.split(',').map((t) => t.trim()).filter(Boolean);
+  notice(`Open this link to sign in to ${server}:\n\n  ${signInLink(server, challenge, listener?.uri, { readOnly: flags['read-only'] === 'true', teams })}\n`);
   // A page that returns the code to the listener shows none, so there is nothing to paste: a browser on another
   // machine, which cannot reach this one's loopback, needs --paste from the start.
   if (!paste) notice('The page hands the code back here. If your browser is on another machine, run teamwork login --paste instead.\n');
