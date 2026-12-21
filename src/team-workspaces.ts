@@ -3,9 +3,19 @@
  * Legacy *.workspaces.seen.json discovery markers are not read, migrated, or used to grant access. */
 import { randomBytes } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve, relative } from 'node:path';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, resolve, relative, sep } from 'node:path';
 import { z } from 'zod';
+
+/** Check before the scheduler wakes an outstanding message or enqueues a new one. */
+export async function checkScheduledWorkspace(cache: string, cwd?: string) {
+  if (!cwd) return;
+  const child = relative(resolve(dirname(cache), 'workspaces'), cwd);
+  if (isAbsolute(child) || child === '..' || child.startsWith('..' + sep)) return;
+  if (!await stat(cwd).then(s => s.isDirectory(), () => false)) {
+    throw new Error('The scheduled session’s workspace is unavailable. Restore the folder before running the task.');
+  }
+}
 
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
 export function workspaceLocation(path: string): string {
