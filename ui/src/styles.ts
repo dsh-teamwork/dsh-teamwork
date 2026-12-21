@@ -12,7 +12,7 @@
  * The fallbacks are DSH Teamwork's own neutral black and white (platform
  * docs/design.md, "Colour"). Two colours are the team edition's and never come
  * from the host: `--twui-brand` (navy) marks what belongs to the team, and
- * `--twui-signal` (amber) marks what needs attention, as a dot only.
+ * `--twui-signal` (amber) marks pending actions only; local updates use muted ink.
  *
  * Spacing is a 4 px unit. Class names carry the `twui-` prefix so they never
  * meet a host's own.
@@ -224,6 +224,9 @@ export const css = String.raw`
 .twui-badge:is([data-tone="accent"], [data-tone="brand"]) { color: var(--twui-accent); background: color-mix(in srgb, var(--twui-accent) 10%, transparent); }
 /* A lone attention dot beside a label (a button, a status line). */
 .twui-signal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--twui-signal); flex: none; }
+.twui-info-dot { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--twui-fg-subtle); flex: none; vertical-align: middle; }
+.twui-artifact-row-title .twui-info-dot { margin-inline-end: 6px; }
+.twui-artifact-row-title:has(.twui-info-dot), .twui-kb-document-title:has(.twui-info-dot) .twui-kb-label { font-weight: 600; }
 .twui-badge-dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; flex: none; }
 .twui-badge[data-outline] { background: transparent; border: 0.5px solid var(--twui-control-stroke); color: var(--twui-fg-subtle); }
 
@@ -666,7 +669,8 @@ export const css = String.raw`
 .twui-budget-track { display: block; flex: none; width: 64px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--twui-skeleton); }
 .twui-budget-track > span { display: block; height: 100%; border-radius: inherit; background: var(--twui-brand); transition: width .2s ease; }
 .twui-budget-track[aria-valuenow="100"] > span { background: var(--twui-danger); }
-.twui-nav-item-with-action { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--twui-radius-md); }
+.twui-nav-item-with-action { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: var(--twui-radius-md); }
+.twui-nav-item-with-action > .twui-nav-count { box-sizing: content-box; padding-inline-end: 10px; }
 .twui-nav-item-with-action:hover { background: var(--twui-hover); }
 .twui-nav-item-with-action:has([aria-current="page"]) { background: var(--twui-fill); }
 .twui-nav-item-with-action .twui-nav-item, .twui-nav-item-with-action .twui-nav-item:hover, .twui-nav-item-with-action .twui-nav-item[aria-current="page"] { background: transparent; }
@@ -679,7 +683,7 @@ export const css = String.raw`
 .twui-nav-item > svg { color: var(--twui-fg-muted); }
 .twui-nav-item[aria-current="page"] > svg { color: var(--twui-fg); }
 .twui-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
+.twui-nav-count { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 6px; gap: 6px; font-size: 12px; font-weight: 400; color: var(--twui-fg-subtle); font-variant-numeric: tabular-nums; }
 .twui-nav-divider { height: 1px; margin: 6px 10px; border: 0; background: var(--twui-border); }
 .twui-nav-children { position: relative; display: grid; gap: 2px; }
 .twui-nav-children::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 18px; width: 1px; background: var(--twui-border); }
@@ -705,6 +709,8 @@ export const css = String.raw`
 .twui-nav-team .twui-select-trigger:hover:not(:disabled), .twui-nav-team .twui-select-trigger[aria-expanded="true"] { background: var(--twui-hover); }
 .twui-nav-team-mark { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--twui-radius-md); background: transparent; }
 .twui-tile-media > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* A mark drawn for a light page (a connector's brand) sits on the light plate provider marks use, in both themes. */
+.twui-tile-media > img.twui-plated { box-sizing: border-box; padding: 22%; background: var(--twui-mark-plate, #f4f4f5); border-radius: inherit; }
 .twui-shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--twui-surface); }
 .twui-shell-header { flex: none; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 28px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-shell-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
@@ -753,7 +759,7 @@ export const css = String.raw`
 .twui-shell[data-nav-collapsed="true"] .twui-nav-children, .twui-shell[data-nav-collapsed="true"] .twui-nav-sub, .twui-shell[data-nav-collapsed="true"] .twui-nav-team, .twui-shell[data-nav-collapsed="true"] .twui-nav-collapse { display: none; }
 .twui-shell[data-nav-collapsed="true"] .twui-nav-expand { display: grid; }
 .twui-shell[data-nav-collapsed="true"] .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
-.twui-shell[data-nav-collapsed="true"] .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell[data-nav-collapsed="true"] .twui-nav-count { position: absolute; top: 8px; right: 8px; padding: 0; }
 .twui-shell[data-nav-collapsed="true"] [data-wide-only] { display: none; }
 @container (max-width: 720px) {
 .twui-shell:not([data-nav-collapsed="false"]) .twui-shell-nav { width: 60px; align-items: stretch; }
@@ -771,7 +777,7 @@ export const css = String.raw`
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-children, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-sub, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-team, .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-collapse { display: none; }
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-expand { display: grid; }
 .twui-shell:not([data-nav-collapsed="false"]) .twui-nav-note { flex-direction: column; justify-content: center; gap: 4px; padding: 0; }
-.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-count { position: absolute; top: 8px; right: 8px; }
+.twui-shell:not([data-nav-collapsed="false"]) .twui-nav-count { position: absolute; top: 8px; right: 8px; padding: 0; }
 .twui-shell:not([data-nav-collapsed="false"]) [data-wide-only] { display: none; }
 .twui-shell-header { padding-inline: 16px; }
 .twui-shell-content { padding: 16px; }
@@ -829,7 +835,6 @@ export const css = String.raw`
 .twui-footer-actions .twui-update { border-radius: 99px; font-variant-numeric: tabular-nums; gap: 5px; }
 .twui-footer-actions .twui-update:is([data-state="available"],[data-state="restart"],[data-state="applied"]) { background: var(--twui-brand); color: var(--twui-brand-fg); padding-inline: 10px; font-weight: 600; }
 .twui-footer-actions .twui-update[data-state="available"]:hover { background: var(--twui-link); }
-.twui-update-dot { width: 6px; height: 6px; background: var(--twui-signal); border-radius: 50%; }
 .twui-update-body { display: grid; gap: 14px; font-size: 13px; line-height: 1.6; }
 .twui-update-body a { justify-self: start; display: inline-flex; gap: 5px; align-items: center; }
 .twui-update-versions { display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--twui-card-fill); border-radius: var(--twui-radius-md); color: var(--twui-fg-muted); font-size: 12px; }
@@ -841,7 +846,7 @@ export const css = String.raw`
 @media (prefers-reduced-motion: no-preference) { .twui-update-track::before { animation: twui-update-slide 1.1s ease-in-out infinite alternate; } }
 @keyframes twui-update-slide { to { transform: translateX(150%); } }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.twui-footer-service .twui-signal-dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.twui-footer-service svg { margin-inline-end: 6px; vertical-align: middle; }
 .twui-nav-team-signal { display: inline-block; margin-left: 6px; vertical-align: 2px; }
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1041,7 +1046,7 @@ export const css = String.raw`
 .twui-kb-folder:hover > .twui-menu-anchor, .twui-kb-folder > .twui-menu-anchor:focus-within, .twui-kb-folder > .twui-menu-anchor:has([aria-expanded="true"]) { opacity: 1; }
 .twui-kb-folder:hover { background: var(--twui-hover); }
 .twui-kb-folder:hover > .twui-kb-row:hover { background: none; }
-.twui-kb-attention { flex: none; width: 6px; height: 6px; margin-inline-start: 4px; border-radius: 50%; background: var(--twui-warning); }
+.twui-kb-attention { margin-inline-start: 4px; }
 .twui-kb-glyph .teamwork-kui-glyph { display: inline-flex; background: transparent; }
 .twui-menu-anchor { position: relative; display: inline-flex; flex: none; }
 .twui-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 180px; padding: 4px; border-radius: var(--twui-radius-md); background: var(--twui-card-fill); box-shadow: 0 0 0 0.5px var(--twui-border), 0 8px 24px rgba(0, 0, 0, 0.14); }

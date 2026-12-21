@@ -4,7 +4,7 @@ import type { PanelArtifactList, PanelArtifactListName, PanelInbox, PanelKeep, P
 import type { Locale } from './locale.js';
 import type { ArtifactViewAddress, TeamApiMethod } from './team-api.js';
 /**
- * A plugin's, skill's or MCP server's icon as the platform reads it from its source (platform ADR 0104): an image data
+ * A plugin's or skill's icon as the platform reads it from its source (platform ADR 0104): an image data
  * URL, drawn as an image; anything else is dropped.
  */
 export declare const itemIcon: RegExp;
@@ -14,6 +14,30 @@ export declare const itemIcon: RegExp;
  * when it has none. A server from before the field ignores it.
  */
 export declare function deviceName(computer: string): string | undefined;
+/** `GET /api/teams`, as far as sync reads it: each team's id and icon. */
+declare const connectorSchema: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    title: z.ZodString;
+    owner: z.ZodEnum<{
+        team: "team";
+        me: "me";
+    }>;
+    url: z.ZodString;
+    state: z.ZodEnum<{
+        connected: "connected";
+        connect: "connect";
+        reconnect: "reconnect";
+        held_out: "held_out";
+    }>;
+    connectedAt: z.ZodOptional<z.ZodString>;
+    icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
+}, z.core.$strip>;
+/**
+ * One connector a member sees in a team, as the server proxies it, with their state in it: only a `connected` one is
+ * attached, and its `connectedAt` says when.
+ */
+export type TeamConnector = z.infer<typeof connectorSchema>;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
     teams: z.ZodArray<z.ZodObject<{
@@ -98,26 +122,6 @@ export declare const snapshotSchema: z.ZodObject<{
             name: z.ZodString;
             version: z.ZodNumber;
             updatedAt: z.ZodOptional<z.ZodString>;
-        }, z.core.$strip>, z.ZodObject<{
-            kind: z.ZodLiteral<"mcp">;
-            data: z.ZodObject<{
-                serverName: z.ZodString;
-                transport: z.ZodLiteral<"streamable-http">;
-                url: z.ZodString;
-                headers: z.ZodDefault<z.ZodRecord<z.ZodString, z.ZodString>>;
-                credentials: z.ZodDefault<z.ZodArray<z.ZodObject<{
-                    ref: z.ZodString;
-                    label: z.ZodString;
-                    help: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-                description: z.ZodDefault<z.ZodString>;
-                icon: z.ZodCatch<z.ZodOptional<z.ZodString>>;
-            }, z.core.$strip>;
-            builtin: z.ZodOptional<z.ZodLiteral<"team-assistant">>;
-            id: z.ZodString;
-            name: z.ZodString;
-            version: z.ZodNumber;
-            updatedAt: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -184,26 +188,6 @@ export declare const findConfig: (snapshot: Snapshot | undefined, id: string) =>
         name: string;
         description: string;
         files: string[];
-        icon?: string | undefined;
-    };
-    id: string;
-    name: string;
-    version: number;
-    builtin?: "team-assistant" | undefined;
-    updatedAt?: string | undefined;
-} | {
-    kind: "mcp";
-    data: {
-        serverName: string;
-        transport: "streamable-http";
-        url: string;
-        headers: Record<string, string>;
-        credentials: {
-            ref: string;
-            label: string;
-            help?: string | undefined;
-        }[];
-        description: string;
         icon?: string | undefined;
     };
     id: string;
@@ -294,26 +278,6 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
             name: string;
             description: string;
             files: string[];
-            icon?: string | undefined;
-        };
-        id: string;
-        name: string;
-        version: number;
-        builtin?: "team-assistant" | undefined;
-        updatedAt?: string | undefined;
-    } | {
-        kind: "mcp";
-        data: {
-            serverName: string;
-            transport: "streamable-http";
-            url: string;
-            headers: Record<string, string>;
-            credentials: {
-                ref: string;
-                label: string;
-                help?: string | undefined;
-            }[];
-            description: string;
             icon?: string | undefined;
         };
         id: string;
@@ -458,6 +422,13 @@ export declare class TeamworkClient {
      * self-hosted server has no such route): true, false, or undefined when the server could not be asked.
      */
     webSearchOffered(signal?: AbortSignal): Promise<boolean | undefined>;
+    /**
+     * Every connector this member sees in each team of the last sync, by team (premium docs/tech/connectors.md): each with
+     * the address the server proxies it at and the member's state in it. Null where the server runs no connectors (a
+     * self-hosted one answers 404), an empty record where the sign-in is refused, and undefined when the server could
+     * not be asked.
+     */
+    connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | null | undefined>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */
     webSearch(query: string, count: number | undefined, signal?: AbortSignal): Promise<{
         url: string;
@@ -712,26 +683,6 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
         }[];
@@ -801,26 +752,6 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
                     icon?: string | undefined;
                 };
                 id: string;
@@ -916,26 +847,6 @@ export declare class TeamworkClient {
                 version: number;
                 builtin?: "team-assistant" | undefined;
                 updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
             })[];
             teamIcon?: string | null | undefined;
         }[];
@@ -1003,26 +914,6 @@ export declare class TeamworkClient {
                     name: string;
                     description: string;
                     files: string[];
-                    icon?: string | undefined;
-                };
-                id: string;
-                name: string;
-                version: number;
-                builtin?: "team-assistant" | undefined;
-                updatedAt?: string | undefined;
-            } | {
-                kind: "mcp";
-                data: {
-                    serverName: string;
-                    transport: "streamable-http";
-                    url: string;
-                    headers: Record<string, string>;
-                    credentials: {
-                        ref: string;
-                        label: string;
-                        help?: string | undefined;
-                    }[];
-                    description: string;
                     icon?: string | undefined;
                 };
                 id: string;
@@ -1110,4 +1001,5 @@ export declare class ServerChoice {
     read(): Promise<string | undefined>;
     write(server: string | undefined): Promise<void>;
 }
+export {};
 //# sourceMappingURL=client.d.ts.map

@@ -94,23 +94,29 @@ export function Shell({ label, navLabel, navHead, nav, navFoot, title, meta, act
  */
 const labelHidden = (anchor: HTMLElement) => anchor.querySelector('.twui-nav-label')?.getClientRects().length === 0;
 
-export function NavItem({ icon, label, current = false, count, signal = false, onClick, action }: {
+export function NavItem({ icon, label, current = false, count, signal, warning, onClick, action }: {
   icon: IconName;
   label: string;
   current?: boolean;
   count?: ReactNode;
-  signal?: boolean;
+  signal?: { level: 'action' | 'info'; label: string };
+  warning?: string;
   onClick(): void;
   /** A quiet action at the row's right, separate from opening the page. */
   action?: { label: string; text?: string; icon?: IconName; onClick(): void };
 }) {
+  const description = [signal?.label, warning].filter(Boolean).join(' · ');
+  const dot = signal && <span className={signal.level === 'action' ? 'twui-signal-dot' : 'twui-info-dot'} aria-hidden="true" />;
   const item = (
-    // Folded to a rail, the label is hidden: the tooltip names the entry, as on DSH's own collapsed sidebar.
-    <Tooltip label={label} side="right" describe={false} when={labelHidden}>
-    <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} onClick={onClick}>
+    <Tooltip label={description ? `${label} · ${description}` : label} side="right" describe={false} when={description ? undefined : labelHidden}>
+    <button type="button" className="twui-nav-item" aria-current={current ? 'page' : undefined} aria-label={label} aria-description={description || undefined} onClick={onClick}>
       <Icon name={icon} size={16} />
       <span className="twui-nav-label">{label}</span>
-      {(count !== undefined || signal) && <span className="twui-nav-count">{signal && <span className="twui-signal-dot" aria-hidden="true" />}{count !== undefined && <span className="twui-nav-label">{count}</span>}</span>}
+      {(count !== undefined || (!action && signal) || (warning && !signal)) && <span className="twui-nav-count">
+        {warning && !signal && <Icon name="alert" size={13} />}
+        {!action && dot}
+        {count !== undefined && <span className="twui-nav-label">{count}</span>}
+      </span>}
     </button>
     </Tooltip>
   );
@@ -122,6 +128,7 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
         {action.text && <span>{action.text}</span>}
       </button>
     </Tooltip>
+    {dot && <span className="twui-nav-count">{dot}</span>}
   </div>;
 }
 
@@ -129,9 +136,10 @@ export function NavItem({ icon, label, current = false, count, signal = false, o
  * An entry under a `NavItem`, as the console lists a section's spaces under it: indented, a bar beside the open one.
  * The folded rail leaves it out.
  */
-export function NavSubItem({ label, icon, current = false, onClick }: { label: string; icon?: IconName; current?: boolean; onClick(): void }) {
+export function NavSubItem({ label, icon, current = false, update, onClick }: { label: string; icon?: IconName; current?: boolean; update?: string; onClick(): void }) {
   return <button type="button" className="twui-nav-sub" data-icon={icon ? '' : undefined} aria-current={current ? 'page' : undefined} onClick={onClick}>
     {icon && <Icon name={icon} size={12} />}<span className="twui-nav-label">{label}</span>
+    {update && <span className="twui-nav-count"><span className="twui-info-dot" role="img" aria-label={update} title={update} /></span>}
   </button>;
 }
 

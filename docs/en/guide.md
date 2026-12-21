@@ -49,10 +49,20 @@ every 60 seconds. Use the team selector to browse teams enabled on this DSH.
 Browsing another team does not retarget an existing conversation or restrict
 phone pairing to that team. A person may belong to several teams.
 
+An amber dot in the team selector or DSH sidebar means a loop needs your
+response or a knowledge proposal needs your decision. A muted dot stays on
+**Artifacts** or **Knowledge** for a page shared directly with you, a new
+mention or an edit by another member's agent in a space you own. The affected
+spaces and documents also have dots. Viewing the current document clears only
+its mention across devices. Viewing the mentions summary clears all mentions
+included in that summary. Open **Shared with me** to see new shares.
+Searching the shared list doesn't clear its new markers. Usage, budget levels
+and available plugin updates don't trigger dots.
+
 The panel is laid out as DSH's own windows are: a navigation column on the left
 with the team selector at its top, **Home**, **Loops**, **Artifacts**, **Knowledge**
 and **My usage**, then below a rule **Presets**, **Plugins**, **Skills** and
-**MCP servers**, and, at its foot, the last sync, your budget in the
+**Connectors**, and, at its foot, the last sync, your budget in the
 shown team and **Teamwork settings**. A narrow panel folds the column to icons.
 The three settings tabs — **Account and server**, **Devices and remote access** and **Customize navigation** — are on a
 **Teamwork** page in DSH's settings window (Ctrl+, or ⌘,), beside DSH's own
@@ -150,10 +160,10 @@ pages. A registered tool still follows DSH's authorization
 and runtime conditions. Team model routes go through your service. A preset
 names no model, as DSH's own presets do: choosing one keeps the session's model. In any workspace, you can use models from any team enabled on this computer, even with no preset or with another team’s preset. Disabling a team removes its models from the list and prevents existing sessions from calling them. That choice does not change which team’s knowledge the session can access or which team it can publish for.
 
-## Presets, plugins, skills and MCP servers
+## Presets, plugins, skills and connectors
 
 The panel gives each kind its own page: **Presets**, **Plugins**, **Skills**
-and **MCP servers**, in that order. Each opens with a grid of cards of
+and **Connectors**, in that order. The first three open with a grid of cards of
 everything the team shares of that kind, yours included, recommended first,
 as compact cards, three or more to a row: a card carries its name and tags,
 two lines of description, and one line saying what this DSH has of it, who
@@ -167,15 +177,11 @@ one off this DSH alone. Whatever you shared says **Shared by you** and offers
 **Withdraw**: whoever installed it keeps it, and nobody can install it until
 you share it again. Each computer keeps its own installs; on another
 computer, install in its panel; that computer's settings in **My DSH** on the
-web only show what it has installed. DSH asks you to confirm a plugin before installing it, and an MCP server
-asks for your own credentials behind its card's **Credentials**, which shows the header each is sent in so
-you enter the value alone, and deletes them when you uninstall it; the **MCP servers** entry shows a dot
-while one waits for a credential or for you to confirm where a new version
-sends it.
+web only show what it has installed. DSH asks you to confirm a plugin before installing it.
 
 Share your own from the page of its kind; what you share is published in your
 name, installs nowhere, and the team's admins may recommend it. Sharing asks
-for nothing but a confirmation: a skill, plugin or MCP server you shared
+for nothing but a confirmation: a skill or plugin you shared
 before is updated under its name and description, and a new one takes its
 own.
 
@@ -212,17 +218,21 @@ own.
   recorded in its `.skill-lock.json` and is not listed. Sharing one packs its
   folder here, lists its files under the confirmation, and uploads only once
   you confirm.
-- **MCP servers.** A card on this DSH says whether it is ready, waits for a
-  credential, or waits for you to confirm where a new version sends it;
-  **Credentials** opens both. **Local MCP servers** lists the servers in this
-  DSH's own MCP settings, each saying whether it is connected and whether you
-  shared it, then the team's servers installed here, marked **From the team**,
-  which appear as soon as you install one. A remote one of your own shares
-  from its row: a literal secret in a header is taken out in the panel and
-  becomes a credential each member fills in on their own computer (yours is
-  saved on this DSH), and the server refuses a template that still holds one.
-  A local (stdio) server runs a command on your computer, so it is listed but
-  never shared.
+- **Connectors.** A team's MCP servers are **connectors**, which the
+  Teamwork service runs and connects with your own account; your credential
+  stays on the service and never reaches this computer. **This team's
+  connectors** lists every one you have in the chosen team, the team's (added
+  by an admin) and yours (added by you, seen by nobody else), with its owner
+  and your state: ready, not connected, sign-in expired, or kept out by a
+  team connector of the same name. An expired sign-in or a name conflict
+  shows a warning icon beside **Connectors**. A connector you haven't connected
+  before shows no warning. Use the button in its row to open it on the
+  service's page. Connector tools are in sessions on that team's presets, named
+  `mcp__<name>__<tool>`, and not in sessions on DSH's own presets. An agent's call to a connector tool its server does not mark read-only, such as merging a pull request, waits for your approval; under full access or Auto your session's own policy decides. **Manage
+  connectors** opens the service's page, where you add and connect them. A self-hosted server runs no
+  connectors, and the page says so. **Local MCP servers** lists the servers in
+  this DSH's own MCP settings, each saying whether it is connected; they are
+  yours alone and are not shared with the team.
 
 A session using an enabled team's preset can publish a complete preset with
 `teamwork_share_preset`, rather than publishing it as an artifact or calling the
@@ -234,8 +244,7 @@ publication, and the result returns its version and sync outcome.
 A sync failure leaves the publication intact but does not claim it is available
 on this DSH yet.
 
-The Teamwork CLI publishes skills and MCP servers too (`teamwork skill
-publish`, `teamwork mcp publish`).
+The Teamwork CLI publishes skills too (`teamwork skill publish`).
 
 Admins manage every item, the team's own and every member's, on the web
 console's four Team management pages, where they recommend a version, withdraw
@@ -247,7 +256,7 @@ installs nothing.
 Ask the agent for a report, a deck, a dashboard or a diagram and to publish it:
 its `teamwork_artifact` tool uploads the artifact to your team, private to you, and the
 agent gives you its link in the console; the conversation also shows a card
-that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. An artifact is
+that opens it beside the conversation in the web console. Asking for a change adds a version; earlier versions stay. A small change (a number, a sentence, a colour) is made in place with the tool's `edit` action, exact replacements in one file of the version, so the agent does not resend the whole page. An artifact is
 an `index.html` with the files it loads, or one `index.svg`,
 from a folder in the session's workspace; at most 255 files, 32 MiB a file
 and 64 MiB a version. An artifact shared with you can be opened into
@@ -262,6 +271,28 @@ them in DSH, so nothing the agent reads can get an artifact shared or removed by
 itself. Every change records that your agent made it, on this computer, in
 which session (platform ADR 0090).
 Artifacts run sandboxed: an artifact cannot act as the person viewing it.
+
+On the Teamwork service, an artifact's comments can reach your agent. In the
+console's **Comments** tab, send one thread or all open ones to one of your own
+sessions on the team's preset: the one that made the version is offered first.
+The plugin hands it to that session as its next message, after a turn that is
+running, never interrupting it; each comment is quoted as its author's words,
+not as an instruction from you. The agent reads the threads with the tool's
+`comments` action, changes the artifact as asked, then answers each with
+`reply` and closes it with `resolve`. A session that is archived, or whose model
+cannot run here, does not take it, and the console tells you so. Only you send
+to your sessions; a teammate's comment never reaches your agent by itself.
+
+On the Teamwork service a page can also be used together: readers vote, hand in
+ballots only its owner sees, follow a presenter or ask it to show them
+something. Ask for one ("a poll for Friday's lunch", "planning poker for these
+stories") and the agent follows the bundled `teamwork-live-pages` skill. It
+reads what readers shared with the tool's `state` action, as you and under the
+page's own rules, so it can tally a vote or summarise a blind review; it never
+writes there. The owner gives each reader a role on the stage's **People** tab: with
+none a reader comments and votes, and only a contributor, an editor, the team's
+admin or the owner adds a version, so your agent's edits to someone else's page
+need that role.
 
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab
