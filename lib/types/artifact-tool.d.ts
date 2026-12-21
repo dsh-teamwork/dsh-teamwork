@@ -50,8 +50,8 @@ declare const input: z.ZodObject<{
     teamId: z.ZodOptional<z.ZodString>;
     title: z.ZodOptional<z.ZodString>;
     kind: z.ZodOptional<z.ZodEnum<{
-        html: "html";
         svg: "svg";
+        html: "html";
     }>>;
     note: z.ZodDefault<z.ZodString>;
     content: z.ZodOptional<z.ZodString>;
