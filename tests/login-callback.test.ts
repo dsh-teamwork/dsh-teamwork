@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TeamworkClient } from '../src/client.js';
 import { listenForCode } from '../src/login-callback.js';
+import { signInLink } from '../cli/src/account.js';
+import { parse } from '../src/team-commands.js';
 
 describe('the sign-in code coming back on loopback', () => {
   it('listens on 127.0.0.1 only, redeems the code once and closes', async () => {
@@ -49,5 +51,16 @@ describe('the sign-in code coming back on loopback', () => {
     expect(url.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:53124/callback');
     expect(url.searchParams.get('challenge')).toMatch(/^[\w-]{43}$/);
     expect(new URL(client.beginLogin()).searchParams.has('redirect_uri')).toBe(false);
+  });
+});
+
+describe("the CLI's sign-in link", () => {
+  it('preselects read only and the listed teams on the page, and nothing when no flag asks', () => {
+    const plain = new URL(signInLink('https://tw.example', 'ch', 'http://127.0.0.1:1/callback'));
+    expect(Object.fromEntries(plain.searchParams)).toEqual({ challenge: 'ch', client: 'cli', redirect_uri: 'http://127.0.0.1:1/callback' });
+    const { flags } = parse(['login', '--read-only', '--team', 't1, t2']);
+    const teams = flags.team!.split(',').map((t) => t.trim()).filter(Boolean);
+    const scoped = new URL(signInLink('https://tw.example', 'ch', undefined, { readOnly: flags['read-only'] === 'true', teams }));
+    expect(Object.fromEntries(scoped.searchParams)).toEqual({ challenge: 'ch', client: 'cli', access: 'read', teams: 't1,t2' });
   });
 });

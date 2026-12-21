@@ -1,7 +1,7 @@
 import { syncTeams, panelClient } from './account.mjs';
 import { reportResult } from './result.mjs';
 import { readFile, mkdir, rename, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -19,7 +19,8 @@ export function apply(ctx) {
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await syncTeams(ctx, [snapshot]);
    const teamDir = ctx.workspaceRegistry.list().find(w => w.title === snapshot.teamName);
-   assert.ok(teamDir?.path.endsWith(`${snapshot.teamName} - ${snapshot.teamId.slice(0,8)}`));
+   // A new team folder takes the team's own name; only a name already taken gets the id suffix (0.33.0).
+   assert.equal(basename(teamDir?.path ?? ''), snapshot.teamName);
    await syncTeams(ctx,[{...snapshot,teamName:'Renamed team'}]);
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'Renamed team');
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.path,teamDir.path);

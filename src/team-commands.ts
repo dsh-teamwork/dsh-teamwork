@@ -58,7 +58,7 @@ export function parse(argv: string[]) {
     if (!a.startsWith('--')) { words.push(a); continue; }
     const [name, inline] = a.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
     if (inline !== undefined) flags[name] = inline;
-    else if (['json', 'yes', 'help', 'version', 'paste', 'everyone'].includes(name)) flags[name] = 'true';
+    else if (['json', 'yes', 'help', 'version', 'paste', 'everyone', 'read-only'].includes(name)) flags[name] = 'true';
     else if (i + 1 < argv.length) flags[name] = argv[++i]!;
     else throw new CommandError(`--${name} needs a value.`);
   }
