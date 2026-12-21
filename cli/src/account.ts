@@ -78,9 +78,18 @@ export function pkce() {
   return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
 }
 
+/**
+ * What the sign-in page starts with selected (platform ADR 0108): read only, and the teams to reach. The person
+ * still chooses on the page, and the server holds the token to what they chose.
+ */
+export type Scope = { readOnly?: boolean; teams?: string[] };
+
 /** The sign-in page's address for the CLI; with `redirectUri`, the page sends the code there. */
-export function signInLink(server: string, challenge: string, redirectUri?: string) {
-  return `${server}/plugin?${new URLSearchParams({ challenge, client: 'cli', ...(redirectUri ? { redirect_uri: redirectUri } : {}) })}`;
+export function signInLink(server: string, challenge: string, redirectUri?: string, scope: Scope = {}) {
+  return `${server}/plugin?${new URLSearchParams({
+    challenge, client: 'cli', ...(redirectUri ? { redirect_uri: redirectUri } : {}),
+    ...(scope.readOnly ? { access: 'read' } : {}), ...(scope.teams?.length ? { teams: scope.teams.join(',') } : {}),
+  })}`;
 }
 
 /** Trades a code and its verifier for the CLI's token. */

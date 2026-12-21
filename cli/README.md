@@ -7,10 +7,13 @@ what its Teamwork panel does, for a DSH on a server with no browser. The two
 sign-ins stay apart — `teamwork login` is the CLI's own grant, which never
 opens the gateway, and `teamwork dsh login` signs the DSH here in. The design is the platform repository's
 `docs/tech/harness-access.md`; what its sign-in opens is the platform's
-`docs/adr/0097-what-the-cli-opens.md` and `0099-the-cli-publishes-and-installs-skills.md`.
+`docs/adr/0097-what-the-cli-opens.md`, `0099-the-cli-publishes-and-installs-skills.md`,
+`0100-team-mcp-servers-are-templates.md` and `0108-mcp-over-oauth.md`, under which the person
+chooses on the sign-in page whether the CLI reads only and which teams it reaches; `--read-only` and
+`--team` preselect that choice.
 
 ```
-teamwork login [--server <url>] [--paste]
+teamwork login [--server <url>] [--paste] [--read-only] [--team <id>[,<id>…]]
 teamwork status
 teamwork members --team <id>
 teamwork knowledge spaces | search | read | propose | add

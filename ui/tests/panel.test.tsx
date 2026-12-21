@@ -544,7 +544,7 @@ test('My usage says so when the usage cannot be read, and why', async () => {
 test('the navigation follows the console’s workspace: home, loops, artifacts, knowledge, my usage, then each kind of resource', async () => {
   await mount(); await pick();
   const labels = [...document.querySelectorAll<HTMLButtonElement>('nav button')].map(b => b.getAttribute('aria-label')).filter(Boolean);
-  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', '连接器'];
+  const order = ['首页', '协作事项', '共享页面', '知识文档', '我的用量', 'DSH 预设', 'DSH 插件', 'Skill 技能', 'MCP 连接器'];
   expect(labels.filter(label => order.includes(label!))).toEqual(order);
 });
 
