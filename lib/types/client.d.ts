@@ -352,7 +352,7 @@ export declare class TeamworkClient {
         teamId: string;
         version: number;
         title: string;
-        kind: "html" | "svg";
+        kind: "svg" | "html";
     }>;
     /**
      * Whether the signed-in server searches the web for its members (the hosted service does, on its own key; a
