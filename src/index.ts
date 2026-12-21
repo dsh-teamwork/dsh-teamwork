@@ -56,7 +56,7 @@ import { listenForCode, type LoginCallback } from './login-callback.js';
 import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
+import { checkScheduledWorkspace, sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
 import { type McpHost, attachSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
 import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
@@ -156,10 +156,20 @@ function toolView(tools: unknown) {
 }
 
 export async function apply(ctx: Context, config: Config) {
-  // Only the checkout's dev launcher used a flat DSH_HOME. Never import a
-  // neighbouring profile's credentials just because the names happen to match.
-  await migrateData(config.cachePath, process.env.DSH_TEAMWORK_DEV_CACHE === config.cachePath);
-  const paths = dataPaths(config.cachePath);
+  // The optional scheduler is not a dependency of the bundle.
+  type ResolveScheduled = (id: SessionId, next: () => Promise<Agent>) => Promise<Agent>;
+  (ctx as Context & { on(event: 'schedule/resolve-agent', listener: ResolveScheduled): unknown })
+    .on('schedule/resolve-agent', async (id, next) => {
+      // Activating a session replays its entire log, including any prior retry storm.
+      const header = ctx.agents.get(id)?.session.header ?? (await ctx.get('sessionPersistence')?.stat(id))?.header;
+      if (header) {
+        await checkScheduledWorkspace(config.cachePath, header.cwd);
+        return next();
+      }
+      const agent = await next();
+      await checkScheduledWorkspace(config.cachePath, agent.session.header.cwd);
+      return agent;
+    });
   const serverChoice = ServerChoice.beside(config.cachePath);
   // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.

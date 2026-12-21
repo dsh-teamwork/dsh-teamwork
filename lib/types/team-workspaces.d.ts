@@ -1,3 +1,5 @@
+/** Check before the scheduler wakes an outstanding message or enqueues a new one. */
+export declare function checkScheduledWorkspace(cache: string, cwd?: string): Promise<void>;
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
 export declare function workspaceLocation(path: string): string;
 export declare function sameWorkspace(a: string, b: string): boolean;

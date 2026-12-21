@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
+import { checkScheduledWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -11,6 +11,18 @@ const store = async () => {
 };
 
 describe('team workspaces', () => {
+  it('blocks scheduled delivery to missing managed folders until restored, without touching unrelated sessions', async () => {
+    const { cachePath } = await store();
+    for (const leaf of ['old', 'teams/team', 'Demo']) {
+      const cwd = join(cachePath, '..', 'workspaces', leaf);
+      await expect(checkScheduledWorkspace(cachePath, cwd)).rejects.toThrow('workspace is unavailable');
+      await mkdir(cwd, { recursive: true });
+      await checkScheduledWorkspace(cachePath, cwd);
+    }
+    await checkScheduledWorkspace(cachePath, join(cachePath, '..', 'workspaces-other', 'missing'));
+    await checkScheduledWorkspace(cachePath);
+  });
+
   it('gives every team the fallback until one is chosen', async () => {
     const { workspaces } = await store();
     expect(await workspaces.defaults(['a', 'b'], ['/start', '/work'], '/work')).toEqual({ a: '/work', b: '/work' });
