@@ -1,4 +1,6 @@
-/** Check before the scheduler wakes an outstanding message or enqueues a new one. */
+/** Never enqueue work against a vanished folder or silently switch it to a different one. */
+export declare function checkSessionWorkspace(cwd?: string): Promise<void>;
+/** The scheduler also serves unrelated sessions, which remain the host's responsibility. */
 export declare function checkScheduledWorkspace(cache: string, cwd?: string): Promise<void>;
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
 export declare function workspaceLocation(path: string): string;

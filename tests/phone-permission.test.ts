@@ -34,8 +34,8 @@ describe('a session\'s permission preset from a phone', () => {
     const calls: { type: string; data: unknown }[] = ['a', 'b', 'c', 'd', 'e'].map(callId => ({ type: 'tool/call', data: {
       callId, name: 'pwsh', arguments: JSON.stringify({ sandbox_permissions: callId === 'c' ? 'workspace-write' : full }),
     } }));
-    const session = { snapshotEvents: () => calls };
-    const other = { snapshotEvents: () => calls };
+    const session = { get seq() { return calls.length; }, readEvents: async (from: number, end: number) => calls.slice(from, end) };
+    const other = { ...session };
     const writes: unknown[] = [];
     const service = { ...presets, set: (target: unknown, name: string) => { writes.push([target, name]); } };
     const request = (callId: string) => {

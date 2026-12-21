@@ -25,7 +25,7 @@ export interface PhoneSessionOps {
   workspaceChanges?(): WorkspaceChanges | undefined;
   check(sessionId: string): Promise<void>;
   checkImages?(sessionId: string): Promise<void>;
-  accepted(sessionId: string, requestId: string): boolean;
+  accepted(sessionId: string, requestId: string): boolean | Promise<boolean>;
   /** A team's plugins and skills, each with how this computer has it (the server's ADR 0098). */
   catalogue?(teamId: string): Promise<PanelCatalogItem[]>;
 }

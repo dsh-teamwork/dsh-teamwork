@@ -2,18 +2,20 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { hostOs, PING_EVERY_MS, PONG_TIMEOUT_MS, RELAY_CLOSE, RelayLink, relayClientIdPath, type RelayStatus } from '../src/relay';
+import { hostOs, MAX_RELAY_BUFFER_BYTES, PING_EVERY_MS, PONG_TIMEOUT_MS, RELAY_CLOSE, RelayLink, relayClientIdPath, type RelayStatus } from '../src/relay';
+import { encodePacket, type SecurePacket } from '../src/secure-channel';
 
 /** A WebSocket the test drives by hand: what the plugin sent, and what the relay answers. */
 class FakeSocket {
   static made: FakeSocket[] = [];
   readyState = 0;
+  bufferedAmount = 0;
   sent: unknown[] = [];
   closedWith?: number;
   private listeners: Record<string, Array<(event: any) => void>> = {};
   constructor(readonly url: string) { FakeSocket.made.push(this); }
   addEventListener(type: string, listener: (event: any) => void) { (this.listeners[type] ??= []).push(listener); }
-  send(data: string) { this.sent.push(JSON.parse(data)); }
+  send(data: string | Uint8Array) { this.sent.push(typeof data === 'string' ? JSON.parse(data) : data); }
   close(code = 1000) { this.closedWith = code; this.readyState = 3; }
   emit(type: string, event: any = {}) { if (type === 'open') this.readyState = 1; for (const l of this.listeners[type] ?? []) l(event); }
 }
@@ -42,6 +44,61 @@ async function link(overrides: { status?: number; token?: string; standbyMs?: nu
 }
 
 describe('the relay link', () => {
+  it('counts encoded bytes, disconnects before overflow and ignores late frames from the abandoned socket', async () => {
+    const { relay } = await link();
+    try {
+      relay.refresh(); await until(() => FakeSocket.made.length === 1);
+      const socket = FakeSocket.made[0]!;
+      socket.emit('open');
+      socket.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'first' }) });
+      const pending = relay.request({ t: 'pairings' });
+      const packet: SecurePacket = { t: 'sealed', kind: 'data', channelId: 'a'.repeat(22), pairingId: 'p', data: new Uint8Array(1024) };
+      const wire = encodePacket(packet);
+      socket.bufferedAmount = MAX_RELAY_BUFFER_BYTES - wire.byteLength;
+      relay.send(packet);
+      expect(socket.sent.at(-1)).toEqual(wire);
+      socket.bufferedAmount++;
+      relay.send(packet);
+      expect(socket.sent).toHaveLength(3);
+      expect(socket.closedWith).toBe(4000);
+      await expect(pending).rejects.toThrow('relay connection closed');
+      await until(() => FakeSocket.made.length === 2);
+      const next = FakeSocket.made[1]!;
+      next.emit('open');
+      next.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'second' }) });
+      socket.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'stale' }) });
+      expect(relay.host).toBe('second');
+      const frame = { t: 'waiting', name: '等待' };
+      next.bufferedAmount = MAX_RELAY_BUFFER_BYTES - JSON.stringify(frame).length;
+      relay.send(frame);
+      expect(next.sent).toHaveLength(1);
+      expect(next.closedWith).toBe(4000);
+    } finally { relay.stop(); }
+  });
+
+  it.each(['hello', 'teams', 'request', 'ping'])('guards %s against a full outbound buffer', async kind => {
+    let teams: string[] = [];
+    const { relay } = await link({ teams: () => teams });
+    try {
+      relay.refresh(); await until(() => FakeSocket.made.length === 1);
+      const socket = FakeSocket.made[0]!;
+      vi.useFakeTimers();
+      if (kind === 'hello') socket.bufferedAmount = MAX_RELAY_BUFFER_BYTES;
+      socket.emit('open');
+      if (kind !== 'hello') {
+        socket.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'first' }) });
+        socket.bufferedAmount = MAX_RELAY_BUFFER_BYTES;
+        if (kind === 'teams') { teams = ['a']; relay.updateTeams(); }
+        if (kind === 'request') await expect(relay.request({ t: 'offer' })).rejects.toThrow('relay connection closed');
+        if (kind === 'ping') vi.advanceTimersByTime(PING_EVERY_MS);
+      }
+      expect(socket.sent).toHaveLength(kind === 'hello' ? 0 : 1);
+      expect(socket.closedWith).toBe(4000);
+      expect(relay.status).toBe('connecting');
+      expect(vi.getTimerCount()).toBe(1); // only the reconnect, no abandoned heartbeat or request timeout
+    } finally { relay.stop(); vi.useRealTimers(); }
+  });
+
   it('stays off while signed out, and asks nothing', async () => {
     const { relay, asked } = await link({ token: undefined });
     relay.refresh(); await tick(5);

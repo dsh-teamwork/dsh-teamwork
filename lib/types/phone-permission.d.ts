@@ -4,6 +4,7 @@
  * remote device may pick. A preset that leaves the workspace's sandbox or skips approval is `risky`: a client confirms
  * it once.
  */
+import { type SessionLog } from './session-index.js';
 /** What the plugin reads of DSH's `permissionPresets` service. */
 export interface PermissionPresets {
     catalog(): {
@@ -42,12 +43,6 @@ export interface PhonePermissions {
 export declare const PRESET_NAME: RegExp;
 export declare function riskyPreset(presets: PermissionPresets, name: string): boolean;
 export declare function phonePermissions(presets: PermissionPresets, session?: unknown, fullAccessOffer?: PhonePermissions['fullAccessOffer']): PhonePermissions;
-type SessionLog = {
-    snapshotEvents(): readonly {
-        type: string;
-        data: unknown;
-    }[];
-};
 type Approval = {
     agent: {
         session: SessionLog;
