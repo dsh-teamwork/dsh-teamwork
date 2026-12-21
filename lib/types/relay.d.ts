@@ -60,6 +60,8 @@ export declare class RelayError extends Error {
     readonly code: string;
     constructor(code: string);
 }
+/** Allow bursts of multi-record phone responses, not an unlimited backlog on a slow uplink. */
+export declare const MAX_RELAY_BUFFER_BYTES: number;
 /**
  * How often a connected socket asks the relay for a `pong` (the server's `server/relay/protocol.go`), and how long it
  * waits for one. A computer that slept or changed networks may hold a socket nobody answers on; it reconnects within
@@ -132,6 +134,8 @@ export declare class RelayLink {
      */
     rejoin(): void;
     stop(): void;
+    /** A missing encrypted record invalidates the stream. Reconnect rather than silently skipping it. */
+    private write;
     /** Ask the relay something, once connected; rejects when it is not, or does not answer in time. */
     request(request: RelayRequest): Promise<unknown>;
     /**
@@ -145,7 +149,7 @@ export declare class RelayLink {
     private retry;
     private backoff;
     private connect;
-    /** A socket that stopped answering: given up at once, without waiting for a close handshake it cannot finish. */
+    /** Give up a stalled socket without waiting for a close handshake it cannot finish. */
     private lost;
     private clientId;
 }

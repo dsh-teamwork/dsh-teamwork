@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { checkScheduledWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
+import { checkScheduledWorkspace, checkSessionWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -11,6 +11,16 @@ const store = async () => {
 };
 
 describe('team workspaces', () => {
+  it('checks custom session folders too when Teamwork submits work, without disclosing the path', async () => {
+    const { cachePath } = await store();
+    const folder = join(cachePath, '..', 'custom');
+    await expect(checkSessionWorkspace(folder)).rejects.toMatchObject({ code: 'unavailable', message: expect.not.stringContaining(folder) });
+    await mkdir(folder);
+    await checkSessionWorkspace(folder);
+    await checkSessionWorkspace();
+    await expect(checkSessionWorkspace(import.meta.filename)).rejects.toThrow('workspace is unavailable');
+  });
+
   it('blocks scheduled delivery to missing managed folders until restored, without touching unrelated sessions', async () => {
     const { cachePath } = await store();
     for (const leaf of ['old', 'teams/team', 'Demo']) {

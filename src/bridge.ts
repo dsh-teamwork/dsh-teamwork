@@ -441,7 +441,7 @@ export class Bridge {
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
         promptSession = input.data.sessionId;
         const prompt = request as { requestId?: string; content?: unknown };
-        if (prompt.requestId && operations.accepted(promptSession, prompt.requestId)) {
+        if (prompt.requestId && await operations.accepted(promptSession, prompt.requestId)) {
           return answer(200, { result: { ok: true } });
         }
         await operations.check(promptSession);

@@ -6,15 +6,21 @@ import { lstatSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, relative, sep } from 'node:path';
 import { z } from 'zod';
+import { PhoneSessionError } from './phone-session.js';
 
-/** Check before the scheduler wakes an outstanding message or enqueues a new one. */
+/** Never enqueue work against a vanished folder or silently switch it to a different one. */
+export async function checkSessionWorkspace(cwd?: string) {
+  if (cwd && !await stat(cwd).then(s => s.isDirectory(), () => false)) {
+    throw new PhoneSessionError('unavailable', 'The session’s workspace is unavailable. Restore the folder or start a new session in an existing folder.');
+  }
+}
+
+/** The scheduler also serves unrelated sessions, which remain the host's responsibility. */
 export async function checkScheduledWorkspace(cache: string, cwd?: string) {
   if (!cwd) return;
   const child = relative(resolve(dirname(cache), 'workspaces'), cwd);
   if (isAbsolute(child) || child === '..' || child.startsWith('..' + sep)) return;
-  if (!await stat(cwd).then(s => s.isDirectory(), () => false)) {
-    throw new Error('The scheduled session’s workspace is unavailable. Restore the folder before running the task.');
-  }
+  await checkSessionWorkspace(cwd);
 }
 
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */

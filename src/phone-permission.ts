@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { indexSessions, type SessionLog } from './session-index.js';
 
 /** What the plugin reads of DSH's `permissionPresets` service. */
 export interface PermissionPresets {
@@ -50,41 +51,32 @@ export function phonePermissions(presets: PermissionPresets, session?: unknown, 
 }
 
 const full = 'danger-full-access';
-type SessionLog = { snapshotEvents(): readonly { type: string; data: unknown }[] };
 type Approval = { agent: { session: SessionLog }; callId?: string; toolName: string; signal?: AbortSignal };
 
 // DSH logs tool/call before dispatch and approval/asked before its waterfall. Pair by call id
 // and name, not the human-readable reason. Retained session events survive a host restart.
-function repeatedEscalation({ agent, callId, toolName }: Approval) {
-  if (!callId) return false;
-  const events = agent.session.snapshotEvents();
-  const asked = new Map<string, string>();
-  let current = false, prior = false;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i]!;
-    if (event.type === 'approval/asked') {
-      const ask = event.data as { callId?: string; toolName: string };
-      if (ask.callId && !asked.has(ask.callId)) asked.set(ask.callId, ask.toolName);
-      continue;
-    }
-    if (event.type !== 'tool/call') continue;
+const escalations = indexSessions(() => ({ calls: new Map<string, string>(), asked: new Set<string>() }), (state, event) => {
+  if (event.type === 'tool/call') {
     const call = event.data as { callId: string; name: string; arguments: unknown };
-    const name = asked.get(call.callId);
-    asked.delete(call.callId);
-    if (call.callId === callId && !current && (name !== toolName || call.name !== toolName)) return false;
-    if (name !== call.name) continue;
+    state.calls.delete(call.callId);
+    state.asked.delete(call.callId);
     try {
       const args = typeof call.arguments === 'string' ? JSON.parse(call.arguments) : call.arguments;
-      if (args?.sandbox_permissions !== full) {
-        if (call.callId === callId) return false;
-        continue;
-      }
-    } catch { if (call.callId === callId) return false; continue; }
-    if (call.callId === callId) current = true;
-    else prior = true;
-    if (current && prior) return true;
+      if (args?.sandbox_permissions === full) state.calls.set(call.callId, call.name);
+    } catch { /* Malformed arguments cannot qualify. */ }
   }
-  return false;
+  if (event.type === 'approval/asked') {
+    const ask = event.data as { callId?: string; toolName: string };
+    if (!ask.callId) return;
+    if (state.calls.get(ask.callId) === ask.toolName) state.asked.add(ask.callId);
+    else state.asked.delete(ask.callId);
+  }
+});
+
+async function repeatedEscalation({ agent, callId, toolName }: Approval) {
+  if (!callId) return false;
+  const { calls, asked } = await escalations(agent.session);
+  return asked.size > 1 && asked.has(callId) && calls.get(callId) === toolName;
 }
 
 /** One per live session, never per connection. No offer survives settlement, cancellation or use. */
@@ -96,10 +88,14 @@ export class FullAccessOffers {
     const pending = this.sessions.get(session) ?? new Map<Approval, string | undefined>();
     this.sessions.set(session, pending);
     const { signal } = request;
-    pending.set(request, !signal?.aborted && repeatedEscalation(request) ? randomUUID() : undefined);
+    pending.set(request, undefined);
     const clear = () => { pending.delete(request); };
     signal?.addEventListener('abort', clear, { once: true });
-    try { return await next(); }
+    try {
+      // An unreadable history must not offer elevated access or block ordinary approval.
+      if (!signal?.aborted && await repeatedEscalation(request).catch(() => false) && !signal?.aborted) pending.set(request, randomUUID());
+      return await next();
+    }
     finally { clear(); signal?.removeEventListener('abort', clear); }
   }
 

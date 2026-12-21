@@ -1,5 +1,6 @@
 import { nativeWebAvailable } from './workspace-access.js';
 import { visibleModel } from './session-access.js';
+import { sessionIndex, sessionProduced, userRequestId } from './session-index.js';
 import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -56,7 +57,7 @@ import { listenForCode, type LoginCallback } from './login-callback.js';
 import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { checkScheduledWorkspace, sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
+import { checkScheduledWorkspace, checkSessionWorkspace, sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
 import { type McpHost, attachSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
 import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
@@ -120,21 +121,6 @@ export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
 export const Config: z<Config> = z.object({ apiEndpoint: z.string().default(DEFAULT_SERVER), cachePath: z.string().required(), autoSync: z.boolean().default(true), syncIntervalMs: z.number().default(60000), tokenFile: z.string(),
   // A host that provides the token (a cloud computer) may also provide local MCP servers, such as its desktop's browser.
   mcpServers: z.dict(z.object({ command: z.string().required(), args: z.array(z.string()).default([]) })).default({}) });
-
-/** What a session published, from its tool results' cards (src/artifact-tool.ts, src/knowledge-tool.ts). */
-export function sessionProduced(events: readonly { type: string; data?: unknown }[]) {
-  const artifacts = new Set<string>();
-  let proposals = 0, unnamed = 0;
-  for (const event of events) {
-    if (event.type !== 'tool/result') continue;
-    const meta = (event.data as { meta?: unknown } | undefined)?.meta;
-    if (!meta || typeof meta !== 'object') continue;
-    const artifact = (meta as { teamworkArtifact?: { artifactId?: unknown } }).teamworkArtifact;
-    if (artifact) { if (typeof artifact.artifactId === 'string') artifacts.add(artifact.artifactId); else unnamed++; }
-    if ((meta as { teamworkKnowledgeProposal?: unknown }).teamworkKnowledgeProposal) proposals++;
-  }
-  return { artifacts: artifacts.size + unnamed, proposals };
-}
 
 /**
  * DSH's tool registry as the plugin reads it, across the hosts it supports: 0.2.2 lists a session's tools with
@@ -321,6 +307,7 @@ export async function apply(ctx: Context, config: Config) {
     if (fallback && agent.status === 'idle') selectTeamModel(agent, fallback);
   };
   const readiness = async (agent:Agent, fresh=false) => {
+    await checkSessionWorkspace(agent.session.header.cwd);
     assertSessionAccess(agent);
     const selection=agent.model.current();
     if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork-cli use <id>.');
@@ -569,11 +556,14 @@ export async function apply(ctx: Context, config: Config) {
         if (!cwd) throw new PhoneSessionError('not_found');
         return cwd;
       },
-      accepted(sessionId, requestId) {
+      async accepted(sessionId, requestId) {
         const agent = sessionAgent(sessionId);
         if (!agent) return false;
-        const matches = (source: unknown) => typeof source === 'object' && source !== null && 'kind' in source && source.kind === 'user' && 'rpcId' in source && source.rpcId === requestId;
-        return [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some(message => matches(message.source)) || agent.session.snapshotEvents().some(event => event.type === 'user/message' && matches(event.data.source));
+        const queued = () => [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some(message => userRequestId(message.source) === requestId);
+        if (queued()) return true;
+        const history = await sessionIndex(agent.session);
+        if (sessionAgent(sessionId) !== agent) throw new PhoneSessionError('busy');
+        return history.requests.has(requestId) || queued();
       },
       async checkImages(sessionId) {
         const selection = sessionAgent(sessionId)?.model.current();
@@ -586,7 +576,7 @@ export async function apply(ctx: Context, config: Config) {
       async check(sessionId) {
         const agent = sessionAgent(sessionId);
         if (!agent) throw new PhoneSessionError('not_found');
-        // DSH admits prompts to its durable inbox while running; only model readiness gates submission.
+        // Running sessions may queue prompts, but still need an available folder and model.
         await adoptTeamModel(agent);
         await readiness(agent, true);
       },
@@ -1067,7 +1057,7 @@ export async function apply(ctx: Context, config: Config) {
           id: String(agent.id),
           model: selection ? { provider: selection.provider, model: selection.model, team: isTeamProvider(selection.provider), ...modelProblem(selection) } : null,
           started: boundary!.openTurnStartSeq !== null || boundary!.lastTurn > 0,
-          produced: sessionProduced(agent.session.snapshotEvents()),
+          produced: await sessionProduced(agent.session),
         } : null,
         models: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'model'
           ? [{
