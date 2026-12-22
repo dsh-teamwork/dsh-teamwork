@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.35.1
 
 - Live pages expose their field definitions, units and write rules by page version. DSH previews changes to published pages and knowledge documents before they take effect. Scheduled document creations and edits always go to review. Only space owners and team administrators can manage space access in person.
 - The knowledge panel shows space descriptions. Select a passage to ask privately or start a loop citing that version. This replaces document comments.
