@@ -260,6 +260,10 @@ export interface PanelState {
         /** This computer's choice; only authorized team folders are offered remotely. */
         workspace: string | null;
         localOnly?: boolean;
+        workspaceConsent?: {
+            proof: string;
+            granted: boolean;
+        };
     }>;
     /** The server this DSH signs in to and syncs from, and the one it uses unless the member picks another. */
     server: string;
@@ -569,6 +573,12 @@ export interface PanelAccess {
     } | null;
 }
 export type PanelAccessChange = {
+    teamId: string;
+    workspaceConsent: {
+        proof: string;
+        grant: boolean;
+    };
+} | {
     teamId: string;
     relocatedId: string;
 } | {

@@ -135,7 +135,7 @@ function useTeamworkHost(dsh: Host) {
     await api.setWorkspace(teamId,path);
     workspaceRevision.current++;
     setState(previous => previous && previous.server === state?.server && previous.authRevision === state.authRevision
-      ? {...previous,teams:previous.teams.map(team=>team.id === teamId ? {...team,workspace:path} : team)} : previous);
+      ? {...previous,teams:previous.teams.map(team=>team.id === teamId ? {...team,workspace:path,workspaceConsent:undefined} : team)} : previous);
   };
   const context = useRef(sessionId);
   context.current = sessionId;
@@ -806,7 +806,7 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
         <TeamIcon team={detail ?? x} size={32} />
         <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
           {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
-          {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal', { settings: t('settings.devices') })}</span>}
+          {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal')}</span>}
         </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
         {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}
@@ -885,10 +885,17 @@ function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string
 
 function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:typeof api.setWorkspace; team:PanelState['teams'][number]; path:string; dsh:Host; run:Run }) {
   const t = useT(); const [open,setOpen] = useState(false);
-  const pick = (selected:string) => run(async()=>{
-    const workspace = workspaceAt(dsh,selected) ?? await dsh.workspaces.create({path:selected});
-    await saveWorkspace(team.id,workspace.path);
-  },t('teams.workspaceSaved'));
+  const [review,setReview] = useState<{path:string;grant:boolean}>(), [busy,setBusy] = useState(false);
+  const consent = team.workspaceConsent;
+  const pick = async (selected:string) => {
+    const ok = await run(async()=>{
+      const workspace = workspaceAt(dsh,selected) ?? await dsh.workspaces.create({path:selected});
+      await saveWorkspace(team.id,workspace.path);
+    },t('teams.workspaceSaved'));
+    if (ok && selected !== path) setReview({path:selected,grant:true});
+    return ok;
+  };
+  const action = t(consent?.granted ? 'teams.workspaceRevoke' : 'teams.workspaceAllow');
   return (
     <div className="twui-workspace-section"><DetailSection title={t('team.workspaceTitle')}>
     <div className="twui-stack" style={{ gap: 8 }}>
@@ -898,9 +905,20 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
         <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace />
         <Button size="sm" variant="secondary" className="twui-workspace-change" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('teams.workspaceChange')}</Button>
       </div>
-      <p className="twui-muted">{team.localOnly ? t('teams.workspaceLocal', { settings: t('settings.devices') }) : t('teams.workspaceHint')}</p>
+      <div className="twui-home-workspace-line">
+        <span className="twui-muted">{t(team.localOnly ? 'teams.workspaceLocal' : 'teams.workspaceHint')}</span>
+        {consent && <Button size="sm" variant="secondary" onClick={()=>setReview({path,grant:!consent.granted})}>{action}</Button>}
+      </div>
     </div>
       {open && <TeamDirectoryPicker host={dsh} start={path} close={()=>setOpen(false)} select={pick} />}
+      {!open && consent && review?.path === path && review.grant !== consent.granted && <Confirm title={action} confirmLabel={action} cancelLabel={t('common.cancel')} busy={busy}
+        description={t(consent.granted ? 'teams.workspaceRevokeNote' : 'teams.workspaceAllowNote', {team:team.name})}
+        onCancel={()=>setReview(undefined)} onConfirm={async()=>{
+          setBusy(true);
+          try {
+            if (await run(()=>api.setAccess({teamId:team.id,workspaceConsent:{proof:consent.proof,grant:!consent.granted}}),t('access.saved'))) setReview(undefined);
+          } finally { setBusy(false); }
+        }}><p style={{overflowWrap:'anywhere'}}>{path}</p></Confirm>}
     </DetailSection></div>
   );
 }

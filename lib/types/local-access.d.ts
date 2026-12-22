@@ -40,13 +40,20 @@ export declare class LocalAccess {
     private extras;
     private rows;
     isPersonalTeamOwner(s: Snapshot | undefined): boolean;
-    policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): {
+    private fingerprint;
+    workspaceConsent(s: Snapshot | undefined, id: string, w: Workspace): {
+        proof: string;
+        granted: boolean;
+    } | undefined;
+    private setWorkspaceConsent;
+    clearWorkspaceConsent(s: Snapshot, id: string): void;
+    policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[], owned?: Readonly<Record<string, string>>): {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];
     } | undefined;
     private relocated;
     read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess;
-    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<{
+    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange, owned?: Readonly<Record<string, string>>): Promise<{
         from: string;
         to: string;
     } | undefined>;

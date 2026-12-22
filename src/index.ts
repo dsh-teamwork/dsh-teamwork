@@ -375,6 +375,7 @@ export async function apply(ctx: Context, config: Config) {
    */
   const sharedDirectory = () => workspaces?.list().find(workspace => workspace.title === 'default-workspace')?.path;
   let ownedWorkspaces: Promise<Record<string, string>> = Promise.resolve({});
+  let activeWorkspaces: Record<string,string> = {};
   const refreshOwnedWorkspaces = () => {
     const snapshot = client.rawCurrent(), ids = (client.current()?.teams ?? []).map(team => team.teamId);
     ownedWorkspaces = teamWorkspaces.owned(ids, directories(), sharedDirectory(), id =>
@@ -382,7 +383,9 @@ export async function apply(ctx: Context, config: Config) {
       ctx.logger.warn('Could not read the team workspaces: %s', (error as Error).message);
       return {};
     });
-    return ownedWorkspaces;
+    const pending = ownedWorkspaces;
+    void pending.then(paths => { if (pending === ownedWorkspaces) activeWorkspaces = paths; });
+    return pending;
   };
   ctx.inject(['workspaceRegistry'], scoped => scoped.effect(() => { void refreshOwnedWorkspaces(); return () => {}; }));
   /**
@@ -406,7 +409,7 @@ export async function apply(ctx: Context, config: Config) {
     return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
   };
   const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {
-    try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? []); }
+    try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? [], activeWorkspaces); }
     catch { return { allowed: new Set<string>(), workspaces: [] }; }
   };
   const remoteDirectories = async () => {
@@ -1062,7 +1065,13 @@ export async function apply(ctx: Context, config: Config) {
         locale: panelLocale(),
         authRevision: client.sessionRevision(),
         authenticated: status.authenticated,
-        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null, localOnly: !remote.teamDirectories[team.teamId] })),
+        teams: (snapshot?.teams ?? []).map(team => {
+          const id = team.teamId, workspace = defaults[id] ?? null, localOnly = !remote.teamDirectories[id];
+          const entry = workspace && workspace === activeWorkspaces[id] && workspaces?.list().find(w => w.path === workspace);
+          const consent = entry ? localAccess.workspaceConsent(client.rawCurrent(), id, entry) : undefined;
+          return { id, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${id}`, workspace, localOnly,
+            workspaceConsent: localOnly || consent?.granted ? consent : undefined };
+        }),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
         sync: { auto: status.autoSync, running: status.syncing, lastSuccess: status.lastSuccess, lastError: status.lastError },
@@ -1094,10 +1103,11 @@ export async function apply(ctx: Context, config: Config) {
     },
     readAccess: readAccountAccess,
     async setAccess(change) {
-      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change);
+      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change,activeWorkspaces);
       if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
       await refreshOwnedWorkspaces();
       reconcileAccess();
+      if ('workspaceConsent' in change) relay.refresh();
       if ('enabled' in change) relay.updateTeams();
       if ('mode' in change && await nativeWeb.on()) relay.refresh();
       await overlay.apply(client.current());
@@ -1114,7 +1124,10 @@ export async function apply(ctx: Context, config: Config) {
         .filter((path): path is string => !!path);
       try { await teamWorkspaces.set(teamId, path, refused); }
       catch (error) { if (error instanceof WorkspaceTaken) throw new Error(say('workspace.taken')); throw error; }
+      if (raw && activeWorkspaces[teamId] !== path) localAccess.clearWorkspaceConsent(raw,teamId);
       await refreshOwnedWorkspaces();
+      reconcileAccess();
+      relay.refresh();
     },
     login: beginLogin,
     authorize: (code) => authorize(code),

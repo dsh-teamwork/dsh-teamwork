@@ -22,6 +22,30 @@ function setup(account: string, token: string, url = server) {
   return { access, client, async login() { await access.load(); client.beginLogin(); await client.completeLogin('code'); await client.sync(); } };
 }
 describe('local team access', () => {
+  it('requires consent for an existing team choice, scoped to the account, team, directory and registration', async () => {
+    const {access,client,login} = setup('one','first'); await login();
+    const s = client.rawCurrent()!, folder = join(dir,'workspaces','MAGA-SBWLfv2u');
+    await mkdir(folder,{recursive:true});
+    const w = {id:'chosen',title:'MAGA',path:folder,sessionIds:[]};
+    const owned = {a:folder};
+    const allowed = () => access.policy(s,[w],owned)?.allowed.has(w.id);
+    expect(allowed()).toBe(false);
+    const proof = access.workspaceConsent(s,'a',w)!.proof;
+    const change = {teamId:'a',workspaceConsent:{proof,grant:true}};
+    await expect(access.set(s,[w],{...change,teamId:'b'},{b:folder})).rejects.toThrow();
+    await access.set(s,[w],change,owned);
+    expect(allowed()).toBe(true);
+    expect(access.policy(s,[w],{})?.allowed.size).toBe(0);
+    expect(access.policy(s,[{...w,id:'replaced'}],owned)?.allowed.size).toBe(0);
+    const fresh = new LocalAccess(path); await fresh.load(); fresh.bind(s,server,'member:another');
+    expect(fresh.policy(s,[w],owned)?.allowed.size).toBe(0);
+    await access.set(s,[w],{teamId:'a',enabled:false}); expect(allowed()).toBe(false);
+    await access.set(s,[w],{teamId:'a',enabled:true}); expect(allowed()).toBe(true);
+    await access.set(s,[w],{teamId:'a',workspaceConsent:{proof,grant:false}},owned); expect(allowed()).toBe(false);
+    await rename(folder,folder+'-old'); await mkdir(folder);
+    await expect(access.set(s,[w],change,owned)).rejects.toThrow();
+    expect(allowed()).toBe(false);
+  });
   it('retains raw membership, revokes local use without another sync and restores restrictions offline', async () => {
     const { client, access, login } = setup('one', 'first');
     await login();

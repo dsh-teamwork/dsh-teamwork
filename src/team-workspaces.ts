@@ -164,7 +164,7 @@ export interface TeamWorkspaceCreator {
   insertBefore(id: string, beforeId?: string): Promise<unknown>;
 }
 
-/** The remote grant follows the authenticated team's stable workspace, never a user-selected default. */
+/** Provisioning alone cannot grant access to a user choice. LocalAccess verifies its separate consent. */
 export class TeamWorkspaceProvisioner {
   private operations: Promise<unknown> = Promise.resolve();
   constructor(private readonly choices: TeamWorkspaces, private readonly pathFor: (id: string) => string | undefined,

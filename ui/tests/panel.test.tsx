@@ -420,6 +420,19 @@ test('desktop uses the native picker even without error metadata and respects ca
   expect(host.uiWorkspace.pickDirectory).toHaveBeenCalledTimes(2);
 });
 
+test('opening a local team folder remotely requires confirmation of the exact folder', async () => {
+  const proof = 'a'.repeat(64);
+  vi.mocked(api.state).mockResolvedValue({...state,teams:state.teams.map(t=>t.id==='b'?{...t,localOnly:true,workspaceConsent:{proof,granted:false}}:t)});
+  await mount(); await settingsOf('Beta');
+  await click('允许网页和手机访问');
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('/home/ada');
+  await click('取消'); expect(api.setAccess).not.toHaveBeenCalled();
+  await click('允许网页和手机访问');
+  const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b=>b.textContent==='允许网页和手机访问')!;
+  await act(async()=>button.click());
+  expect(api.setAccess).toHaveBeenCalledWith({teamId:'b', workspaceConsent:{proof,grant:true}});
+});
+
 test('changes only the browsed team default, including a newly registered folder; cancel preserves it', async () => {
   let current = state;
   vi.mocked(api.state).mockImplementation(async () => current);
@@ -1576,7 +1589,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
   await click('设备与远程访问');
   const security = [...document.querySelectorAll('section')].find(el => el.querySelector(':scope > div > h3')?.textContent === '安全')!;
   const trigger = () => security.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
-  const choices = ['仅已启用团队的专用目录','已启用团队的专用目录及指定工作区','全部可访问工作区'];
+  const choices = ['仅已授权的团队工作区','已授权的团队工作区及指定工作区','全部可访问工作区'];
   for (const [index, mode] of [[1,'selected'],[2,'all'],[0,'team']] as const) {
     const calls = vi.mocked(api.setAccess).mock.calls.length;
     await act(async () => trigger().click());
