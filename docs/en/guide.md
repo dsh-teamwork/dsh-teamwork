@@ -350,7 +350,7 @@ That session receives knowledge instructions and the `teamwork_knowledge` tool
 for that team only. Sessions using DSH’s own presets or no preset receive neither.
 
 On each sync, the plugin keeps a read-only copy of the documents you may read
-in `teamwork-knowledge` beside its cache (`~/.dsh/dsh-teamwork/teamwork-knowledge`
+in the knowledge directory (`~/.dsh/dsh-teamwork/knowledge`
 by default), organized by team and space. The agent searches its team’s folder,
 cites the document and heading an answer rests on as
 `knowledge:{documentId}@{version}#{heading}`, and says so when two documents

@@ -12,7 +12,7 @@
 // (yours, gitignored; e.g. `- id: dsh-teamwork\n  config:\n    apiEndpoint: http://localhost:3000`).
 // Set DSH_CLI to a specific @deepseek-ai/dsh `lib/bin.js` to use that host instead of `dsh` on PATH.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +24,8 @@ const localPatch = join(repo, 'cordis.local.patch.yml');
 const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
 const windows = process.platform === 'win32';
 // The profile is a pnpm workspace root nested inside this repo's workspace (as in tests/host).
-const env = { ...process.env, DSH_HOME: home, npm_config_ignore_workspace_root_check: 'true' };
+const devCache = join(home, 'dsh-teamwork', 'cache.json');
+const env = { ...process.env, DSH_HOME: home, DSH_TEAMWORK_DEV_CACHE: devCache, npm_config_ignore_workspace_root_check: 'true' };
 
 const [command = 'start', ...rest] = process.argv.slice(2);
 const dshArgs = rest[0] === '--' ? rest.slice(1) : rest;
@@ -71,15 +72,14 @@ function setup() {
     `      - ${JSON.stringify(join(repo, 'lib'))}`,
     '- id: dsh-teamwork',
     '  config:',
-    `    cachePath: ${JSON.stringify(join(home, 'teamwork-cache.json'))}`,
+    `    cachePath: ${JSON.stringify(devCache)}`,
     '',
   ].join('\n'));
-  // The Teamwork CLI's `teamwork dsh` finds a DSH at the default cachePath's socket, $DSH_HOME/dsh-teamwork/cache.sock;
-  // this host keeps its cache beside the home instead, so a link there reaches it with DSH_HOME set to this home.
+  // Remove only the obsolete shortcut this script used to create.
   const link = join(home, 'dsh-teamwork', 'cache.sock');
-  if (!windows && !lstatSync(link, { throwIfNoEntry: false })) {
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(join('..', 'teamwork-cache.sock'), link);
+  if (!windows && lstatSync(dirname(link), { throwIfNoEntry: false })?.isDirectory()
+      && lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() && readlinkSync(link) === '../teamwork-cache.sock') {
+    unlinkSync(link);
   }
 }
 

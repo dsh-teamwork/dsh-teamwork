@@ -1,6 +1,7 @@
 /** New dedicated team directories live below the cache at workspaces/<creation name - ID prefix>.
  * Directory ownership is bound separately to the authenticated principal; a displayed name is not a grant.
  * Legacy *.workspaces.seen.json discovery markers are not read, migrated, or used to grant access. */
+import { dataPaths, identityCachePath } from './paths.js';
 import { randomBytes } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -25,7 +26,7 @@ export function sameWorkspace(a: string, b: string) {
 export function ownedWorkspacePath(cache: string, key: string, layout: 'legacy' | 'flat' = 'legacy'): string | undefined {
   if (!key || key === '.' || key === '..' || /[/\\:\0]/.test(key)) return undefined;
   try {
-    let path = workspaceLocation(dirname(cache));
+    let path = workspaceLocation(dirname(identityCachePath(cache)));
     for (const part of layout === 'flat' ? ['workspaces', key] : ['workspaces', 'teams', key]) {
       path = resolve(path, part);
       try { const stat = lstatSync(path); if (!stat.isDirectory() || stat.isSymbolicLink()) return undefined; }
@@ -43,7 +44,7 @@ export function startDirectories(started: string, workspaces: { path: string }[]
   return [...new Set([canonical(started), ...workspaces.map((workspace) => workspace.path)])];
 }
 
-export const teamWorkspacesPath = (cachePath: string) => cachePath.replace(/(\.json)?$/, '.workspaces.json');
+export const teamWorkspacesPath = (cachePath: string) => dataPaths(cachePath).workspaces;
 /** Write the member's directory choices atomically. */
 async function writePrivateJson(path: string, value: unknown) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });

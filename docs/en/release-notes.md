@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.35.0
+
+- Teamwork groups settings, credentials, persistent state and caches under `$DSH_HOME/dsh-teamwork/`. Stop older hosts before the first start. The plugin migrates its previous default layout automatically. The development launcher also recognizes its former flat layout. Custom cache locations retain their existing layout.
+- The CLI continues to use the same control socket. Do not delete the whole data directory to clear the cache: it also holds sign-in and device information.
+
 ## 0.34.1
 
 - Missing notification fields no longer break the sidebar or workspace after sign-in.

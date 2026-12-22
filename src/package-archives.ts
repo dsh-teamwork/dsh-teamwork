@@ -1,5 +1,5 @@
 /**
- * Teamwork's private, content-addressed plugin archives: `teamwork-packages/{sha256}.tgz` beside the cache, written by
+ * Teamwork's private, content-addressed plugin archives: `<packages>/{sha256}.tgz`, written by
  * `TeamworkClient.downloadPackage` and installed by DSH's plugin manager from that `file:` path.
  *
  * An installed bundle keeps its archive: the profile names the file as the bundle's source, so the host's later
@@ -7,6 +7,7 @@
  * downloads whose install failed or was cancelled, a temporary file a crash left) is only a copy of a team's private
  * package, and signing out removes it.
  */
+import { dataPaths, identityCachePath, legacyPaths } from './paths.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -18,7 +19,7 @@ const TEMPORARY = /^[a-f0-9]{64}\.tgz\.[a-f0-9]+\.tmp$/;
 /** A file touched this recently may be a download or an install in progress, and is never removed. */
 const SETTLE_MS = 10 * 60 * 1000;
 
-export function archiveDirectory(cachePath: string) { return join(dirname(cachePath), 'teamwork-packages'); }
+export function archiveDirectory(cachePath: string) { return dataPaths(cachePath).packages; }
 
 /**
  * Every DSH profile (Desktop, `web`, a custom one) shares this folder, since the cache sits in DSH's home, but each
@@ -79,8 +80,12 @@ export function archiveOf(source: string | undefined, cachePath: string): string
     try { file = decodeURIComponent(source.slice(5)); }
     catch { return undefined; }
   }
-  const name = relative(archiveDirectory(cachePath), resolve(file));
-  return dirname(name) === '.' && ARCHIVE.test(name) ? basename(name) : undefined;
+  // Installed bundles retain their original file: source after a directory migration.
+  for (const directory of [archiveDirectory(cachePath), legacyPaths(cachePath).packages, legacyPaths(identityCachePath(cachePath)).packages]) {
+    const name = relative(directory, resolve(file));
+    if (dirname(name) === '.' && ARCHIVE.test(name)) return basename(name);
+  }
+  return undefined;
 }
 
 /**

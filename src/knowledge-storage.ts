@@ -1,3 +1,4 @@
+import { recoveryDirectory } from './paths.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, link, rm, rmdir, writeFile, chmod } from 'node:fs/promises';
 import { lstatSync, renameSync, unlinkSync } from 'node:fs';
@@ -72,7 +73,7 @@ export async function recoverKnowledgeTree(root:string,state:string,invalidIndex
   const hasHeld=!!await info(holding(state));
   if(!hasTree && !invalidIndex && !hasHeld)return;
 
-  const base=root+'.recovery'; if(!await directory(base))await mkdir(base,{recursive:true,mode:0o700});
+  const base=recoveryDirectory(root); if(!await directory(base))await mkdir(base,{recursive:true,mode:0o700});
   let last=0;for(const entry of await readdir(base,{withFileTypes:true}))if(entry.isDirectory()&&batch.test(entry.name))last=Math.max(last,await sequence(join(base,entry.name)));
   const id=randomUUID(), destination=join(base,id);await mkdir(destination,{mode:0o700});
   await writeFile(join(destination,SEQUENCE),String(last+1),{flag:'wx',mode:0o600});
@@ -97,7 +98,7 @@ async function sequence(path:string){
   catch(e){if(missing(e))return 0;throw e;}
 }
 export async function previousKnowledgeRecovery(root:string):Promise<KnowledgeRecovery|undefined>{
-  const directoryPath=root+'.recovery';if(!await directory(directoryPath)){notices.delete(root);return;}
+  const directoryPath=recoveryDirectory(root);if(!await directory(directoryPath)){notices.delete(root);return;}
   // Acknowledgement is per recovery batch, not a date or a global dismiss flag. Old batches remain untouched.
   const entries=await readdir(directoryPath,{withFileTypes:true});const pending=[];
   for(const entry of entries){if(!entry.isDirectory()||!batch.test(entry.name))continue;

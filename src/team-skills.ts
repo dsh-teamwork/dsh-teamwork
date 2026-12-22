@@ -1,12 +1,13 @@
 /**
  * The team skills installed on this computer (platform docs/tech/team-catalogue.md, "DSH plugin"): each skill the
  * synced configuration holds, which is what this computer installed, unpacked read-only beside the cache under
- * `teamwork-skills/<team>/<config>@<version>/` and registered with DSH's skill registry as the bundled skills are.
+ * `<skills>/<team>/<config>@<version>/` and registered with DSH's skill registry as the bundled skills are.
  * A version the configuration no longer holds is unregistered and deleted; signing out deletes them all, since each is
  * a copy of a team's private archive.
  */
+import { dataPaths } from './paths.js';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { parseSkill } from './bundled-skills.js';
 import type { Snapshot, TeamConfig } from './client.js';
 import { unpackSkill } from './skill-archive.js';
@@ -20,7 +21,7 @@ export interface SkillRegistry {
   }): () => void;
 }
 
-export const skillsDirectory = (cachePath: string) => join(dirname(cachePath), 'teamwork-skills');
+export const skillsDirectory = (cachePath: string) => dataPaths(cachePath).skills;
 
 export class TeamSkills {
   private scopes = new Set<{ team: string; registry: SkillRegistry; handles: Map<string, () => void> }>();

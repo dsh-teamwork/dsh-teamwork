@@ -3,10 +3,10 @@
  * platform repository, "The sync manifest"), which agents search with their own file tools. It runs in the
  * configuration sync's flight (`ConfigSync`), so it shares its interval and never overlaps itself.
  *
- * The copy is `teamwork-knowledge/{team}/{space}/{folder…}/{title}.md` beside the cache, each file the document's text
+ * The copy is `{team}/{space}/{folder…}/{title}.md` under the knowledge root, each file the document's text
  * under the front matter line `knowledge: {documentId}@{version}` (and `knowledge-review-by: {date}` when its space has
  * a review interval), and read-only. A document's attachments are beside
- * it in `{title}.files/{name}`, read-only too. `<cache>.knowledge.json` records which version of each document and
+ * it in `{title}.files/{name}`, read-only too. The knowledge index records which version of each document and
  * which digest of each attachment is on disk and where, so a sync fetches only new and changed ones, moves a renamed
  * one, and deletes what the member no longer reads. Signing out removes both (`TeamworkClient.clear`).
  */

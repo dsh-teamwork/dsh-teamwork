@@ -29,7 +29,7 @@ export declare class PresetStamps {
     /** Writes are serialized and atomic, with the same 0600 file mode as the configuration cache. */
     private save;
 }
-/** The stamp file sits beside the configuration cache: `teamwork-cache.json` → `teamwork-cache.sessions.json`. */
+/** Session stamps belong to the configured Teamwork slot. */
 export declare function presetStampPath(cachePath: string): string;
 export declare function sameRevision(stamp: PresetStamp, current: PresetContext): boolean;
 /**

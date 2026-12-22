@@ -1,3 +1,4 @@
+import { dataPaths, identityCachePath } from './paths.js';
 import type { LocalAccess } from './local-access.js';
 import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -204,7 +205,7 @@ export class TeamworkClient {
    * Where the sign-in is kept across restarts (platform ADR 0060): the token and the server it belongs to, beside the
    * cache and readable by this user alone. The server can revoke it, and it lapses after 30 days unused.
    */
-  get tokenPath() { return this.cachePath.replace(/\.json$/, '') + '.token.json'; }
+  get tokenPath() { return dataPaths(this.cachePath).token; }
   private async saveToken(token: string) {
     await mkdir(dirname(this.tokenPath), { recursive: true, mode: 0o700 });
     const temporary = `${this.tokenPath}.${randomBytes(8).toString('hex')}.tmp`;
@@ -350,10 +351,10 @@ export class TeamworkClient {
       :`Teamwork search failed (${response.status}${body.error?` ${body.error}`:''}); try again shortly.`);
     return z.object({sources:z.array(z.object({url:z.string(),title:z.string().optional(),snippet:z.string().optional(),summary:z.string().optional(),publishedAt:z.string().optional()}))}).parse(body).sources;
   }
-  /** The knowledge copy beside the cache (src/knowledge-sync.ts), as `teamwork-packages` is beside it. */
-  get knowledgePath() { return join(dirname(this.cachePath), 'teamwork-knowledge'); }
+  /** Read-only knowledge copy, separate from the disposable configuration snapshot. */
+  get knowledgePath() { return dataPaths(this.cachePath).knowledge; }
   /** Which version of each document the copy holds, and where. */
-  get knowledgeStatePath() { return this.cachePath.replace(/\.json$/, '') + '.knowledge.json'; }
+  get knowledgeStatePath() { return dataPaths(this.cachePath).knowledgeState; }
   private async knowledgeRequest(path:string,init:RequestInit,signal?:AbortSignal,acting?:Acting):Promise<unknown> {
     if(!this.token)throw new Error('Sign in to Teamwork first');
     const response=await this.request(`${this.endpoint}/api/${path}`,{...init,headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...(typeof init.body==='string'?{'Content-Type':'application/json'}:{}),...actingHeaders(acting)},signal:signal??AbortSignal.timeout(15000),redirect:'error'});
@@ -586,7 +587,7 @@ export class TeamworkClient {
     const response=await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/usage/export?${new URLSearchParams(filters)}`,{headers:{Authorization:`Bearer ${this.token}`},signal,redirect:'error'});
     if(!response.ok)throw Error(`Usage export failed (${response.status})`);
     const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>10*1024*1024)throw Error('Export exceeds local size limit');if(epoch!==this.epoch)throw Error('Account changed');
-    const directory=join(dirname(this.cachePath),'teamwork-exports');await mkdir(directory,{recursive:true,mode:0o700});const path=join(directory,`usage-${randomBytes(8).toString('hex')}.csv`);await writeFile(path,bytes,{mode:0o600});return path;
+    const directory=dataPaths(this.cachePath).exports;await mkdir(directory,{recursive:true,mode:0o700});const path=join(directory,`usage-${randomBytes(8).toString('hex')}.csv`);await writeFile(path,bytes,{mode:0o600});return path;
   }
   /**
    * Everything a team shares, for the panel to browse beyond what syncs here: its presets and plugins with their
@@ -696,13 +697,14 @@ export class TeamworkClient {
       }
       this.localAccess.bind(next, server, identity.account, this.provided === this.token);
     }
-    await mkdir(dirname(this.cachePath), { recursive: true, mode: 0o700 });
-    const temporary = `${this.cachePath}.${randomBytes(8).toString('hex')}.tmp`;
+    const snapshotPath = dataPaths(this.cachePath).cache;
+    await mkdir(dirname(snapshotPath), { recursive: true, mode: 0o700 });
+    const temporary = `${snapshotPath}.${randomBytes(8).toString('hex')}.tmp`;
     try {
       await writeFile(temporary, JSON.stringify({...next, ...(identity ? {identity} : {})}), { mode: 0o600 });
       currentGeneration();
       // The identity check and rename form one commit: no watcher callback can overtake the final replacement.
-      renameSync(temporary, this.cachePath);
+      renameSync(temporary, snapshotPath);
     } finally { await rm(temporary, { force: true }); }
     currentGeneration();
     const old = this.verification;
@@ -720,7 +722,7 @@ export class TeamworkClient {
       } catch { /* none kept, or unreadable: sign in again */ }
     }
     try {
-      const raw = JSON.parse(await readFile(this.cachePath, 'utf8'));
+      const raw = JSON.parse(await readFile(dataPaths(this.cachePath).cache, 'utf8'));
       if (this.localAccess) {
         this.snapshot = undefined; this.identity = undefined;
         const id = z.object({server:z.string(),credential:z.string(),account:z.string().min(1)}).safeParse(raw.identity);
@@ -848,11 +850,11 @@ export class TeamworkClient {
    * Replacing one token with another keeps the session revision, since short-lived tokens are renewed for the
    * same computer; signing in from none, or out to none, moves it and drops the cached configuration on the way out.
    */
-  useToken(token: string | undefined, tokenFile = this.cachePath) {
+  useToken(token: string | undefined, tokenFile = identityCachePath(this.cachePath)) {
     // A trusted local supervisor slot identifies a computer on this device, not the bytes it rotates.
     // Include both slots: distinct plugin instances may keep their caches in the same directory.
     const slot = (file: string) => join(workspaceLocation(dirname(file)), basename(file));
-    const scope = `computer:${createHash('sha256').update(JSON.stringify([slot(this.cachePath), slot(tokenFile)])).digest('hex')}`;
+    const scope = `computer:${createHash('sha256').update(JSON.stringify([slot(identityCachePath(this.cachePath)), slot(tokenFile)])).digest('hex')}`;
     if (this.tokenChanges === 0 && token === this.provided && token === this.token && scope === this.computerScope) return Promise.resolve();
     this.computerLifetime.abort(); this.computerLifetime = new AbortController();
     this.tokenChanges++;
@@ -877,7 +879,7 @@ export class TeamworkClient {
     this.finishVerification(false); // Release old requests before waiting for knowledge-copy cleanup.
     if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
     this.snapshot = undefined; this.liveComputer=undefined; this.identity=undefined;
-    await rm(this.cachePath, { force: true });
+    await rm(dataPaths(this.cachePath).cache, { force: true });
     const { clearKnowledgeCopy } = await import('./knowledge-sync.js');
     await clearKnowledgeCopy(this.knowledgePath, this.knowledgeStatePath);
   }
@@ -953,13 +955,12 @@ function failure(body: { error?: unknown; issues?: unknown }) {
 }
 
 /**
- * The server the member picked in the panel, kept beside the configuration cache
- * (`teamwork-cache.json` → `teamwork-cache.server.json`). Absent, the profile's
+ * The server the member picked in the panel. Absent, the profile's
  * `apiEndpoint` applies, which defaults to the hosted service.
  */
 export class ServerChoice {
   constructor(readonly path: string) {}
-  static beside(cachePath: string) { return new ServerChoice(cachePath.replace(/(\.json)?$/, '.server.json')); }
+  static beside(cachePath: string) { return new ServerChoice(dataPaths(cachePath).server); }
   async read(): Promise<string | undefined> {
     try { return serverAddress(z.object({ server: z.string() }).parse(JSON.parse(await readFile(this.path, 'utf8'))).server); }
     catch { return undefined; }

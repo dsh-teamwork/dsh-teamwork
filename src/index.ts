@@ -1,4 +1,6 @@
 import { nativeWebAvailable } from './workspace-access.js';
+import { dataPaths } from './paths.js';
+import { migrateData } from './migrate-data.js';
 import { validTeamPreset, visibleModel } from './session-access.js';
 import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
@@ -189,6 +191,10 @@ function toolView(tools: unknown) {
 }
 
 export async function apply(ctx: Context, config: Config) {
+  // Only the checkout's dev launcher used a flat DSH_HOME. Never import a
+  // neighbouring profile's credentials just because the names happen to match.
+  await migrateData(config.cachePath, process.env.DSH_TEAMWORK_DEV_CACHE === config.cachePath);
+  const paths = dataPaths(config.cachePath);
   const serverChoice = ServerChoice.beside(config.cachePath);
   // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.
@@ -519,7 +525,7 @@ export async function apply(ctx: Context, config: Config) {
   ctx.inject(['tools'], child => {
     if (typeof child.tools.include !== 'function') return;
     const service = installSkillService(child, {
-      client, directory: config.cachePath + '.skill', lookup: id => sessionAgent(id),
+      client, directory: paths.skillService, lookup: id => sessionAgent(id),
       async ready(agent) { await adoptTeamModel(agent); await readiness(agent, true); },
       scope(agent) {
         assertSessionAccess(agent);
@@ -671,7 +677,7 @@ export async function apply(ctx: Context, config: Config) {
     },
   });
   let keyScope: { revision: number; value: Promise<string> } | undefined;
-  const phoneKeys = new PhoneKeys(config.cachePath.replace(/\.json$/, '') + '.phone-keys.json');
+  const phoneKeys = new PhoneKeys(paths.phoneKeys);
   ctx.inject(['skills'], registerBundledSkills);
   ctx.inject(['mcpManager'], child => {
     connectors.attachManager(child.get('mcpManager' as never) as McpManager | undefined);

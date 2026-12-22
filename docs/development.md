@@ -42,9 +42,10 @@ gitignored `.dsh-home/` (as `DSH_HOME`, so `~/.dsh` is untouched), watch-builds 
 with `dsh-hmr` reloading it, and boots `dsh web`; arguments after `pnpm dev` reach
 `dsh web`. Put local overrides such as `apiEndpoint` in the gitignored
 `cordis.local.patch.yml`, which outranks the generated `.dsh-home/cordis.patch.yml`.
-That host keeps its cache beside the home (`.dsh-home/teamwork-cache.json`), so
-`pnpm dev` links `.dsh-home/dsh-teamwork/cache.sock` to its socket, and the
-Teamwork CLI's `teamwork dsh` reaches it with `DSH_HOME` set to `.dsh-home`.
+The dev host now uses `.dsh-home/dsh-teamwork/` like a regular installation.
+Stop older hosts before upgrading. `pnpm dev` opts into migration of the old
+flat development layout. The CLI still connects to `dsh-teamwork/cache.sock`
+with `DSH_HOME` set to `.dsh-home`. Custom cache paths retain their own layout.
 `DSH_CLI` selects a specific host. `pnpm dev:reset` deletes the dev home, including
 its sign-in cache. On exit the browser bundle is rebuilt without source maps.
 
@@ -190,8 +191,8 @@ overlaps itself; its failure is logged as `Teamwork knowledge sync failed: …` 
 a file system error code, or "could not be reached", never a transport message) and never fails
 the configuration's sync. A server without `GET /api/knowledge` (404) holds no knowledge.
 
-- The copy is `teamwork-knowledge/{team}/{space}/{folder…}/{title}.md` beside the cache, as
-  `teamwork-packages` is. Each segment is made safe for any file system (`segment`: no separators,
+- The default copy is `dsh-teamwork/knowledge/{team}/{space}/{folder…}/{title}.md` under DSH_HOME.
+  Each segment is made safe for any file system (`segment`: no separators,
   control or reserved characters, no leading dot, so grep and ripgrep do not skip it as hidden, no
   trailing dot or space, no Windows device name, at most 160 bytes); names that still collide,
   compared without case, take ` ({id})`, and a folder never ends in `.md`.
@@ -285,7 +286,7 @@ replaced atomically) and is restored only for the same server; it names a
 revocable grant that lapses after 30 days unused (platform ADR 0060). Logout
 and a 401/403 from `configs` delete it; logout also sends
 `DELETE /api/auth/plugin/token` and removes the private plugin archives in
-`teamwork-packages/` that no installed bundle names as its source
+`dsh-teamwork/packages/` that no installed bundle names as its source
 (`src/package-archives.ts`); an installed bundle's archive stays, since the host
 reads it again on a later install or repair. A `tokenFile` host never writes it. Configuration
 caches use private file permissions and atomic replacement. Periodic/manual sync

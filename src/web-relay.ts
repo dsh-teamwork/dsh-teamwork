@@ -1,3 +1,4 @@
+import { dataPaths } from './paths.js';
 import { REMOTE_PANEL_HEADER } from './panel.js';
 import { randomBytes } from 'node:crypto';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -16,7 +17,7 @@ import WebSocket, { createWebSocketStream } from 'ws';
 export class NativeWebSwitch {
   private value?: Promise<boolean>;
   constructor(readonly path: string) {}
-  static beside(cachePath: string) { return new NativeWebSwitch(cachePath.replace(/(\.json)?$/, '.web.json')); }
+  static beside(cachePath: string) { return new NativeWebSwitch(dataPaths(cachePath).web); }
   on(): Promise<boolean> { return (this.value ??= access(this.path).then(() => true, () => false)); }
   async set(on: boolean) {
     if (!on) await rm(this.path, { force: true });

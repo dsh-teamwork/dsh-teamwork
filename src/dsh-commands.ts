@@ -30,6 +30,7 @@
  * It talks to that DSH over the plugin's socket (`src/control-socket.ts`) in the DSH home, `$DSH_HOME` or else ~/.dsh,
  * the same rule DSH itself follows; the plugin keeps its files in that home's `dsh-teamwork/`.
  */
+import { dataPaths } from './paths.js';
 import { request } from 'node:http';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,7 +47,7 @@ export function dshHome(env: NodeJS.ProcessEnv = process.env) {
   return resolve(configured === '~' ? homedir() : configured.replace(/^~[/\\]/, `${homedir()}/`));
 }
 
-export const socketIn = (home: string) => join(home, 'dsh-teamwork', 'cache.sock');
+export const socketIn = (home: string) => dataPaths(join(home, 'dsh-teamwork', 'cache.json')).socket;
 
 /** One panel route on the socket: its JSON answer, or its error as a thrown message. */
 export function call(socketPath: string, route: string, body: Record<string, unknown> = {}) {

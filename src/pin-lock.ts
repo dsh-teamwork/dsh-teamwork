@@ -6,6 +6,7 @@
  * 0600) keeps the PIN as scrypt with its parameters and salt, and the failure count, so a restart neither forgets a
  * lock nor resets the count. It is keyed `owner`, the one entry it holds.
  */
+import { dataPaths } from './paths.js';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -26,7 +27,7 @@ type Entry = z.infer<typeof entrySchema>;
 
 const OWNER = 'owner';
 
-export const pinsPath = (cachePath: string) => cachePath.replace(/(\.json)?$/, '.pins.json');
+export const pinsPath = (cachePath: string) => dataPaths(cachePath).pins;
 
 export type PinCheck = { ok: true } | { ok: false; reason: 'unset' | 'locked' } | { ok: false; reason: 'wrong'; left: number };
 

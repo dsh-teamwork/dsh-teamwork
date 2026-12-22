@@ -154,7 +154,7 @@ export declare class RelayLink {
  * session's agent for artifact comments keeps its id (src/artifact-send.ts).
  */
 export declare function computerId(path: string): Promise<string>;
-/** `<cache>.host.json`, beside the cache, like the other per-computer files. */
+/** Persistent per-computer identity, independent of the current team. */
 export declare const relayClientIdPath: (cachePath: string) => string;
 /**
  * This computer's operating system as the relay names it, for the member's phone and browser to show; left out where

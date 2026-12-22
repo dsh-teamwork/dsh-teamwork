@@ -1,3 +1,4 @@
+import { dataPaths } from './paths.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -44,8 +45,8 @@ export class PresetStamps {
     return this.writes;
   }
 }
-/** The stamp file sits beside the configuration cache: `teamwork-cache.json` → `teamwork-cache.sessions.json`. */
-export function presetStampPath(cachePath: string) { return cachePath.replace(/(\.json)?$/, '.sessions.json'); }
+/** Session stamps belong to the configured Teamwork slot. */
+export function presetStampPath(cachePath: string) { return dataPaths(cachePath).sessions; }
 export function sameRevision(stamp: PresetStamp, current: PresetContext) {
   return stamp?.teamId===current.teamId && stamp.id===current.id && stamp.version===current.version;
 }

@@ -1,3 +1,4 @@
+import { dataPaths, identityCachePath } from './paths.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -47,7 +48,7 @@ export class LocalAccess {
   private damaged = false;
   private views = new WeakMap<Snapshot, Snapshot>();
   constructor(readonly cachePath: string) { }
-  private get path() { return this.cachePath.replace(/(\.json)?$/, '.local-access.json'); }
+  private get path() { return dataPaths(this.cachePath).localAccess; }
   async load() { try {
     const raw: unknown = JSON.parse(await readFile(this.path, 'utf8'));
     const current = typeof raw === 'object' && raw !== null && 'version' in raw;
@@ -191,7 +192,7 @@ export class LocalAccess {
   }
   /** An unowned or legacy managed directory must never become an extra grant. */
   private extras(registered: readonly Workspace[]) {
-    const root = resolve(dirname(this.cachePath), 'workspaces');
+    const root = resolve(dirname(identityCachePath(this.cachePath)), 'workspaces');
     const bindings = Object.values(this.data.directories ?? {});
     const protectedPaths = [canonical(root), ...bindings.flatMap(d=>d.absolute ? [d.absolute] : [])];
     const missing = bindings.filter(d=>{
@@ -236,7 +237,7 @@ export class LocalAccess {
   private relocated(s: Snapshot, id:string, ws: readonly Workspace[]) {
     const binding = this.data.directories?.[this.key(s,id)];
     if (!binding || this.workspacePath(s,id)) return undefined;
-    const root = canonical(resolve(dirname(this.cachePath),'workspaces')), teams = resolve(root,'teams');
+    const root = canonical(resolve(dirname(identityCachePath(this.cachePath)),'workspaces')), teams = resolve(root,'teams');
     const candidates = ws.filter(w=>{
       const path = canonical(w.path);
       const identity = directoryIdentity(path);

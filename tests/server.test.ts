@@ -1,10 +1,32 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { migrateData } from '../src/migrate-data.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ServerChoice, serverAddress, TeamworkClient } from '../src/client.js';
 
 describe('the server a member signs in to', () => {
+  it('restores the chosen dev server and snapshot offline, then stays signed out after restart', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dev-upgrade-'));
+    try {
+      const old = join(dir, 'teamwork-cache.json'), slot = join(dir, 'dsh-teamwork', 'cache.json');
+      const server = 'https://example.org';
+      await ServerChoice.beside(old).write(server);
+      const before = new TeamworkClient(server, old, async input => Response.json(String(input).endsWith('/auth/plugin/token')
+        ? { token: 'synthetic' } : { teams: [{ teamId: 'a', teamName: 'A', role: 'member', configs: [] }] }));
+      before.beginLogin(); await before.completeLogin('example'); await before.sync();
+      await migrateData(slot, true);
+      expect(await ServerChoice.beside(slot).read()).toBe(server);
+      const after = new TeamworkClient(server, slot, async () => Response.json({}));
+      expect((await after.restore())?.teams[0]?.teamId).toBe('a');
+      expect(after.authenticated()).toBe(true);
+      await after.setEndpoint('https://other.example.org');
+      await migrateData(slot, true);
+      const reopened = new TeamworkClient(server, slot);
+      expect(await reopened.restore()).toBeUndefined();
+      expect(reopened.authenticated()).toBe(false);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
   it('accepts https anywhere and plain http only on this machine', () => {
     expect(serverAddress('https://dshteamwork.com/')).toBe('https://dshteamwork.com');
     expect(serverAddress(' https://teamwork.example.com/base/ ')).toBe('https://teamwork.example.com/base');

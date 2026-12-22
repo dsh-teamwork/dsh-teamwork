@@ -437,7 +437,7 @@ export declare class TeamworkClient {
         summary?: string | undefined;
         publishedAt?: string | undefined;
     }[]>;
-    /** The knowledge copy beside the cache (src/knowledge-sync.ts), as `teamwork-packages` is beside it. */
+    /** Read-only knowledge copy, separate from the disposable configuration snapshot. */
     get knowledgePath(): string;
     /** Which version of each document the copy holds, and where. */
     get knowledgeStatePath(): string;
@@ -990,8 +990,7 @@ export declare function offlineModel(config: TeamConfig): string | undefined;
 /** Why a team model cannot run here, as the member reads it; the panel words its own. */
 export declare function modelLimitProblem(config: TeamConfig): string | undefined;
 /**
- * The server the member picked in the panel, kept beside the configuration cache
- * (`teamwork-cache.json` → `teamwork-cache.server.json`). Absent, the profile's
+ * The server the member picked in the panel. Absent, the profile's
  * `apiEndpoint` applies, which defaults to the hosted service.
  */
 export declare class ServerChoice {

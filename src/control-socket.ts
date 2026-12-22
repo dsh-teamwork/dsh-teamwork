@@ -7,13 +7,14 @@
  * It never stops DSH: a socket that cannot be opened is a warning, and a socket another running DSH on this home
  * still answers is left to it. Windows has no Unix socket here; the command is not offered there.
  */
+import { dataPaths } from './paths.js';
 import { mkdir, chmod, rm } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { createServer, type IncomingMessage } from 'node:http';
 import { dirname } from 'node:path';
 import type { FetchRoute } from './panel.js';
 
-export const controlSocketPath = (cachePath: string) => cachePath.replace(/(\.json)?$/, '.sock');
+export const controlSocketPath = (cachePath: string) => dataPaths(cachePath).socket;
 
 /** Whether something already answers on the socket: another DSH on this home serves it. */
 const answers = (path: string) => new Promise<boolean>((done) => {

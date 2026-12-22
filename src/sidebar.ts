@@ -1,4 +1,5 @@
 /** Profile-local navigation preferences. No account credentials or team data are stored here. */
+import { dataPaths } from './paths.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -12,7 +13,7 @@ export const sidebarSchema = z.object({
 }).refine(s => s.mode !== 'single' || s.name !== 'custom' || !!s.customName, 'A custom name is required');
 import type { SidebarPreferences } from './sidebar-types.js';
 export const defaultSidebar: SidebarPreferences = { mode: 'single', name: 'short', customName: '', logo: '' };
-export const sidebarPath = (cachePath: string) => cachePath.replace(/(\.json)?$/, '.sidebar.json');
+export const sidebarPath = (cachePath: string) => dataPaths(cachePath).sidebar;
 export class SidebarPreferencesStore {
   private writes: Promise<unknown> = Promise.resolve();
   constructor(private readonly path: string) {}
