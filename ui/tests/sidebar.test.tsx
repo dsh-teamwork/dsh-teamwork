@@ -105,7 +105,9 @@ test('registers custom global entry, team identities and corresponding team-targ
   const teams = await registered({ authenticated: true, sidebar: { mode: 'teams', name: 'short', customName: '', logo: '' }, teams: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }] as PanelState['teams'] });
   expect(teams.filter(r => r.options.name === 'sidebar.panellist').map(r => r.options.label)).toEqual(['Alpha', 'Beta']);
   const panel = teams.find(r => r.options.key === 'dsh-teamwork:team:b')!;
-  expect(panel.render({ renderFactorySlot: () => null }).props.initialTeamId).toBe('b');
+  const boundary = panel.render({ renderFactorySlot: () => null });
+  expect(boundary.props.area).toBe('workspace');
+  expect(boundary.props.children.props.initialTeamId).toBe('b');
   const fallback = await registered({ authenticated: false, sidebar: { mode: 'teams', name: 'short', customName: '', logo: '' } });
   expect(fallback.filter(r => r.options.name === 'sidebar.panellist')).toHaveLength(1);
   expect((await registered({}, true)).filter(r => r.options.name === 'sidebar.panellist')).toHaveLength(0);

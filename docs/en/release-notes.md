@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.34.1
+
+- Missing notification fields no longer break the sidebar or workspace after sign-in.
+- The workspace and settings now show an error and a retry button if rendering fails. The sidebar keeps a fallback icon.
+
 ## 0.34.0
 
 - **Comments on an artifact reach your session.** On the Teamwork service, threads you send from an artifact's **Comments** tab to one of your sessions arrive as its next message, after any running turn. The agent reads them with `teamwork_artifact`'s new `comments` action and answers and closes each with `reply` and `resolve`. A small change to an artifact is made with the new `edit` action: exact replacements in one file of a version, published as the next version, without resending the page.

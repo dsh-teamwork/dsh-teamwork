@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/web/api.js', () => ({ api: { team: vi.fn() } }));
-const { documentDots, navSignal, waitsOn } = await import('../src/web/attention.js');
+const { documentDots, navSignal, waitsOn, normalizeAttention, knowledgeUpdates } = await import('../src/web/attention.js');
 const { words } = await import('../src/web/messages.js');
 const t = words('en');
 
@@ -12,6 +12,15 @@ const calm = { teamId: 't', actions, fresh, extensions: {} };
 const news = { count: 3, through: '2026-12-01T00:00:00Z', seen: null };
 
 describe('the panel’s attention', () => {
+  it('keeps the sidebar and workspace usable with incomplete team notifications', () => {
+    const empty = normalizeAttention({ teamId: 't' });
+    expect(waitsOn(empty)).toBe(false);
+    expect(navSignal(empty, 'artifacts', t)).toBeUndefined();
+    const partial = normalizeAttention({ teamId: 't', actions: { proposals: 1 }, fresh: { knowledgeMentions: news } });
+    expect(waitsOn(partial)).toBe(true);
+    expect(knowledgeUpdates(partial.fresh)).toEqual([]);
+    expect(navSignal(partial, 'knowledge', t)?.label).toBe('Proposals to review: 1 · New knowledge updates: 3');
+  });
   it('keeps updates local and gives an action precedence without losing the update count', () => {
     const updates = { ...calm, fresh: { artifactShares: news, knowledgeMentions: news, knowledgeEdits: news } };
     expect(navSignal(updates, 'artifacts', t)?.level).toBe('info');

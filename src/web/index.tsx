@@ -16,6 +16,7 @@ import { useAttention, waitsOn } from './attention.js';
 import type { ReactNode } from 'react';
 import { words } from './messages.js';
 import { pickLocale } from '../locale.js';
+import { PanelBoundary } from './PanelBoundary.js';
 
 interface Slots {
   inject(name: string, factory: () => unknown): void;
@@ -55,6 +56,7 @@ export function apply(ctx: Host & {
     get uiWorkspace() { return ctx.uiWorkspace; },
     get workspaces() { return ctx.workspaces; },
   };
+  const chinese = () => pickLocale(host.locale?.getSnapshot().active) === 'zh-CN';
   // The preference is read once per client lifetime. Saving explicitly offers a page refresh;
   // never mutate another plugin's slot records or leave duplicate registrations behind.
   ctx.effect(() => {
@@ -67,7 +69,7 @@ export function apply(ctx: Host & {
         teams.forEach((team, index) => {
           const id = `${PANEL_ID}:team:${encodeURIComponent(team.id)}`;
           ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, () => (
-            <TeamworkPanel host={host} initialTeamId={team.id} />
+            <PanelBoundary area="workspace" zh={chinese()}><TeamworkPanel host={host} initialTeamId={team.id} /></PanelBoundary>
           )));
           ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id, order: 60 + index / 1000, label: team.name }, (owner: { size?: number }) => <Dotted teamId={team.id}><TeamLogo team={team} size={owner?.size || 16} /></Dotted>));
         });
@@ -83,7 +85,7 @@ export function apply(ctx: Host & {
     return () => { active = false; };
   });
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, () => (
-    <TeamworkPanel host={host} />
+    <PanelBoundary area="workspace" zh={chinese()}><TeamworkPanel host={host} /></PanelBoundary>
   )));
   // A Teamwork page in DSH's own settings window, beside its other sections. DSH asks for these only where it has
   // that window; until it does, the panel keeps the same settings on a page of its own.
@@ -100,7 +102,7 @@ export function apply(ctx: Host & {
   ctx.slots.inject('settings.section', () => {
     settingsWindow.declare(openSettings);
     return ctx.slots.register({ name: 'settings.section', id: SETTINGS_ID, order: 80, label: 'Teamwork' }, (owner: { close(): void }) => (
-      <TeamworkSettings host={host} close={owner.close} />
+      <PanelBoundary area="settings" zh={chinese()}><TeamworkSettings host={host} close={owner.close} /></PanelBoundary>
     ));
   });
   ctx.slots.inject('settings.section.icon', () =>
@@ -116,7 +118,12 @@ const SETTINGS_ID = 'teamwork';
  * one Teamwork entry. DSH's sidebar keeps no badge of its own, so the dot is drawn on the icon, outside the panel's
  * styles, in the panel's signal colour.
  */
-function Dotted({ teamId, children }: { teamId?: string; children: ReactNode }) {
+type IconProps = { teamId?: string; children: ReactNode };
+function Dotted(props: IconProps) {
+  return <PanelBoundary area="sidebar"><AttentionIcon {...props} /></PanelBoundary>;
+}
+
+function AttentionIcon({ teamId, children }: IconProps) {
   const attention = useAttention();
   const on = teamId ? waitsOn(attention.get(teamId)) : [...attention.values()].some(waitsOn);
   return <span style={{ position: 'relative', display: 'inline-flex', flex: 'none' }}>

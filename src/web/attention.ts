@@ -48,13 +48,34 @@ export function setAttentionIdentity(server: string, revision: number, authentic
   if (authenticated) void refreshAttention();
 }
 
+/** Servers may omit newer areas. Keep every consumer on a complete snapshot. */
+export function normalizeAttention(team: Partial<Omit<TeamAttention, 'actions' | 'fresh'>> & {
+  teamId: string; actions?: Partial<TeamAttention['actions']>; fresh?: Partial<TeamAttention['fresh']>;
+}): TeamAttention {
+  const area = (value?: Fresh): Fresh => ({
+    count: value?.count ?? 0, through: value?.through ?? null, seen: value?.seen ?? null,
+    // Missing lists use the timestamp fallback; an empty list means all read.
+    documents: Array.isArray(value?.documents) ? value.documents.filter(Boolean) : undefined,
+  });
+  return {
+    teamId: team.teamId,
+    actions: { loops: 0, proposals: 0, joinRequests: 0, ...team.actions },
+    extensions: team.extensions ?? {},
+    fresh: {
+      artifactShares: area(team.fresh?.artifactShares),
+      knowledgeMentions: area(team.fresh?.knowledgeMentions),
+      knowledgeEdits: area(team.fresh?.knowledgeEdits),
+    },
+  };
+}
+
 /** A transient connection failure must not make a pending action disappear. */
 export async function refreshAttention(): Promise<void> {
   const ask = ++asked;
   try {
     const got = await api.team<{ teams: TeamAttention[] }>('GET', 'attention');
     if (ask !== asked) return;
-    teams = new Map(got.teams.map(a => [a.teamId, a]));
+    teams = new Map(got.teams.map(a => [a.teamId, normalizeAttention(a)]));
     listeners.forEach(listener => listener());
   } catch (error) {
     if (ask === asked && error instanceof Error && 'status' in error && (error.status === 401 || error.status === 403)) clearAttention();
