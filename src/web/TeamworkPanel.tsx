@@ -135,7 +135,7 @@ function useTeamworkHost(dsh: Host) {
     await api.setWorkspace(teamId,path);
     workspaceRevision.current++;
     setState(previous => previous && previous.server === state?.server && previous.authRevision === state.authRevision
-      ? {...previous,teams:previous.teams.map(team=>team.id === teamId ? {...team,workspace:path,pendingWorkspaceProof:undefined} : team)} : previous);
+      ? {...previous,teams:previous.teams.map(team=>team.id === teamId ? {...team,workspace:path} : team)} : previous);
   };
   const context = useRef(sessionId);
   context.current = sessionId;
@@ -886,14 +886,9 @@ function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string
 function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:typeof api.setWorkspace; team:PanelState['teams'][number]; path:string; dsh:Host; run:Run }) {
   const t = useT(); const [open,setOpen] = useState(false);
   const [review,setReview] = useState<string>(), [busy,setBusy] = useState(false);
-  const proof = team.pendingWorkspaceProof;
   const pick = async (selected:string) => {
-    const ok = await run(async()=>{
-      const workspace = workspaceAt(dsh,selected) ?? await dsh.workspaces.create({path:selected});
-      await saveWorkspace(team.id,workspace.path);
-    },t('teams.workspaceSaved'));
-    if (ok && selected !== path) setReview(selected);
-    return ok;
+    if (selected !== path) setReview(selected);
+    return true;
   };
   return (
     <div className="twui-workspace-section"><DetailSection title={t('team.workspaceTitle')}>
@@ -907,14 +902,17 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
       <p className="twui-muted">{t(team.localOnly ? 'teams.workspaceLocal' : 'teams.workspaceHint')}</p>
     </div>
       {open && <TeamDirectoryPicker host={dsh} start={path} close={()=>setOpen(false)} select={pick} />}
-      {!open && proof && review === path && <Confirm title={t('access.scope')} confirmLabel={t('access.save')} cancelLabel={t('common.cancel')} busy={busy}
+      {!open && review && <Confirm title={t('teams.workspaceChange')} confirmLabel={t('teams.workspaceConfirm')} cancelLabel={t('common.cancel')} busy={busy}
         description={t('teams.workspaceAllowNote', {team:team.name})}
         onCancel={()=>setReview(undefined)} onConfirm={async()=>{
           setBusy(true);
           try {
-            if (await run(()=>api.setAccess({folderChanges:[{teamId:team.id,proof,grant:true}]}),t('access.saved'))) setReview(undefined);
+            if (await run(async()=>{
+              const workspace = workspaceAt(dsh,review) ?? await dsh.workspaces.create({path:review});
+              await saveWorkspace(team.id,workspace.path);
+            },t('teams.workspaceSaved'))) setReview(undefined);
           } finally { setBusy(false); }
-        }}><p style={{overflowWrap:'anywhere'}}>{path}</p></Confirm>}
+        }}><p style={{overflowWrap:'anywhere'}}>{review}</p></Confirm>}
     </DetailSection></div>
   );
 }

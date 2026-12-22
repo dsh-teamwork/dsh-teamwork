@@ -61,7 +61,7 @@ export interface TeamWorkspaceCreator {
     }>;
     insertBefore(id: string, beforeId?: string): Promise<unknown>;
 }
-/** Provisioning alone cannot grant access to a user choice. LocalAccess verifies its separate consent. */
+/** Provisioning fills only unset choices. Access follows the current enabled team's folder. */
 export declare class TeamWorkspaceProvisioner {
     private readonly choices;
     private readonly pathFor;

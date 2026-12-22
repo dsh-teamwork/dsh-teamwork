@@ -377,14 +377,18 @@ export async function apply(ctx: Context, config: Config) {
   let ownedWorkspaces: Promise<Record<string, string>> = Promise.resolve({});
   let activeWorkspaces: Record<string,string> = {};
   const refreshOwnedWorkspaces = () => {
-    const snapshot = client.rawCurrent(), ids = (client.current()?.teams ?? []).map(team => team.teamId);
-    ownedWorkspaces = teamWorkspaces.owned(ids, directories(), sharedDirectory(), id =>
+    const snapshot = client.rawCurrent(), ids = (snapshot?.teams ?? []).map(team => team.teamId);
+    const enabled = new Set(client.current()?.teams.map(team=>team.teamId));
+    const inventory = teamWorkspaces.owned(ids, directories(), sharedDirectory(), id =>
       snapshot?.teams.some(team => team.teamId === id) ? localAccess.workspacePath(snapshot, id) : undefined).catch(error => {
       ctx.logger.warn('Could not read the team workspaces: %s', (error as Error).message);
       return {};
     });
-    const pending = ownedWorkspaces;
-    void pending.then(paths => { if (pending === ownedWorkspaces) activeWorkspaces = paths; });
+    const pending = inventory.then(paths => {
+      if (pending === ownedWorkspaces) activeWorkspaces = paths;
+      return Object.fromEntries(Object.entries(paths).filter(([id])=>enabled.has(id)));
+    });
+    ownedWorkspaces = pending;
     return pending;
   };
   ctx.inject(['workspaceRegistry'], scoped => scoped.effect(() => { void refreshOwnedWorkspaces(); return () => {}; }));
@@ -1067,10 +1071,7 @@ export async function apply(ctx: Context, config: Config) {
         authenticated: status.authenticated,
         teams: (snapshot?.teams ?? []).map(team => {
           const id = team.teamId, workspace = defaults[id] ?? null, localOnly = !remote.teamDirectories[id];
-          const entry = workspace && workspace === activeWorkspaces[id] && workspaces?.list().find(w => w.path === workspace);
-          const consent = entry ? localAccess.workspaceConsent(client.rawCurrent(), id, entry) : undefined;
-          return { id, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${id}`, workspace, localOnly,
-            pendingWorkspaceProof: localOnly ? consent?.proof : undefined };
+          return { id, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${id}`, workspace, localOnly };
         }),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
@@ -1107,12 +1108,14 @@ export async function apply(ctx: Context, config: Config) {
       if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
       await refreshOwnedWorkspaces();
       reconcileAccess();
-      if ('folderChanges' in change) relay.refresh();
       if ('enabled' in change) relay.updateTeams();
-      if ('mode' in change && !change.folderChanges && await nativeWeb.on()) relay.refresh();
+      if ('mode' in change) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
-      if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+      if ('enabled' in change && change.enabled) {
+        await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+        await refreshOwnedWorkspaces();
+      }
       return readAccountAccess();
     },
     async setWorkspace(teamId, path) {
@@ -1124,7 +1127,8 @@ export async function apply(ctx: Context, config: Config) {
         .filter((path): path is string => !!path);
       try { await teamWorkspaces.set(teamId, path, refused); }
       catch (error) { if (error instanceof WorkspaceTaken) throw new Error(say('workspace.taken')); throw error; }
-      if (raw && activeWorkspaces[teamId] !== path) localAccess.clearWorkspaceConsent(raw,teamId);
+      const entry = workspaces?.list().find(w=>w.path===path);
+      if (entry && raw && raw === client.rawCurrent()) localAccess.selectedFolder(raw,teamId,entry);
       await refreshOwnedWorkspaces();
       reconcileAccess();
       relay.refresh();

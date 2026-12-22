@@ -120,7 +120,9 @@ export class TeamWorkspaces {
    * saved before folders became exclusive), so no folder resolves to two teams.
    */
   async owned(teamIds: readonly string[], directories: readonly string[], shared: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>> {
-    const claimed = Object.entries(await this.defaults(teamIds, directories, undefined, dedicated))
+    // A missing selection must not silently grant access to the retired dedicated folder.
+    const saved = await this.load();
+    const claimed = Object.entries(await this.defaults(teamIds, directories, undefined, id => saved[id] ? undefined : dedicated?.(id)))
       .filter(([, path]) => shared === undefined || !sameWorkspace(path, shared));
     return Object.fromEntries(claimed.filter(([team, path]) => !claimed.some(([other, theirs]) => other !== team && sameWorkspace(theirs, path))));
   }
@@ -164,7 +166,7 @@ export interface TeamWorkspaceCreator {
   insertBefore(id: string, beforeId?: string): Promise<unknown>;
 }
 
-/** Provisioning alone cannot grant access to a user choice. LocalAccess verifies its separate consent. */
+/** Provisioning fills only unset choices. Access follows the current enabled team's folder. */
 export class TeamWorkspaceProvisioner {
   private operations: Promise<unknown> = Promise.resolve();
   constructor(private readonly choices: TeamWorkspaces, private readonly pathFor: (id: string) => string | undefined,

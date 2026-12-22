@@ -91,6 +91,8 @@ describe('team workspaces', () => {
     await workspaces.set('b', '/manual');
     expect(await workspaces.defaults(['a','b','c','d'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
       .toEqual({a:'/a', b:'/manual', c:'/c', d:'/shared'});
+    expect(await workspaces.owned(['a','b','c'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
+      .toEqual({b:'/manual',c:'/c'});
   });
 
   it('gives a folder to one team at most, and the shared default folder to none', async () => {
