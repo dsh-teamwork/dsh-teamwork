@@ -260,10 +260,7 @@ export interface PanelState {
         /** This computer's choice; only authorized team folders are offered remotely. */
         workspace: string | null;
         localOnly?: boolean;
-        workspaceConsent?: {
-            proof: string;
-            granted: boolean;
-        };
+        pendingWorkspaceProof?: string;
     }>;
     /** The server this DSH signs in to and syncs from, and the one it uses unless the member picks another. */
     server: string;
@@ -570,14 +567,22 @@ export interface PanelAccess {
             title: string;
             path: string;
         }[];
+        teamFolders?: {
+            teamId: string;
+            name: string;
+            path: string;
+            proof: string;
+            granted: boolean;
+        }[];
     } | null;
 }
-export type PanelAccessChange = {
+type FolderChange = {
     teamId: string;
-    workspaceConsent: {
-        proof: string;
-        grant: boolean;
-    };
+    proof: string;
+    grant: boolean;
+};
+export type PanelAccessChange = {
+    folderChanges: FolderChange[];
 } | {
     teamId: string;
     relocatedId: string;
@@ -587,6 +592,7 @@ export type PanelAccessChange = {
 } | {
     mode: PanelAccessMode;
     workspaceIds: string[];
+    folderChanges?: FolderChange[];
 };
 export type UpdateState = {
     current: string;

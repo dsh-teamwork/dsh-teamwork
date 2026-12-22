@@ -52,14 +52,29 @@ export function RemoteAccessSettings({ run, children }: { run: Run; children?: R
 }
 function RemoteSettings({ remote, busy, save }: { remote: Remote; busy: boolean; save(change: PanelAccessChange): Promise<void> }) {
   const t = useT(); const [mode, setMode] = useState<PanelAccessMode>(remote.mode), [ids, setIds] = useState(remote.workspaceIds);
-  const dirty = mode !== remote.mode || (mode === 'selected' && (ids.length !== remote.workspaceIds.length || ids.some(id => !remote.workspaceIds.includes(id))));
+  const [folders,setFolders] = useState(remote.teamFolders ?? []);
+  const extraFor = (path:string) => remote.workspaces.find(w=>w.path===path);
+  const covered = (path:string) => mode === 'all' && !!extraFor(path);
+  const folderChanges = folders.flatMap(({teamId,path,proof,granted},i)=>covered(path) || granted === remote.teamFolders?.[i]?.granted ? [] : [{teamId,proof,grant:granted}]);
+  const visibleFolders = folders.filter(f=>!covered(f.path));
+  const extras = remote.workspaces.filter(w=>!folders.some(f=>f.path===w.path));
+  const scopeChanged = mode !== remote.mode || (mode === 'selected' && (ids.length !== remote.workspaceIds.length || ids.some(id => !remote.workspaceIds.includes(id))));
+  const dirty = scopeChanged || folderChanges.length > 0;
   return <div className="twui-stack twui-remote-scope">
     <strong>{t('access.scope')}</strong>
     <p className="twui-muted">{t('access.remoteHint')}</p>
     <Select label={t('access.scope')} disabled={busy} value={mode} onChange={value => setMode(value as PanelAccessMode)}
       options={(['team','selected','all'] as const).map(value => ({value, label: t(`access.${value}`)}))} />
-    {mode === 'selected' && (!remote.workspaces.length ? <p className="twui-muted">{t('access.empty')}</p> : <ul className="twui-setting-rows">{remote.workspaces.map(w =>
+    {visibleFolders.length > 0 && <ul className="twui-setting-rows">{visibleFolders.map(folder => {
+      const extra = extraFor(folder.path);
+      const selected = mode === 'selected' && !!extra && ids.includes(extra.id);
+      return <SettingRow key={folder.teamId} title={folder.name} description={folder.path}><Switch label={`${folder.name} · ${folder.path}`} disabled={busy} checked={folder.granted || selected} onChange={granted=>{
+        if (extra && !granted) setIds(ids.filter(id=>id!==extra.id));
+        setFolders(folders.map(f=>f===folder?{...f,granted}:f));
+      }}/></SettingRow>;
+    })}</ul>}
+    {mode === 'selected' && (!extras.length ? <p className="twui-muted">{t('access.empty')}</p> : <ul className="twui-setting-rows">{extras.map(w =>
       <SettingRow key={w.id} title={w.title} description={w.path}><Switch label={`${w.title} · ${w.path}`} disabled={busy} checked={ids.includes(w.id)} onChange={checked => setIds(checked ? [...ids,w.id] : ids.filter(id => id !== w.id))} /></SettingRow>)}</ul>)}
-    <div><Button size="sm" disabled={busy || !dirty} onClick={() => void save({ mode, workspaceIds: mode === 'selected' ? ids : [] })}>{t('access.save')}</Button></div>
+    <div><Button size="sm" disabled={busy || !dirty} onClick={() => void save(scopeChanged ? { mode, workspaceIds: mode === 'selected' ? ids : [], ...(folderChanges.length ? {folderChanges} : {}) } : {folderChanges})}>{t('access.save')}</Button></div>
   </div>;
 }

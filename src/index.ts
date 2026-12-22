@@ -404,7 +404,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   const teamDirectories = () => resolveTeamDirectories((client.current()?.teams ?? []).map(team => team.teamId));
   const readAccountAccess = async () => {
-    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? [],activeWorkspaces);
     const defaults = await resolveTeamDirectories(access.teams.map(team=>team.id));
     return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
   };
@@ -1070,7 +1070,7 @@ export async function apply(ctx: Context, config: Config) {
           const entry = workspace && workspace === activeWorkspaces[id] && workspaces?.list().find(w => w.path === workspace);
           const consent = entry ? localAccess.workspaceConsent(client.rawCurrent(), id, entry) : undefined;
           return { id, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${id}`, workspace, localOnly,
-            workspaceConsent: localOnly || consent?.granted ? consent : undefined };
+            pendingWorkspaceProof: localOnly ? consent?.proof : undefined };
         }),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
@@ -1107,9 +1107,9 @@ export async function apply(ctx: Context, config: Config) {
       if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
       await refreshOwnedWorkspaces();
       reconcileAccess();
-      if ('workspaceConsent' in change) relay.refresh();
+      if ('folderChanges' in change) relay.refresh();
       if ('enabled' in change) relay.updateTeams();
-      if ('mode' in change && await nativeWeb.on()) relay.refresh();
+      if ('mode' in change && !change.folderChanges && await nativeWeb.on()) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
       if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);

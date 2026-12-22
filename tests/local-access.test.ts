@@ -31,8 +31,8 @@ describe('local team access', () => {
     const allowed = () => access.policy(s,[w],owned)?.allowed.has(w.id);
     expect(allowed()).toBe(false);
     const proof = access.workspaceConsent(s,'a',w)!.proof;
-    const change = {teamId:'a',workspaceConsent:{proof,grant:true}};
-    await expect(access.set(s,[w],{...change,teamId:'b'},{b:folder})).rejects.toThrow();
+    const change = {folderChanges:[{teamId:'a',proof,grant:true}]};
+    await expect(access.set(s,[w],{folderChanges:[{teamId:'b',proof,grant:true}]},{b:folder})).rejects.toThrow();
     await access.set(s,[w],change,owned);
     expect(allowed()).toBe(true);
     expect(access.policy(s,[w],{})?.allowed.size).toBe(0);
@@ -41,7 +41,8 @@ describe('local team access', () => {
     expect(fresh.policy(s,[w],owned)?.allowed.size).toBe(0);
     await access.set(s,[w],{teamId:'a',enabled:false}); expect(allowed()).toBe(false);
     await access.set(s,[w],{teamId:'a',enabled:true}); expect(allowed()).toBe(true);
-    await access.set(s,[w],{teamId:'a',workspaceConsent:{proof,grant:false}},owned); expect(allowed()).toBe(false);
+    expect(access.read(s,[w],owned).remote?.teamFolders).toEqual([{teamId:'a',name:'a',path:folder,proof,granted:true}]);
+    await access.set(s,[w],{mode:'team',workspaceIds:[],folderChanges:[{teamId:'a',proof,grant:false}]},owned); expect(allowed()).toBe(false);
     await rename(folder,folder+'-old'); await mkdir(folder);
     await expect(access.set(s,[w],change,owned)).rejects.toThrow();
     expect(allowed()).toBe(false);

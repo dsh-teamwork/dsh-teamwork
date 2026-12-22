@@ -420,17 +420,18 @@ test('desktop uses the native picker even without error metadata and respects ca
   expect(host.uiWorkspace.pickDirectory).toHaveBeenCalledTimes(2);
 });
 
-test('opening a local team folder remotely requires confirmation of the exact folder', async () => {
+test('only a directory change prompts for remote access, never a standing team permission button', async () => {
   const proof = 'a'.repeat(64);
-  vi.mocked(api.state).mockResolvedValue({...state,teams:state.teams.map(t=>t.id==='b'?{...t,localOnly:true,workspaceConsent:{proof,granted:false}}:t)});
+  let current = state;
+  vi.mocked(api.state).mockImplementation(async()=>current);
+  vi.mocked(api.setWorkspace).mockImplementation(async(id,path)=>{current={...state,teams:state.teams.map(t=>t.id===id?{...t,workspace:path,localOnly:true,pendingWorkspaceProof:proof}:t)};});
   await mount(); await settingsOf('Beta');
-  await click('允许网页和手机访问');
-  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('/home/ada');
+  await click('更改目录'); await click('work'); await click('使用此目录');
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('/home/ada/work');
   await click('取消'); expect(api.setAccess).not.toHaveBeenCalled();
-  await click('允许网页和手机访问');
-  const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(b=>b.textContent==='允许网页和手机访问')!;
-  await act(async()=>button.click());
-  expect(api.setAccess).toHaveBeenCalledWith({teamId:'b', workspaceConsent:{proof,grant:true}});
+  expect(document.querySelector('.twui-workspace-section')?.textContent).not.toMatch(/允许网页和手机访问|撤销团队目录授权/);
+  await click('更改目录'); await click('上一级'); await click('Demo'); await click('使用此目录'); await click('保存工作区范围');
+  expect(api.setAccess).toHaveBeenCalledWith({folderChanges:[{teamId:'b',proof,grant:true}]});
 });
 
 test('changes only the browsed team default, including a newly registered folder; cancel preserves it', async () => {
@@ -1568,6 +1569,20 @@ test('DSH’s settings window holds Teamwork’s page: the account, the teams an
   expect(localStorage.getItem(`teamwork:team:${state.server}:${profile.id}`)).toBe('a');
 });
 
+test('saves team folder revocation with the remote scope, without duplicating a registered folder', async()=>{
+  vi.stubGlobal('location',new URL('http://127.0.0.1:6000/'));
+  const proof='b'.repeat(64);
+  const remote = {mode:'selected' as const,workspaceIds:['w'],workspaces:[{id:'w',title:'Design',path:'/design'}],teamFolders:[{teamId:'a',name:'Alpha',path:'/design',proof,granted:true}]};
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[],remote});
+  vi.mocked(api.setAccess).mockResolvedValue({teams:[],remote});
+  await mount(); await settings('设备与远程访问');
+  const rows=document.querySelectorAll<HTMLButtonElement>('.twui-remote-scope .twui-switch[aria-label*="/design"]');
+  expect(rows).toHaveLength(1); expect(rows[0].getAttribute('aria-checked')).toBe('true');
+  await act(async()=>rows[0].click()); expect(api.setAccess).not.toHaveBeenCalled();
+  await click('保存工作区范围');
+  expect(api.setAccess).toHaveBeenCalledWith({mode:'selected',workspaceIds:[],folderChanges:[{teamId:'a',proof,grant:false}]});
+});
+
 test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace scope for both teams and keeps team switches independent', async url => {
   vi.stubGlobal('location', new URL(url));
   const teams = [{ id: 'a', name: 'Alpha', enabled: true }, { id: 'b', name: 'Beta', enabled: true }];
@@ -1589,7 +1604,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
   await click('设备与远程访问');
   const security = [...document.querySelectorAll('section')].find(el => el.querySelector(':scope > div > h3')?.textContent === '安全')!;
   const trigger = () => security.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
-  const choices = ['仅已授权的团队工作区','已授权的团队工作区及指定工作区','全部可访问工作区'];
+  const choices = ['仅已启用团队的工作区','已启用团队的工作区及指定工作区','全部可访问工作区'];
   for (const [index, mode] of [[1,'selected'],[2,'all'],[0,'team']] as const) {
     const calls = vi.mocked(api.setAccess).mock.calls.length;
     await act(async () => trigger().click());

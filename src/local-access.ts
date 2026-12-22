@@ -241,12 +241,6 @@ export class LocalAccess {
     const proof = digest(JSON.stringify([key, fingerprint]));
     return { proof, granted: this.data.workspaceConsent?.[key] === proof };
   }
-  private setWorkspaceConsent(s: Snapshot, id: string, w: Workspace, proof: string, grant: boolean) {
-    const current = this.workspaceConsent(s,id,w);
-    if (!current || current.proof !== proof) throw Error('Workspace changed. Reopen the team workspace and confirm its directory.');
-    if (!grant) return this.clearWorkspaceConsent(s,id);
-    this.persist({...this.data, workspaceConsent:{...this.data.workspaceConsent, [this.key(s,id)]:proof}});
-  }
   clearWorkspaceConsent(s: Snapshot, id: string) {
     const key = this.key(s,id);
     if (!this.data.workspaceConsent?.[key]) return;
@@ -291,24 +285,23 @@ export class LocalAccess {
     }).map(({id,path})=>({id,path}));
     return {previous:binding.absolute ?? resolve(teams,binding.leaf), candidates};
   }
-  read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess {
+  read(s: Snapshot | undefined, ws: readonly Workspace[], owned: Readonly<Record<string,string>> = {}): PanelAccess {
     if (!s || !this.owners.has(s) || this.damaged) return { teams: [], remote: null };
     const teams = s.teams.map(t => ({ id: t.teamId, name: t.teamName, enabled: this.enabled(s, t.teamId), ...(!this.managed.has(s) && { relocated:this.relocated(s,t.teamId,ws) }) }));
     if (this.managed.has(s)) return { teams, remote: null };
+    const teamFolders = teams.flatMap(({id:teamId,name})=>{
+      const w = ws.find(item=>item.path === owned[teamId]);
+      const consent = w && this.workspaceConsent(s,teamId,w);
+      return w && consent ? [{teamId,name,path:w.path,...consent}] : [];
+    });
     const workspaces = this.extras(ws).map(({ id, title, path }) => ({ id, title, path }));
     const ids = new Set(workspaces.map(w => w.id));
     const { mode, workspaceIds } = this.choice(s);
-    return { teams, remote: { mode, workspaceIds: workspaceIds.filter(id => ids.has(id)), workspaces } };
+    return { teams, remote: { mode, workspaceIds: workspaceIds.filter(id => ids.has(id)), workspaces, ...(teamFolders.length && {teamFolders}) } };
   }
   async set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange, owned: Readonly<Record<string,string>> = {}) {
-    const access = this.read(s, ws);
+    const access = this.read(s, ws, owned);
     if (!s || !access.remote) throw Error('Access settings require a verified member identity');
-    if ('workspaceConsent' in change) {
-      const w = ws.find(item => item.path === owned[change.teamId]);
-      if (!w) throw Error('Workspace unavailable');
-      this.setWorkspaceConsent(s,change.teamId,w,change.workspaceConsent.proof,change.workspaceConsent.grant);
-      return;
-    }
     if ('relocatedId' in change) {
       const moved = this.relocated(s,change.teamId,ws), target = moved?.candidates.find(w=>w.id === change.relocatedId);
       if (!target) throw Error('Select the original team directory at its new location');
@@ -323,9 +316,17 @@ export class LocalAccess {
       this.views = new WeakMap();
       if (!change.enabled) { this.signals.get(key)?.abort(); this.signals.delete(key); }
     } else {
+      const workspaceConsent = {...this.data.workspaceConsent};
+      for (const {teamId,proof,grant} of change.folderChanges ?? []) {
+        if (!access.remote.teamFolders?.some(f=>f.teamId===teamId && f.proof===proof)) throw Error('Workspace changed. Reopen remote access settings.');
+        const key = this.key(s,teamId);
+        if (grant) workspaceConsent[key] = proof;
+        else delete workspaceConsent[key];
+      }
+      if (!('mode' in change)) return this.persist({...this.data,workspaceConsent});
       if ('teamId' in change || change.workspaceIds.some(id => !access.remote!.workspaces.some(w => w.id === id))) throw Error('Workspace not available for remote access');
       const id = digest(this.owners.get(s)!);
-      this.persist({ ...this.data, owners: { ...this.data.owners, [id]: { explicit: true, mode: change.mode, workspaceIds: change.mode === 'selected' ? [...new Set(change.workspaceIds)] : [] } } });
+      this.persist({ ...this.data, workspaceConsent, owners: { ...this.data.owners, [id]: { explicit: true, mode: change.mode, workspaceIds: change.mode === 'selected' ? [...new Set(change.workspaceIds)] : [] } } });
     }
   }
 }

@@ -269,7 +269,7 @@ export interface PanelState {
     /** This computer's choice; only authorized team folders are offered remotely. */
     workspace: string | null;
     localOnly?: boolean;
-    workspaceConsent?: { proof: string; granted: boolean };
+    pendingWorkspaceProof?: string;
   }>;
   /** The server this DSH signs in to and syncs from, and the one it uses unless the member picks another. */
   server: string;
@@ -428,9 +428,10 @@ export type PanelAccessMode = 'team' | 'selected' | 'all';
 export interface PanelAccess {
   teams: { id: string; name: string; enabled: boolean; workspace?:string; relocated?: {previous:string;candidates:{id:string;path:string}[]} }[];
   /** Only a verified personal account can configure remote workspaces on this computer. */
-  remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[] } | null;
+  remote: { mode: PanelAccessMode; workspaceIds: string[]; workspaces: { id: string; title: string; path: string }[]; teamFolders?: {teamId:string;name:string;path:string;proof:string;granted:boolean}[] } | null;
 }
-export type PanelAccessChange = {teamId:string;workspaceConsent:{proof:string;grant:boolean}} | {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[] };
+type FolderChange = {teamId:string;proof:string;grant:boolean};
+export type PanelAccessChange = {folderChanges:FolderChange[]} | {teamId:string;relocatedId:string} | { teamId: string; enabled: boolean } | { mode: PanelAccessMode; workspaceIds: string[]; folderChanges?:FolderChange[] };
 export type UpdateState = { current: string; target?: string; status: 'current' | 'available' | 'unsupported' | 'incompatible' | 'failed' | 'upgradeFailed' | 'restart' | 'applied' | 'unknown' };
 export interface PanelOps {
   readAccess(): Promise<PanelAccess>;
@@ -683,17 +684,21 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     post('state', (body) => ops.state(session(body))),
     post('access', () => ops.readAccess()),
     post('set-access', body => {
-      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2) throw new Error(say('request.invalid'));
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error(say('request.invalid'));
+      const changes = body.folderChanges;
+      if (changes !== undefined) {
+        if (!Array.isArray(changes) || !changes.length || changes.some(c=>!c || typeof c.teamId !== 'string' || !c.teamId || typeof c.grant !== 'boolean' || typeof c.proof !== 'string' || !/^[a-f0-9]{64}$/.test(c.proof)) || new Set(changes.map(c=>c.teamId)).size !== changes.length) throw new Error(say('request.invalid'));
+        if (Object.keys(body).length === 1) return ops.setAccess({folderChanges:changes});
+        if (!('mode' in body && 'workspaceIds' in body)) throw new Error(say('request.invalid'));
+      }
+      if (Object.keys(body).length !== (changes ? 3 : 2)) throw new Error(say('request.invalid'));
       if (typeof body.enabled === 'boolean' && 'teamId' in body) return ops.setAccess({ teamId: text(body.teamId, 'field.team'), enabled: body.enabled });
-      const consent = body.workspaceConsent;
-      if (consent && typeof consent === 'object' && 'proof' in consent && typeof consent.proof === 'string' && /^[a-f0-9]{64}$/.test(consent.proof) && 'grant' in consent && typeof consent.grant === 'boolean')
-        return ops.setAccess({teamId:text(body.teamId,'field.team'), workspaceConsent:{proof:consent.proof,grant:consent.grant}});
       if (typeof body.relocatedId === 'string' && 'teamId' in body) return ops.setAccess({teamId:text(body.teamId,'field.team'),relocatedId:body.relocatedId});
       const { mode, workspaceIds } = body;
       if ((mode !== 'team' && mode !== 'selected' && mode !== 'all') || !Array.isArray(workspaceIds)
         || workspaceIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 256) || new Set(workspaceIds).size !== workspaceIds.length
         || (mode !== 'selected' && workspaceIds.length)) throw new Error(say('request.invalid'));
-      return ops.setAccess({ mode, workspaceIds });
+      return ops.setAccess({ mode, workspaceIds, ...(changes && {folderChanges:changes}) });
     }),
     post('sidebar', body => { if (!ops.saveSidebar) throw new Error(say('request.failed')); return ops.saveSidebar(body.preferences); }),
     post('profile', () => ops.profile()),
