@@ -416,6 +416,7 @@ export declare class TeamworkClient {
         note: string;
         computer: string;
         sessionId: string;
+        reviewOnly?: boolean;
     }, signal: AbortSignal): Promise<{
         id: string;
         documentId: string;
@@ -455,6 +456,7 @@ export declare class TeamworkClient {
         note: string;
         computer: string;
         sessionId: string;
+        reviewOnly?: boolean;
     }, signal: AbortSignal): Promise<{
         id: string;
         documentId: string;

@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
-import { proposalText } from './knowledge-tool.js';
+import { newDocumentText, proposalText } from './knowledge-tool.js';
+import { knowledgeCreation } from './skill-actions.js';
 import { adminChangeSchemas, adminPreview, isAdminChange } from './skill-admin.js';
 import { MAX_MESSAGE } from './secure-channel.js';
 
@@ -28,10 +29,16 @@ interface Questions { ask(request: {agent: Agent; questions: object[]; signal: A
 /** Whether `teamwork_task` asks before running these arguments. */
 export const needsApproval = (input: unknown) => {
   const action = (input as { action?: unknown } | null)?.action;
-  return action === 'knowledge_update' || isAdminChange(action);
+  return action === 'knowledge_create' || action === 'knowledge_update' || isAdminChange(action);
 };
 
 async function preview(teamId: string, input: unknown): Promise<{ data: unknown; en: string; zh: string; detail: string } | undefined> {
+  if ((input as { action?: unknown } | null)?.action === 'knowledge_create') {
+    const data = knowledgeCreation.parse(input);
+    const content = await newDocumentText(undefined, data.content, undefined);
+    const target = [teamId, data.spaceId, ...data.folders, data.title].join(' / ');
+    return { data, en: `Create ${target} or submit it for review?`, zh: `确认新建 ${target} 或提交新建提案？`, detail: `${JSON.stringify(data.note)}\n\n${content}` };
+  }
   if ((input as { action?: unknown } | null)?.action === 'knowledge_update') {
     const data = update.parse(input);
     const content = await proposalText(undefined, data.documentId, data.baseVersion, data.content, undefined);
@@ -47,6 +54,11 @@ async function preview(teamId: string, input: unknown): Promise<{ data: unknown;
 }
 
 export async function askSkillApproval(ctx: Context, agent: Agent, teamId: string, input: unknown, signal: AbortSignal): Promise<boolean> {
+  return askChangeApproval(ctx, agent, teamId, () => preview(teamId, input), signal);
+}
+
+/** A tool policy can auto-allow a call. Only the foreground member's exact answer approves publication. */
+export async function askChangeApproval(ctx: Context, agent: Agent, teamId: string, show: () => ReturnType<typeof preview>, signal: AbortSignal): Promise<boolean> {
   try {
     const permitsInteraction = () => {
       if (signal.aborted || ctx.agents.get(agent.id) !== agent || agent.session.header.origin === 'subagent') return false;
@@ -57,7 +69,7 @@ export async function askSkillApproval(ctx: Context, agent: Agent, teamId: strin
     if (!id.safeParse(teamId).success || !permitsInteraction()) return false;
     const service = ctx.get('userQuestions') as Questions | undefined;
     if (typeof service?.ask !== 'function') return false;
-    const shown = await preview(teamId, input);
+    const shown = await show();
     if (!shown || !permitsInteraction()) return false;
 
     const questionId = randomUUID();
@@ -76,7 +88,7 @@ export async function askSkillApproval(ctx: Context, agent: Agent, teamId: strin
     if (Buffer.byteLength(JSON.stringify(item)) > MAX_MESSAGE - 16384) return false;
     const reply = answer.safeParse(await service.ask({ agent, questions: [item], signal }));
     return reply.success && reply.data.answers[0].id === questionId && permitsInteraction() &&
-      JSON.stringify((await preview(teamId, input))?.data) === JSON.stringify(data);
+      JSON.stringify((await show())?.data) === JSON.stringify(data);
   } catch {
     // Includes absent providers, an invalid version marker and cancelled/late replies.
     return false;

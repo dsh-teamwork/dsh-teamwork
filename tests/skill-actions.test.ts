@@ -44,7 +44,7 @@ describe('explicit Teamwork action facade', () => {
 
   it('lists spaces and searches and reads only online knowledge for this team', async () => {
     const { client, call } = fixture(root);
-    client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, documents: [doc] }] }))
+    client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, canManage: false, description: 'Systems', documents: [doc] }] }))
       .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }] })).mockResolvedValueOnce(ok(doc));
     expect(await call({ action: 'knowledge_spaces' })).not.toContain('documents');
     const found = await call({ action: 'knowledge_search', query: 'x&team=2' });
@@ -100,8 +100,11 @@ describe('explicit Teamwork action facade', () => {
   });
 
   it('distinguishes a pending proposal from a saved document and private publication from sharing', async () => {
-    const { client, call } = fixture(root);
-    expect(await call({ action: 'knowledge_create', spaceId: 'x', title: 'New', note: 'create', content: 'body' })).toContain('proposal p2');
+    const { client, ctx, call } = fixture(root);
+    const create = { action: 'knowledge_create', spaceId: 'x', title: 'New', note: 'create', content: 'body' };
+    await expect(call(create)).rejects.toThrow('approval_required');
+    ctx.approved = true;
+    expect(await call(create)).toContain('proposal p2');
     expect(await call(publish)).toContain('not shared');
     expect(await call(publish)).toContain('a1');
     expect(client.publishArtifact).toHaveBeenCalledTimes(1);

@@ -624,7 +624,7 @@ test('only a visible, loaded current version clears its own mention, preserving 
     if (path === 'teams/a/seen') { posts.push(options?.body); mentions.shift(); return {}; }
     if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
     if (path.endsWith('/documents/page')) return { ...page, spaceId: 's1', version: 2, text: 'Read me', versions: [{ number: 2, author: who, createdAt }], attachments: [], backlinks: [] };
-    return { members: [], proposals: [], changes: [], entries: [], documents: [], comments: [] };
+    return { members: [], proposals: [], changes: [], entries: [], documents: [] };
   });
   await mount(); await pick(); await navTo('知识文档');
   const spaces = () => [...document.querySelectorAll('.twui-nav-sub:has(.twui-info-dot)')].map(node => node.textContent);
@@ -718,7 +718,7 @@ test('returns from a session to the last Teamwork page and knowledge location', 
 test('new space is an action beside Knowledge instead of a child entry', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.sync).mockResolvedValue(undefined);
-  const tree = { canCreateSpace: true, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
+  const tree = { canCreateSpace: true, spaces: [{ id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     _method === 'POST' && path === 'teams/a/knowledge/spaces' ? { id: 'sp2' }
     : path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
@@ -752,7 +752,7 @@ test('deleting a space automatically syncs and refreshes the panel', async () =>
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.sync).mockResolvedValue(undefined);
   let removed = false;
-  const space = { id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
+  const space = { id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
   vi.mocked(api.team).mockImplementation(async (method, path) => {
     if (method === 'DELETE' && path.endsWith('/spaces/sp1')) { removed = true; return {}; }
     if (path === 'teams/a/knowledge') return { canCreateSpace: true, spaces: removed ? [] : [space] };
@@ -1342,7 +1342,7 @@ test('knowledge opens its first space and hands the current document to a sessio
   const change = (n: number, sessionId: string, computer: string) => ({ documentId: 'd1', title: 'Runbook', spaceId: 'sp1', number: n, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer, sessionId });
   const proposal = { id: 'p1', documentId: 'd1', documentTitle: 'Runbook', spaceId: 'sp1', baseVersion: 2, author: who, note: '', state: 'pending', stale: false, canDecide: true, reason: '', version: 3, createdAt: at, decidedAt: null, actor: 'person', client: 'web', computer: '', sessionId: '' };
   const mention = { id: 'd1', title: 'Runbook', spaceId: 'sp1', version: 3, titleMatch: false, heading: 'Release', snippet: '@[You](user)', updatedAt: at };
-  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
+  const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [],
     documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at, updatedBy: who }] }] };
   const doc = { ...tree.spaces[0]!.documents[0]!, spaceId: 'sp1', canEdit: true, version: 3, text: '# Runbook\n\nRelease carefully.', updatedBy: who,
     versions: [{ number: 3, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer: 'this-box', sessionId: 's-here' }], attachments: [], backlinks: [] };
@@ -1353,7 +1353,7 @@ test('knowledge opens its first space and hands the current document to a sessio
     : path.endsWith('/changes') ? { changes: [change(3, 's-here', 'this-box'), change(2, 's-far', 'MacBook')] }
     : path.endsWith('/proposals') ? { proposals: [proposal] } : path.endsWith('/activity') ? { entries: [] } : path.endsWith('/mentions') ? { documents: [mention] }
     : path.endsWith('/access') ? { reading: 'team', readers: [], editors: [] }
-    : path.endsWith('/comments') ? { comments: [] } : path.endsWith('/documents/d1') ? doc
+    : path.endsWith('/documents/d1') ? doc
     : _method === 'PUT' || _method === 'PATCH' ? {}
     : path === 'teams/a' ? { members: [] } : Promise.reject(new Error('Unavailable')));
   try {
@@ -1413,7 +1413,7 @@ test('knowledge opens its first space and hands the current document to a sessio
 test('space home holds the document tree and recently-deleted filter in one column', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
-    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString(), updatedBy: { id: 'u2', name: 'Lee', handle: 'lee', image: null } }] }] }
+    path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString(), updatedBy: { id: 'u2', name: 'Lee', handle: 'lee', image: null } }] }] }
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
     : path.endsWith('/mentions') ? { documents: [] } : path.endsWith('/changes') ? { changes: [] }
     : path.endsWith('/deleted') ? { documents: [{ id: 'gone', title: 'Deleted runbook', spaceId: 'sp1', folderId: '', deletedBy: { id: 'u2', name: 'Lee' }, deletedAt: new Date().toISOString(), purgedAt: new Date().toISOString() }] } : { members: [] });

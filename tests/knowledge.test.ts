@@ -7,7 +7,7 @@ import { attachmentDigest, KnowledgeError, TeamworkClient, type KnowledgeManifes
 import { KnowledgeWrites } from '../src/knowledge-storage.js';
 import * as knowledgeStorage from '../src/knowledge-storage.js';
 import { KnowledgeSync, attachmentSegment, knowledgeLayout, knowledgePaths, knowledgePlan, segment, stripFrontMatter, withFrontMatter } from '../src/knowledge-sync.js';
-import { folderByNames, knowledgeAccessApprovalText, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
+import { folderByNames, knowledgeApprovalText, knowledgeNeedsApproval, newDocumentText, proposalAttachments, proposalText, registerKnowledgeTool, spaceFor } from '../src/knowledge-tool.js';
 import { LocalAccess } from '../src/local-access.js';
 import { knowledgeGuide } from '../src/session-team.js';
 
@@ -926,30 +926,61 @@ describe('the agent manages a document as its member', () => {
     const asked: unknown[][] = [];
     const client = {
       endpoint: 'https://teamwork.example',
+      readKnowledge: async () => ({ title: 'Runbook', version: 3, text: 'Price: 12' }),
+      proposeKnowledge: async (_team: string, _doc: string, body: unknown) => answer('POST', 'proposals', body).body,
+      proposeNewKnowledge: async (_team: string, body: unknown) => answer('POST', 'proposals', body).body,
       current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }, { teamId: 'b', teamName: 'B' }] }),
       teamApi: async (method: string, path: string, _query: string, body: unknown, acting: unknown) => { asked.push([method, path, body, acting]); return answer(method, path, body); },
     };
     const knowledge = { find: (id: string) => (id === 'd1' ? { teamId: 'a' } : undefined), status: () => ({ spaces: [{ teamId: 'a', id: 'sp', name: 'Handbook', synced: true }] }) };
     let tool: any, gate: any;
-    registerKnowledgeTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never,
+    const questions: string[] = [];
+    const get = (name: string) => name === 'approval' ? { overrideOf: () => 'ask' } : { ask: async ({ questions: [q] }: { questions: { id: string; detail: string }[] }) => {
+      questions.push(q.detail);
+      return { answers: [{ id: q.id, selected: ['Allow this once'] }] };
+    } };
+    registerKnowledgeTool({ get, agents: { get: () => exec.agent }, on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never,
       { client: client as never, knowledge: knowledge as never, team: () => 'a' });
     const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
-    return { tool: () => tool, gate: () => gate, exec, asked };
+    return { tool: () => tool, gate: () => gate, exec, asked, questions };
   }
   const doc = { title: 'Runbook', spaceId: 'sp', version: 3 };
+  it('reviews real content, preserves denial and prevents a scheduled direct save', async () => {
+    const sent: unknown[] = [];
+    const { tool, gate, exec, questions } = managing((method, _path, body) => {
+      if (method === 'POST') sent.push(body);
+      return { status: 200, body: { id: 'p', state: 'pending', documentTitle: 'Runbook', baseVersion: 3 } };
+    });
+    const args = { action: 'propose', documentId: 'd1', baseVersion: 3, note: 'New price', content: 'Price: 18' };
+    const call = { ...exec, name: 'teamwork_knowledge', arguments: args };
+    expect((await gate()(call, async () => ({ kind: 'deny' }))).kind).toBe('deny');
+    const pending = await gate()(call, async () => ({ kind: 'allow' }));
+    expect(pending.kind).toBe('allow');
+    expect(questions).toHaveLength(1);
+    expect(questions[0]).toContain('- "Price: 12"\n+ "Price: 18"');
+    expect(sent).toEqual([]);
+    const scheduled = { ...call, arguments: { ...args }, agent: { session: { ...exec.agent.session, readEvents: async () => [{ type: 'user/message', data: { source: { kind: 'schedule' } } }] } } };
+    expect((await gate()(scheduled, async () => ({ kind: 'allow' }))).kind).toBe('allow');
+    await tool().execute(scheduled.arguments, scheduled);
+    expect(sent[0]).toMatchObject({ reviewOnly: true });
+    const create = { ...scheduled, arguments: { action: 'create', space: 'sp', title: 'Pricing', content: 'Price: 18', note: 'New price' } };
+    expect((await gate()(create, async () => ({ kind: 'allow' }))).kind).toBe('allow');
+    await tool().execute(create.arguments, create);
+    expect(sent[1]).toMatchObject({ spaceId: 'sp', reviewOnly: true });
+    expect(questions).toHaveLength(1);
+  });
+  it('returns only readable space context, not unrelated tree content', async () => {
+    const space = { id: 'sp', name: 'Handbook', description: 'Operations', edits: 'direct', canEdit: true, canManage: false };
+    const { tool, exec } = managing(() => ({ status: 200, body: { spaces: [{ ...space, folders: ['not needed'] }] } }));
+    expect((await tool().execute({ action: 'spaces' }, exec)).spaces).toEqual([space]);
+  });
   const tree = { spaces: [{ id: 'sp', folders: [{ id: 'f1', parentId: '', name: 'Ops' }, { id: 'f2', parentId: 'f1', name: 'On call' }] }] };
 
-  it('comments, renames, moves, restores and deletes, each recorded as the agent of this session', async () => {
+  it('renames, moves, restores and deletes, each recorded as the agent of this session', async () => {
     const { tool, exec, asked } = managing((method, path) =>
       method === 'GET' && path.endsWith('/documents/d1') ? { status: 200, body: doc }
       : method === 'GET' ? { status: 200, body: tree }
-      : path.endsWith('/comments') ? { status: 201, body: { id: 'c9' } }
       : path.endsWith('/restore') ? { status: 201, body: { currentVersion: 4 } } : { status: 200, body: {} });
-    const commented = await tool().execute({ action: 'comment', documentId: 'd1', body: 'Out of date?', quote: 'call Bo' }, exec);
-    expect(commented).toMatchObject({ teamId: 'a', done: 'comment', commentId: 'c9', title: 'Runbook' });
-    expect(tool().output.presentationMeta({}, commented)).toBeNull();
-    expect(tool().output.render({}, commented)[0].text).toContain('comment c9');
-    await tool().execute({ action: 'comment', documentId: 'd1', body: 'Agreed', replyTo: 'c1', quote: 'ignored' }, exec);
     expect(await tool().execute({ action: 'rename', documentId: 'd1', title: 'Runbook 2' }, exec)).toMatchObject({ done: 'rename', title: 'Runbook 2' });
     await tool().execute({ action: 'move', documentId: 'd1', folders: ['Ops', 'On call'] }, exec);
     await tool().execute({ action: 'move', documentId: 'd1', folders: [] }, exec);
@@ -957,8 +988,6 @@ describe('the agent manages a document as its member', () => {
     expect(await tool().execute({ action: 'delete', documentId: 'd1' }, exec)).toMatchObject({ done: 'delete' });
     const writes = asked.filter(a => a[0] !== 'GET').map(a => a.slice(0, 3));
     expect(writes).toEqual([
-      ['POST', 'teams/a/knowledge/documents/d1/comments', { parentId: '', version: 3, quote: 'call Bo', anchor: '', body: 'Out of date?' }],
-      ['POST', 'teams/a/knowledge/documents/d1/comments', { parentId: 'c1', version: 3, quote: '', anchor: '', body: 'Agreed' }],
       ['PATCH', 'teams/a/knowledge/documents/d1', { title: 'Runbook 2' }],
       ['PATCH', 'teams/a/knowledge/documents/d1', { folderId: 'f2' }],
       ['PATCH', 'teams/a/knowledge/documents/d1', { folderId: '' }],
@@ -968,10 +997,10 @@ describe('the agent manages a document as its member', () => {
     expect(asked.every(a => (a[3] as { actor: string; sessionId: string }).actor === 'agent' && (a[3] as { sessionId: string }).sessionId === 's1')).toBe(true);
     await expect(tool().execute({ action: 'move', documentId: 'd1', folders: ['Nope'] }, exec)).rejects.toThrow(/No folder Nope at the space's root; the folders there: Ops/);
     await expect(tool().execute({ action: 'rename', documentId: 'd1', title: 'a/b' }, exec)).rejects.toThrow();
-    await expect(tool().execute({ action: 'comment', documentId: 'd1', body: '' }, exec)).rejects.toThrow();
+    for (const action of ['comment', 'resolve']) await expect(tool().execute({ action, documentId: 'd1', body: 'test' }, exec)).rejects.toThrow();
   });
 
-  it('resolves a thread, brings a document back from the archive, and decides proposals', async () => {
+  it('brings a document back from the archive, and decides proposals', async () => {
     const { tool, exec, asked } = managing((method, path) =>
       method === 'GET' ? { status: 200, body: doc }
       : path.endsWith('/deleted/d1/restore') ? { status: 200, body: { title: 'Runbook' } }
@@ -979,10 +1008,6 @@ describe('the agent manages a document as its member', () => {
       : path.endsWith('/p2/decline') ? { status: 200, body: { documentId: 'd1', documentTitle: 'Runbook', version: 0 } }
       : path.endsWith('/p3/accept') ? { status: 409, body: { error: 'knowledge_stale' } }
       : { status: 200, body: {} });
-    const resolved = await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1' }, exec);
-    expect(resolved).toMatchObject({ done: 'resolve', commentId: 'c1' });
-    expect(tool().output.render({}, resolved)[0].text).toContain('Resolved comment c1');
-    expect(await tool().execute({ action: 'resolve', documentId: 'd1', commentId: 'c1', resolved: false }, exec)).toMatchObject({ done: 'reopen' });
     const back = await tool().execute({ action: 'undelete', documentId: 'd1' }, exec);
     expect(back).toEqual({ teamId: 'a', documentId: 'd1', title: 'Runbook', done: 'undelete', url: 'https://teamwork.example/teams/a/knowledge/d1' });
     expect(tool().output.render({}, back)[0].text).toContain('from the archive');
@@ -993,8 +1018,6 @@ describe('the agent manages a document as its member', () => {
     await expect(tool().execute({ action: 'decide', proposalId: 'p3', decision: 'accept', teamId: 'a' }, exec)).rejects.toThrow(/no longer current/);
     await expect(tool().execute({ action: 'decide', proposalId: 'p1', decision: 'accept', reason: 'x', teamId: 'a' }, exec)).rejects.toThrow();
     expect(asked.filter(a => a[0] !== 'GET').map(a => a.slice(0, 3))).toEqual([
-      ['PATCH', 'teams/a/knowledge/comments/c1', { resolved: true }],
-      ['PATCH', 'teams/a/knowledge/comments/c1', { resolved: false }],
       ['POST', 'teams/a/knowledge/deleted/d1/restore', {}],
       ['POST', 'teams/a/knowledge/proposals/p1/accept', {}],
       ['POST', 'teams/a/knowledge/proposals/p2/decline', { reason: 'Covered elsewhere' }],
@@ -1021,7 +1044,6 @@ describe('the agent manages a document as its member', () => {
     const asked = await gate()({ name: 'teamwork_knowledge', arguments: { action: 'delete', documentId: 'd1' }, ...exec }, allow);
     expect(asked.kind).toBe('ask');
     expect(asked.displayReason.en).toContain('"Runbook"');
-    expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'comment', documentId: 'd1', body: 'x' }, ...exec }, allow)).toEqual({ kind: 'allow' });
     expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'delete', documentId: 'd1' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
     expect(await gate()({ name: 'other', arguments: {}, ...exec }, allow)).toEqual({ kind: 'allow' });
   });
@@ -1047,33 +1069,15 @@ describe('the agent manages a document as its member', () => {
     ]);
   });
 
-  it('changes a space’s access from what it is, by handle, and waits for the member when it lets more people in', async () => {
-    const members = { members: [{ userId: 'u1', handle: 'ada' }, { userId: 'u2', handle: 'bo' }, { userId: 'u3', handle: 'cy' }] };
-    const { tool, gate, exec, asked } = managing((method, path, body) =>
-      path === 'teams/a' ? { status: 200, body: members }
-      : method === 'GET' ? { status: 200, body: { reading: 'members', readers: ['u1', 'u2'], editors: ['u3'] } }
-      : { status: 200, body: body as object });
-    const changed = await tool().execute({ action: 'access', space: 'Handbook', editors: ['@Bo'], remove: ['cy'] }, exec);
-    expect(asked.at(-1)!.slice(0, 3)).toEqual(['PUT', 'teams/a/knowledge/spaces/sp/access', { reading: 'members', readers: ['u1'], editors: ['u2'] }]);
-    expect(changed).toEqual({ teamId: 'a', space: 'Handbook', done: 'access', reading: 'members', readers: ['@ada'], editors: ['@bo'] });
-    expect(tool().output.render({}, changed)[0].text).toContain('its members only, readers @ada; its editors: @bo');
-    await tool().execute({ action: 'access', space: 'Handbook', reading: 'team' }, exec);
-    expect(asked.at(-1)![2]).toEqual({ reading: 'team', readers: [], editors: ['u3'] });
-    await expect(tool().execute({ action: 'access', space: 'Handbook', readers: ['zed'] }, exec)).rejects.toThrow(/No member @zed in the team; the members: @ada, @bo, @cy/);
-    await expect(tool().execute({ action: 'access', space: 'Handbook' }, exec)).rejects.toThrow();
-    const refused = managing(() => ({ status: 403, body: { error: 'knowledge_not_editor' } }));
-    await expect(refused.tool().execute({ action: 'access', space: 'Handbook', remove: ['cy'] }, refused.exec)).rejects.toThrow('Not done: The member does not edit space Handbook, so their agent cannot change it; an editor of the space can');
-
-    // Letting the whole team or anyone in waits; taking people out or narrowing does not.
-    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', remove: ['cy'] })).toBeNull();
-    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', reading: 'members' })).toBeNull();
-    expect(knowledgeNeedsApproval({ action: 'access', space: 'Handbook', reading: 'team', editors: ['@bo'] })).toEqual({ action: 'access', space: 'Handbook', teamId: undefined, team: true, readers: [], editors: ['bo'] });
-    const allow = async () => ({ kind: 'allow' });
-    const asking = await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', readers: ['ada'] }, ...exec }, allow);
-    expect(asking.kind).toBe('ask');
-    expect(asking.displayReason.en).toBe('Let the agent open the knowledge space "Handbook" to more people? After this, @ada will read it.');
-    expect(knowledgeAccessApprovalText('Handbook', { team: true, readers: [], editors: ['bo'] }).zh).toBe('允许智能体扩大知识空间“Handbook”的访问范围？之后全队都能读；@bo 能编辑。');
-    expect(await gate()({ name: 'teamwork_knowledge', arguments: { action: 'access', space: 'sp', remove: ['ada'] }, ...exec }, allow)).toEqual({ kind: 'allow' });
+  it('does not expose or call space access management as an agent', async () => {
+    const { tool, exec, asked } = managing(() => { throw new Error('No access requests allowed'); });
+    const properties = tool().parameters.properties;
+    expect(properties.action.enum).not.toContain('access');
+    for (const field of ['reading', 'readers', 'editors', 'remove']) expect(properties).not.toHaveProperty(field);
+    for (const change of [{ reading: 'team' }, { readers: ['ada'] }, { editors: ['bo'] }, { remove: ['cy'] }]) {
+      await expect(tool().execute({ action: 'access', space: 'Handbook', ...change }, exec)).rejects.toThrow();
+    }
+    expect(asked).toEqual([]);
   });
 
   it('follows folder names from the space root', () => {

@@ -1,5 +1,6 @@
 /** The explicit Teamwork task's restricted tools. The Host owns the binding, request and step identities. */
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import { z } from 'zod';
 import type { TeamworkClient } from './client.js';
 import { type SkillReceipts } from './skill-receipts.js';
 export interface SkillActionContext {
@@ -17,6 +18,14 @@ export interface SkillActionContext {
     /** A standalone panel must not disclose the source team's conversation identifier. */
     isolatedOrigin?: string;
 }
+export declare const knowledgeCreation: z.ZodObject<{
+    action: z.ZodLiteral<"knowledge_create">;
+    spaceId: z.ZodString;
+    title: z.ZodString;
+    content: z.ZodString;
+    note: z.ZodString;
+    folders: z.ZodDefault<z.ZodArray<z.ZodString>>;
+}, z.core.$strict>;
 /** The team's role for this member, as the signed-in snapshot reads it; the server still decides every request. */
 export declare const isTeamAdmin: (client: TeamworkClient, teamId: string) => boolean;
 export declare const skillActionParameters: (admin: boolean) => {
@@ -132,18 +141,22 @@ export declare const skillActionParameters: (admin: boolean) => {
             };
             readonly description: "admin_update_model";
         } | undefined;
-        version?: {
+        version: {
             readonly type: "integer";
             readonly minimum: 0;
             readonly description: "admin_recommend: the version to recommend; 0 clears the recommendation";
-        } | undefined;
+        } | {
+            type: string;
+            minimum: number;
+            description: string;
+        };
         historyId?: {
             readonly type: "string";
             readonly description: "admin_restore: a history entry id from admin_history";
         } | undefined;
         action: {
             type: string;
-            enum: ("members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "knowledge_create" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
+            enum: ("members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_create" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
             description: string;
         };
         query: {

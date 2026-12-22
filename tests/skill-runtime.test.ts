@@ -83,15 +83,18 @@ it.skipIf(!runtime)('runs members through the real service but denies the same m
     const teamApi = vi.fn(async () => ({ status: 200, body: { members: [{ userId: 'u1', name: 'Demo', handle: 'demo' }] } }));
     const client = { authenticated: () => true, current: () => ({ teams: [{ teamId: 't1' }] }), teamApi } as unknown as TeamworkClient;
     const sessionId = String(agent.id), teamId = 't1';
+    let team: string | undefined;
     const service = installSkillService(ctx, {
       directory, client, lookup: id => id === sessionId ? agent : undefined, ready: async () => {},
-      scope: () => ({ accountId: 'user', sessionId, epoch: 1, preset: 'personal', provider: 'offline', model: 'local', teams: [{ id: teamId, name: 'Local' }] }),
+      bind: (id, selected) => { expect(id).toBe(sessionId); team = selected; },
+      scope: () => ({ accountId: 'user', sessionId, epoch: 1, team, provider: 'offline', model: 'local', teams: [{ id: teamId, name: 'Local' }] }),
     });
     const request = (method: string, args = {}) => service.request(`teamwork/${method}`, { sessionId, ...args }, () => true);
     const info = await request('skillContext');
     if (!('revision' in info)) throw new Error('Expected context');
     const binding = await request('selectSkillTeam', { teamId, expectedRevision: info.revision });
     if (!('revision' in binding)) throw new Error('Expected binding');
+    expect(binding).toMatchObject({ teamId, fixed: true });
     const invocation = { teamId, bindingRevision: binding.revision, requestId: 'r1', prompt: 'List team members' };
     await request('invokeSkill', invocation);
     await agent.whenIdle();

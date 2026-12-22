@@ -10,7 +10,6 @@
  *   version that is no longer current keeps the member's text and shows what changed before they save it on top.
  * - Files pasted, dropped or attached are uploaded to the document (`knowledge-attach`, src/panel.ts) and named in the
  *   text where the cursor is; a name the document holds with other bytes is given the next free one.
- * - Comments open on words picked out in the text, and are answered, resolved and deleted beside it.
  * - A document is renamed, moved and deleted; a version is restored as the next one; a proposal is accepted, declined
  *   or withdrawn; what was deleted is restored or deleted for good; spaces and folders are made, renamed, set up and
  *   deleted. What the platform refuses is said in the panel's words (`failure`).
@@ -23,7 +22,6 @@ import {
   attachmentNameOf, fillTemplate, folderPaths, isAttachmentName, isImageName, MAX_ATTACHMENT, pastedName, planSave, splitFrontMatter, splitLeadingTitle,
   suggestAttachmentName, type KnowledgeSpace,
 } from '@dsh-teamwork/knowledge-ui/format';
-import type { PanelPerson } from '../panel.js';
 import { api, HostUnreachable, TeamApiError } from './api.js';
 import { ago, Byline, personName, useRead } from './common.js';
 import type { useKnowledge } from './knowledge/load.js';
@@ -31,11 +29,8 @@ import { useT, type PanelMessage, type Translate } from './messages.js';
 
 type Chunk = NonNullable<ReturnType<typeof useKnowledge>>;
 type EditorHandle = import('./knowledge/chunk.js').EditorHandle;
-type Quote = import('./knowledge/chunk.js').Quote;
 export type Notify = (message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>) => void;
 
-type Person = { id: string; name: string | null; handle: string; image: string | null };
-type Origin = { actor: 'person' | 'agent'; client: string; computer: string; sessionId: string };
 /** A document as the platform answers it, as far as changing it needs. */
 export interface EditableDoc { id: string; title: string; spaceId: string; folderId: string; canEdit: boolean; version: number; currentVersion: number; text: string; attachments: { name: string; size: number }[] }
 type Member = { userId: string; name?: string; handle: string; image: string | null; role?: 'admin' | 'member'; email?: string };
@@ -52,7 +47,6 @@ const CODES: Record<string, PanelMessage> = {
   knowledge_proposal_decided: 'kb.err.decided',
   knowledge_owner_not_editor: 'kb.err.ownerNotEditor',
   knowledge_member_not_in_team: 'kb.err.notInTeam',
-  knowledge_comment_reply: 'kb.err.commentReply',
   knowledge_storage_unavailable: 'kb.err.storage',
   invalid_request: 'kb.err.invalid',
 };
@@ -151,8 +145,7 @@ export interface EditorProps {
   /** The title, which stands on the cover; an image of the document by name, for the cover. */
   heading: ReactNode;
   coverImage(name: string): string | null;
-  /** Words selected to comment on, from the format bar. */
-  onComment?(quote: Quote): void;
+  selectionActions?: import('./knowledge/chunk.js').EditorProps['selectionActions'];
   /** The block handle's copy of a link to a heading, by its id. */
   onCopyHeading?(id: string): void;
 }
@@ -424,7 +417,7 @@ export function DocumentEditor(props: EditorProps) {
       <kui.Editor ref={editor} locale={locale} body={start.parts.body} resolve={props.resolve} attachment={props.attachment} member={props.member}
         onNavigate={props.onNavigate} label={doc.title} members={mentionable} documents={props.documents}
         onReady={normalised => { saved.current.normalised ??= start.restored ? undefined : start.parts.frontMatter + start.parts.lead + normalised; }}
-        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} onComment={props.onComment} onCopyHeading={props.onCopyHeading} />
+        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} sourceOffset={start.parts.frontMatter.length + start.parts.lead.length} selectionActions={status === 'saved' && doc.version === saved.current.base && !conflict ? props.selectionActions : undefined} onCopyHeading={props.onCopyHeading} />
     </div>
     {proposing && <div className="twui-kb-propose">
       <Input value={note} maxLength={200} placeholder={t('kb.edit.notePlaceholder')} aria-label={t('kb.edit.note')} onChange={e => setNote(e.target.value)} />
@@ -432,101 +425,6 @@ export function DocumentEditor(props: EditorProps) {
     </div>}
     {giving && <Confirm tone="warning" title={t('kb.edit.giveUpTitle')} description={t('kb.edit.giveUpNote')} confirmLabel={t('kb.edit.discard')}
       cancelLabel={t('kb.edit.keepEditing')} onConfirm={() => { setGiving(false); discard(); }} onCancel={() => setGiving(false)} />}
-  </div>;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Comments
-
-export interface Comment extends Origin {
-  id: string; parentId: string; version: number; quote: string; anchor: string; body: string; author: Person;
-  createdAt: string; resolvedBy: Person | null; resolvedAt: string | null; canResolve: boolean; canDelete: boolean;
-}
-interface Thread { head: Comment; replies: Comment[] }
-function threadsOf(comments: Comment[]): Thread[] {
-  const replies = new Map<string, Comment[]>();
-  for (const c of comments) if (c.parentId) replies.set(c.parentId, [...(replies.get(c.parentId) ?? []), c]);
-  return comments.filter(c => !c.parentId).map(head => ({ head, replies: replies.get(head.id) ?? [] }));
-}
-
-/** A document's comments, read once and again after each change; their marks go to the reader. */
-export function useComments(path: string) {
-  const [data, reload] = useRead(() => api.team<{ comments: Comment[] }>('GET', `${path}/comments`).then(x => x.comments), [path]);
-  const threads = useMemo(() => (data ? threadsOf(data) : []), [data]);
-  const marks = useMemo(() => threads.filter(x => !x.head.resolvedAt).map(x => ({ id: x.head.id, quote: x.head.quote })), [threads]);
-  return { data, threads, marks, reload };
-}
-
-/** The threads beside the text: a new one on the words picked out, then each, open ones first. */
-export function CommentsRail({ path, version, threads, failed, reload, quote, onQuoteDone, active, onActive, person, notify }: {
-  path: string; version: number; threads: Thread[]; failed: boolean; reload(): void; quote: Quote | null; onQuoteDone(): void;
-  active: string; onActive(id: string): void; person(p: Person): PanelPerson; notify: Notify;
-}) {
-  const t = useT();
-  const { busy, act } = useAct(notify);
-  const [body, setBody] = useState('');
-  const [showResolved, setShowResolved] = useState(false);
-  const base = path.replace(/\/documents\/[^/]+$/, '');
-  const open = threads.filter(x => !x.head.resolvedAt);
-  const resolved = threads.filter(x => x.head.resolvedAt);
-  const post = (input: { parentId: string; quote: string; anchor: string; body: string }) => act('post', () => api.team('POST', `${path}/comments`, { body: { ...input, version } }).then(reload));
-  return <section className="twui-kb-comments" aria-label={t('kb.comments.title')}>
-    <h3>{t('kb.comments.title')} {!!open.length && <span className="twui-subtle">{open.length}</span>}</h3>
-    {failed && <p className="twui-muted">{t('kb.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
-    {quote && <div className="twui-kb-thread" data-new="">
-      <blockquote>{quote.quote}</blockquote>
-      <textarea className="twui-input" rows={3} maxLength={4000} autoFocus value={body} placeholder={t('kb.comments.placeholder')} aria-label={t('kb.comments.new')} onChange={e => setBody(e.target.value)} />
-      <div className="twui-kb-editbar-actions">
-        <Button size="sm" variant="ghost" onClick={() => { setBody(''); onQuoteDone(); }}>{t('common.cancel')}</Button>
-        <Button size="sm" variant="primary" busy={busy === 'post'} disabled={!body.trim()}
-          onClick={() => void post({ parentId: '', quote: quote.quote, anchor: quote.anchor, body: body.trim() }).then(ok => { if (ok) { setBody(''); onQuoteDone(); } })}>{t('kb.comments.post')}</Button>
-      </div>
-    </div>}
-    {!quote && !threads.length && !failed && <p className="twui-subtle">{t('kb.comments.none')}</p>}
-    {open.map(x => <ThreadView key={x.head.id} thread={x} active={x.head.id === active} onActive={onActive} person={person} busy={busy}
-      reply={text => post({ parentId: x.head.id, quote: '', anchor: '', body: text })}
-      resolve={on => act(x.head.id, () => api.team('PATCH', `${base}/comments/${encodeURIComponent(x.head.id)}`, { body: { resolved: on } }).then(reload))}
-      remove={id => act(id, () => api.team('DELETE', `${base}/comments/${encodeURIComponent(id)}`).then(reload))} />)}
-    {!!resolved.length && <Button size="sm" variant="ghost" aria-expanded={showResolved} onClick={() => setShowResolved(v => !v)}>{t('kb.comments.resolved', { count: resolved.length })}</Button>}
-    {showResolved && resolved.map(x => <ThreadView key={x.head.id} thread={x} active={false} onActive={onActive} person={person} busy={busy}
-      reply={text => post({ parentId: x.head.id, quote: '', anchor: '', body: text })}
-      resolve={on => act(x.head.id, () => api.team('PATCH', `${base}/comments/${encodeURIComponent(x.head.id)}`, { body: { resolved: on } }).then(reload))}
-      remove={id => act(id, () => api.team('DELETE', `${base}/comments/${encodeURIComponent(id)}`).then(reload))} />)}
-  </section>;
-}
-
-function ThreadView({ thread, active, onActive, person, busy, reply, resolve, remove }: {
-  thread: Thread; active: boolean; onActive(id: string): void; person(p: Person): PanelPerson; busy: string;
-  reply(text: string): Promise<boolean>; resolve(on: boolean): Promise<boolean>; remove(id: string): Promise<boolean>;
-}) {
-  const t = useT();
-  const [text, setText] = useState('');
-  const [deleting, setDeleting] = useState<Comment | null>(null);
-  const { head } = thread;
-  const one = (c: Comment) => {
-    const who = person(c.author);
-    return <div key={c.id} className="twui-kb-comment">
-      <Byline person={who}>
-        {c.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
-        <span>{c.actor === 'agent' ? t('artifacts.madeBy', { name: personName(who) ?? '' }) : personName(who)} · {ago(t, c.createdAt)}</span>
-      </Byline>
-      <p>{c.body}</p>
-      {c.canDelete && <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} aria-label={t('kb.comments.delete')} onClick={() => setDeleting(c)} />}
-    </div>;
-  };
-  return <div className="twui-kb-thread" data-active={active ? '' : undefined} onClick={() => onActive(head.id)}>
-    {head.quote && <blockquote>{head.quote}</blockquote>}
-    {one(head)}
-    {thread.replies.map(one)}
-    {head.resolvedAt && head.resolvedBy && <p className="twui-subtle">{t('kb.comments.resolvedBy', { name: personName(person(head.resolvedBy)) ?? '' })}</p>}
-    {active && <div className="twui-kb-reply" onClick={e => e.stopPropagation()}>
-      <Input value={text} maxLength={4000} placeholder={t('kb.comments.reply')} aria-label={t('kb.comments.reply')} onChange={e => setText(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && !composing(e) && text.trim()) void reply(text.trim()).then(ok => { if (ok) setText(''); }); }} />
-      {head.canResolve && <Button size="sm" variant="ghost" icon={head.resolvedAt ? 'restore' : 'check'} busy={busy === head.id}
-        onClick={() => void resolve(!head.resolvedAt)}>{t(head.resolvedAt ? 'kb.comments.reopen' : 'kb.comments.resolve')}</Button>}
-    </div>}
-    {deleting && <Confirm tone="warning" title={t('kb.comments.deleteTitle')} description={deleting.body.slice(0, 140)} confirmLabel={t('kb.comments.delete')}
-      cancelLabel={t('common.cancel')} busy={busy === deleting.id} onConfirm={() => void remove(deleting.id).then(() => setDeleting(null))} onCancel={() => setDeleting(null)} />}
   </div>;
 }
 
@@ -646,6 +544,7 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
   const [access, reloadAccess] = useRead(() => api.team<Access>('GET', `${path}/access`), [path]);
   const [draft, setDraft] = useState<Access | null>(null);
   const [name, setName] = useState(space.name);
+  const [description, setDescription] = useState(space.description);
   const [templates, setTemplates] = useState(space.templatesFolderId);
   const [owner, setOwner] = useState(space.ownerId);
   const [edits, setEdits] = useState(space.edits);
@@ -662,6 +561,7 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
     if (!draft) return;
     await api.team('PUT', `${path}/access`, { body: draft.reading === 'team' ? { ...draft, readers: [] } : draft });
     const patch = {
+      ...(description !== space.description ? { description: description.trim() } : {}),
       ...(name.trim() !== space.name ? { name: name.trim() } : {}),
       ...(templates !== space.templatesFolderId ? { templatesFolderId: templates } : {}),
       ...(owner !== space.ownerId ? { ownerId: owner } : {}),
@@ -673,6 +573,8 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
   return <section className="twui-stack twui-kb-settings" aria-label={t('kb.manage.settings')}>
     <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.spaceName')}</span>
       <Input value={name} maxLength={80} disabled={busy === 'save'} aria-label={t('kb.manage.spaceName')} onChange={event => setName(event.target.value)} /></label>
+    <label className="twui-kb-field"><span className="twui-field-label">{t('kb.description')}</span>
+      <textarea className="twui-input" value={description} maxLength={4000} rows={4} disabled={busy === 'save'} onChange={e => setDescription(e.target.value)} /></label>
     <label className="twui-kb-field"><span className="twui-field-label">{t('kb.manage.templates')}</span>
       <Select value={templates} disabled={busy === 'save'} label={t('kb.manage.templates')}
         options={[{ value: '', label: t('kb.manage.noTemplates') }, ...folderPaths(space).map(f => ({ value: f.id, label: f.path.join(' / ') }))]} onChange={setTemplates} />

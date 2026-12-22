@@ -36,6 +36,11 @@ test('an agent keeps drafts by handle, sends nothing, and changes a draft it kep
   expect(kept).toMatchObject({ teamId: 'a', draftId: 'd1', url: 'https://t.example/teams/a/loops/drafts/d1' });
   expect(kept.text).toContain('Nothing was sent');
   expect(kept.text).toContain('artifact:p1 (@bo)');
+  const passage = { version: 2, quote: 'abc', anchor: '{"start":5,"end":8}' };
+  const args = { action: 'open', kind: 'ask', title: 'Check', body: 'Correct?', to: ['bo'], subject: 'document:d', ...passage };
+  await tool.execute(args, exec);
+  expect(asked.at(-1)![3]).toMatchObject({ body: 'Correct?', subject: { type: 'document', id: 'd', ...passage } });
+  await expect(tool.execute({ ...args, version: undefined }, exec)).rejects.toThrow();
   await expect(tool.execute({ action: 'open', kind: 'ask', title: 't', body: 'b', to: ['nobody'] }, exec)).rejects.toThrow(/No member @nobody/);
   await expect(tool.execute({ action: 'open', kind: 'ask', title: 't', body: 'b', to: ['bo'], everyone: true }, exec)).rejects.toThrow();
   const reply = await tool.execute({ action: 'reply', loopId: 'l1', body: 'Yes.', draftId: 'd1' }, exec);

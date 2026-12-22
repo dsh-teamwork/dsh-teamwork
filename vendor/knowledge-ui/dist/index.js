@@ -55,7 +55,6 @@ var en_default = {
       link: "Link",
       linkPlaceholder: "Paste or type a link, then Enter",
       unlink: "Remove the link",
-      comment: "Comment",
       turnInto: "Turn into"
     },
     turn: {
@@ -172,7 +171,7 @@ var en_default = {
     guideNote: "Either way, a short guide to the space is added too; delete it whenever you like.",
     guide: {
       title: "How to use this space",
-      body: "# How to use this space\n\n{space} keeps what the team knows on one subject. Everyone who can read it, and their agents, read the same documents.\n\n## Write\n\n- Click into the text and write; each pause of a minute, or leaving the page, saves a version (Ctrl+S saves at once).\n- Type `/` for headings, lists, tables, callouts and diagrams.\n- Set an owner, a status and tags under the title, so everyone knows who keeps it true.\n\n## Link\n\n- Write `[[Another document]]` to link to it; that document then lists this one among those linking to it.\n- Write `[[Another document#A heading]]` to link to one of its sections.\n\n## Work together\n\n- Type `@` to mention a teammate; they find it under Mentions.\n- Select words to comment on them; the thread sits beside the text.\n- Someone who can read but not edit can still press **Edit**: their save becomes a suggested change for an editor to accept.\n\n## Agents\n\nYour agent reads a synced copy of every space you can read and cites the document and heading its answer comes from. When this space saves changes directly, an editor's agent saves its change at once and the space's owner is told and can undo it; otherwise it suggests a change for an editor to accept.\n"
+      body: "# How to use this space\n\n{space} keeps what the team knows on one subject. Everyone who can read it, and their agents, read the same documents.\n\n## Write\n\n- Click into the text and write; each pause of a minute, or leaving the page, saves a version (Ctrl+S saves at once).\n- Type `/` for headings, lists, tables, callouts and diagrams.\n- Set an owner, a status and tags under the title, so everyone knows who keeps it true.\n\n## Link\n\n- Write `[[Another document]]` to link to it; that document then lists this one among those linking to it.\n- Write `[[Another document#A heading]]` to link to one of its sections.\n\n## Work together\n\n- Type `@` to mention a teammate; they find it under Mentions.\n- In the web app, select words to ask privately or start a loop.\n- Someone who can read but not edit can still press **Edit**: their save becomes a suggested change for an editor to accept.\n\n## Agents\n\nYour agent reads a synced copy of every space you can read and cites the document and heading its answer comes from. When this space saves changes directly, an editor's agent saves its change at once and the space's owner is told and can undo it; otherwise it suggests a change for an editor to accept.\n"
     },
     shapes: {
       faq: {
@@ -256,7 +255,6 @@ var zh_CN_default = {
       link: "\u94FE\u63A5",
       linkPlaceholder: "\u7C98\u8D34\u6216\u8F93\u5165\u94FE\u63A5\uFF0C\u6309\u56DE\u8F66",
       unlink: "\u79FB\u9664\u94FE\u63A5",
-      comment: "\u8BC4\u8BBA",
       turnInto: "\u8F6C\u6362\u4E3A"
     },
     turn: {
@@ -373,7 +371,7 @@ var zh_CN_default = {
     guideNote: "\u65E0\u8BBA\u9009\u54EA\u4E2A\uFF0C\u90FD\u4F1A\u540C\u65F6\u52A0\u4E0A\u4E00\u7BC7\u7B80\u77ED\u7684\u4F7F\u7528\u6307\u5357\uFF0C\u968F\u65F6\u53EF\u4EE5\u5220\u3002",
     guide: {
       title: "\u600E\u4E48\u7528\u8FD9\u4E2A\u7A7A\u95F4",
-      body: "# \u600E\u4E48\u7528\u8FD9\u4E2A\u7A7A\u95F4\n\n\u300C{space}\u300D\u5B58\u653E\u56E2\u961F\u5728\u4E00\u4E2A\u4E3B\u9898\u4E0A\u77E5\u9053\u7684\u4E8B\u3002\u80FD\u8BFB\u8FD9\u4E2A\u7A7A\u95F4\u7684\u4EBA\u548C\u4ED6\u4EEC\u7684\u667A\u80FD\u4F53\uFF0C\u8BFB\u7684\u662F\u540C\u4E00\u6279\u6587\u6863\u3002\n\n## \u5199\n\n- \u70B9\u8FDB\u6B63\u6587\u76F4\u63A5\u5199\uFF1B\u505C\u4E0B\u4E00\u5206\u949F\u6216\u79BB\u5F00\u9875\u9762\u5C31\u4F1A\u4FDD\u5B58\u4E3A\u4E00\u4E2A\u7248\u672C\uFF0C\u6309 Ctrl+S \u7ACB\u5373\u4FDD\u5B58\u3002\n- \u8F93\u5165 `/` \u63D2\u5165\u6807\u9898\u3001\u5217\u8868\u3001\u8868\u683C\u3001\u63D0\u793A\u6846\u548C\u56FE\u8868\u3002\n- \u5728\u6807\u9898\u4E0B\u65B9\u76F4\u63A5\u8BBE\u7F6E\u8D1F\u8D23\u4EBA\u3001\u72B6\u6001\u548C\u6807\u7B7E\uFF0C\u8BA9\u5927\u5BB6\u77E5\u9053\u8C01\u5728\u7EF4\u62A4\u5B83\u3002\n\n## \u94FE\u63A5\n\n- \u5199 `[[\u53E6\u4E00\u7BC7\u6587\u6863]]` \u5C31\u80FD\u94FE\u63A5\u8FC7\u53BB\uFF0C\u90A3\u7BC7\u6587\u6863\u4F1A\u5728\u201C\u88AB\u5F15\u7528\u201D\u91CC\u5217\u51FA\u8FD9\u4E00\u7BC7\u3002\n- \u5199 `[[\u53E6\u4E00\u7BC7\u6587\u6863#\u67D0\u4E2A\u6807\u9898]]` \u94FE\u63A5\u5230\u5B83\u7684\u67D0\u4E00\u8282\u3002\n\n## \u4E00\u8D77\u6539\n\n- \u8F93\u5165 `@` \u63D0\u5230\u540C\u4E8B\uFF0C\u4ED6\u4F1A\u5728\u201C\u63D0\u5230\u6211\u7684\u201D\u91CC\u770B\u5230\u3002\n- \u9009\u4E2D\u4E00\u6BB5\u6587\u5B57\u5C31\u80FD\u8BC4\u8BBA\uFF0C\u8BA8\u8BBA\u8D34\u5728\u90A3\u6BB5\u65C1\u8FB9\u3002\n- \u53EA\u80FD\u9605\u8BFB\u3001\u4E0D\u80FD\u7F16\u8F91\u7684\u4EBA\u4E5F\u53EF\u4EE5\u70B9**\u7F16\u8F91**\uFF1A\u4FDD\u5B58\u65F6\u4F1A\u53D8\u6210\u4E00\u6761\u4FEE\u6539\u5EFA\u8BAE\uFF0C\u7531\u7F16\u8F91\u8005\u91C7\u7EB3\u3002\n\n## \u667A\u80FD\u4F53\n\n\u4F60\u7684\u667A\u80FD\u4F53\u4F1A\u8BFB\u53D6\u4F60\u80FD\u8BFB\u7684\u6240\u6709\u7A7A\u95F4\u7684\u540C\u6B65\u526F\u672C\uFF0C\u56DE\u7B54\u65F6\u6CE8\u660E\u4F9D\u636E\u7684\u6587\u6863\u548C\u6807\u9898\u3002\u8FD9\u4E2A\u7A7A\u95F4\u8BBE\u4E3A\u76F4\u63A5\u4FEE\u6539\u65F6\uFF0C\u7F16\u8F91\u8005\u7684\u667A\u80FD\u4F53\u6539\u5B8C\u5373\u4FDD\u5B58\uFF0C\u7A7A\u95F4\u8D1F\u8D23\u4EBA\u4F1A\u6536\u5230\u544A\u77E5\u5E76\u53EF\u4EE5\u64A4\u56DE\uFF1B\u5426\u5219\u5B83\u63D0\u51FA\u4FEE\u6539\u5EFA\u8BAE\uFF0C\u7531\u7F16\u8F91\u8005\u91C7\u7EB3\u3002\n"
+      body: "# \u600E\u4E48\u7528\u8FD9\u4E2A\u7A7A\u95F4\n\n\u300C{space}\u300D\u5B58\u653E\u56E2\u961F\u5728\u4E00\u4E2A\u4E3B\u9898\u4E0A\u77E5\u9053\u7684\u4E8B\u3002\u80FD\u8BFB\u8FD9\u4E2A\u7A7A\u95F4\u7684\u4EBA\u548C\u4ED6\u4EEC\u7684\u667A\u80FD\u4F53\uFF0C\u8BFB\u7684\u662F\u540C\u4E00\u6279\u6587\u6863\u3002\n\n## \u5199\n\n- \u70B9\u8FDB\u6B63\u6587\u76F4\u63A5\u5199\uFF1B\u505C\u4E0B\u4E00\u5206\u949F\u6216\u79BB\u5F00\u9875\u9762\u5C31\u4F1A\u4FDD\u5B58\u4E3A\u4E00\u4E2A\u7248\u672C\uFF0C\u6309 Ctrl+S \u7ACB\u5373\u4FDD\u5B58\u3002\n- \u8F93\u5165 `/` \u63D2\u5165\u6807\u9898\u3001\u5217\u8868\u3001\u8868\u683C\u3001\u63D0\u793A\u6846\u548C\u56FE\u8868\u3002\n- \u5728\u6807\u9898\u4E0B\u65B9\u76F4\u63A5\u8BBE\u7F6E\u8D1F\u8D23\u4EBA\u3001\u72B6\u6001\u548C\u6807\u7B7E\uFF0C\u8BA9\u5927\u5BB6\u77E5\u9053\u8C01\u5728\u7EF4\u62A4\u5B83\u3002\n\n## \u94FE\u63A5\n\n- \u5199 `[[\u53E6\u4E00\u7BC7\u6587\u6863]]` \u5C31\u80FD\u94FE\u63A5\u8FC7\u53BB\uFF0C\u90A3\u7BC7\u6587\u6863\u4F1A\u5728\u201C\u88AB\u5F15\u7528\u201D\u91CC\u5217\u51FA\u8FD9\u4E00\u7BC7\u3002\n- \u5199 `[[\u53E6\u4E00\u7BC7\u6587\u6863#\u67D0\u4E2A\u6807\u9898]]` \u94FE\u63A5\u5230\u5B83\u7684\u67D0\u4E00\u8282\u3002\n\n## \u4E00\u8D77\u6539\n\n- \u8F93\u5165 `@` \u63D0\u5230\u540C\u4E8B\uFF0C\u4ED6\u4F1A\u5728\u201C\u63D0\u5230\u6211\u7684\u201D\u91CC\u770B\u5230\u3002\n- \u5728\u7F51\u9875\u4E0A\u9009\u4E2D\u4E00\u6BB5\u6587\u5B57\uFF0C\u5C31\u80FD\u79C1\u4E0B\u95EE\u52A9\u624B\u6216\u53D1\u8D77 Loop\u3002\n- \u53EA\u80FD\u9605\u8BFB\u3001\u4E0D\u80FD\u7F16\u8F91\u7684\u4EBA\u4E5F\u53EF\u4EE5\u70B9**\u7F16\u8F91**\uFF1A\u4FDD\u5B58\u65F6\u4F1A\u53D8\u6210\u4E00\u6761\u4FEE\u6539\u5EFA\u8BAE\uFF0C\u7531\u7F16\u8F91\u8005\u91C7\u7EB3\u3002\n\n## \u667A\u80FD\u4F53\n\n\u4F60\u7684\u667A\u80FD\u4F53\u4F1A\u8BFB\u53D6\u4F60\u80FD\u8BFB\u7684\u6240\u6709\u7A7A\u95F4\u7684\u540C\u6B65\u526F\u672C\uFF0C\u56DE\u7B54\u65F6\u6CE8\u660E\u4F9D\u636E\u7684\u6587\u6863\u548C\u6807\u9898\u3002\u8FD9\u4E2A\u7A7A\u95F4\u8BBE\u4E3A\u76F4\u63A5\u4FEE\u6539\u65F6\uFF0C\u7F16\u8F91\u8005\u7684\u667A\u80FD\u4F53\u6539\u5B8C\u5373\u4FDD\u5B58\uFF0C\u7A7A\u95F4\u8D1F\u8D23\u4EBA\u4F1A\u6536\u5230\u544A\u77E5\u5E76\u53EF\u4EE5\u64A4\u56DE\uFF1B\u5426\u5219\u5B83\u63D0\u51FA\u4FEE\u6539\u5EFA\u8BAE\uFF0C\u7531\u7F16\u8F91\u8005\u91C7\u7EB3\u3002\n"
     },
     shapes: {
       faq: {
@@ -566,6 +564,16 @@ import { Popover } from "radix-ui";
 import { useRef } from "react";
 
 // ../shared/src/page-art.ts
+var ART_STYLE = {
+  size: 32,
+  /** The logo's corner: 22 % of the side. */
+  radius: 7,
+  /** Paper: the mark's fluke (docs/design.md, "Brand colours"). */
+  figure: "#F8F5EF"
+};
+function artColor(icon, tone) {
+  return tone === "figure" ? ART_STYLE.figure : tone === "plate" ? icon.plate : icon.accent;
+}
 var PAGE_ART = "tw:";
 var circle = (cx, cy, r) => `M${cx + r} ${cy}A${r} ${r} 0 1 1 ${cx - r} ${cy}A${r} ${r} 0 1 1 ${cx + r} ${cy}Z`;
 var box = (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
@@ -638,71 +646,6 @@ function pageCover(cover) {
   return cover.startsWith(PAGE_ART) ? PAGE_COVERS.find((c) => c.id === cover.slice(PAGE_ART.length)) : void 0;
 }
 
-// ../shared/src/avatars.ts
-var PRESET_AVATAR_STYLE = {
-  size: 32,
-  /** The logo's corner: 22 % of the side. */
-  radius: 7,
-  /** Paper: the mark's fluke (docs/design.md, "Brand colours"). */
-  figure: "#F8F5EF"
-};
-function presetAvatarColor(avatar, tone) {
-  return tone === "figure" ? PRESET_AVATAR_STYLE.figure : tone === "plate" ? avatar.plate : avatar.accent;
-}
-var circle2 = (cx, cy, r) => `M${cx + r} ${cy}A${r} ${r} 0 1 1 ${cx - r} ${cy}A${r} ${r} 0 1 1 ${cx + r} ${cy}Z`;
-var box2 = (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
-var paper2 = (d) => ({ d, fill: "figure" });
-var accent2 = (d) => ({ d, fill: "accent" });
-var cut2 = (d) => ({ d, fill: "plate" });
-var PRESET_AVATARS = [
-  // The team assistant every team is given: a spark, in the brand's navy and amber.
-  { id: "assistant", plate: "#1E2F6D", accent: "#E8A33D", layers: [paper2("M15 7C15.8 12.6 18.4 15.2 24 16C18.4 16.8 15.8 19.4 15 25C14.2 19.4 11.6 16.8 6 16C11.6 15.2 14.2 12.6 15 7Z"), accent2(circle2(22.5, 9.5, 2.5))] },
-  // Finance: a stack of coins, the top one gold.
-  { id: "finance", plate: "#1F4D3A", accent: "#D9B44A", layers: [paper2(box2(9.5, 20, 14, 4, 2)), paper2(box2(11, 15, 14, 4, 2)), accent2(box2(8, 10, 14, 4, 2))] },
-  // Administration: a grid kept in order, one cell picked out.
-  { id: "admin", plate: "#5A3A5E", accent: "#E9B8C8", layers: [paper2(box2(8.5, 8.5, 6.5, 6.5, 1.5)), paper2(box2(17, 8.5, 6.5, 6.5, 1.5)), paper2(box2(8.5, 17, 6.5, 6.5, 1.5)), accent2(box2(17, 17, 6.5, 6.5, 1.5))] },
-  // Human resources: two people, overlapping.
-  { id: "hr", plate: "#7A2E3B", accent: "#F2A07B", layers: [accent2(circle2(19.5, 16, 5.5)), paper2(circle2(12.5, 16, 5.5))] },
-  // Marketing: a voice that widens as it travels.
-  { id: "marketing", plate: "#A2441F", accent: "#FFD27A", layers: [paper2("M8 13L21 8V24L8 19Z"), accent2(box2(22.5, 10.5, 2.5, 11, 1.25))] },
-  // Sales and business: two halves that meet.
-  { id: "sales", plate: "#16324F", accent: "#E07A5F", layers: [paper2("M7 15.5A7 7 0 0 1 21 15.5Z"), accent2("M11 16.5A7 7 0 0 0 25 16.5Z")] },
-  // Engineering: a load on a foundation.
-  { id: "engineer", plate: "#2F3B45", accent: "#F2B134", layers: [accent2("M16 8L23.5 18.5H8.5Z"), paper2(box2(8.5, 19.5, 15, 4.5, 1))] },
-  // Product: a thing made, and the idea at its corner.
-  { id: "product", plate: "#3B2F6B", accent: "#8FD1B5", layers: [paper2(box2(8, 11, 13, 13, 3)), accent2(circle2(21.5, 10.5, 4))] },
-  // Legal: a balance.
-  { id: "legal", plate: "#5C1F2E", accent: "#E3C27A", layers: [paper2(box2(15, 9, 2, 15, 1)), paper2(box2(7.5, 11, 17, 2, 1)), accent2("M7.5 17A3.5 3.5 0 0 0 14.5 17Z"), accent2("M17.5 17A3.5 3.5 0 0 0 24.5 17Z"), paper2(box2(12, 22.5, 8, 2, 1))] },
-  // Design: form, in two shapes.
-  { id: "design", plate: "#0F5257", accent: "#F28E7B", layers: [accent2(box2(15, 15, 9, 9, 1.5)), paper2(circle2(13, 13, 5))] },
-  // Customer support: someone listening.
-  { id: "support", plate: "#1E5A8C", accent: "#7FD3F0", layers: [paper2("M8 18A8 8 0 0 1 24 18H20.5A4.5 4.5 0 0 0 11.5 18Z"), accent2(box2(7.5, 17, 4.5, 7, 2.25)), accent2(box2(20, 17, 4.5, 7, 2.25))] },
-  // Operations: a network kept running.
-  {
-    id: "operations",
-    plate: "#4E5320",
-    accent: "#E8C547",
-    layers: [{ d: "M16 10.5L10 21.5H22Z", stroke: "figure", width: 1.4 }, accent2(circle2(16, 10.5, 3.2)), paper2(circle2(10, 21.5, 3.2)), paper2(circle2(22, 21.5, 3.2))]
-  },
-  // Project management: work laid out in time.
-  { id: "project", plate: "#334E68", accent: "#F6B26B", layers: [paper2(box2(8, 9, 10, 3.6, 1.8)), accent2(box2(12, 14.2, 11, 3.6, 1.8)), paper2(box2(17, 19.4, 7, 3.6, 1.8))] },
-  // Training: steps up, and where they lead.
-  { id: "training", plate: "#283C63", accent: "#D9B44A", layers: [paper2("M8 24V20H13V16H18V12H24V24Z"), accent2(circle2(21, 8.5, 2.5))] },
-  // Software development: an opening and a closing.
-  { id: "developer", plate: "#22313F", accent: "#5EE0A0", layers: [paper2("M14 8.5L6.5 16L14 23.5L16 21.5L10.5 16L16 10.5Z"), accent2("M18 8.5L25.5 16L18 23.5L16 21.5L21.5 16L16 10.5Z")] },
-  // Research: a lens on something found.
-  { id: "researcher", plate: "#0E4D64", accent: "#9AD1D4", layers: [paper2(circle2(16, 16, 8)), cut2(circle2(17.6, 14.4, 5.2)), accent2(circle2(19, 13, 2.2))] },
-  // Data analysis: a rising measure.
-  { id: "analyst", plate: "#1D3557", accent: "#A8DADC", layers: [paper2(box2(8.5, 17, 4, 7, 2)), paper2(box2(14, 12.5, 4, 11.5, 2)), accent2(box2(19.5, 8, 4, 16, 2))] },
-  // Writing: a pen's nib, and a drop of ink.
-  {
-    id: "writer",
-    plate: "#6B4226",
-    accent: "#E9C46A",
-    layers: [paper2("M15 7L21 15.5L15 25L9 15.5Z"), cut2(circle2(15, 15.5, 1.6)), { d: "M15 17.5V23.5", stroke: "plate", width: 1 }, accent2(circle2(22.5, 9.5, 2.2))]
-  }
-];
-
 // src/utils.ts
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -712,15 +655,15 @@ function cn(...inputs) {
 
 // src/art.tsx
 import { jsx, jsxs } from "react/jsx-runtime";
-function AvatarArt({ art, className }) {
-  return /* @__PURE__ */ jsxs("svg", { viewBox: `0 0 ${PRESET_AVATAR_STYLE.size} ${PRESET_AVATAR_STYLE.size}`, "aria-hidden": true, className: cn("size-8 shrink-0", className), children: [
-    /* @__PURE__ */ jsx("rect", { width: PRESET_AVATAR_STYLE.size, height: PRESET_AVATAR_STYLE.size, rx: PRESET_AVATAR_STYLE.radius, fill: art.plate }),
+function IconArt({ art, className }) {
+  return /* @__PURE__ */ jsxs("svg", { viewBox: `0 0 ${ART_STYLE.size} ${ART_STYLE.size}`, "aria-hidden": true, className: cn("size-8 shrink-0", className), children: [
+    /* @__PURE__ */ jsx("rect", { width: ART_STYLE.size, height: ART_STYLE.size, rx: ART_STYLE.radius, fill: art.plate }),
     art.layers.map((layer, i) => /* @__PURE__ */ jsx(
       "path",
       {
         d: layer.d,
-        fill: layer.fill ? presetAvatarColor(art, layer.fill) : "none",
-        stroke: layer.stroke ? presetAvatarColor(art, layer.stroke) : void 0,
+        fill: layer.fill ? artColor(art, layer.fill) : "none",
+        stroke: layer.stroke ? artColor(art, layer.stroke) : void 0,
         strokeWidth: layer.width ?? 1,
         strokeLinecap: "round",
         strokeLinejoin: "round"
@@ -730,8 +673,17 @@ function AvatarArt({ art, className }) {
   ] });
 }
 
+// src/page-icon.tsx
+import { Fragment, jsx as jsx2 } from "react/jsx-runtime";
+function PageIcon({ icon, small, fallback = null }) {
+  const art = pageIcon(icon);
+  if (art) return /* @__PURE__ */ jsx2(IconArt, { art, className: small ? "size-4" : "size-10 drop-shadow-sm" });
+  if (!icon || icon.startsWith(PAGE_ART)) return /* @__PURE__ */ jsx2(Fragment, { children: fallback });
+  return /* @__PURE__ */ jsx2("span", { className: cn("leading-none", small ? "grid size-4 shrink-0 place-items-center text-sm" : "text-4xl"), role: "img", "aria-hidden": true, children: icon });
+}
+
 // src/page-top.tsx
-import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { jsx as jsx3, jsxs as jsxs2 } from "react/jsx-runtime";
 var tool = "flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground";
 var coverUrl = (id) => `/knowledge-covers/${id}.svg`;
 function setCoverUrl(url) {
@@ -746,17 +698,11 @@ function coverLook(cover, coverImage) {
   const image = cover ? coverImage(cover) : null;
   return image ? { background: `linear-gradient(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.45)), center / cover no-repeat url("${image}")`, light: false } : null;
 }
-function PageIcon({ icon, small, fallback = null }) {
-  const art = pageIcon(icon);
-  if (art) return /* @__PURE__ */ jsx2(AvatarArt, { art, className: small ? "size-4" : "size-10 drop-shadow-sm" });
-  if (!icon || icon.startsWith(PAGE_ART)) return /* @__PURE__ */ jsx2(Fragment, { children: fallback });
-  return /* @__PURE__ */ jsx2("span", { className: cn("leading-none", small ? "grid size-4 shrink-0 place-items-center text-sm" : "text-4xl"), role: "img", "aria-hidden": true, children: icon });
-}
 function CoverMenu({ cover, onCover, uploading, upload, align }) {
   const t = useWords("top");
-  return /* @__PURE__ */ jsx2(Popover.Portal, { children: /* @__PURE__ */ jsx2("div", { className: "kui contents", children: /* @__PURE__ */ jsxs2(Popover.Content, { align, sideOffset: 6, className: "z-50 flex w-72 flex-col gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg", children: [
-    /* @__PURE__ */ jsx2("span", { className: "text-xs text-muted-foreground", children: t("covers") }),
-    /* @__PURE__ */ jsx2("div", { className: "grid grid-cols-3 gap-1.5", children: PAGE_COVERS.map(({ id }) => /* @__PURE__ */ jsx2(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsx2(
+  return /* @__PURE__ */ jsx3(Popover.Portal, { children: /* @__PURE__ */ jsx3("div", { className: "kui contents", children: /* @__PURE__ */ jsxs2(Popover.Content, { align, sideOffset: 6, className: "z-50 flex w-72 flex-col gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg", children: [
+    /* @__PURE__ */ jsx3("span", { className: "text-xs text-muted-foreground", children: t("covers") }),
+    /* @__PURE__ */ jsx3("div", { className: "grid grid-cols-3 gap-1.5", children: PAGE_COVERS.map(({ id }) => /* @__PURE__ */ jsx3(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsx3(
       "button",
       {
         type: "button",
@@ -768,18 +714,18 @@ function CoverMenu({ cover, onCover, uploading, upload, align }) {
       }
     ) }, id)) }),
     /* @__PURE__ */ jsxs2("button", { type: "button", disabled: uploading, onClick: upload, className: cn(tool, "justify-start"), children: [
-      /* @__PURE__ */ jsx2(ImageUp, { className: "size-4", "aria-hidden": true }),
+      /* @__PURE__ */ jsx3(ImageUp, { className: "size-4", "aria-hidden": true }),
       t("upload")
     ] }),
-    cover && /* @__PURE__ */ jsx2(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsxs2("button", { type: "button", onClick: () => onCover(""), className: cn(tool, "justify-start text-destructive hover:text-destructive"), children: [
-      /* @__PURE__ */ jsx2(Trash2, { className: "size-4", "aria-hidden": true }),
+    cover && /* @__PURE__ */ jsx3(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsxs2("button", { type: "button", onClick: () => onCover(""), className: cn(tool, "justify-start text-destructive hover:text-destructive"), children: [
+      /* @__PURE__ */ jsx3(Trash2, { className: "size-4", "aria-hidden": true }),
       t("removeCover")
     ] }) })
   ] }) }) });
 }
 function useImagePicker(onUpload) {
   const picker = useRef(null);
-  const input = /* @__PURE__ */ jsx2(
+  const input = /* @__PURE__ */ jsx3(
     "input",
     {
       ref: picker,
@@ -799,9 +745,9 @@ function PageTop({ icon: written, editable, look, onIcon, children, ...edit }) {
   const t = useWords("top");
   const { input, open } = useImagePicker(edit.onUpload);
   const icon = written.startsWith(PAGE_ART) && !pageIcon(written) ? "" : written;
-  const iconChoices = /* @__PURE__ */ jsx2(Popover.Portal, { children: /* @__PURE__ */ jsx2("div", { className: "kui contents", children: /* @__PURE__ */ jsxs2(Popover.Content, { align: "start", sideOffset: 6, className: "z-50 flex w-72 flex-col gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg", children: [
-    /* @__PURE__ */ jsx2("span", { className: "text-xs text-muted-foreground", children: t("icons") }),
-    /* @__PURE__ */ jsx2("div", { className: "grid grid-cols-6 gap-1.5", children: PAGE_ICONS.map(({ id }) => /* @__PURE__ */ jsx2(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsx2(
+  const iconChoices = /* @__PURE__ */ jsx3(Popover.Portal, { children: /* @__PURE__ */ jsx3("div", { className: "kui contents", children: /* @__PURE__ */ jsxs2(Popover.Content, { align: "start", sideOffset: 6, className: "z-50 flex w-72 flex-col gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground shadow-lg", children: [
+    /* @__PURE__ */ jsx3("span", { className: "text-xs text-muted-foreground", children: t("icons") }),
+    /* @__PURE__ */ jsx3("div", { className: "grid grid-cols-6 gap-1.5", children: PAGE_ICONS.map(({ id }) => /* @__PURE__ */ jsx3(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsx3(
       "button",
       {
         type: "button",
@@ -809,10 +755,10 @@ function PageTop({ icon: written, editable, look, onIcon, children, ...edit }) {
         title: t(`icon.${id}`),
         onClick: () => onIcon(`${PAGE_ART}${id}`),
         className: cn("grid place-items-center rounded-lg p-1 hover:bg-accent", icon === `${PAGE_ART}${id}` && "bg-accent ring-1 ring-foreground"),
-        children: /* @__PURE__ */ jsx2(AvatarArt, { art: pageIcon(`${PAGE_ART}${id}`), className: "size-8" })
+        children: /* @__PURE__ */ jsx3(IconArt, { art: pageIcon(`${PAGE_ART}${id}`), className: "size-8" })
       }
     ) }, id)) }),
-    /* @__PURE__ */ jsx2(
+    /* @__PURE__ */ jsx3(
       "input",
       {
         "aria-label": t("typeIcon"),
@@ -825,42 +771,42 @@ function PageTop({ icon: written, editable, look, onIcon, children, ...edit }) {
         className: "h-8 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
       }
     ),
-    icon && /* @__PURE__ */ jsx2(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsxs2("button", { type: "button", onClick: () => onIcon(""), className: cn(tool, "justify-start text-destructive hover:text-destructive"), children: [
-      /* @__PURE__ */ jsx2(Trash2, { className: "size-4", "aria-hidden": true }),
+    icon && /* @__PURE__ */ jsx3(Popover.Close, { asChild: true, children: /* @__PURE__ */ jsxs2("button", { type: "button", onClick: () => onIcon(""), className: cn(tool, "justify-start text-destructive hover:text-destructive"), children: [
+      /* @__PURE__ */ jsx3(Trash2, { className: "size-4", "aria-hidden": true }),
       t("removeIcon")
     ] }) })
   ] }) }) });
   return /* @__PURE__ */ jsxs2("div", { className: "group/top relative mb-6 flex flex-col pt-10", children: [
     look && /* @__PURE__ */ jsxs2("div", { className: "absolute -top-6 -bottom-6 left-1/2 w-[100cqw] -translate-x-1/2 md:-top-8", children: [
-      /* @__PURE__ */ jsx2("div", { className: "absolute inset-0 dark:brightness-[0.7] dark:saturate-[0.85]", style: { background: look.background } }),
+      /* @__PURE__ */ jsx3("div", { className: "absolute inset-0 dark:brightness-[0.7] dark:saturate-[0.85]", style: { background: look.background } }),
       editable && /* @__PURE__ */ jsxs2(Popover.Root, { children: [
-        /* @__PURE__ */ jsx2(Popover.Trigger, { className: "absolute right-4 bottom-2 rounded-md bg-background/85 px-2 py-0.5 text-xs opacity-0 shadow-sm backdrop-blur group-hover/top:opacity-100 focus-visible:opacity-100", children: t("changeCover") }),
-        /* @__PURE__ */ jsx2(CoverMenu, { ...edit, upload: open, align: "end" })
+        /* @__PURE__ */ jsx3(Popover.Trigger, { className: "absolute right-4 bottom-2 rounded-md bg-background/85 px-2 py-0.5 text-xs opacity-0 shadow-sm backdrop-blur group-hover/top:opacity-100 focus-visible:opacity-100", children: t("changeCover") }),
+        /* @__PURE__ */ jsx3(CoverMenu, { ...edit, upload: open, align: "end" })
       ] })
     ] }),
     editable && (!icon || !look) && /* @__PURE__ */ jsxs2("div", { className: "absolute top-1.5 -left-2 z-10 flex h-7 items-center gap-1 opacity-0 transition-opacity group-hover/top:opacity-100 focus-within:opacity-100", children: [
       input,
       !icon && /* @__PURE__ */ jsxs2(Popover.Root, { children: [
         /* @__PURE__ */ jsxs2(Popover.Trigger, { className: cn(tool, "bg-background/85"), children: [
-          /* @__PURE__ */ jsx2(SmilePlus, { className: "size-4", "aria-hidden": true }),
+          /* @__PURE__ */ jsx3(SmilePlus, { className: "size-4", "aria-hidden": true }),
           t("addIcon")
         ] }),
         iconChoices
       ] }),
       !look && /* @__PURE__ */ jsxs2(Popover.Root, { children: [
         /* @__PURE__ */ jsxs2(Popover.Trigger, { className: cn(tool, "bg-background/85"), children: [
-          /* @__PURE__ */ jsx2(ImageIcon, { className: "size-4", "aria-hidden": true }),
+          /* @__PURE__ */ jsx3(ImageIcon, { className: "size-4", "aria-hidden": true }),
           t("addCover")
         ] }),
-        /* @__PURE__ */ jsx2(CoverMenu, { ...edit, upload: open, align: "start" })
+        /* @__PURE__ */ jsx3(CoverMenu, { ...edit, upload: open, align: "start" })
       ] })
     ] }),
     /* @__PURE__ */ jsxs2("div", { className: cn("relative flex min-w-0 items-center gap-3", look && !look.light && "text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.25)]", look?.light && "text-[#23262d]"), children: [
       icon && (editable ? /* @__PURE__ */ jsxs2(Popover.Root, { children: [
-        /* @__PURE__ */ jsx2(Popover.Trigger, { "aria-label": t("changeIcon"), title: t("changeIcon"), className: "shrink-0 rounded-lg hover:bg-black/10", children: /* @__PURE__ */ jsx2(PageIcon, { icon }) }),
+        /* @__PURE__ */ jsx3(Popover.Trigger, { "aria-label": t("changeIcon"), title: t("changeIcon"), className: "shrink-0 rounded-lg hover:bg-black/10", children: /* @__PURE__ */ jsx3(PageIcon, { icon }) }),
         iconChoices
-      ] }) : /* @__PURE__ */ jsx2("span", { className: "shrink-0", children: /* @__PURE__ */ jsx2(PageIcon, { icon }) })),
-      /* @__PURE__ */ jsx2("div", { className: "min-w-0 flex-1", children })
+      ] }) : /* @__PURE__ */ jsx3("span", { className: "shrink-0", children: /* @__PURE__ */ jsx3(PageIcon, { icon }) })),
+      /* @__PURE__ */ jsx3("div", { className: "min-w-0 flex-1", children })
     ] })
   ] });
 }
@@ -1222,88 +1168,91 @@ function mentionView(members) {
   });
 }
 
-// src/comments.ts
+// src/passage.ts
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-function findQuote(doc, quote) {
-  if (!quote) return null;
-  let found = null;
+function runs(doc, body) {
+  const parts = [];
+  let at = 0;
   doc.descendants((node, pos) => {
-    if (found) return false;
-    if (!node.isTextblock) return true;
-    const positions = [];
-    let text2 = "";
-    node.forEach((child, offset) => {
-      if (!child.isText || !child.text) return;
-      for (let i = 0; i < child.text.length; i++) positions.push(pos + 1 + offset + i);
-      text2 += child.text;
-    });
-    const at = text2.indexOf(quote);
-    if (at >= 0) found = { from: positions[at], to: positions[at + quote.length - 1] + 1 };
-    return false;
+    if (!node.isText || !node.text) return;
+    const start = body.indexOf(node.text, at);
+    if (start >= 0) at = start + node.text.length;
+    parts.push({ pos, text: node.text, start });
   });
-  return found;
+  at = body.length;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    const last = body.lastIndexOf(part.text, at - part.text.length);
+    if (last >= 0) at = last;
+    if (last !== part.start) part.start = -1;
+  }
+  return parts.filter((part) => part.start >= 0);
 }
-var key = new PluginKey("knowledgeComments");
-function commentsPlugin(marks, placed) {
+var key = new PluginKey("knowledgePassage");
+function passagePlugin(body, focus, placed) {
   const build = (doc) => {
-    const decorations = [];
-    const ids = [];
-    for (const c of marks.current.comments) {
-      const range = findQuote(doc, c.quote);
-      if (!range) continue;
-      ids.push(c.id);
-      decorations.push(Decoration.inline(range.from, range.to, { class: c.id === marks.current.active ? "knowledge-comment-mark is-active" : "knowledge-comment-mark", "data-comment": c.id }));
+    const parts = runs(doc, body);
+    const { passage, sourceOffset } = focus.current;
+    const empty = { parts, marks: DecorationSet.empty };
+    if (!passage) return empty;
+    let range;
+    try {
+      range = JSON.parse(passage.anchor);
+    } catch {
+      return empty;
     }
-    return { set: DecorationSet.create(doc, decorations), placed: ids };
+    if (!Number.isInteger(range?.start) || !Number.isInteger(range?.end)) return empty;
+    const start = range.start - sourceOffset, end = range.end - sourceOffset;
+    if (start < 0 || end > body.length || end <= start || body.slice(start, end) !== passage.quote) return empty;
+    const a = parts.find((p) => start >= p.start && start < p.start + p.text.length);
+    const b = parts.find((p) => end > p.start && end <= p.start + p.text.length);
+    if (!a || !b) return empty;
+    const mark = Decoration.inline(a.pos + start - a.start, b.pos + end - b.start, { class: "knowledge-passage" });
+    return { parts, marks: DecorationSet.create(doc, [mark]) };
   };
   return $prose(() => new Plugin({
     key,
     state: {
-      init: (_config, state) => build(state.doc),
+      init: (_, state) => build(state.doc),
       apply: (tr, old) => tr.getMeta(key) || tr.docChanged ? build(tr.doc) : old
     },
-    props: { decorations: (state) => key.getState(state)?.set },
-    view: (view) => {
-      let reported = "";
+    props: { decorations: (state) => key.getState(state)?.marks },
+    view(view) {
       const report = () => {
-        const ids = key.getState(view.state)?.placed ?? [];
-        if (ids.join("\n") === reported) return;
-        reported = ids.join("\n");
-        placed.current?.(ids);
+        if (!focus.current.passage) return;
+        const target = view.dom.querySelector(".knowledge-passage");
+        placed.current?.(!!target);
+        target?.scrollIntoView?.({ block: "center" });
       };
       report();
-      return { update: report };
+      return { update: (_, prev) => {
+        if (key.getState(prev) !== key.getState(view.state)) report();
+      } };
     }
   }));
 }
-function refreshComments(view) {
+function refreshPassage(view) {
   view.dispatch(view.state.tr.setMeta(key, true));
 }
-var BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, td, th, .knowledge-callout-title";
-function selectedQuote(root) {
+function selectedQuote(view, body, offset) {
   const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0);
-  const element = (node) => node instanceof Element ? node : node.parentElement;
-  const start = element(range.startContainer)?.closest(BLOCKS);
-  const end = element(range.endContainer)?.closest(BLOCKS);
-  if (!start || start !== end || !root.contains(start)) return null;
-  const quote = selection.toString().replace(/\s+/g, " ").trim();
-  if (!quote || quote.length > 500) return null;
-  const document2 = root.querySelector(".ProseMirror");
-  let top = start;
-  while (top && top.parentElement !== document2) top = top.parentElement;
-  let anchor = "";
-  for (let at = top; at; at = at.previousElementSibling) {
-    if (/^H[1-6]$/.test(at.tagName) && at.id) {
-      anchor = at.id;
-      break;
-    }
-  }
+  if (!view.dom.contains(range.commonAncestorContainer)) return null;
+  const from = view.posAtDOM(range.startContainer, range.startOffset);
+  const to = view.posAtDOM(range.endContainer, range.endOffset);
+  const parts = key.getState(view.state)?.parts ?? runs(view.state.doc, body);
+  const a = parts?.find((p) => from >= p.pos && from < p.pos + p.text.length);
+  const b = parts?.find((p) => to > p.pos && to <= p.pos + p.text.length);
+  if (!a || !b) return null;
+  const raw = body.slice(a.start + from - a.pos, b.start + to - b.pos);
+  const quote = raw.trim();
+  if (!quote) return null;
+  const start = offset + a.start + from - a.pos + raw.indexOf(quote);
   const rect = range.getBoundingClientRect();
-  return { quote, anchor, top: rect.bottom, left: rect.left + rect.width / 2 };
+  return { quote, anchor: JSON.stringify({ start, end: start + quote.length }), top: rect.bottom, left: rect.left + rect.width / 2 };
 }
 
 // src/block-handle.tsx
@@ -1315,9 +1264,9 @@ import { useState } from "react";
 
 // src/menu-portal.tsx
 import { DropdownMenu } from "radix-ui";
-import { jsx as jsx3 } from "react/jsx-runtime";
+import { jsx as jsx4 } from "react/jsx-runtime";
 function MenuPortal({ children }) {
-  return /* @__PURE__ */ jsx3(DropdownMenu.Portal, { children: /* @__PURE__ */ jsx3("div", { className: "kui contents", children }) });
+  return /* @__PURE__ */ jsx4(DropdownMenu.Portal, { children: /* @__PURE__ */ jsx4("div", { className: "kui contents", children }) });
 }
 
 // src/slash.tsx
@@ -1335,7 +1284,7 @@ import { insertTableCommand } from "@milkdown/kit/preset/gfm";
 import { Plugin as Plugin2 } from "@milkdown/kit/prose/state";
 import { $prose as $prose2 } from "@milkdown/kit/utils";
 import { useEffect, useRef as useRef2 } from "react";
-import { jsx as jsx4, jsxs as jsxs3 } from "react/jsx-runtime";
+import { jsx as jsx5, jsxs as jsxs3 } from "react/jsx-runtime";
 var DIAGRAM_START = "flowchart LR\n  A[Start] --> B[Done]";
 var ITEMS = [
   { id: "heading1", words: "heading h1 title" },
@@ -1490,7 +1439,7 @@ function SlashMenu({ label, empty, items, active, top, left, onPick, onHover }) 
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [active]);
-  return /* @__PURE__ */ jsx4(
+  return /* @__PURE__ */ jsx5(
     "div",
     {
       ref: list,
@@ -1499,7 +1448,7 @@ function SlashMenu({ label, empty, items, active, top, left, onPick, onHover }) 
       style: { top: Math.min(top + 4, window.innerHeight - Math.min(items.length * 54 + 10, 288) - 8), left: Math.max(8, Math.min(left, window.innerWidth - 288)) },
       className: "fixed z-50 flex max-h-72 w-70 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg",
       onMouseDown: (event) => event.preventDefault(),
-      children: items.length === 0 ? /* @__PURE__ */ jsx4("p", { className: "px-2 py-1.5 text-muted-foreground", children: empty }) : items.map((item, i) => /* @__PURE__ */ jsxs3(
+      children: items.length === 0 ? /* @__PURE__ */ jsx5("p", { className: "px-2 py-1.5 text-muted-foreground", children: empty }) : items.map((item, i) => /* @__PURE__ */ jsxs3(
         "button",
         {
           type: "button",
@@ -1509,8 +1458,8 @@ function SlashMenu({ label, empty, items, active, top, left, onPick, onHover }) 
           onClick: () => onPick(i),
           className: cn("rounded-md px-2 py-1.5 text-start [overflow-wrap:anywhere]", i === active && "bg-accent text-accent-foreground"),
           children: [
-            /* @__PURE__ */ jsx4("span", { className: "block", children: item.label }),
-            item.detail && /* @__PURE__ */ jsx4("span", { className: "block text-xs opacity-80", children: item.detail })
+            /* @__PURE__ */ jsx5("span", { className: "block", children: item.label }),
+            item.detail && /* @__PURE__ */ jsx5("span", { className: "block text-xs opacity-80", children: item.detail })
           ]
         },
         item.key
@@ -1520,7 +1469,7 @@ function SlashMenu({ label, empty, items, active, top, left, onPick, onHover }) 
 }
 
 // src/block-handle.tsx
-import { jsx as jsx5, jsxs as jsxs4 } from "react/jsx-runtime";
+import { jsx as jsx6, jsxs as jsxs4 } from "react/jsx-runtime";
 var TURNS = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "quote", "codeBlock"];
 var turnable = (node) => ["paragraph", "heading", "list_item", "blockquote", "code_block"].includes(node.type.name);
 function BlockHandle({ provider, run, onCopyLink }) {
@@ -1550,19 +1499,19 @@ function BlockHandle({ provider, run, onCopyLink }) {
   });
   const node = held?.node;
   const button = "grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
-  return /* @__PURE__ */ jsx5("div", { className: "flex items-center", onPointerDown: hold, children: /* @__PURE__ */ jsxs4(DropdownMenu2.Root, { modal: false, children: [
-    /* @__PURE__ */ jsx5(DropdownMenu2.Trigger, { className: cn(button, "cursor-grab active:cursor-grabbing"), "aria-label": t("handle.menu"), title: t("handle.menu"), children: /* @__PURE__ */ jsx5(GripVertical, { className: "size-4", "aria-hidden": true }) }),
-    /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsxs4(DropdownMenu2.Content, { align: "start", side: "bottom", sideOffset: 4, onCloseAutoFocus: (e) => e.preventDefault(), className: "z-50 min-w-44 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: [
+  return /* @__PURE__ */ jsx6("div", { className: "flex items-center", onPointerDown: hold, children: /* @__PURE__ */ jsxs4(DropdownMenu2.Root, { modal: false, children: [
+    /* @__PURE__ */ jsx6(DropdownMenu2.Trigger, { className: cn(button, "cursor-grab active:cursor-grabbing"), "aria-label": t("handle.menu"), title: t("handle.menu"), children: /* @__PURE__ */ jsx6(GripVertical, { className: "size-4", "aria-hidden": true }) }),
+    /* @__PURE__ */ jsx6(MenuPortal, { children: /* @__PURE__ */ jsxs4(DropdownMenu2.Content, { align: "start", side: "bottom", sideOffset: 4, onCloseAutoFocus: (e) => e.preventDefault(), className: "z-50 min-w-44 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: [
       /* @__PURE__ */ jsxs4(DropdownMenu2.Item, { onSelect: add, className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: [
-        /* @__PURE__ */ jsx5(Plus, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+        /* @__PURE__ */ jsx6(Plus, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
         t("handle.add")
       ] }),
       node && turnable(node) && /* @__PURE__ */ jsxs4(DropdownMenu2.Sub, { children: [
         /* @__PURE__ */ jsxs4(DropdownMenu2.SubTrigger, { className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent", children: [
-          /* @__PURE__ */ jsx5(Repeat2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+          /* @__PURE__ */ jsx6(Repeat2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
           t("format.turnInto")
         ] }),
-        /* @__PURE__ */ jsx5(MenuPortal, { children: /* @__PURE__ */ jsx5(DropdownMenu2.SubContent, { sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: TURNS.map((kind) => /* @__PURE__ */ jsx5(DropdownMenu2.Item, { onSelect: () => into(kind), className: "cursor-pointer rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(`turn.${kind}`) }, kind)) }) })
+        /* @__PURE__ */ jsx6(MenuPortal, { children: /* @__PURE__ */ jsx6(DropdownMenu2.SubContent, { sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: TURNS.map((kind) => /* @__PURE__ */ jsx6(DropdownMenu2.Item, { onSelect: () => into(kind), className: "cursor-pointer rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(`turn.${kind}`) }, kind)) }) })
       ] }),
       node?.type.name === "heading" && /* @__PURE__ */ jsxs4(
         DropdownMenu2.Item,
@@ -1573,7 +1522,7 @@ function BlockHandle({ provider, run, onCopyLink }) {
           },
           className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
           children: [
-            /* @__PURE__ */ jsx5(Link2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+            /* @__PURE__ */ jsx6(Link2, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
             t("handle.copyLink")
           ]
         }
@@ -1587,7 +1536,7 @@ function BlockHandle({ provider, run, onCopyLink }) {
           }),
           className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent",
           children: [
-            /* @__PURE__ */ jsx5(Copy, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
+            /* @__PURE__ */ jsx6(Copy, { className: "size-4 text-muted-foreground", "aria-hidden": true }),
             t("handle.duplicate")
           ]
         }
@@ -1601,7 +1550,7 @@ function BlockHandle({ provider, run, onCopyLink }) {
           }),
           className: "flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-destructive outline-none data-[highlighted]:bg-accent",
           children: [
-            /* @__PURE__ */ jsx5(Trash22, { className: "size-4", "aria-hidden": true }),
+            /* @__PURE__ */ jsx6(Trash22, { className: "size-4", "aria-hidden": true }),
             t("handle.delete")
           ]
         }
@@ -1616,10 +1565,10 @@ import { toggleEmphasisCommand, toggleInlineCodeCommand, toggleLinkCommand, togg
 import { toggleStrikethroughCommand } from "@milkdown/kit/preset/gfm";
 import { Plugin as Plugin3, TextSelection as TextSelection3 } from "@milkdown/kit/prose/state";
 import { $prose as $prose3 } from "@milkdown/kit/utils";
-import { Bold, ChevronDown, Code, Italic, Link2 as Link22, MessageSquarePlus, Strikethrough, Unlink } from "lucide-react";
+import { Bold, ChevronDown, Code, Italic, Link2 as Link22, Strikethrough, Unlink } from "lucide-react";
 import { DropdownMenu as DropdownMenu3 } from "radix-ui";
 import { useState as useState2 } from "react";
-import { Fragment as Fragment2, jsx as jsx6, jsxs as jsxs5 } from "react/jsx-runtime";
+import { Fragment as Fragment2, jsx as jsx7, jsxs as jsxs5 } from "react/jsx-runtime";
 var TURNS2 = ["paragraph", "heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "quote", "codeBlock"];
 function blockOf(view) {
   const { $from } = view.state.selection;
@@ -1671,7 +1620,7 @@ var MARK_COMMAND = {
   strike_through: toggleStrikethroughCommand,
   inlineCode: toggleInlineCodeCommand
 };
-function FormatBar({ open, run, linking, onLinking, onComment }) {
+function FormatBar({ open, run, linking, onLinking, children }) {
   const t = useWords("editor");
   const [href, setHref] = useState2(open.href);
   const [linkedFor, setLinkedFor] = useState2(linking);
@@ -1696,8 +1645,8 @@ function FormatBar({ open, run, linking, onLinking, onComment }) {
     onLinking(false);
   };
   const button = (active) => cn("grid size-7 place-items-center rounded-md hover:bg-accent", active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground");
-  const icon = (name, Icon, label, keys) => /* @__PURE__ */ jsx6("button", { type: "button", "aria-pressed": open.marks.includes(name), "aria-label": label, title: `${label} (${keys})`, onClick: () => mark(name), className: button(open.marks.includes(name)), children: /* @__PURE__ */ jsx6(Icon, { className: "size-4", "aria-hidden": true }) });
-  return /* @__PURE__ */ jsx6(
+  const icon = (name, Icon, label, keys) => /* @__PURE__ */ jsx7("button", { type: "button", "aria-pressed": open.marks.includes(name), "aria-label": label, title: `${label} (${keys})`, onClick: () => mark(name), className: button(open.marks.includes(name)), children: /* @__PURE__ */ jsx7(Icon, { className: "size-4", "aria-hidden": true }) });
+  return /* @__PURE__ */ jsx7(
     "div",
     {
       role: "toolbar",
@@ -1717,7 +1666,7 @@ function FormatBar({ open, run, linking, onLinking, onComment }) {
             link(href);
           },
           children: [
-            /* @__PURE__ */ jsx6(
+            /* @__PURE__ */ jsx7(
               "input",
               {
                 autoFocus: true,
@@ -1735,16 +1684,16 @@ function FormatBar({ open, run, linking, onLinking, onComment }) {
                 className: "h-7 w-64 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               }
             ),
-            open.marks.includes("link") && /* @__PURE__ */ jsx6("button", { type: "button", "aria-label": t("format.unlink"), title: t("format.unlink"), onClick: () => link(""), className: button(false), children: /* @__PURE__ */ jsx6(Unlink, { className: "size-4", "aria-hidden": true }) })
+            open.marks.includes("link") && /* @__PURE__ */ jsx7("button", { type: "button", "aria-label": t("format.unlink"), title: t("format.unlink"), onClick: () => link(""), className: button(false), children: /* @__PURE__ */ jsx7(Unlink, { className: "size-4", "aria-hidden": true }) })
           ]
         }
       ) : /* @__PURE__ */ jsxs5(Fragment2, { children: [
         open.block && /* @__PURE__ */ jsxs5(DropdownMenu3.Root, { children: [
           /* @__PURE__ */ jsxs5(DropdownMenu3.Trigger, { className: "flex h-7 items-center gap-1 rounded-md px-2 text-muted-foreground hover:bg-accent hover:text-foreground", "aria-label": t("format.turnInto"), title: t("format.turnInto"), children: [
             t(`turn.${open.block}`),
-            /* @__PURE__ */ jsx6(ChevronDown, { className: "size-3.5", "aria-hidden": true })
+            /* @__PURE__ */ jsx7(ChevronDown, { className: "size-3.5", "aria-hidden": true })
           ] }),
-          /* @__PURE__ */ jsx6(MenuPortal, { children: /* @__PURE__ */ jsx6(
+          /* @__PURE__ */ jsx7(MenuPortal, { children: /* @__PURE__ */ jsx7(
             DropdownMenu3.Content,
             {
               "data-format-bar": true,
@@ -1755,7 +1704,7 @@ function FormatBar({ open, run, linking, onLinking, onComment }) {
                 run((ctx) => ctx.get(editorViewCtx3).focus());
               },
               className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg",
-              children: TURNS2.map((kind) => /* @__PURE__ */ jsx6(
+              children: TURNS2.map((kind) => /* @__PURE__ */ jsx7(
                 DropdownMenu3.Item,
                 {
                   onSelect: () => run((ctx) => {
@@ -1770,26 +1719,20 @@ function FormatBar({ open, run, linking, onLinking, onComment }) {
             }
           ) })
         ] }),
-        open.block && /* @__PURE__ */ jsx6("span", { className: "mx-0.5 h-5 w-px bg-border", "aria-hidden": true }),
+        open.block && /* @__PURE__ */ jsx7("span", { className: "mx-0.5 h-5 w-px bg-border", "aria-hidden": true }),
         icon("strong", Bold, t("format.bold"), "Ctrl+B"),
         icon("emphasis", Italic, t("format.italic"), "Ctrl+I"),
         icon("strike_through", Strikethrough, t("format.strike"), "Ctrl+Alt+X"),
         icon("inlineCode", Code, t("format.code"), "Ctrl+E"),
-        /* @__PURE__ */ jsx6("button", { type: "button", "aria-pressed": open.marks.includes("link"), "aria-label": t("format.link"), title: `${t("format.link")} (Ctrl+K)`, onClick: () => onLinking(true), className: button(open.marks.includes("link")), children: /* @__PURE__ */ jsx6(Link22, { className: "size-4", "aria-hidden": true }) }),
-        onComment && /* @__PURE__ */ jsxs5(Fragment2, { children: [
-          /* @__PURE__ */ jsx6("span", { className: "mx-0.5 h-5 w-px bg-border", "aria-hidden": true }),
-          /* @__PURE__ */ jsxs5("button", { type: "button", onClick: onComment, className: "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted-foreground hover:bg-accent hover:text-foreground", children: [
-            /* @__PURE__ */ jsx6(MessageSquarePlus, { className: "size-4", "aria-hidden": true }),
-            t("format.comment")
-          ] })
-        ] })
+        /* @__PURE__ */ jsx7("button", { type: "button", "aria-pressed": open.marks.includes("link"), "aria-label": t("format.link"), title: `${t("format.link")} (Ctrl+K)`, onClick: () => onLinking(true), className: button(open.marks.includes("link")), children: /* @__PURE__ */ jsx7(Link22, { className: "size-4", "aria-hidden": true }) }),
+        children
       ] })
     }
   );
 }
 
 // src/editor.tsx
-import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs6 } from "react/jsx-runtime";
+import { Fragment as Fragment3, jsx as jsx8, jsxs as jsxs6 } from "react/jsx-runtime";
 function splitWikiLinks(node) {
   if (!node.children) return;
   const out = [];
@@ -1905,7 +1848,7 @@ function linkTargets(doc) {
 }
 var noArtifact = (id) => ({ href: "#", title: id, note: "", missing: true });
 var noMember = () => null;
-var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, resolve, attachment, onNavigate, onReady, onLinks, onFiles, onAttach, artifact = noArtifact, onArtifact, members = [], member = noMember, comments = [], activeComment = "", onCommentsPlaced, onCommentClick, onQuote, onComment, onCopyHeading, documents = [], headings, linkFor, onChange, className, label }, ref) {
+var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, resolve, attachment, onNavigate, onReady, onLinks, onFiles, onAttach, artifact = noArtifact, onArtifact, members = [], member = noMember, sourceOffset = 0, passage, onPlaced, onQuote, savedBody = body, selectionActions, onCopyHeading, documents = [], headings, linkFor, onChange, className, label }, ref) {
   const t = useWords("editor");
   const root = useRef3(null);
   const changed = useRef3(onChange);
@@ -1917,8 +1860,8 @@ var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, res
   const views = useRef3(/* @__PURE__ */ new Set());
   const resolvers = useRef3({ resolve, attachment, artifact });
   const memberOf = useRef3(member);
-  const marks = useRef3({ comments, active: activeComment });
-  const placed = useRef3(onCommentsPlaced);
+  const mark = useRef3({ passage, sourceOffset });
+  const placed = useRef3(onPlaced);
   const chooseArtifact = useRef3(onArtifact);
   const navigate = useRef3(onNavigate);
   const ready = useRef3(onReady);
@@ -1941,7 +1884,7 @@ var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, res
   useEffect2(() => {
     resolvers.current = { resolve, attachment, artifact };
     memberOf.current = member;
-    placed.current = onCommentsPlaced;
+    placed.current = onPlaced;
     chooseArtifact.current = onArtifact;
     navigate.current = onNavigate;
     ready.current = onReady;
@@ -1966,11 +1909,9 @@ var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, res
     window.addEventListener("scroll", follow, true);
     return () => window.removeEventListener("scroll", follow, true);
   }, [showingFormat]);
-  const commented = useRef3(onComment);
   const copiedHeading = useRef3(onCopyHeading);
   const linkAddress = useRef3(linkFor);
   useEffect2(() => {
-    commented.current = onComment;
     copiedHeading.current = onCopyHeading;
     linkAddress.current = linkFor;
   });
@@ -2059,12 +2000,12 @@ var KnowledgeEditor = forwardRef(function KnowledgeEditor2({ body, readOnly, res
       for (const draw of views.current) draw();
     }
   }), [body, resolve, attachment, artifact]);
-  const commentKey = `${activeComment}
-${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
+  const { anchor, quote } = passage ?? {};
   useEffect2(() => {
-    marks.current = { comments, active: activeComment };
-    editor.current?.action((ctx) => refreshComments(ctx.get(editorViewCtx4)));
-  }, [commentKey]);
+    mark.current = { passage: quote && anchor ? { quote, anchor } : void 0, sourceOffset };
+    editor.current?.action((ctx) => refreshPassage(ctx.get(editorViewCtx4)));
+  }, [anchor, quote, sourceOffset]);
+  const SelectionActions = selectionActions;
   const quoted = useRef3(onQuote);
   useEffect2(() => {
     quoted.current = onQuote;
@@ -2072,10 +2013,10 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
   useEffect2(() => {
     const host = root.current;
     if (!host || !onQuote) return;
-    const selected = () => quoted.current?.(selectedQuote(host));
+    const selected = () => editor.current?.action((ctx) => quoted.current?.(selectedQuote(ctx.get(editorViewCtx4), body, sourceOffset)));
     document.addEventListener("selectionchange", selected);
     return () => document.removeEventListener("selectionchange", selected);
-  }, [onQuote]);
+  }, [onQuote, body, sourceOffset]);
   useEffect2(() => {
     const host = root.current;
     if (!host) return;
@@ -2121,7 +2062,6 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
     };
     const handle = readOnly ? null : document.createElement("div");
     if (handle) handle.className = "knowledge-block-handle";
-    setHandleHost(handle);
     const emptyLine = $prose4(() => new Plugin4({
       props: {
         decorations: (state) => {
@@ -2200,13 +2140,14 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
           mention: stringifyMention
         }
       }));
-    }).use(commonmark).use(gfm).use(history).use(remarkCallout).use(remarkMention).use(mentionNode).use(mentionView(memberOf)).use(commentsPlugin(marks, placed)).use(calloutTitleNode).use(calloutNode).use(calloutView(words2)).use(calloutInputRule).use(codeBlockView(words2)).use(slashPlugin(reportSlash, slashKeys)).use(formatPlugin(reportFormat, () => setLinking(true))).use(handle ? block : []).use(emptyLine).use(remarkWikiLink).use(wikiLink).use(wikiLinkView(wikiLink, resolvers, views.current)).use(typedLink).use(watchLinks);
+    }).use(commonmark).use(gfm).use(history).use(remarkCallout).use(remarkMention).use(mentionNode).use(mentionView(memberOf)).use(readOnly ? passagePlugin(body, mark, placed) : []).use(calloutTitleNode).use(calloutNode).use(calloutView(words2)).use(calloutInputRule).use(codeBlockView(words2)).use(slashPlugin(reportSlash, slashKeys)).use(formatPlugin(reportFormat, () => setLinking(true))).use(handle ? block : []).use(emptyLine).use(remarkWikiLink).use(wikiLink).use(wikiLinkView(wikiLink, resolvers, views.current)).use(typedLink).use(watchLinks);
     void made.create().then((created) => {
       if (!live) {
         void created.destroy();
         return;
       }
       editor.current = created;
+      setHandleHost(handle);
       ready.current?.(created.action(getMarkdown()));
     });
     return () => {
@@ -2233,8 +2174,6 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
       });
       return;
     }
-    const mark = event.target.closest("[data-comment]");
-    if (mark && readOnly) onCommentClick?.(mark.getAttribute("data-comment") ?? "");
     const link = event.target.closest("a[href]");
     if (!link || !readOnly) {
       if (link) event.preventDefault();
@@ -2251,7 +2190,7 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
     }
   }
   return /* @__PURE__ */ jsxs6(Fragment3, { children: [
-    /* @__PURE__ */ jsx7(
+    /* @__PURE__ */ jsx8(
       "div",
       {
         ref: root,
@@ -2262,23 +2201,20 @@ ${comments.map((c) => `${c.id}	${c.quote}`).join("\n")}`;
       }
     ),
     handleHost && createPortal(
-      /* @__PURE__ */ jsx7(BlockHandle, { provider: placer, run: (edit) => editor.current?.action(edit), onCopyLink: (id) => copiedHeading.current?.(id) }),
+      /* @__PURE__ */ jsx8(BlockHandle, { provider: placer, run: (edit) => editor.current?.action(edit), onCopyLink: (id) => copiedHeading.current?.(id) }),
       handleHost
     ),
-    format && !slash && (focused || linking) && /* @__PURE__ */ jsx7(
+    format && !slash && (focused || linking) && /* @__PURE__ */ jsx8(
       FormatBar,
       {
         open: format,
         run: (edit) => editor.current?.action(edit),
         linking,
         onLinking: setLinking,
-        onComment: onComment && (() => {
-          const quote = root.current ? selectedQuote(root.current) : null;
-          if (quote) commented.current?.(quote);
-        })
+        children: SelectionActions && /* @__PURE__ */ jsx8(SelectionActions, { selection: () => editor.current?.action((ctx) => selectedQuote(ctx.get(editorViewCtx4), savedBody, sourceOffset)) ?? null })
       }
     ),
-    slash && /* @__PURE__ */ jsx7(
+    slash && /* @__PURE__ */ jsx8(
       SlashMenu,
       {
         label: t(`${slash.kind === "block" ? "slash" : slash.kind}.label`),
@@ -2496,54 +2432,6 @@ var Diff = class {
   }
 };
 
-// ../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/line.js
-var LineDiff = class extends Diff {
-  constructor() {
-    super(...arguments);
-    this.tokenize = tokenize;
-  }
-  equals(left, right, options) {
-    if (options.ignoreWhitespace) {
-      if (!options.newlineIsToken || !left.includes("\n")) {
-        left = left.trim();
-      }
-      if (!options.newlineIsToken || !right.includes("\n")) {
-        right = right.trim();
-      }
-    } else if (options.ignoreNewlineAtEof && !options.newlineIsToken) {
-      if (left.endsWith("\n")) {
-        left = left.slice(0, -1);
-      }
-      if (right.endsWith("\n")) {
-        right = right.slice(0, -1);
-      }
-    }
-    return super.equals(left, right, options);
-  }
-};
-var lineDiff = new LineDiff();
-function diffLines(oldStr, newStr, options) {
-  return lineDiff.diff(oldStr, newStr, options);
-}
-function tokenize(value, options) {
-  if (options.stripTrailingCr) {
-    value = value.replace(/\r\n/g, "\n");
-  }
-  const retLines = [], linesAndNewlines = value.split(/(\n|\r\n)/);
-  if (!linesAndNewlines[linesAndNewlines.length - 1]) {
-    linesAndNewlines.pop();
-  }
-  for (let i = 0; i < linesAndNewlines.length; i++) {
-    const line2 = linesAndNewlines[i];
-    if (i % 2 && !options.newlineIsToken) {
-      retLines[retLines.length - 1] += line2;
-    } else {
-      retLines.push(line2);
-    }
-  }
-  return retLines;
-}
-
 // ../../node_modules/.pnpm/diff@9.0.0/node_modules/diff/libesm/diff/array.js
 var ArrayDiff = class extends Diff {
   tokenize(value) {
@@ -2571,8 +2459,8 @@ function diffText(before, after) {
   const out = [];
   let a = 1;
   let b = 1;
-  for (const change of diffLines(before, after)) {
-    for (const text2 of lines(change.value)) {
+  for (const change of diffArrays(lines(before), lines(after))) {
+    for (const text2 of change.value) {
       if (change.added) out.push({ kind: "added", text: text2, after: b++ });
       else if (change.removed) out.push({ kind: "removed", text: text2, before: a++ });
       else out.push({ kind: "same", text: text2, before: a++, after: b++ });
@@ -2650,7 +2538,7 @@ function diffInline(before, after, context = 2) {
 }
 
 // src/diff.tsx
-import { jsx as jsx8, jsxs as jsxs7 } from "react/jsx-runtime";
+import { jsx as jsx9, jsxs as jsxs7 } from "react/jsx-runtime";
 function KnowledgeDiff({ before, after, beforeLabel, afterLabel }) {
   const t = useWords("diff");
   const all = diffText(before, after);
@@ -2658,16 +2546,16 @@ function KnowledgeDiff({ before, after, beforeLabel, afterLabel }) {
   const stats = diffStats(all);
   return /* @__PURE__ */ jsxs7("div", { className: "flex min-w-0 flex-col gap-2", children: [
     /* @__PURE__ */ jsxs7("p", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground", children: [
-      /* @__PURE__ */ jsx8("span", { children: t("between", { before: beforeLabel, after: afterLabel }) }),
-      rows.length > 0 && /* @__PURE__ */ jsx8("span", { children: t("stats", stats) })
+      /* @__PURE__ */ jsx9("span", { children: t("between", { before: beforeLabel, after: afterLabel }) }),
+      rows.length > 0 && /* @__PURE__ */ jsx9("span", { children: t("stats", stats) })
     ] }),
-    rows.length === 0 ? /* @__PURE__ */ jsx8("p", { className: "rounded-lg border p-4 text-sm text-muted-foreground", children: t("none") }) : /* @__PURE__ */ jsx8("div", { className: "overflow-x-auto rounded-lg border font-mono text-xs leading-5", children: /* @__PURE__ */ jsx8("table", { className: "w-full border-collapse", children: /* @__PURE__ */ jsx8("tbody", { children: rows.map(
-      (row, i) => row.kind === "gap" ? /* @__PURE__ */ jsx8("tr", { className: "bg-muted text-muted-foreground", children: /* @__PURE__ */ jsx8("td", { colSpan: 4, className: "px-3 py-1 font-sans", children: t("hidden", { n: row.lines }) }) }, i) : /* @__PURE__ */ jsxs7("tr", { className: cn(row.kind === "added" && "bg-success/10", row.kind === "removed" && "bg-destructive/10"), children: [
-        /* @__PURE__ */ jsx8("td", { className: "w-10 px-2 text-right text-muted-foreground select-none", children: row.before ?? "" }),
-        /* @__PURE__ */ jsx8("td", { className: "w-10 px-2 text-right text-muted-foreground select-none", children: row.after ?? "" }),
-        /* @__PURE__ */ jsx8("td", { className: "w-5 text-center text-muted-foreground select-none", "aria-hidden": true, children: row.kind === "added" ? "+" : row.kind === "removed" ? "\u2212" : "" }),
+    rows.length === 0 ? /* @__PURE__ */ jsx9("p", { className: "rounded-lg border p-4 text-sm text-muted-foreground", children: t("none") }) : /* @__PURE__ */ jsx9("div", { className: "overflow-x-auto rounded-lg border font-mono text-xs leading-5", children: /* @__PURE__ */ jsx9("table", { className: "w-full border-collapse", children: /* @__PURE__ */ jsx9("tbody", { children: rows.map(
+      (row, i) => row.kind === "gap" ? /* @__PURE__ */ jsx9("tr", { className: "bg-muted text-muted-foreground", children: /* @__PURE__ */ jsx9("td", { colSpan: 4, className: "px-3 py-1 font-sans", children: t("hidden", { n: row.lines }) }) }, i) : /* @__PURE__ */ jsxs7("tr", { className: cn(row.kind === "added" && "bg-success/10", row.kind === "removed" && "bg-destructive/10"), children: [
+        /* @__PURE__ */ jsx9("td", { className: "w-10 px-2 text-right text-muted-foreground select-none", children: row.before ?? "" }),
+        /* @__PURE__ */ jsx9("td", { className: "w-10 px-2 text-right text-muted-foreground select-none", children: row.after ?? "" }),
+        /* @__PURE__ */ jsx9("td", { className: "w-5 text-center text-muted-foreground select-none", "aria-hidden": true, children: row.kind === "added" ? "+" : row.kind === "removed" ? "\u2212" : "" }),
         /* @__PURE__ */ jsxs7("td", { className: cn("pr-3 whitespace-pre-wrap [overflow-wrap:anywhere]", row.kind === "removed" && "line-through decoration-muted-foreground/40"), children: [
-          /* @__PURE__ */ jsx8("span", { className: "sr-only", children: row.kind === "added" ? t("added") : row.kind === "removed" ? t("removed") : "" }),
+          /* @__PURE__ */ jsx9("span", { className: "sr-only", children: row.kind === "added" ? t("added") : row.kind === "removed" ? t("removed") : "" }),
           row.text || " "
         ] })
       ] }, i)
@@ -2679,21 +2567,21 @@ var addedText = "rounded-sm bg-success/10 no-underline shadow-[inset_0_-1.5px_0_
 function KnowledgeInlineDiff({ before, after }) {
   const t = useWords("diff");
   const rows = diffInline(before, after);
-  if (rows.length === 0) return /* @__PURE__ */ jsx8("p", { className: "rounded-lg border p-4 text-sm text-muted-foreground", children: t("none") });
-  return /* @__PURE__ */ jsx8("div", { className: "flex min-w-0 flex-col gap-1.5 text-[15px] leading-7", children: rows.map(
-    (row, i) => row.kind === "gap" ? /* @__PURE__ */ jsx8("p", { className: "border-l-[3px] border-transparent pl-4 text-xs text-muted-foreground", children: t("hidden", { n: row.lines }) }, i) : /* @__PURE__ */ jsx8("p", { className: cn("min-h-4 border-l-[3px] pl-4 whitespace-pre-wrap [overflow-wrap:anywhere]", row.kind === "same" ? "border-transparent text-muted-foreground" : "border-brand"), children: row.kind === "changed" ? row.parts.map(
-      (part, j) => part.kind === "same" ? /* @__PURE__ */ jsx8("span", { children: part.text }, j) : part.kind === "added" ? /* @__PURE__ */ jsxs7("ins", { className: addedText, children: [
-        /* @__PURE__ */ jsx8("span", { className: "sr-only", children: t("added") }),
+  if (rows.length === 0) return /* @__PURE__ */ jsx9("p", { className: "rounded-lg border p-4 text-sm text-muted-foreground", children: t("none") });
+  return /* @__PURE__ */ jsx9("div", { className: "flex min-w-0 flex-col gap-1.5 text-[15px] leading-7", children: rows.map(
+    (row, i) => row.kind === "gap" ? /* @__PURE__ */ jsx9("p", { className: "border-l-[3px] border-transparent pl-4 text-xs text-muted-foreground", children: t("hidden", { n: row.lines }) }, i) : /* @__PURE__ */ jsx9("p", { className: cn("min-h-4 border-l-[3px] pl-4 whitespace-pre-wrap [overflow-wrap:anywhere]", row.kind === "same" ? "border-transparent text-muted-foreground" : "border-brand"), children: row.kind === "changed" ? row.parts.map(
+      (part, j) => part.kind === "same" ? /* @__PURE__ */ jsx9("span", { children: part.text }, j) : part.kind === "added" ? /* @__PURE__ */ jsxs7("ins", { className: addedText, children: [
+        /* @__PURE__ */ jsx9("span", { className: "sr-only", children: t("added") }),
         part.text
       ] }, j) : /* @__PURE__ */ jsxs7("del", { className: removedText, children: [
-        /* @__PURE__ */ jsx8("span", { className: "sr-only", children: t("removed") }),
+        /* @__PURE__ */ jsx9("span", { className: "sr-only", children: t("removed") }),
         part.text
       ] }, j)
     ) : row.kind === "added" ? /* @__PURE__ */ jsxs7("ins", { className: addedText, children: [
-      /* @__PURE__ */ jsx8("span", { className: "sr-only", children: t("added") }),
+      /* @__PURE__ */ jsx9("span", { className: "sr-only", children: t("added") }),
       row.text
     ] }) : row.kind === "removed" ? /* @__PURE__ */ jsxs7("del", { className: removedText, children: [
-      /* @__PURE__ */ jsx8("span", { className: "sr-only", children: t("removed") }),
+      /* @__PURE__ */ jsx9("span", { className: "sr-only", children: t("removed") }),
       row.text
     ] }) : row.text }, i)
   ) });
@@ -8987,9 +8875,9 @@ function ownerMention(id, name) {
 // src/controls.tsx
 import { Check, ChevronDown as ChevronDown2 } from "lucide-react";
 import { Select as Primitive } from "radix-ui";
-import { jsx as jsx9, jsxs as jsxs8 } from "react/jsx-runtime";
+import { jsx as jsx10, jsxs as jsxs8 } from "react/jsx-runtime";
 function Input({ className, ...props }) {
-  return /* @__PURE__ */ jsx9(
+  return /* @__PURE__ */ jsx10(
     "input",
     {
       className: cn(
@@ -9017,23 +8905,23 @@ function Select({ label, value, options, change, id, disabled, className }) {
           className
         ),
         children: [
-          /* @__PURE__ */ jsx9("span", { className: "truncate", children: /* @__PURE__ */ jsx9(Primitive.Value, { placeholder: label }) }),
-          /* @__PURE__ */ jsx9(Primitive.Icon, { children: /* @__PURE__ */ jsx9(ChevronDown2, { className: "size-4 shrink-0 text-muted-foreground" }) })
+          /* @__PURE__ */ jsx10("span", { className: "truncate", children: /* @__PURE__ */ jsx10(Primitive.Value, { placeholder: label }) }),
+          /* @__PURE__ */ jsx10(Primitive.Icon, { children: /* @__PURE__ */ jsx10(ChevronDown2, { className: "size-4 shrink-0 text-muted-foreground" }) })
         ]
       }
     ),
-    /* @__PURE__ */ jsx9(Primitive.Portal, { children: /* @__PURE__ */ jsx9("div", { className: "kui contents", children: /* @__PURE__ */ jsx9(Primitive.Content, { position: "popper", sideOffset: 5, className: "z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) rounded-lg border bg-card p-1 text-card-foreground shadow-lg", children: /* @__PURE__ */ jsx9(Primitive.Viewport, { className: "max-h-72 overflow-y-auto", children: options.map((option2, index) => /* @__PURE__ */ jsxs8(Primitive.Item, { value: String(index), disabled: option2.disabled, className: "relative rounded-md py-1.5 pr-8 pl-2.5 text-sm outline-none data-[disabled]:text-muted-foreground data-[highlighted]:bg-accent", children: [
-      /* @__PURE__ */ jsx9(Primitive.ItemText, { children: option2.icon ? /* @__PURE__ */ jsxs8("span", { className: "flex min-w-0 items-center gap-2", children: [
+    /* @__PURE__ */ jsx10(Primitive.Portal, { children: /* @__PURE__ */ jsx10("div", { className: "kui contents", children: /* @__PURE__ */ jsx10(Primitive.Content, { position: "popper", sideOffset: 5, className: "z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) rounded-lg border bg-card p-1 text-card-foreground shadow-lg", children: /* @__PURE__ */ jsx10(Primitive.Viewport, { className: "max-h-72 overflow-y-auto", children: options.map((option2, index) => /* @__PURE__ */ jsxs8(Primitive.Item, { value: String(index), disabled: option2.disabled, className: "relative rounded-md py-1.5 pr-8 pl-2.5 text-sm outline-none data-[disabled]:text-muted-foreground data-[highlighted]:bg-accent", children: [
+      /* @__PURE__ */ jsx10(Primitive.ItemText, { children: option2.icon ? /* @__PURE__ */ jsxs8("span", { className: "flex min-w-0 items-center gap-2", children: [
         option2.icon,
-        /* @__PURE__ */ jsx9("span", { className: "truncate", children: option2.label })
+        /* @__PURE__ */ jsx10("span", { className: "truncate", children: option2.label })
       ] }) : option2.label }),
-      /* @__PURE__ */ jsx9(Primitive.ItemIndicator, { className: "absolute top-1/2 right-2 -translate-y-1/2", children: /* @__PURE__ */ jsx9(Check, { className: "size-4" }) })
+      /* @__PURE__ */ jsx10(Primitive.ItemIndicator, { className: "absolute top-1/2 right-2 -translate-y-1/2", children: /* @__PURE__ */ jsx10(Check, { className: "size-4" }) })
     ] }, `${index}:${option2.value}`)) }) }) }) })
   ] });
 }
 
 // src/properties.tsx
-import { jsx as jsx10, jsxs as jsxs9 } from "react/jsx-runtime";
+import { jsx as jsx11, jsxs as jsxs9 } from "react/jsx-runtime";
 function ownerName(members, owner) {
   const { id, name } = parseOwner(owner);
   const member = members.find((m) => m.userId === id);
@@ -9048,25 +8936,25 @@ function PropertiesRow({ members, properties }) {
   return /* @__PURE__ */ jsxs9("div", { className: "flex flex-col gap-1.5 text-sm", children: [
     (owner || status || tags.length > 0) && /* @__PURE__ */ jsxs9("div", { className: "-ml-2 flex flex-wrap items-center gap-1 text-muted-foreground", children: [
       owner && /* @__PURE__ */ jsxs9("span", { className: chip, title: t("owner"), children: [
-        /* @__PURE__ */ jsx10(UserRound, { className: "size-3.5", "aria-hidden": true }),
+        /* @__PURE__ */ jsx11(UserRound, { className: "size-3.5", "aria-hidden": true }),
         ownerName(members, owner)
       ] }),
       status && /* @__PURE__ */ jsxs9("span", { className: chip, title: t("status"), children: [
-        /* @__PURE__ */ jsx10(CircleDot, { className: "size-3.5", "aria-hidden": true }),
-        /* @__PURE__ */ jsx10("span", { className: "text-foreground", children: status })
+        /* @__PURE__ */ jsx11(CircleDot, { className: "size-3.5", "aria-hidden": true }),
+        /* @__PURE__ */ jsx11("span", { className: "text-foreground", children: status })
       ] }),
       tags.length > 0 && /* @__PURE__ */ jsxs9("span", { className: chip, title: t("tags"), children: [
-        /* @__PURE__ */ jsx10(Hash, { className: "size-3.5", "aria-hidden": true }),
+        /* @__PURE__ */ jsx11(Hash, { className: "size-3.5", "aria-hidden": true }),
         tags.join(" \xB7 ")
       ] })
     ] }),
-    summary && /* @__PURE__ */ jsx10("p", { className: "leading-relaxed text-muted-foreground", children: summary })
+    summary && /* @__PURE__ */ jsx11("p", { className: "leading-relaxed text-muted-foreground", children: summary })
   ] });
 }
 function PropertiesForm({ members, properties, onChange }) {
   const t = useWords("properties");
   const [added, setAdded] = useState4(/* @__PURE__ */ new Set());
-  if (!properties) return /* @__PURE__ */ jsx10("p", { className: "rounded-lg border px-4 py-3 text-sm text-muted-foreground", children: t("unreadable") });
+  if (!properties) return /* @__PURE__ */ jsx11("p", { className: "rounded-lg border px-4 py-3 text-sm text-muted-foreground", children: t("unreadable") });
   const { id } = parseOwner(properties.owner);
   const known = members.some((m) => m.userId === id);
   const owners = [
@@ -9079,19 +8967,19 @@ function PropertiesForm({ members, properties, onChange }) {
   const missing = KEYS.filter((key2) => !shows(key2));
   const edit = (key2, label, Icon, field) => /* @__PURE__ */ jsxs9(Popover2.Root, { defaultOpen: added.has(key2) && !(key2 === "tags" ? properties.tags.length : properties[key2]), children: [
     /* @__PURE__ */ jsxs9(Popover2.Trigger, { className: cn(chip, "text-muted-foreground hover:bg-accent hover:text-foreground"), title: t(key2), children: [
-      /* @__PURE__ */ jsx10(Icon, { className: "size-3.5", "aria-hidden": true }),
+      /* @__PURE__ */ jsx11(Icon, { className: "size-3.5", "aria-hidden": true }),
       label
     ] }),
-    /* @__PURE__ */ jsx10(Popover2.Portal, { children: /* @__PURE__ */ jsx10("div", { className: "kui contents", children: /* @__PURE__ */ jsxs9(Popover2.Content, { align: "start", sideOffset: 4, className: "z-50 flex w-72 flex-col gap-1.5 rounded-lg border bg-card p-2 text-sm text-card-foreground shadow-lg", children: [
-      /* @__PURE__ */ jsx10("span", { className: "px-1 text-xs text-muted-foreground", children: t(key2) }),
+    /* @__PURE__ */ jsx11(Popover2.Portal, { children: /* @__PURE__ */ jsx11("div", { className: "kui contents", children: /* @__PURE__ */ jsxs9(Popover2.Content, { align: "start", sideOffset: 4, className: "z-50 flex w-72 flex-col gap-1.5 rounded-lg border bg-card p-2 text-sm text-card-foreground shadow-lg", children: [
+      /* @__PURE__ */ jsx11("span", { className: "px-1 text-xs text-muted-foreground", children: t(key2) }),
       field
     ] }) }) })
   ] }, key2);
   return /* @__PURE__ */ jsxs9("div", { className: "flex flex-col gap-1.5 text-sm", children: [
     /* @__PURE__ */ jsxs9("div", { className: "-ml-2 flex flex-wrap items-center gap-1", children: [
-      shows("owner") && edit("owner", properties.owner ? /* @__PURE__ */ jsx10("span", { className: "text-foreground", children: ownerName(members, properties.owner) }) : t("noOwner"), UserRound, /* @__PURE__ */ jsx10(Select, { id: "knowledge-owner", label: t("owner"), value: ownerValue, options: owners, change: (owner) => onChange({ ...properties, owner }), className: "w-full" })),
-      shows("status") && edit("status", /* @__PURE__ */ jsx10("span", { className: "text-foreground", children: properties.status || t("statusEmpty") }), CircleDot, /* @__PURE__ */ jsx10(Input, { id: "knowledge-status", autoFocus: true, value: properties.status, maxLength: 40, placeholder: t("statusPlaceholder"), onChange: (e) => onChange({ ...properties, status: e.target.value }) })),
-      shows("tags") && edit("tags", properties.tags.length ? properties.tags.join(" \xB7 ") : t("tagsEmpty"), Hash, /* @__PURE__ */ jsx10(
+      shows("owner") && edit("owner", properties.owner ? /* @__PURE__ */ jsx11("span", { className: "text-foreground", children: ownerName(members, properties.owner) }) : t("noOwner"), UserRound, /* @__PURE__ */ jsx11(Select, { id: "knowledge-owner", label: t("owner"), value: ownerValue, options: owners, change: (owner) => onChange({ ...properties, owner }), className: "w-full" })),
+      shows("status") && edit("status", /* @__PURE__ */ jsx11("span", { className: "text-foreground", children: properties.status || t("statusEmpty") }), CircleDot, /* @__PURE__ */ jsx11(Input, { id: "knowledge-status", autoFocus: true, value: properties.status, maxLength: 40, placeholder: t("statusPlaceholder"), onChange: (e) => onChange({ ...properties, status: e.target.value }) })),
+      shows("tags") && edit("tags", properties.tags.length ? properties.tags.join(" \xB7 ") : t("tagsEmpty"), Hash, /* @__PURE__ */ jsx11(
         Input,
         {
           id: "knowledge-tags",
@@ -9103,13 +8991,13 @@ function PropertiesForm({ members, properties, onChange }) {
       )),
       missing.length > 0 && /* @__PURE__ */ jsxs9(DropdownMenu4.Root, { children: [
         /* @__PURE__ */ jsxs9(DropdownMenu4.Trigger, { className: cn(chip, "text-muted-foreground/70 hover:bg-accent hover:text-foreground"), children: [
-          /* @__PURE__ */ jsx10(Plus2, { className: "size-3.5", "aria-hidden": true }),
+          /* @__PURE__ */ jsx11(Plus2, { className: "size-3.5", "aria-hidden": true }),
           t("add")
         ] }),
-        /* @__PURE__ */ jsx10(MenuPortal, { children: /* @__PURE__ */ jsx10(DropdownMenu4.Content, { align: "start", sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: missing.map((key2) => /* @__PURE__ */ jsx10(DropdownMenu4.Item, { onSelect: () => setAdded((was) => new Set(was).add(key2)), className: "rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(key2) }, key2)) }) })
+        /* @__PURE__ */ jsx11(MenuPortal, { children: /* @__PURE__ */ jsx11(DropdownMenu4.Content, { align: "start", sideOffset: 4, className: "z-50 min-w-40 rounded-lg border bg-card p-1 text-sm text-card-foreground shadow-lg", children: missing.map((key2) => /* @__PURE__ */ jsx11(DropdownMenu4.Item, { onSelect: () => setAdded((was) => new Set(was).add(key2)), className: "rounded-md px-2 py-1.5 outline-none data-[highlighted]:bg-accent", children: t(key2) }, key2)) }) })
       ] })
     ] }),
-    shows("summary") && /* @__PURE__ */ jsx10(
+    shows("summary") && /* @__PURE__ */ jsx11(
       Input,
       {
         id: "knowledge-summary",
@@ -9128,7 +9016,7 @@ var KEYS = ["owner", "status", "tags", "summary"];
 
 // src/outline.tsx
 import { useEffect as useEffect3, useState as useState5 } from "react";
-import { jsx as jsx11, jsxs as jsxs10 } from "react/jsx-runtime";
+import { jsx as jsx12, jsxs as jsxs10 } from "react/jsx-runtime";
 function headingsOf(body) {
   const out = [];
   let fenced = false;
@@ -9169,8 +9057,8 @@ function Outline({ headings, offset = 96, scroller, hash = true, className }) {
     };
   }, [headings, offset, scroller]);
   return /* @__PURE__ */ jsxs10("nav", { "aria-label": t("label"), className: cn("flex flex-col gap-0.5 text-sm", className), children: [
-    /* @__PURE__ */ jsx11("span", { className: "pb-2 text-xs text-muted-foreground", children: t("label") }),
-    headings.map((h, i) => /* @__PURE__ */ jsx11(
+    /* @__PURE__ */ jsx12("span", { className: "pb-2 text-xs text-muted-foreground", children: t("label") }),
+    headings.map((h, i) => /* @__PURE__ */ jsx12(
       "a",
       {
         href: `#${encodeURIComponent(h.id)}`,
@@ -9196,7 +9084,7 @@ function Outline({ headings, offset = 96, scroller, hash = true, className }) {
 
 // src/starter.tsx
 import { Plus as Plus3 } from "lucide-react";
-import { jsx as jsx12, jsxs as jsxs11 } from "react/jsx-runtime";
+import { jsx as jsx13, jsxs as jsxs11 } from "react/jsx-runtime";
 var STARTERS = ["faq", "handbook", "decision", "checklist"];
 function useStarterDocuments() {
   const t = useWords("starter");
@@ -9214,12 +9102,12 @@ function SpaceStarter({ space, busy, onStart }) {
   const documents = useStarterDocuments();
   return /* @__PURE__ */ jsxs11("section", { className: "flex flex-col gap-5", children: [
     /* @__PURE__ */ jsxs11("div", { className: "flex max-w-2xl flex-col gap-1", children: [
-      /* @__PURE__ */ jsx12("h2", { className: "text-base font-semibold", children: t("title") }),
-      /* @__PURE__ */ jsx12("p", { className: "text-sm leading-relaxed text-muted-foreground", children: t("note") })
+      /* @__PURE__ */ jsx13("h2", { className: "text-base font-semibold", children: t("title") }),
+      /* @__PURE__ */ jsx13("p", { className: "text-sm leading-relaxed text-muted-foreground", children: t("note") })
     ] }),
-    /* @__PURE__ */ jsx12("ul", { className: "grid gap-3 sm:grid-cols-2", children: STARTERS.map((starter) => /* @__PURE__ */ jsx12("li", { children: /* @__PURE__ */ jsxs11("button", { type: "button", disabled: busy, onClick: () => onStart(documents(starter, space)), className: "flex h-full w-full flex-col gap-1 rounded-lg border px-4 py-3.5 text-left hover:bg-accent/50 disabled:opacity-60", children: [
-      /* @__PURE__ */ jsx12("span", { className: "font-medium", children: t(`shapes.${starter}.name`) }),
-      /* @__PURE__ */ jsx12("span", { className: "text-sm text-muted-foreground", children: t(`shapes.${starter}.about`) })
+    /* @__PURE__ */ jsx13("ul", { className: "grid gap-3 sm:grid-cols-2", children: STARTERS.map((starter) => /* @__PURE__ */ jsx13("li", { children: /* @__PURE__ */ jsxs11("button", { type: "button", disabled: busy, onClick: () => onStart(documents(starter, space)), className: "flex h-full w-full flex-col gap-1 rounded-lg border px-4 py-3.5 text-left hover:bg-accent/50 disabled:opacity-60", children: [
+      /* @__PURE__ */ jsx13("span", { className: "font-medium", children: t(`shapes.${starter}.name`) }),
+      /* @__PURE__ */ jsx13("span", { className: "text-sm text-muted-foreground", children: t(`shapes.${starter}.about`) })
     ] }) }, starter)) }),
     /* @__PURE__ */ jsxs11("div", { className: "flex flex-wrap items-center gap-3", children: [
       /* @__PURE__ */ jsxs11(
@@ -9230,12 +9118,12 @@ function SpaceStarter({ space, busy, onStart }) {
           onClick: () => onStart(documents("blank", space)),
           className: "inline-flex h-8 items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50",
           children: [
-            /* @__PURE__ */ jsx12(Plus3, { className: "size-4", "aria-hidden": true }),
+            /* @__PURE__ */ jsx13(Plus3, { className: "size-4", "aria-hidden": true }),
             t("blank")
           ]
         }
       ),
-      /* @__PURE__ */ jsx12("span", { className: "text-xs text-muted-foreground", children: t("guideNote") })
+      /* @__PURE__ */ jsx13("span", { className: "text-xs text-muted-foreground", children: t("guideNote") })
     ] })
   ] });
 }
@@ -9243,7 +9131,7 @@ function SpaceStarter({ space, busy, onStart }) {
 // src/table.tsx
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState as useState6 } from "react";
-import { jsx as jsx13, jsxs as jsxs12 } from "react/jsx-runtime";
+import { jsx as jsx14, jsxs as jsxs12 } from "react/jsx-runtime";
 function readRows(rows, members) {
   return rows.map((row) => {
     const properties = readProperties(row.frontMatter) ?? NO_PROPERTIES;
@@ -9272,43 +9160,43 @@ function KnowledgeTable({ heading, rows, members, error, link }) {
   const statuses = [...new Set(read.map((r) => r.properties.status).filter(Boolean))].sort();
   const tags = [...new Set(read.flatMap((r) => r.properties.tags))].sort();
   const shown = queryRows(read, { words: words2, status, tag, sort });
-  const header = (by, label) => /* @__PURE__ */ jsx13("th", { scope: "col", "aria-sort": sort.by === by ? sort.down ? "descending" : "ascending" : "none", className: "px-3 py-2 text-left font-medium", children: /* @__PURE__ */ jsxs12("button", { type: "button", onClick: () => setSort({ by, down: sort.by === by ? !sort.down : by === "updated" }), className: "flex items-center gap-1 hover:text-foreground", children: [
+  const header = (by, label) => /* @__PURE__ */ jsx14("th", { scope: "col", "aria-sort": sort.by === by ? sort.down ? "descending" : "ascending" : "none", className: "px-3 py-2 text-left font-medium", children: /* @__PURE__ */ jsxs12("button", { type: "button", onClick: () => setSort({ by, down: sort.by === by ? !sort.down : by === "updated" }), className: "flex items-center gap-1 hover:text-foreground", children: [
     label,
-    sort.by === by && (sort.down ? /* @__PURE__ */ jsx13(ArrowDown, { className: "size-3.5", "aria-hidden": true }) : /* @__PURE__ */ jsx13(ArrowUp, { className: "size-3.5", "aria-hidden": true }))
+    sort.by === by && (sort.down ? /* @__PURE__ */ jsx14(ArrowDown, { className: "size-3.5", "aria-hidden": true }) : /* @__PURE__ */ jsx14(ArrowUp, { className: "size-3.5", "aria-hidden": true }))
   ] }) });
   return /* @__PURE__ */ jsxs12("div", { className: "flex flex-col gap-4", children: [
     /* @__PURE__ */ jsxs12("div", { className: "flex flex-col gap-1", children: [
-      /* @__PURE__ */ jsx13("h1", { className: "text-lg font-semibold tracking-tight [overflow-wrap:anywhere]", children: heading }),
-      /* @__PURE__ */ jsx13("p", { className: "text-sm text-muted-foreground", children: t("note") })
+      /* @__PURE__ */ jsx14("h1", { className: "text-lg font-semibold tracking-tight [overflow-wrap:anywhere]", children: heading }),
+      /* @__PURE__ */ jsx14("p", { className: "text-sm text-muted-foreground", children: t("note") })
     ] }),
     /* @__PURE__ */ jsxs12("div", { className: "flex flex-wrap gap-2", children: [
-      /* @__PURE__ */ jsx13(Input, { className: "w-full sm:w-56", type: "search", value: words2, onChange: (e) => setWords(e.target.value), placeholder: t("filter"), "aria-label": t("filter") }),
-      statuses.length > 0 && /* @__PURE__ */ jsx13(Select, { label: tp("status"), value: status, options: [{ value: "", label: t("anyStatus") }, ...statuses.map((s) => ({ value: s, label: s }))], change: setStatus, className: "w-full sm:w-44" }),
-      tags.length > 0 && /* @__PURE__ */ jsx13(Select, { label: tp("tags"), value: tag, options: [{ value: "", label: t("anyTag") }, ...tags.map((s) => ({ value: s, label: s }))], change: setTag, className: "w-full sm:w-44" })
+      /* @__PURE__ */ jsx14(Input, { className: "w-full sm:w-56", type: "search", value: words2, onChange: (e) => setWords(e.target.value), placeholder: t("filter"), "aria-label": t("filter") }),
+      statuses.length > 0 && /* @__PURE__ */ jsx14(Select, { label: tp("status"), value: status, options: [{ value: "", label: t("anyStatus") }, ...statuses.map((s) => ({ value: s, label: s }))], change: setStatus, className: "w-full sm:w-44" }),
+      tags.length > 0 && /* @__PURE__ */ jsx14(Select, { label: tp("tags"), value: tag, options: [{ value: "", label: t("anyTag") }, ...tags.map((s) => ({ value: s, label: s }))], change: setTag, className: "w-full sm:w-44" })
     ] }),
-    error ? /* @__PURE__ */ jsx13("p", { role: "alert", className: "text-sm text-destructive", children: error }) : null,
-    rows && rows.length === 0 && /* @__PURE__ */ jsx13("p", { className: "text-sm text-muted-foreground", children: t("empty") }),
+    error ? /* @__PURE__ */ jsx14("p", { role: "alert", className: "text-sm text-destructive", children: error }) : null,
+    rows && rows.length === 0 && /* @__PURE__ */ jsx14("p", { className: "text-sm text-muted-foreground", children: t("empty") }),
     read.length > 0 && /* @__PURE__ */ jsxs12("div", { className: "overflow-x-auto rounded-lg border", children: [
       /* @__PURE__ */ jsxs12("table", { className: "w-full min-w-[40rem] text-sm", children: [
-        /* @__PURE__ */ jsx13("thead", { className: "border-b bg-muted/50 text-xs text-muted-foreground", children: /* @__PURE__ */ jsxs12("tr", { children: [
+        /* @__PURE__ */ jsx14("thead", { className: "border-b bg-muted/50 text-xs text-muted-foreground", children: /* @__PURE__ */ jsxs12("tr", { children: [
           header("title", t("title")),
           header("owner", tp("owner")),
           header("status", tp("status")),
           header("tags", tp("tags")),
           header("updated", t("updated"))
         ] }) }),
-        /* @__PURE__ */ jsx13("tbody", { className: "divide-y", children: shown.map((r) => /* @__PURE__ */ jsxs12("tr", { className: "align-top", children: [
+        /* @__PURE__ */ jsx14("tbody", { className: "divide-y", children: shown.map((r) => /* @__PURE__ */ jsxs12("tr", { className: "align-top", children: [
           /* @__PURE__ */ jsxs12("td", { className: "px-3 py-2", children: [
             link(r.row.id, r.row.title, "font-medium underline-offset-4 hover:underline"),
-            r.properties.summary && /* @__PURE__ */ jsx13("p", { className: "mt-0.5 text-xs text-muted-foreground", children: r.properties.summary })
+            r.properties.summary && /* @__PURE__ */ jsx14("p", { className: "mt-0.5 text-xs text-muted-foreground", children: r.properties.summary })
           ] }),
-          /* @__PURE__ */ jsx13("td", { className: "px-3 py-2", children: r.owner }),
-          /* @__PURE__ */ jsx13("td", { className: "px-3 py-2", children: r.properties.status && /* @__PURE__ */ jsx13("span", { className: "rounded-full border px-2 py-0.5 text-xs", children: r.properties.status }) }),
-          /* @__PURE__ */ jsx13("td", { className: "px-3 py-2", children: /* @__PURE__ */ jsx13("span", { className: "flex flex-wrap gap-1", children: r.properties.tags.map((tagName) => /* @__PURE__ */ jsx13("button", { type: "button", onClick: () => setTag(tagName), className: cn("rounded-md bg-muted px-1.5 py-0.5 text-xs", tag === tagName && "ring-1 ring-ring"), children: tagName }, tagName)) }) }),
-          /* @__PURE__ */ jsx13("td", { className: "px-3 py-2 whitespace-nowrap text-muted-foreground", children: format.relativeTime(new Date(r.row.updatedAt), /* @__PURE__ */ new Date()) })
+          /* @__PURE__ */ jsx14("td", { className: "px-3 py-2", children: r.owner }),
+          /* @__PURE__ */ jsx14("td", { className: "px-3 py-2", children: r.properties.status && /* @__PURE__ */ jsx14("span", { className: "rounded-full border px-2 py-0.5 text-xs", children: r.properties.status }) }),
+          /* @__PURE__ */ jsx14("td", { className: "px-3 py-2", children: /* @__PURE__ */ jsx14("span", { className: "flex flex-wrap gap-1", children: r.properties.tags.map((tagName) => /* @__PURE__ */ jsx14("button", { type: "button", onClick: () => setTag(tagName), className: cn("rounded-md bg-muted px-1.5 py-0.5 text-xs", tag === tagName && "ring-1 ring-ring"), children: tagName }, tagName)) }) }),
+          /* @__PURE__ */ jsx14("td", { className: "px-3 py-2 whitespace-nowrap text-muted-foreground", children: format.relativeTime(new Date(r.row.updatedAt), /* @__PURE__ */ new Date()) })
         ] }, r.row.id)) })
       ] }),
-      shown.length === 0 && /* @__PURE__ */ jsx13("p", { className: "px-3 py-3 text-sm text-muted-foreground", children: t("noMatch") })
+      shown.length === 0 && /* @__PURE__ */ jsx14("p", { className: "px-3 py-3 text-sm text-muted-foreground", children: t("noMatch") })
     ] })
   ] });
 }
@@ -9365,7 +9253,6 @@ function resolveWikiLink(tree, raw, from) {
 export {
   ARTIFACT_EMBED,
   ATTACHMENT_EXTENSIONS,
-  AvatarArt,
   KnowledgeDiff,
   KnowledgeEditor,
   KnowledgeInlineDiff,

@@ -464,7 +464,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           </>)
           : !state.teams.length ? noTeam
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
-          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
+          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
             sync={() => run(() => api.sync(), t('sync.done'))}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
             local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>

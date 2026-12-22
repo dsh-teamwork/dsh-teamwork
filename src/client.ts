@@ -405,7 +405,7 @@ export class TeamworkClient {
    * Proposes `text` as a document's next version on `baseVersion`, as the session's agent. In a space that takes an
    * editor's agent's changes, and for a member who edits it, the server saves it at once (platform ADR 0081).
    */
-  async proposeKnowledge(teamId:string,documentId:string,input:{baseVersion:number;text:string;note:string;computer:string;sessionId:string},signal:AbortSignal) {
+  async proposeKnowledge(teamId:string,documentId:string,input:{baseVersion:number;text:string;note:string;computer:string;sessionId:string;reviewOnly?:boolean},signal:AbortSignal) {
     const epoch=this.epoch;
     const {computer,sessionId,...body}=input;
     const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),baseVersion:z.number().int(),state:z.string(),version:z.number().int()})
@@ -473,7 +473,7 @@ export class TeamworkClient {
    * Proposes a new document in a space the member reads, in folders that exist there by name (platform ADR 0092). In a
    * space that takes an editor's agent's changes directly, and for a member who edits it, the server makes it at once.
    */
-  async proposeNewKnowledge(teamId:string,input:{spaceId:string;folders:string[];title:string;text:string;note:string;computer:string;sessionId:string},signal:AbortSignal) {
+  async proposeNewKnowledge(teamId:string,input:{spaceId:string;folders:string[];title:string;text:string;note:string;computer:string;sessionId:string;reviewOnly?:boolean},signal:AbortSignal) {
     const epoch=this.epoch;
     const {computer,sessionId,...body}=input;
     const proposal=z.object({id:z.string().min(1),documentId:z.string(),documentTitle:z.string(),state:z.string(),version:z.number().int()})

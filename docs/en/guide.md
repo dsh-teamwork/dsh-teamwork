@@ -349,16 +349,15 @@ Otherwise it is a proposal, which an editor of the space accepts or declines in
 the console; until then the document is unchanged. The same tool's `create`
 starts a new document in a space and folders that exist, decided the same
 way: made at once, where the owner can undo it, or proposed for an editor to
-accept. When you ask it to, the same tool also comments on a document (on
-words of its text, or in reply to a thread), renames or moves it, restores an
+accept. DSH shows the change for approval before publication. Scheduled document creations and edits
+always go to review. On request the same tool renames or moves a document, restores an
 earlier version as the next one, which undoes a change and keeps every version,
 or archives it, where it can also bring one back; deleting
-waits for your approval in DSH. It resolves or reopens a comment thread, and
+waits for your approval in DSH. It
 accepts a proposal or declines it with a reason, as an editor of the space can.
-In a space it makes, renames and deletes empty folders, and changes who reads
-and edits it: the whole team or only named members, with members added or
-taken out by handle. Letting more people in waits for your approval in DSH;
-taking people out does not. In a space that reviews its agents' changes it
+It can create and rename folders and delete empty ones. Only the space owner or a team
+administrator can manage space access in person under **Settings**.
+In a space that reviews its agents' changes it
 only proposes. Each is recorded
 as your agent's, with the computer and session.
 Signing out removes the copy.
@@ -378,14 +377,14 @@ its proposals (a dot while some wait on you), mentions, **Archived**,
 **Settings** and **New document**; each folder's **…** opens it as a table,
 makes a document or folder in it, renames or deletes it. A document is drawn
 with the console's own editor and its parts: a bar across the top leads back
-to the space and shows where the document is and which version, with the
-comments, **History** and **…** (open in the console, move, delete); its
-cover, icon and properties stand over the title; the comments, or its outline,
-are beside the text, and the files and the documents linking to it under it.
+to the space and shows where the document is and which version, with
+**History** and **…** (open in the console, move, delete); its
+cover, icon and properties stand over the title; its outline
+is beside the text, and the files and the documents linking to it under it.
 Links to other documents open in the panel, images and files show in place,
 and **History** lists every version by whom and from where, and what each one
 changed; a link to a heading is copied from beside it. Select words to
-comment on them. **Open as a table** lists a folder's documents with their properties,
+ask your agent privately or start a loop citing that version. **Open as a table** lists a folder's documents with their properties,
 filtered and sorted. In a narrow panel the tree goes above the page and the
 rail under the text. A document the copy
 on this computer holds opens from it at once, marked **From this computer**,
@@ -402,13 +401,10 @@ or Ctrl+S, and when you leave it or open **History**; a file you paste, drop or 
 to the document and named where the cursor is. In a space you only read,
 **Suggest a change** sends your edit with a note as a proposal. A change not
 yet saved is kept in the panel, so closing DSH loses nothing, and if the
-document changed meanwhile you see what changed and save yours on top. Select
-words to comment on them; threads are answered, resolved and deleted beside
-the text, and words selected while editing are commented on from the format
-bar. An editor renames, moves and deletes a document, restores a version
+document changed meanwhile you see what changed and save yours on top. An editor renames, moves and deletes a document, restores a version
 from **History**, accepts or declines a proposal, restores or deletes for good
 what is in **Archived** (an archived document also offers both in its **…**), makes documents and folders in a space, renames
-and deletes folders, and in a space's **Settings** changes its name, owner,
+and deletes folders. The space owner or a team administrator changes its description, name, owner,
 whether an editor's agent changes it directly or proposes, and who reads and
 edits it. A team administrator makes new spaces. The editor loads the first time you open a document, and a diagram's
 drawing the first time one is shown.

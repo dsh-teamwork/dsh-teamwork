@@ -13,13 +13,11 @@
  * written with `-`, as most hand-written Markdown is. Callouts, diagrams and
  * mentions are ./blocks.ts; typing `/` on an empty line
  * opens the block menu and `@` the members (./slash.tsx).
- * `![[artifact:{id}]]` embeds an artifact's card. While reading, comments
- * mark the words they quote (./comments.ts), and words
- * selected are offered to comment on. Milkdown loads with the knowledge page
+ * `![[artifact:{id}]]` embeds an artifact's card. Reading a version offers precise passage links. Milkdown loads with the knowledge page
  * only, never in the console's main bundle.
  */
 import { type MemberResolver } from './blocks';
-import { type CommentMark, type Quote } from './comments';
+import { type Passage, type Quote } from './passage';
 import { type Linkable, type Mentionable } from './slash';
 /** Where a `[[link]]` goes: a console path, or null for a title no document has (a broken link). */
 export type WikiResolver = (raw: string) => string | null;
@@ -71,15 +69,16 @@ export declare const KnowledgeEditor: import("react").ForwardRefExoticComponent<
     /** The members `@` offers to mention, and who a mention is now. */
     members?: Mentionable[];
     member?: MemberResolver;
-    /** The threads to mark while reading, and the one open beside the text. */
-    comments?: CommentMark[];
-    activeComment?: string;
-    /** Which threads' words this text holds, as it opens and whenever that changes. */
-    onCommentsPlaced?: (ids: string[]) => void;
-    /** A marked thread was clicked. */
-    onCommentClick?: (id: string) => void;
-    /** Words selected while reading, to comment on, or null once none are. */
+    /** Original Markdown offset after stripping front matter and the title. */
+    sourceOffset?: number;
+    passage?: Passage;
+    onPlaced?: (found: boolean) => void;
     onQuote?: (quote: Quote | null) => void;
+    /** For an in-place editor the stored body may advance without remounting. */
+    savedBody?: string;
+    selectionActions?: React.ComponentType<{
+        selection: () => Quote | null;
+    }>;
     /** Editing, the documents a `[[` may link to, and a document's headings by its title (empty for this one). */
     documents?: Linkable[];
     headings?: (title: string) => Promise<string[]>;
@@ -90,8 +89,6 @@ export declare const KnowledgeEditor: import("react").ForwardRefExoticComponent<
     } | null;
     /** Editing, the block handle's copy of a link to a heading, by its id. */
     onCopyHeading?: (id: string) => void;
-    /** Editing, comment on the selected words from the format bar; unset, the bar offers no comment. */
-    onComment?: (quote: Quote) => void;
     /** Editing, the text changed (each keystroke, paste or command). */
     onChange?: () => void;
     className?: string;
