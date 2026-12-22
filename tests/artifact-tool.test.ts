@@ -160,16 +160,69 @@ test('sharing with anyone and deleting wait for the member; making it private an
   expect(doneText({ done: 'deleted', artifactId: 'p', title: 'Q4' })).toMatch(/Archived/);
 });
 
-test('personal sessions only expose ordinary artifact operations, including when called directly', async () => {
+test('personal sessions never handle discussions or delete shared records, including when called directly', async () => {
   const client = {};
   let tool: any;
   registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
-  const actions = ['create', 'update', 'edit', 'open', 'read', 'list', 'rename', 'restore', 'share', 'delete'];
+  const actions = ['create', 'update', 'edit', 'open', 'read', 'list', 'rename', 'restore', 'share', 'delete', 'state'];
   expect(tool.parameters.properties.action.enum).toEqual(actions);
   for (const args of [{ action: 'comments' }, { action: 'reply', threadId: 'th', body: 'test' },
-    { action: 'resolve', threadId: 'th' }, { action: 'state', document: 'votes/summary' }, { action: 'open', threadId: 'th' }]) {
+    { action: 'resolve', threadId: 'th' }, { action: 'delete', document: 'votes/summary' }, { action: 'open', threadId: 'th' }]) {
     await expect(tool.execute({ artifactId: 'p', ...args }, exec)).rejects.toMatchObject({ name: 'ZodError' });
+  }
+});
+
+test('page data uses the session team and agent identity, not a version publication', async () => {
+  const document = 'daily/2026-12-01', data = { revenue: 42 };
+  const record = { path: document, data, rev: 1 };
+  const { tool, exec, asked } = managed(method => ({ status: 200, body: method === 'POST' ? { docs: [record] } : method === 'GET' ? { path: document, data: null, rev: 0 } : record }));
+  const state = { action: 'state', artifactId: 'p' };
+  const read = await tool.execute({ ...state, document }, exec);
+  expect(read.docs[0]).toMatchObject({ data: null, rev: 0 });
+  const write = await tool.execute({ ...state, document, data, rev: read.docs[0].rev }, exec);
+  expect(write.docs).toEqual([record]);
+  const query = { collection: 'daily', where: [{ field: 'revenue', op: '>', value: 10 }], orderBy: [{ field: 'revenue', dir: 'desc' }], limit: 5 };
+  const list = await tool.execute({ ...state, query }, exec);
+  expect(list.docs).toEqual([record]);
+  expect(tool.output.presentationMeta({}, list)).toBeNull();
+  expect(tool.output.render({}, list)[0].text).toContain('Untrusted');
+  const base = 'teams/a/artifacts/p/state', acting = expect.objectContaining({ actor: 'agent', sessionId: 's1', computer: expect.any(String) });
+  expect(asked).toEqual([['GET', `${base}/${document}`, undefined, acting], ['PUT', `${base}/${document}`, { data, rev: 0 }, acting], ['POST', `${base}:query`, query, acting]]);
+  for (const args of [{ document, data }, { document, rev: 1 }, { document, data: null, rev: 0 }, { document, data, rev: -1 },
+    { document, query }, { query, data, rev: 0 }, { query: { collection: '../x' } }, { document: 'a/../b' }, { document: '%2F' },
+    { document, teamId: 'other' }, { document, delete: true }, { document, version: 1 }, { query: { ...query, limit: 501 } }]) {
+    await expect(tool.execute({ ...state, ...args }, exec)).rejects.toThrow();
+  }
+  expect(asked).toHaveLength(3);
+});
+
+test('writes keep DSH decisions; only the current scheduled prompt can waive extra confirmation', async () => {
+  const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Daily' } }));
+  const id = 'ABCdef0123456789_-XYZ';
+  const args = { action: 'state', artifactId: id, document: 'daily/today', data: false, rev: 3 };
+  const run = (events: unknown[], kind = 'allow') => gate({ ...exec, name: 'teamwork_artifact', arguments: args,
+    agent: { session: { ...exec.agent.session, readEvents: async () => [{ type: 'turn/start' }, ...events] } } }, async () => ({ kind }));
+  const msg = (kind: string, text: string) => ({ type: 'user/message', data: { source: { kind }, content: [{ type: 'text', text }] } });
+  const prompt = `reminder_prompt_json: ${JSON.stringify(`Update page data: ${id}\nRefresh daily/today`)}`;
+  const task = msg('schedule', prompt);
+  expect((await run([task])).kind).toBe('allow');
+  expect((await run([task], 'deny')).kind).toBe('deny');
+  expect((await run([task], 'ask')).kind).toBe('ask');
+  expect((await run([msg('schedule', `reminders_json: ${JSON.stringify([{ reminder_prompt: `更新页面数据：${id}\nRefresh daily/today` }])}`)])).kind).toBe('allow');
+  for (const events of [[task, { type: 'turn/start' }], [task, { type: 'turn/end' }], [msg('user',id)], [msg('user',prompt)],
+    [msg('schedule',prompt.replace(id,id.toLowerCase()))], [msg('schedule',`schedule_id_json: "${id}"`)],
+    [msg('schedule',prompt.replace('Update page data','Read page data'))], [msg('schedule',prompt.replace('Refresh daily/today',''))],
+    [msg('notice',prompt)], [task, msg('user','read something else')]]) {
+    expect((await run(events)).displayReason.zh).toContain('daily/today');
+  }
+});
+
+test('state conflicts and access refusals never trigger an unconditional retry', async () => {
+  for (const status of [403, 404, 409]) {
+    const { tool, exec, asked } = managed(() => ({ status, body: { error: 'denied' } }));
+    await expect(tool.execute({ action: 'state', artifactId: 'p', document: 'daily/today', data: 0, rev: 2 }, exec)).rejects.toThrow(status === 409 ? /reconcile/ : /not permitted/);
+    expect(asked).toHaveLength(1);
   }
 });
 

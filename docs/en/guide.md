@@ -268,6 +268,11 @@ When your team has Cloud DSH access, use the team assistant on the page for
 collaboration. Page discussions are not sent to personal or cloud DSH sessions.
 You can still publish, read and revise pages with the plugin under your usual permissions.
 
+On servers with shared page data, ask your personal DSH to refresh a dashboard without republishing it.
+This does not require Cloud DSH. The current page must declare the data and permit your access. Confirm
+manual writes in DSH. For automatic updates, explicitly specify the page, source and timing. Your DSH
+must be running. Each update checks the record revision to avoid overwriting concurrent changes.
+
 The panel's **Artifacts** page is laid out as the console's: your artifacts and
 those shared with you, for an administrator too, each tab
 with its count, filtered by title, then **Archived**. An artifact opens

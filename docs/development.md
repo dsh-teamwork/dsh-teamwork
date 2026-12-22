@@ -83,7 +83,7 @@ can contain a local browser token. Do not publish raw host logs.
 Each folder under `skills/` with a `SKILL.md` ships in the package, and `src/bundled-skills.ts`
 registers every one with DSH's skill registry (`ctx.skills.register`, resource base the skill's
 folder) wherever the host has one, so the console's templates and any session find them without
-an install. A skill is its `SKILL.md` (the model's instructions) and a `check.mjs` that checks the
+an install. Each skill has a `SKILL.md`. Template skills have a `check.mjs` that checks the
 agent's work without a browser (a headless browser in the agent's shell proved too unreliable to rely
 on). The slides and research skills also hold a `template/` runtime the agent copies beside the data
 file it writes, and their `check.mjs` runs the runtime's own `checks:start`…`checks:end` block on that
@@ -156,8 +156,11 @@ ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
 `baseVersion` and publishes the complete result as a new version. A stale base fails; `read` returns
 bounded, untrusted entry text without opening a working copy. The CLI offers create and update only.
 
-Collaboration is a hosted team assistant feature. This plugin never registers a personal or cloud
-session as a destination, polls for deliveries or exposes page discussions or shared runtime state.
+The bundled `teamwork-live-pages` skill describes dashboards and scheduled refreshes. `state` reads
+one document or queries a collection and writes only with a revision. Data calls use the session team
+and agent identity; the server enforces the current page rules. Manual writes ask for confirmation.
+Only a host schedule message in the current turn with a dedicated page update header and instructions
+can omit that extra prompt. Host refusals stand. The plugin neither deletes records nor receives discussions.
 
 ## Team knowledge
 
