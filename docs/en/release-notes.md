@@ -9,6 +9,16 @@
 - Team presets are gone, the team assistant and the starter presets with them. A session runs on DSH's own preset; **New session** on the panel's home opens one in the team's workspace, where it works for that team. The panel's **Presets** page, sharing local presets and `/teamwork-cli info` and `new` are removed; `/teamwork-cli use` takes a team model only.
 - A session with a team now gets that team's knowledge instructions in real DSH, not only in tests.
 
+## 0.35.0
+
+- Teamwork groups settings, credentials, persistent state and caches under `$DSH_HOME/dsh-teamwork/`. Stop older hosts before the first start. The plugin migrates its previous default layout automatically. The development launcher also recognizes its former flat layout. Custom cache locations retain their existing layout.
+- The CLI continues to use the same control socket. Do not delete the whole data directory to clear the cache: it also holds sign-in and device information.
+
+## 0.34.1
+
+- Missing notification fields no longer break the sidebar or workspace after sign-in.
+- The workspace and settings now show an error and a retry button if rendering fails. The sidebar keeps a fallback icon.
+
 ## 0.34.0
 
 - **Comments on an artifact reach your session.** On the Teamwork service, threads you send from an artifact's **Comments** tab to one of your sessions arrive as its next message, after any running turn. The agent reads them with `teamwork_artifact`'s new `comments` action and answers and closes each with `reply` and `resolve`. A small change to an artifact is made with the new `edit` action: exact replacements in one file of a version, published as the next version, without resending the page.

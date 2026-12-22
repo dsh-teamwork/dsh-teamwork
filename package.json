@@ -1,6 +1,6 @@
 {
   "name": "@dsh-teamwork/dsh-teamwork",
-  "version": "0.34.0",
+  "version": "0.35.0",
   "description": "Shared team models, plugins and skills for DeepSeek Harness",
   "icon": "icon.svg",
   "license": "Apache-2.0",

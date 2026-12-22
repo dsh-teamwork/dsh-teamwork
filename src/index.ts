@@ -1,4 +1,6 @@
 import { nativeWebAvailable } from './workspace-access.js';
+import { dataPaths } from './paths.js';
+import { migrateData } from './migrate-data.js';
 import { visibleModel } from './session-access.js';
 import { sessionIndex, sessionProduced, userRequestId } from './session-index.js';
 import { LocalAccess } from './local-access.js';
@@ -142,6 +144,8 @@ function toolView(tools: unknown) {
 }
 
 export async function apply(ctx: Context, config: Config) {
+  await migrateData(config.cachePath, process.env.DSH_TEAMWORK_DEV_CACHE === config.cachePath);
+  const paths = dataPaths(config.cachePath);
   // The optional scheduler is not a dependency of the bundle.
   type ResolveScheduled = (id: SessionId, next: () => Promise<Agent>) => Promise<Agent>;
   (ctx as Context & { on(event: 'schedule/resolve-agent', listener: ResolveScheduled): unknown })
