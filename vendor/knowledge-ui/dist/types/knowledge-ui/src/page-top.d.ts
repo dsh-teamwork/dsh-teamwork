@@ -18,15 +18,8 @@ export interface CoverLook {
  * the title reads over any picture.
  */
 export declare function coverLook(cover: string, coverImage: (name: string) => string | null): CoverLook | null;
-/**
- * A page's icon: one of Teamwork's drawn, an emoji as written; at the page's top, or `small` in a list. For none, or
- * an icon of Teamwork's this package does not know (a newer one), it is `fallback`.
- */
-export declare function PageIcon({ icon, small, fallback }: {
-    icon: string;
-    small?: boolean;
-    fallback?: ReactNode;
-}): import("react").JSX.Element;
+import { PageIcon } from './page-icon';
+export { PageIcon };
 interface CoverEdit {
     cover: string;
     onCover: (cover: string) => void;
@@ -49,4 +42,3 @@ export declare function PageTop({ icon: written, editable, look, onIcon, childre
     /** The title, under the icon. */
     children: ReactNode;
 }): import("react").JSX.Element;
-export {};

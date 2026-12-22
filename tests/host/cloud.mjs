@@ -83,6 +83,9 @@ async function automationTasks(ctx,snapshot) {
     try { await onVerifying?.(); await new Promise(done=>setTimeout(done,40)); assert.equal(settled,false,'new calls wait without being dispatched during verification'); }
     finally { await fetch(control,{method:'DELETE'}); }
     assert.equal((await waiting).status,confirmedTeam===team.teamId && team.teamId===snapshot.teamId?200:403,'waiting calls cannot cross a change of team');
+    // A returning team's directory is already registered before access reconciliation
+    // invalidates in-flight requests. The next knowledge sync starts after that boundary.
+    if (confirmedTeam !== team.teamId) await until(async () => (await (await fetch(control)).json()).postRotationKnowledge);
     confirmedTeam=team.teamId;
     await until(async ()=>{
       const reply=await call('teamwork/configuration',{});

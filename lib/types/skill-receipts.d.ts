@@ -14,8 +14,8 @@ declare const reference: z.ZodObject<{
     kind: z.ZodEnum<{
         admin: "admin";
         document: "document";
-        proposal: "proposal";
         artifact: "artifact";
+        proposal: "proposal";
         loopDraft: "loopDraft";
     }>;
     id: z.ZodString;

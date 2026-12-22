@@ -6,7 +6,7 @@ import { useResourceRefresh } from './common.js';
  * the console draws it, with the platform's own editor (@dsh-teamwork/knowledge-ui, loaded as a chunk of its own),
  * its history and what each version changed; the proposals, the member's mentions and the archive.
  *
- * The member changes it here too, as themself (./KnowledgeEdit.tsx): a document edited or a change proposed, its comments,
+ * The member changes it here too, as themself (./KnowledgeEdit.tsx): a document edited or a change proposed,
  * its place, its versions restored; proposals decided; what was deleted restored; spaces and folders made and set up.
  *
  * Everything says who did it and from where (platform ADR 0090): a version, a proposal or a change an agent made is
@@ -31,7 +31,7 @@ import { isNew } from './attention-rules.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
-  CommentsRail, DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, RenameFolder, SpaceSettings, useAct, useComments, type Notify,
+  DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, RenameFolder, SpaceSettings, useAct, type Notify,
 } from './KnowledgeEdit.js';
 import { useT, type PanelMessage, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -108,8 +108,9 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
  * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
  * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
  */
-export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownView, onView, onPlace, headerActionsTarget, sync, onNewSpace, revision = 0 }: {
+export function TeamKnowledgeBrowser({ openLoops, state, team, local, notify, view: shownView, onView, onPlace, headerActionsTarget, sync, onNewSpace, revision = 0 }: {
   state: PanelState; team: string; local: ReactNode; notify: Notify;
+  openLoops?: Ctx['openLoops'];
   view?: View; onView?(view: View): void; onPlace?(place: KnowledgePlace | undefined): void;
   headerActionsTarget: Element | null;
   sync(): Promise<unknown>;
@@ -156,7 +157,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
     </div>;
   }
 
-  const ctx: Ctx = { newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
+  const ctx: Ctx = { openLoops, newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
     mentionsReady: !!mentions, dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], fresh) };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
@@ -175,6 +176,7 @@ export function TeamKnowledgeBrowser({ state, team, local, notify, view: shownVi
 }
 
 interface Ctx {
+  openLoops?(view: import('./LoopWorkspace.js').LoopView): void;
   newSpace(): void;
   team: string;
   tree: KnowledgeTree;
@@ -321,7 +323,7 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
 function SpaceSettingsPage({ ctx, id }: { ctx: Ctx; id: string }) {
   const t = useT();
   const space = ctx.tree.spaces.find(s => s.id === id);
-  if (!space || !space.canEdit) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
+  if (!space || !space.canManage) return <p className="twui-muted" role="alert">{t('kb.unavailable')}</p>;
   return <section className="twui-stack twui-kb-settings-page" aria-label={t('kb.manage.spaceSettings', { name: space.name })}>
     <div className="twui-kb-head"><div>
       <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => ctx.go({ kind: 'space', id: space.id })}>{space.name}</Button>
@@ -558,10 +560,11 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
       {mentions > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.newMentions', { count: mentions })}</button>}
       {!!edits.count && <span ref={edits.ref}>{t('kb.newEdits', { count: edits.count })}</span>}
     </div>}
+    {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
       <Button size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
       <Button size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
-      <Button size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}>{t('kb.manage.settings')}</Button>
+      {space.canManage && <Button size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}>{t('kb.manage.settings')}</Button>}
     </Portal>}
     {!!recent.length && <Input type="search" icon="search" value={query} onChange={event => setQuery(event.target.value)}
       placeholder={t('kb.searchSpace', { space: space.name })} aria-label={t('kb.searchSpace', { space: space.name })} />}
@@ -599,7 +602,7 @@ function size(bytes: number) {
  * One document: from the copy on this computer first when it holds it, then as the platform has it now. Its history
  * lists every version, by whom (a person or their agent, and where), any one opened read-only, what any one changed
  * from the one before it, and for an editor, any one restored as the next. An editor edits it (./KnowledgeEdit.tsx)
- * and renames, moves or deletes it; a reader suggests a change; anyone comments on words they pick out.
+ * and renames, moves or deletes it; a reader suggests a change; passages link to their version.
  */
 function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'document' }> }) {
   const t = useT();
@@ -640,11 +643,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   // Editing: an editor's change, or a reader's proposal. A change this panel kept unsaved opens again in the editor.
   const [editing, setEditing] = useState<'edit' | 'propose' | null>(null);
   const [added, setAdded] = useState<{ name: string; size: number }[]>([]);
-  const comments = useComments(path);
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [activeComment, setActiveComment] = useState('');
-  // The right rail: the comments, or the outline while they are shut.
-  const [commentsOpen, setCommentsOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const { busy, act } = useAct(ctx.notify);
   const [deleting, setDeleting] = useState<{revision?: string}>();
@@ -666,7 +664,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const editingNow = editing && latestShown && tab === 'read' ? editing : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
-  // Words picked out for a comment, with where to put the button that starts one; a heading's link to copy.
   const [picked, setPicked] = useState<Quote | null>(null);
   const [hovered, setHovered] = useState<{ id: string; top: number; left: number } | null>(null);
   // The copy stands in only for the current version, and only while it is as new as what the platform answered.
@@ -711,12 +708,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     if (!consoleLink) return;
     void navigator.clipboard.writeText(`${consoleLink}#${encodeURIComponent(id)}`).then(() => ctx.notify(t('kb.sectionCopied')), () => {});
   };
-  const comment = (next: Quote) => {
-    setQuote(next);
-    setPicked(null);
-    setCommentsOpen(true);
-    window.getSelection()?.removeAllRanges();
-  };
   if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
   if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <DocumentSkeleton />;
   const canChange = !!doc && doc.canEdit;
@@ -727,7 +718,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const waiting = ctx.pending.filter(p => p.documentId === view.id);
   const mention = ctx.mentions.find(d => d.id === view.id);
   const toDecide = waiting.filter(p => p.canDecide).length;
-  const openThreads = comments.marks.length;
   const rename = (next: string) => void act('rename', () => api.team('PATCH', path, { body: { title: next } }).then(() => { reload(); ctx.reloadTree(); }));
   const coverImage = (name: string) => (files && known.has(name) && isImageName(name) ? `${files}${encodeURIComponent(name)}` : null);
   const heading = <h2 className="twui-kb-title">{canChange && latestShown && editingNow !== 'propose' ? <NameEditor value={title} label={t('kb.manage.rename')} onSave={rename} /> : title}</h2>;
@@ -746,7 +736,20 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc.revision}) },
     ] : []),
   ];
-  const rail = commentsOpen && latestShown || (kui && kui.hasOutline(body));
+  const rail = kui && kui.hasOutline(body);
+  const passageActions = (select: () => Quote | null) => {
+    const open = (loop: boolean) => {
+      const q = select();
+      if (!q || !shownVersion) return;
+      const subject = { type: 'document' as const, id: view.id, version: shownVersion, quote: q.quote, anchor: q.anchor };
+      setPicked(null);
+      window.getSelection()?.removeAllRanges();
+      if (loop) ctx.openLoops?.({ kind: 'new', subject });
+      else agent.start?.(`${t('agent.document', { title, citation: `knowledge:${view.id}@${shownVersion}` })}\n${t('kb.passage', { quote: JSON.stringify(q.quote) })}\n\n${t('agent.document.askTemplate')}`);
+    };
+    return <>{agent.start && <Button size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(false)}>{t('agent.askSend')}</Button>}
+      {ctx.openLoops && <Button size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(true)}>{t('kb.loop')}</Button>}</>;
+  };
   // A heading read, as the console's: a link to it to copy, beside it while the pointer is over it.
   const overHeading = (event: React.MouseEvent<HTMLElement>) => {
     if (!consoleLink) return;
@@ -779,11 +782,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
         {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&
           <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>}
-        {latestShown && tab === 'read' && editingNow !== 'propose' && <span className="twui-kb-toggle">
-          <Button size="sm" variant="ghost" icon="messageSquare" aria-pressed={commentsOpen} aria-label={t('kb.comments.title')} title={t('kb.comments.title')}
-            onClick={() => setCommentsOpen(x => !x)} />
-          {openThreads > 0 && <span className="twui-kb-count" aria-hidden="true">{openThreads}</span>}
-        </span>}
         {doc && editingNow !== 'propose' && <Button size="sm" variant="ghost" icon="history" aria-pressed={tab === 'history'} aria-label={t('kb.history')} title={t('kb.history')}
           onClick={() => set({ tab: tab === 'history' ? 'read' : 'history', compare: undefined })} />}
         <ActionMenu label={t('kb.more')} items={more} />
@@ -815,14 +813,13 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
         {kui && editingNow && doc && <DocumentEditor key={view.id} team={ctx.team} kui={kui} doc={doc} path={path} proposing={editingNow === 'propose'}
           inPlace={editingNow === 'edit'} statusSlot={slot} topSlot={topSlot} heading={heading} coverImage={coverImage}
-          onComment={editingNow === 'edit' ? comment : undefined} onCopyHeading={consoleLink ? copySection : undefined}
+          selectionActions={editingNow === 'edit' ? ({ selection }) => passageActions(selection) : undefined} onCopyHeading={consoleLink ? copySection : undefined}
           members={ctx.members} documents={linkable} resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} notify={ctx.notify}
           onSaved={() => { reload(); ctx.reloadTree(); ctx.reloadMentions(); }} onAttached={file => setAdded(list => [...list, file])} onClose={() => setEditing(null)} />}
         {kui && !editingNow && <div className="twui-kb-text" onMouseOver={overHeading} onMouseLeave={() => setHovered(null)}>
-          <kui.CommentedReader key={`${view.id}@${shownVersion}:${files ? 1 : 0}:${doc ? 1 : 0}`} locale={locale} body={body}
+          <kui.Reader key={`${view.id}@${shownVersion}:${files ? 1 : 0}:${doc ? 1 : 0}`} locale={locale} body={body}
             resolve={resolve} attachment={attachment} member={member} onNavigate={navigate} label={title}
-            comments={latestShown ? comments.marks : []} activeComment={activeComment} onCommentClick={id => { setActiveComment(id); setCommentsOpen(true); }}
-            onQuote={next => setPicked(latestShown ? next : null)} />
+            sourceOffset={text.lastIndexOf(body)} onQuote={setPicked} />
           {hovered && <button type="button" className="twui-kb-anchor" style={{ top: hovered.top, left: hovered.left }}
             aria-label={t('kb.sectionLink')} title={t('kb.sectionLink')} onClick={() => { copySection(hovered.id); setHovered(null); }}>
             <Icon name="link" size={13} /></button>}
@@ -846,14 +843,10 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         </div>}
       </div>
       {editingNow !== 'propose' && rail && <aside className="twui-kb-rail">
-        {commentsOpen && latestShown
-          ? <CommentsRail path={path} version={doc!.version} threads={comments.threads} failed={comments.data === null} reload={comments.reload}
-              quote={quote} onQuoteDone={() => setQuote(null)} active={activeComment} onActive={setActiveComment} person={ctx.person} notify={ctx.notify} />
-          : kui && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
+        {kui && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
       </aside>}
     </div></>}
-    {picked && !editingNow && <Button size="sm" variant="secondary" icon="messageSquare" className="twui-kb-quote" style={{ top: picked.top + 6, left: picked.left }}
-      onMouseDown={e => e.preventDefault()} onClick={() => comment(picked)}>{t('kb.comment')}</Button>}
+    {picked && !editingNow && <div className="twui-kb-quote" style={{ top: Math.min(window.innerHeight - 44, picked.top + 6), left: Math.max(112, Math.min(window.innerWidth - 112, picked.left)) }}>{passageActions(() => picked)}</div>}
     {moving && doc && <Confirm title={t('kb.manage.moveTitle', { title })} cancelLabel={t('common.close')} onCancel={() => setMoving(false)}>
       <MoveDocument space={space} folderId={doc.folderId} busy={busy === 'move'}
         onMove={folderId => void act('move', () => api.team('PATCH', path, { body: { folderId } }).then(() => { setMoving(false); reload(); ctx.reloadTree(); }), t('kb.manage.moved'))} />

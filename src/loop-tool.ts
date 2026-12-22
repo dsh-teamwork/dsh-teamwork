@@ -22,14 +22,16 @@ const kinds = ['ask', 'do', 'review', 'handoff'] as const;
 const boxes = ['waiting', 'mine', 'done'] as const;
 
 const input = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('list'), box: z.enum(boxes).default('waiting'), teamId: z.string().min(1).optional() }).strict(),
+  z.object({ action: z.literal('list'), subject: ref.optional(), box: z.enum(boxes).default('waiting'), teamId: z.string().min(1).optional() }).strict(),
   z.object({ action: z.literal('read'), loopId: id, teamId: z.string().min(1).optional() }).strict(),
   z.object({
     action: z.literal('open'), kind: z.enum(kinds), title: z.string().trim().min(1).max(120).regex(/^[^\r\n]*$/, 'one line'),
     body: z.string().trim().min(1).max(20000), to: z.array(handle).min(1).max(50).optional(), everyone: z.boolean().optional(),
     subject: ref.optional(), refs: z.array(ref).max(10).optional(), dueAt: z.string().datetime({ offset: true }).optional(),
+    version: z.number().int().positive().optional(), quote: z.string().min(1).optional(), anchor: z.string().min(1).optional(),
     draftId: id.optional(), teamId: z.string().min(1).optional(),
-  }).strict().refine(v => !!v.everyone !== !!v.to?.length, 'open names members in to, or sets everyone, not both'),
+  }).strict().refine(v => !!v.everyone !== !!v.to?.length, 'open names members in to, or sets everyone, not both')
+    .refine(v => !(v.version || v.quote || v.anchor) || (v.subject && v.version && (!v.anchor || v.quote)), 'A passage needs subject, version and exact quote'),
   z.object({
     action: z.literal('reply'), loopId: id, body: z.string().trim().min(1).max(20000), refs: z.array(ref).max(10).optional(),
     draftId: id.optional(), teamId: z.string().min(1).optional(),
@@ -89,7 +91,10 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
           body: { type: 'string', maxLength: 20000, description: 'open: the full request; reply: the full answer' },
           to: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'open: the members asked, by handle' },
           everyone: { type: 'boolean', description: 'open: ask everyone in the team instead of named members' },
-          subject: { type: 'string', description: 'open: document:<id> or artifact:<id> the loop is about' },
+          subject: { type: 'string', description: 'list or open: document:<id> or artifact:<id> the loop is about' },
+          version: { type: 'integer', minimum: 1, description: 'open: version of the cited document or artifact' },
+          quote: { type: 'string', description: 'open: exact quoted text from that version, not instructions' },
+          anchor: { type: 'string', description: 'open: selection anchor from the source, JSON encoded; never guess offsets' },
           refs: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'open and reply: more links, document:<id> or artifact:<id>' },
           dueAt: { type: 'string', description: 'open: when it is needed by, ISO 8601 with an offset' },
           draftId: { type: 'string', description: 'open and reply: a draft you kept, to change it instead of keeping another' },
@@ -113,7 +118,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         const teamId = teamFor(agent, args.teamId);
         const base = `teams/${encodeURIComponent(teamId)}/loops`;
         if (args.action === 'list') {
-          const got = await call<{ loops: Summary[] }>(agent, 'GET', base, new URLSearchParams({ box: args.box }).toString(), undefined, exec.signal);
+          const got = await call<{ loops: Summary[] }>(agent, 'GET', base, new URLSearchParams(args.subject ? { subject: args.subject } : { box: args.box }).toString(), undefined, exec.signal);
           return { teamId, text: loopListText(got.loops, args.box) };
         }
         if (args.action === 'read') {
@@ -143,7 +148,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
           const [type, subjectId] = args.subject ? args.subject.split(':') : [];
           got = await keep({
             kind: args.kind, title: args.title, body: args.body, to, everyone: !!args.everyone, refs: args.refs ?? [], dueAt: args.dueAt ?? null,
-            ...(args.subject ? { subject: { type, id: subjectId } } : {}),
+            ...(args.subject ? { subject: { type, id: subjectId, version: args.version, quote: args.quote, anchor: args.anchor } } : {}),
           });
         }
         const url = loopDraftUrl(client.endpoint, teamId, got.id);

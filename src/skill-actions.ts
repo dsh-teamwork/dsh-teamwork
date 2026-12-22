@@ -32,15 +32,16 @@ const query = z.string().trim().min(1).max(100);
 const note = z.string().trim().min(1).max(200);
 const body = z.string().trim().min(1).max(20000);
 const refs = z.array(z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$/)).max(10).default([]);
+export const knowledgeCreation = z.strictObject({ action: z.literal('knowledge_create'), spaceId: id, title, content: z.string().min(1).max(1 << 20),
+  note, folders: z.array(title).max(32).default([]) });
 const argsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('members'), query: query.optional() }),
   z.strictObject({ action: z.literal('knowledge_spaces') }),
   z.strictObject({ action: z.literal('knowledge_search'), query }),
-  z.strictObject({ action: z.literal('knowledge_read'), documentId: id }),
+  z.strictObject({ action: z.literal('knowledge_read'), documentId: id, version: z.number().int().positive().safe().optional() }),
   z.strictObject({ action: z.literal('knowledge_update'), documentId: id, baseVersion: z.number().int().positive().safe(),
     content: z.string().min(1).max(1 << 20), note }),
-  z.strictObject({ action: z.literal('knowledge_create'), spaceId: id, title, content: z.string().min(1).max(1 << 20),
-    note, folders: z.array(title).max(32).default([]) }),
+  knowledgeCreation,
   z.strictObject({ action: z.literal('artifact_list'), list: z.enum(['mine', 'shared']).default('mine'),
     before: z.string().min(1).max(100).optional(), query: query.optional() }),
   z.strictObject({ action: z.literal('artifact_publish'), title, kind: z.enum(['html', 'svg']), content: z.string().min(1).max(32 << 20), note }),
@@ -63,9 +64,10 @@ export const skillActionParameters = (admin: boolean) => ({
   type: 'object' as const,
   properties: {
     action: { type: 'string', enum: admin ? [...memberActions, ...adminActions] : memberActions,
-      description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action and target per task. Updates and admin_ changes require the member\'s approval. No sharing or sending.' },
+      description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action and target per task. Knowledge writes and admin_ changes require the member\'s approval. No sharing or sending.' },
     query: { type: 'string', maxLength: 100, description: 'Required for knowledge_search; optional member or current artifact page filter.' },
     documentId: { type: 'string', description: 'knowledge_read and knowledge_update' },
+    version: { type: 'integer', minimum: 1, description: 'knowledge_read: the cited version, otherwise the latest' },
     baseVersion: { type: 'integer', minimum: 1, description: 'knowledge_update: version from knowledge_read; submit complete replacement Markdown in content.' },
     spaceId: { type: 'string', description: 'knowledge_create: choose from knowledge_spaces' },
     folders: { type: 'array', items: { type: 'string' }, description: 'knowledge_create: existing folder names, root first' },
@@ -86,7 +88,7 @@ export const skillActionParameters = (admin: boolean) => ({
 });
 
 const memberList = z.object({ members: z.array(z.object({ userId: id, handle: z.string(), name: z.string().nullish() })) });
-const spaces = z.object({ spaces: z.array(z.object({ id, name: z.string(), canEdit: z.boolean() })) });
+const spaces = z.object({ spaces: z.array(z.object({ id, name: z.string(), description: z.string(), canManage: z.boolean(), canEdit: z.boolean() })) });
 const docs = z.object({ results: z.array(z.object({ id, title: z.string(), version: z.number(), snippet: z.string().nullish() })) });
 const document = z.object({ id, title: z.string(), version: z.number(), text: z.string() });
 const artifacts = z.object({ artifacts: z.array(z.object({ id, title: z.string(), currentVersion: z.number(),
@@ -181,13 +183,13 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       return JSON.stringify(found.results.map(d => ({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) })));
     }
     case 'knowledge_read': {
-      const d = document.parse(await call(`/knowledge/documents/${args.documentId}`));
-      if (d.id !== args.documentId) throw new Error('Unexpected document');
+      const d = document.parse(await call(`/knowledge/documents/${args.documentId}`, args.version ? { version: String(args.version) } : undefined));
+      if (d.id !== args.documentId || args.version && d.version !== args.version) throw new Error('Unexpected document');
       return JSON.stringify({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) });
     }
     case 'knowledge_create':
     case 'knowledge_update': {
-      if (args.action === 'knowledge_update' && ctx.approved !== true) throw new Error('approval_required');
+      if (ctx.approved !== true) throw new Error('approval_required');
       const text = args.action === 'knowledge_create' ? await newDocumentText(undefined, args.content, undefined)
         : await proposalText(undefined, args.documentId, args.baseVersion, args.content, undefined);
       if (!text.trim()) throw new Error('Empty knowledge document');

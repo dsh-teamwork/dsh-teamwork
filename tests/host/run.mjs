@@ -83,10 +83,10 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     if (cloudOnly && req.url === '/__test/rotation') {
       if (req.method === 'POST') {
         let raw=''; for await (const chunk of req) raw+=chunk;
-        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams;
+        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams; teamServer.postRotationKnowledge=false;
         let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false,failOnce:next.failOnce,failed:false};
       } else if (req.method === 'DELETE') { rotation?.release(); rotation=undefined; }
-      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false,documentFetches}); return;
+      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false,documentFetches,postRotationKnowledge:teamServer.postRotationKnowledge}); return;
     }
     if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
@@ -95,6 +95,7 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
     if (req.headers.authorization !== (cloudOnly ? 'Bearer '+computerToken : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
     if (cloudOnly && req.url==='/api/knowledge') {
+      if (!rotation) teamServer.postRotationKnowledge=true;
       const manifest={teams:teams.map(t=>({teamId:t.teamId,teamName:t.teamName,spaces:t.teamId===snapshot.teamId?[{id:'s1',name:'Handbook',documents:[{id:'renewal',title:'Renewal',version:1,folders:[],reviewBy:'',attachments:[]}]}]:[]}))};
       if(knowledgeGate){knowledgeGate.observed=true; await knowledgeGate.gate;} json(200,manifest); return;
     }

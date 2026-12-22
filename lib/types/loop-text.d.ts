@@ -7,7 +7,15 @@ export type Person = {
     name: string | null;
     handle: string;
 };
+export type Subject = {
+    type: 'document' | 'artifact';
+    id: string;
+    version?: number;
+    quote?: string;
+    anchor?: string;
+};
 export type Summary = {
+    subject?: Subject | null;
     id: string;
     kind: string;
     title: string;
