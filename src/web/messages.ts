@@ -2099,7 +2099,7 @@ const zhCN: Record<PanelMessage, string> = {
 
 
   'session.new': '开启会话',
-  'tabs.connectors': '连接器',
+  'tabs.connectors': 'MCP 连接器',
   'more.team': '团队',
   'more.users': '{count} 人在用',
   'more.recommended': '团队推荐 · v{version}',
