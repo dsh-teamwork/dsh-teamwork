@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.35.2
+
+- Restored the Chinese sidebar label “MCP 连接器”, which was shortened to “连接器” in 0.35.1.
+
 ## 0.35.1
 
 - Live pages expose their field definitions, units and write rules by page version. DSH previews changes to published pages and knowledge documents before they take effect. Scheduled document creations and edits always go to review. Only space owners and team administrators can manage space access in person.
