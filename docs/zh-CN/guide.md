@@ -9,7 +9,7 @@
 桌面版从应用内 **Plugins → Add plugin** 安装；CLI web profile 使用
 `dsh plugin --profile web add @dsh-teamwork/dsh-teamwork`。更新、启用及诊断也应通过同一个 profile 的插件管理器，遵循宿主的重载／重启提示。CLI 用 `dsh plugin --profile web update --latest @dsh-teamwork/dsh-teamwork` 更新；不加 `--latest` 时，0.10 之后的 0.11 这样的新版本不会被装上。
 
-- **版本被拒绝：**核对 DSH 与插件版本。声明范围为 `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`，CI 覆盖 0.3.0-rc.1、DSH 的 latest 版本和 alpha 系列。选择兼容且已发布的插件版本；范围声明不代表实测过所有未来版本。
+- **版本被拒绝：**核对 DSH 与插件版本。声明范围为 `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`，CI 覆盖 0.3.0-rc.4、DSH 的 latest 版本和 alpha 系列。选择兼容且已发布的插件版本；范围声明不代表实测过所有未来版本。
 - **没有选到刚发布的版本：**部分宿主应用最短发布时间策略。可在 [npm 版本页](https://www.npmjs.com/package/@dsh-teamwork/dsh-teamwork?activeTab=versions)核实后指定精确版本。GitHub main 中的版本可能仍在等待 npm 发布。
 - **构建脚本等待处理：**pnpm 11 可能因依赖脚本暂停安装，使用宿主的构建审核流程。本地隔离 Linux CLI 检查中，明确拒绝 `@google/genai`、`protobufjs` 的脚本后，安装和基础集成检查通过；这与 DSH 版本兼容检查是两件事。
 - **安装成功但桌面版没有出现：**CLI 的 `web` profile 不属于桌面应用，应在应用内安装。

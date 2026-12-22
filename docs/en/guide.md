@@ -17,7 +17,7 @@ Follow its reload/restart prompts. On the CLI, update with
 
 - **Version rejected:** check the installed plugin and DSH versions. The declared
   range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`;
-  CI covers 0.3.0-rc.1, DSH's latest release and its alpha line. Install a
+  CI covers 0.3.0-rc.4, DSH's latest release and its alpha line. Install a
   compatible published version. A range is a declaration, not a test of every
   future release.
 - **A new release is not selected:** some hosts apply a minimum release age.

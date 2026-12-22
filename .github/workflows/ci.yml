@@ -15,9 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 0.3.0-rc.1 is the primary host while 0.3.0 has no stable release; `latest` keeps the last 0.2 release
-        # covered, and `alpha` is DSH's line ahead of it, run as an early warning that may fail.
-        dsh: [0.3.0-rc.1, latest, alpha]
+        # Pin the primary host independently of the moving registry tags.
+        dsh: [0.3.0-rc.4, latest, alpha]
     continue-on-error: ${{ matrix.dsh == 'alpha' }}
     runs-on: ubuntu-latest
     steps:
