@@ -60,7 +60,7 @@ import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } 
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
 import { checkScheduledWorkspace, checkSessionWorkspace, sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
-import { type McpHost, attachSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
+import { type McpHost, attachSessionTeam, inheritSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
 import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
 import { selfUpdater } from './self-update.js';
@@ -201,9 +201,11 @@ export async function apply(ctx: Context, config: Config) {
       connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors())]);
   });
   const restartRequired = new Set<string>();
-  /** The team this session works for, while the signed-in member is still in it; a delegated agent works for none. */
+  const delegated = (agent: Agent) => !!(agent.session.header.delegationDepth || agent.session.header.parentSession);
+  const inheritedTeams = new WeakMap<Agent, string>();
+  /** All tools, including connector approval, recheck the signed-in member's team. */
   const sessionTeam = (agent: Agent) => {
-    const id = sessionTeams.get(String(agent.id));
+    const id = delegated(agent) ? inheritedTeams.get(agent) : sessionTeams.get(String(agent.id));
     return id && client.authenticated() && client.current()?.teams.some(team => team.teamId === id) ? id : undefined;
   };
   const allowedModel = (provider:string, model?:string) => visibleModel(client.authenticated() ? client.current() : undefined, provider, model);
@@ -764,13 +766,31 @@ export async function apply(ctx: Context, config: Config) {
     if (teamScopes.has(agent)) return;
     const scope = mcpHost.createScope(ctx, agent);
     teamScopes.set(agent, scope);
-    attachSessionTeam(scope.ctx, teamId, {
+    return attachSessionTeam(scope.ctx, teamId, {
       knowledgeGuide: teamKnowledgeGuide,
       attachMcp: connectors.attachSession.bind(connectors), mcpHost,
       attachSkills: (team, registry) => teamSkills.attachTeam(team, registry),
     });
   };
-  const delegated = (agent: Agent) => !!(agent.session.header.delegationDepth || agent.session.header.parentSession);
+  ctx.inject(['subagents' as never], child => {
+    const tree = child.get('subagents' as never) as { rootOf(agent: Agent): Agent } | undefined;
+    if (!tree) return;
+    // ToolStep.capture precedes agent/request. Finish registration in the serial creation hook.
+    child.on('agent/created', ({ agent }) => inheritSessionTeam<Agent>(agent, {
+      header: a => a.session.header,
+      lookup: id => ctx.agents.get(id as Agent['id']),
+      rootOf: parent => tree.rootOf(parent),
+      restricted: agent => !!skillService?.restricted(agent),
+      team: sessionTeam,
+      async attach(agent, team) {
+        if (teamScopes.has(agent)) return;
+        inheritedTeams.set(agent, team);
+        const ready = attachTeam(agent, team);
+        ctx.emit('teamwork/session-team', agent);
+        await ready?.();
+      },
+    }).then(() => undefined));
+  });
   /** Binds the session once (platform ADR 0113) and gives the agent its team; another team is refused. */
   const bindSessionTeam = (agent: Agent, teamId: string) => {
     if (delegated(agent)) throw new PhoneSessionError('not_found');
@@ -796,6 +816,7 @@ export async function apply(ctx: Context, config: Config) {
     return undefined;
   });
   ctx.on('agent/disposed', ({ agent }) => {
+    inheritedTeams.delete(agent);
     const scope = teamScopes.get(agent);
     teamScopes.delete(agent);
     void scope?.dispose();

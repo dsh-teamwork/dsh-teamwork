@@ -14,6 +14,19 @@ declare module '@deepseek-ai/cordis' {
  * so both words are here.
  */
 export declare const knowledgeGuide: (team: string) => string;
+/** Only a live local activation can borrow its owner's team. Never persist a child binding. */
+export declare function inheritSessionTeam<A extends object>(agent: A, host: {
+    header: (agent: A) => {
+        origin?: string;
+        parentSession?: string;
+        delegationDepth?: number;
+    };
+    lookup: (id: string) => A | undefined;
+    rootOf: (agent: A) => A;
+    restricted: (agent: A) => boolean;
+    team: (root: A) => string | undefined;
+    attach: (agent: A, team: string) => Promise<void>;
+}): Promise<void>;
 /** The team whose workspace contains `directory`, through real paths; the innermost when two nest; none without one. */
 export declare function workspaceTeam(directory: string, workspaces: Readonly<Record<string, string>>): string | undefined;
 /** A session already bound to another team: a binding is never replaced (ADR 0113). */
@@ -59,5 +72,5 @@ export interface SessionTeamService {
  * Gives one agent its team's skills, MCP servers and knowledge section, through a context scoped to that agent
  * (`createScope(ctx, agent)`), so no other session sees them and disposing the scope takes them all away.
  */
-export declare function attachSessionTeam(ctx: Context, teamId: string, service: SessionTeamService): void;
+export declare function attachSessionTeam(ctx: Context, teamId: string, service: SessionTeamService): () => Promise<void>;
 //# sourceMappingURL=session-team.d.ts.map
