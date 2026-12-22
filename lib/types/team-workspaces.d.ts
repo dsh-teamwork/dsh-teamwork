@@ -5,6 +5,12 @@ export declare function checkScheduledWorkspace(cache: string, cwd?: string): Pr
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
 export declare function workspaceLocation(path: string): string;
 export declare function sameWorkspace(a: string, b: string): boolean;
+/** Filter the same bindings used to start local sessions. A grant alone is not a team binding. */
+export declare function remoteTeamDirectories(paths: readonly string[], teams: readonly string[], owned: Readonly<Record<string, string>>, dedicated: (id: string) => string | undefined): {
+    directories: string[];
+    teamDirectories: Record<string, string>;
+    dedicatedDirectories: Record<string, string>;
+};
 /** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
 export declare function ownedWorkspacePath(cache: string, key: string, layout?: 'legacy' | 'flat'): string | undefined;
 /** The directories a session may start in: where DSH was started, then its workspaces, each once and in that order. */

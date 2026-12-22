@@ -266,8 +266,9 @@ export interface PanelState {
      * its initials; an uploaded picture's full address on this server; or null (or absent), the background its id picks.
      */
     icon?: string | null;
-    /** Where a session started for this team from a phone or the web console lands (src/team-workspaces.ts). */
+    /** This computer's choice; only authorized team folders are offered remotely. */
     workspace: string | null;
+    localOnly?: boolean;
   }>;
   /** The server this DSH signs in to and syncs from, and the one it uses unless the member picks another. */
   server: string;

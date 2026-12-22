@@ -806,6 +806,7 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
         <TeamIcon team={detail ?? x} size={32} />
         <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
           {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
+          {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal', { settings: t('settings.devices') })}</span>}
         </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
         {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}
@@ -897,7 +898,7 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
         <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace />
         <Button size="sm" variant="secondary" className="twui-workspace-change" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('teams.workspaceChange')}</Button>
       </div>
-      <p className="twui-muted">{t('teams.workspaceHint')}</p>
+      <p className="twui-muted">{team.localOnly ? t('teams.workspaceLocal', { settings: t('settings.devices') }) : t('teams.workspaceHint')}</p>
     </div>
       {open && <TeamDirectoryPicker host={dsh} start={path} close={()=>setOpen(false)} select={pick} />}
     </DetailSection></div>

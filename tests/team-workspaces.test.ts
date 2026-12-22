@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { checkScheduledWorkspace, checkSessionWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
+import { checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -11,6 +11,28 @@ const store = async () => {
 };
 
 describe('team workspaces', () => {
+  it('never substitutes a reserved folder for a local-only team choice or discloses the local path', async () => {
+    const { workspaces } = await store();
+    await workspaces.set('a', '/private/chosen');
+    const dedicated = (id: string) => `/teams/${id}`;
+    const ids = ['a', 'b'];
+    const owned = await workspaces.owned(ids, ['/private/chosen', '/teams/a', '/teams/b'], undefined, dedicated);
+    const remote = remoteTeamDirectories(['/teams/a', '/teams/b'], ids, owned, dedicated);
+    expect(remote).toEqual({ directories: ['/teams/a', '/teams/b'], teamDirectories: { b: '/teams/b' }, dedicatedDirectories: { a: '/teams/a' } });
+    const granted = remoteTeamDirectories([...remote.directories, '/private/chosen'], ids, owned, dedicated);
+    expect(granted.teamDirectories).toEqual(owned);
+    expect(granted.dedicatedDirectories).toEqual({ a: '/teams/a' });
+    expect(remoteTeamDirectories([], ids, owned, dedicated)).toEqual({ directories: [], teamDirectories: {}, dedicatedDirectories: {} });
+  });
+
+  it('uses the authorized registration for aliases and never reserves the same folder twice', async () => {
+    const { cachePath } = await store();
+    const actual = join(cachePath, '..', 'physical'), alias = join(cachePath, '..', 'link');
+    await mkdir(actual); await symlink(actual, alias, 'junction');
+    expect(remoteTeamDirectories([alias], ['a'], { a: actual }, () => alias)).toEqual({
+      directories: [alias], teamDirectories: { a: alias }, dedicatedDirectories: {},
+    });
+  });
   it('checks custom session folders too when Teamwork submits work, without disclosing the path', async () => {
     const { cachePath } = await store();
     const folder = join(cachePath, '..', 'custom');

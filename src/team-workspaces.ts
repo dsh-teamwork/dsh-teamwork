@@ -38,6 +38,22 @@ export function workspaceLocation(path: string): string {
 export function sameWorkspace(a: string, b: string) {
   try { return relative(workspaceLocation(a), workspaceLocation(b)) === ''; } catch { return false; }
 }
+
+/** Filter the same bindings used to start local sessions. A grant alone is not a team binding. */
+export function remoteTeamDirectories(paths: readonly string[], teams: readonly string[], owned: Readonly<Record<string, string>>, dedicated: (id: string) => string | undefined) {
+  const directories = [...new Set(paths)];
+  const registered = (path?: string) => path && directories.find(dir => sameWorkspace(dir, path));
+  const teamDirectories: Record<string, string> = {};
+  const dedicatedDirectories: Record<string, string> = {};
+  for (const id of teams) {
+    const current = registered(owned[id]);
+    if (current) teamDirectories[id] = current;
+    // Retain the old folder's isolation and history without presenting it as the selected workspace.
+    const reserved = registered(dedicated(id));
+    if (reserved && reserved !== current) dedicatedDirectories[id] = reserved;
+  }
+  return { directories, teamDirectories, dedicatedDirectories };
+}
 /** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
 export function ownedWorkspacePath(cache: string, key: string, layout: 'legacy' | 'flat' = 'legacy'): string | undefined {
   if (!key || key === '.' || key === '..' || /[/\\:\0]/.test(key)) return undefined;

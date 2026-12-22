@@ -1576,7 +1576,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
   await click('设备与远程访问');
   const security = [...document.querySelectorAll('section')].find(el => el.querySelector(':scope > div > h3')?.textContent === '安全')!;
   const trigger = () => security.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
-  const choices = ['仅已启用团队的工作区','已启用团队的工作区及指定工作区','全部可访问工作区'];
+  const choices = ['仅已启用团队的专用目录','已启用团队的专用目录及指定工作区','全部可访问工作区'];
   for (const [index, mode] of [[1,'selected'],[2,'all'],[0,'team']] as const) {
     const calls = vi.mocked(api.setAccess).mock.calls.length;
     await act(async () => trigger().click());
