@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from '../src/team-workspaces.js';
+import { checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -11,6 +11,50 @@ const store = async () => {
 };
 
 describe('team workspaces', () => {
+  it('never substitutes a reserved folder for a local-only team choice or discloses the local path', async () => {
+    const { workspaces } = await store();
+    await workspaces.set('a', '/private/chosen');
+    const dedicated = (id: string) => `/teams/${id}`;
+    const ids = ['a', 'b'];
+    const owned = await workspaces.owned(ids, ['/private/chosen', '/teams/a', '/teams/b'], undefined, dedicated);
+    const remote = remoteTeamDirectories(['/teams/a', '/teams/b'], ids, owned, dedicated);
+    expect(remote).toEqual({ directories: ['/teams/a', '/teams/b'], teamDirectories: { b: '/teams/b' }, dedicatedDirectories: { a: '/teams/a' } });
+    const granted = remoteTeamDirectories([...remote.directories, '/private/chosen'], ids, owned, dedicated);
+    expect(granted.teamDirectories).toEqual(owned);
+    expect(granted.dedicatedDirectories).toEqual({ a: '/teams/a' });
+    expect(remoteTeamDirectories([], ids, owned, dedicated)).toEqual({ directories: [], teamDirectories: {}, dedicatedDirectories: {} });
+  });
+
+  it('uses the authorized registration for aliases and never reserves the same folder twice', async () => {
+    const { cachePath } = await store();
+    const actual = join(cachePath, '..', 'physical'), alias = join(cachePath, '..', 'link');
+    await mkdir(actual); await symlink(actual, alias, 'junction');
+    expect(remoteTeamDirectories([alias], ['a'], { a: actual }, () => alias)).toEqual({
+      directories: [alias], teamDirectories: { a: alias }, dedicatedDirectories: {},
+    });
+  });
+  it('checks custom session folders too when Teamwork submits work, without disclosing the path', async () => {
+    const { cachePath } = await store();
+    const folder = join(cachePath, '..', 'custom');
+    await expect(checkSessionWorkspace(folder)).rejects.toMatchObject({ code: 'unavailable', message: expect.not.stringContaining(folder) });
+    await mkdir(folder);
+    await checkSessionWorkspace(folder);
+    await checkSessionWorkspace();
+    await expect(checkSessionWorkspace(import.meta.filename)).rejects.toThrow('workspace is unavailable');
+  });
+
+  it('blocks scheduled delivery to missing managed folders until restored, without touching unrelated sessions', async () => {
+    const { cachePath } = await store();
+    for (const leaf of ['old', 'teams/team', 'Demo']) {
+      const cwd = join(cachePath, '..', 'workspaces', leaf);
+      await expect(checkScheduledWorkspace(cachePath, cwd)).rejects.toThrow('workspace is unavailable');
+      await mkdir(cwd, { recursive: true });
+      await checkScheduledWorkspace(cachePath, cwd);
+    }
+    await checkScheduledWorkspace(cachePath, join(cachePath, '..', 'workspaces-other', 'missing'));
+    await checkScheduledWorkspace(cachePath);
+  });
+
   it('gives every team the fallback until one is chosen', async () => {
     const { workspaces } = await store();
     expect(await workspaces.defaults(['a', 'b'], ['/start', '/work'], '/work')).toEqual({ a: '/work', b: '/work' });
@@ -47,6 +91,30 @@ describe('team workspaces', () => {
     await workspaces.set('b', '/manual');
     expect(await workspaces.defaults(['a','b','c','d'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
       .toEqual({a:'/a', b:'/manual', c:'/c', d:'/shared'});
+    expect(await workspaces.owned(['a','b','c'], ['/a','/b','/c','/manual'], '/shared', id => '/'+id))
+      .toEqual({b:'/manual',c:'/c'});
+  });
+
+  it('gives a folder to one team at most, and the shared default folder to none', async () => {
+    const { cachePath, workspaces } = await store();
+    const work = join(cachePath, '..', 'work'), alias = join(cachePath, '..', 'alias');
+    await mkdir(work); await symlink(work, alias, 'junction');
+    await workspaces.set('a', work);
+    await expect(workspaces.set('b', alias)).rejects.toBeInstanceOf(WorkspaceTaken);
+    await expect(workspaces.set('b', '/shared', ['/shared'])).rejects.toBeInstanceOf(WorkspaceTaken);
+    await expect(workspaces.set('b', '/dedicated-a', ['/dedicated-a'])).rejects.toBeInstanceOf(WorkspaceTaken);
+    await workspaces.set('a', alias);
+    await workspaces.set('b', '/b');
+    expect(await workspaces.owned(['a', 'b', 'c'], [alias, '/b', '/shared'], '/shared', id => id === 'c' ? '/shared' : undefined))
+      .toEqual({ a: alias, b: '/b' });
+  });
+
+  it('resolves to no team a folder two teams claimed before folders became exclusive', async () => {
+    const { path } = await store();
+    await mkdir(join(path, '..'), { recursive: true });
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(path, JSON.stringify({ a: '/same', b: '/same', c: '/own' }));
+    expect(await new TeamWorkspaces(path).owned(['a', 'b', 'c'], ['/same', '/own'], undefined)).toEqual({ c: '/own' });
   });
 
   it('falls back when a chosen one is no longer offered', async () => {

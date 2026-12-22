@@ -44,7 +44,7 @@ describe('explicit Teamwork action facade', () => {
 
   it('lists spaces and searches and reads only online knowledge for this team', async () => {
     const { client, call } = fixture(root);
-    client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, documents: [doc] }] }))
+    client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, canManage: false, description: 'Systems', documents: [doc] }] }))
       .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }] })).mockResolvedValueOnce(ok(doc));
     expect(await call({ action: 'knowledge_spaces' })).not.toContain('documents');
     const found = await call({ action: 'knowledge_search', query: 'x&team=2' });
@@ -64,11 +64,11 @@ describe('explicit Teamwork action facade', () => {
 
   it('never accepts alternate bindings, raw paths, arbitrary writes or personal actions', async () => {
     const { client, call } = fixture(root);
-    expect(skillActionParameters.properties.action.enum).not.toContain('loop_send');
+    expect(skillActionParameters(false).properties.action.enum).not.toContain('loop_send');
     for (const input of [{ action: 'members', teamId: 'other' }, { action: 'artifact_list', list: 'all' },
       { action: 'knowledge_read', documentId: '..' }, { action: 'knowledge_delete' }, { action: 'loop_send' },
       { ...draft, everyone: true }, { ...publish, directory: '.' }, { ...publish, stepId: 'retry' },
-      { ...update, approvedUpdate: true }, { ...update, attachments: [] }, { ...update, baseVersion: 1.2 }]) {
+      { ...update, approved: true }, { ...update, attachments: [] }, { ...update, baseVersion: 1.2 }]) {
       await expect(call(input)).rejects.toThrow();
     }
     expect(client.teamApi).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe('explicit Teamwork action facade', () => {
     const { client, ctx, call } = fixture(root);
     await expect(call(update)).rejects.toThrow('approval_required');
     expect(client.teamApi).not.toHaveBeenCalled();
-    ctx.approvedUpdate = true;
+    ctx.approved = true;
     client.teamApi.mockResolvedValueOnce(ok({ ...doc, version: 4 }));
     await expect(call(update)).rejects.toThrow('version_conflict');
     expect(client.proposeKnowledge).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe('explicit Teamwork action facade', () => {
 
   it('updates an online document once, retains the base version and can replay the receipt after a successful update', async () => {
     const { client, ctx, call } = fixture(root);
-    ctx.approvedUpdate = true;
+    ctx.approved = true;
     client.teamApi.mockResolvedValueOnce(ok(doc));
     expect(await call(update)).toContain('version 4');
     expect(await call(update)).toContain('version 4');
@@ -100,8 +100,11 @@ describe('explicit Teamwork action facade', () => {
   });
 
   it('distinguishes a pending proposal from a saved document and private publication from sharing', async () => {
-    const { client, call } = fixture(root);
-    expect(await call({ action: 'knowledge_create', spaceId: 'x', title: 'New', note: 'create', content: 'body' })).toContain('proposal p2');
+    const { client, ctx, call } = fixture(root);
+    const create = { action: 'knowledge_create', spaceId: 'x', title: 'New', note: 'create', content: 'body' };
+    await expect(call(create)).rejects.toThrow('approval_required');
+    ctx.approved = true;
+    expect(await call(create)).toContain('proposal p2');
     expect(await call(publish)).toContain('not shared');
     expect(await call(publish)).toContain('a1');
     expect(client.publishArtifact).toHaveBeenCalledTimes(1);
@@ -141,5 +144,88 @@ describe('explicit Teamwork action facade', () => {
     expect(await call(publish)).toContain('unknown');
     expect(await call(publish)).toContain('unknown');
     expect(client.publishArtifact).toHaveBeenCalledTimes(1);
+  });
+
+  describe('administrator actions', () => {
+    const asAdmin = (client: ReturnType<typeof fixture>['client'], role = 'admin') => {
+      client.current = () => ({ teams: [{ teamId: 'team1', role }] }) as never;
+    };
+    const model = { id: 'm1', kind: 'model', name: 'Fast', version: 2, modelId: 'fast', data: { provider: 'p', model: 'x', contextWindow: 1000 } };
+
+    it('are offered and run only for an administrator, and never for a member', async () => {
+      const { client, call } = fixture(root);
+      expect(skillActionParameters(false).properties.action.enum.some((a: string) => a.startsWith('admin_'))).toBe(false);
+      expect(skillActionParameters(false).properties).not.toHaveProperty('scope');
+      expect(skillActionParameters(true).properties.action.enum).toEqual(expect.arrayContaining(['admin_members', 'admin_set_budget', 'admin_restore']));
+      asAdmin(client, 'member');
+      await expect(call({ action: 'admin_members' })).rejects.toThrow('administrator');
+      await expect(call({ action: 'admin_remove_member', userId: 'u1' })).rejects.toThrow('administrator');
+      expect(client.teamApi).not.toHaveBeenCalled();
+    });
+
+    it('read the roster without addresses and the providers without keys', async () => {
+      const { client, call } = fixture(root);
+      asAdmin(client);
+      client.teamApi.mockResolvedValueOnce(ok({ role: 'admin', members: [{ ...member, role: 'member' }] }));
+      const roster = await call({ action: 'admin_members' });
+      expect(JSON.parse(roster)).toEqual({ role: 'admin', members: [{ userId: 'u1', handle: 'alice', name: 'A', role: 'member' }] });
+      expect(roster).not.toContain('private@example.com');
+      client.teamApi.mockResolvedValueOnce(ok([model, { ...model, id: 'p1', kind: 'preset' }]))
+        .mockResolvedValueOnce(ok([{ id: 'pr', name: 'p', baseUrl: 'https://api.example', updatedAt: 'now', key: 'sk-secret' }]));
+      const models = await call({ action: 'admin_models' });
+      expect(JSON.parse(models).models.map((m: { id: string }) => m.id)).toEqual(['m1']);
+      expect(models).not.toContain('sk-secret');
+    });
+
+    it('change nothing without the member\'s approval of these exact arguments', async () => {
+      const { client, call } = fixture(root);
+      asAdmin(client);
+      for (const input of [{ action: 'admin_remove_member', userId: 'u1' }, { action: 'admin_create_invite' },
+        { action: 'admin_decide_join', requestId: 'j1', decision: 'approve' }, { action: 'admin_recommend', configId: 'c1', version: 0 },
+        { action: 'admin_remove_member', userId: 'u1', approved: true }]) {
+        await expect(call(input)).rejects.toThrow();
+      }
+      expect(client.teamApi).not.toHaveBeenCalled();
+    });
+
+    it('show an invitation link once and never repeat an approved change in the same task', async () => {
+      const { client, ctx, call } = fixture(root);
+      asAdmin(client);
+      ctx.approved = true;
+      client.teamApi.mockResolvedValueOnce({ status: 201, body: { id: 'i1', inviterId: 'u0', expiresAt: '2026-12-19T00:00:00Z', usedAt: null, token: 'tok' } });
+      expect(await call({ action: 'admin_create_invite' })).toContain('https://team.example/teams?invite=tok');
+      const again = await call({ action: 'admin_create_invite' });
+      expect(again).toContain('not repeated');
+      expect(again).not.toContain('tok');
+      client.teamApi.mockResolvedValueOnce({ status: 204, body: {} }).mockResolvedValueOnce({ status: 204, body: {} });
+      await call({ action: 'admin_decide_join', requestId: 'j1', decision: 'approve' });
+      await call({ action: 'admin_decide_join', requestId: 'j2', decision: 'reject' });
+      await expect(call({ action: 'admin_decide_join', requestId: 'j1', decision: 'reject' })).rejects.toThrow('request_conflict');
+      expect(client.teamApi.mock.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
+        'POST teams/team1/invites', 'POST teams/team1/join-requests/j1/approve', 'POST teams/team1/join-requests/j2/reject']);
+    });
+
+    it('change a model from the version read, keeping the fields not named', async () => {
+      const { client, ctx, call } = fixture(root);
+      asAdmin(client);
+      ctx.approved = true;
+      client.teamApi.mockResolvedValueOnce(ok([model]));
+      await expect(call({ action: 'admin_update_model', configId: 'm1', baseVersion: 1, maxTokens: 500 })).rejects.toThrow('version_conflict');
+      client.teamApi.mockResolvedValueOnce(ok([model])).mockResolvedValueOnce(ok({ ...model, version: 3 }));
+      expect(await call({ action: 'admin_update_model', configId: 'm1', baseVersion: 2, maxTokens: 500 })).toContain('version 3');
+      expect(client.teamApi.mock.calls.at(-1)?.slice(0, 4)).toEqual(['PATCH', 'teams/team1/configs/m1', '',
+        { kind: 'model', name: 'Fast', data: { provider: 'p', model: 'x', contextWindow: 1000, maxTokens: 500 }, version: 2 }]);
+    });
+
+    it('report the server\'s refusal by its code', async () => {
+      const { client, ctx, call } = fixture(root);
+      asAdmin(client);
+      ctx.approved = true;
+      client.teamApi.mockResolvedValueOnce({ status: 409, body: { code: 'budget_revision_conflict' } });
+      const budget = { action: 'admin_set_budget', scope: 'team', period: 'month', timezone: 'UTC', revision: 1, enabled: true, notify: 'admins', points: '100' };
+      expect(await call(budget)).toContain('unknown');
+      client.teamApi.mockResolvedValueOnce({ status: 403, body: { code: 'forbidden' } });
+      await expect(call({ action: 'admin_usage' })).rejects.toThrow('403 forbidden');
+    });
   });
 });

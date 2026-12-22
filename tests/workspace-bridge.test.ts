@@ -8,6 +8,23 @@ const teams = [{ enabled: true, workspaceId: 'a' }, { enabled: false, workspaceI
 const base = () => remoteWorkspacePolicy(workspaces, teams);
 const call = (request: object) => ({ args: { request } });
 describe('local workspace grants', () => {
+  it('limits discovery and pasted session snapshots to authorized workspaces', async () => {
+    const bridge = new WorkspaceBridge({ remoteWorkspaces: base, send: () => {}, launchUrl: () => 'http://localhost:3080/?token=test',
+      request: async url => String(url).includes('/connect?') ? new Response(null, { headers: { 'set-cookie': 'dsh=test' } })
+        : Response.json({ result: { ok: true, value: [{ sessionId: 's-a' }, { sessionId: 's-b' }] } }) });
+    const method = 'sessionReferenceResolver/candidates';
+    for (const name of [method, 'fileReferences/list']) expect((await bridge.answer('p', 'x', name, { args: { agentId: 's-b', query: '' } })).status).toBe(403);
+    expect((await bridge.answer('p', 'x', method, { args: { agentId: 's-a', query: '' } })).body).toEqual({ result: { ok: true, value: [{ sessionId: 's-a' }] } });
+    const uri = (id: string) => `dsh-session:${Buffer.from(JSON.stringify(id)).toString('base64url')}`;
+    for (const text of [uri('s-b'), `@[Other](${uri('s-b')})`, 'dsh-session:bad']) {
+      const content = [{ type: 'text', text }];
+      expect((await bridge.answer('p','x','teamwork/invokeSkill',call({sessionId:'s-a',prompt:text}))).status).toBe(403);
+      expect((await bridge.answer('p','x','teamwork/executeCommand',call({sessionId:'s-a',rawInput:text}))).status).toBe(403);
+      expect((await bridge.answer('p','x','session/prompt',call({sessionId:'s-a',content}))).status).toBe(403);
+      expect((await bridge.answer('p','x','session/updateQueue',call({sessionId:'s-a',itemId:'one',action:{kind:'edit',content}}))).status).toBe(403);
+    }
+    expect((await bridge.answer('p','x','session/prompt',call({sessionId:'s-a',content:[{type:'text',text:uri('s-a')}]}))).status).toBe(200);
+  });
   it('defaults to team workspaces and never grants a disabled team through all or selection', () => {
     expect([...base().allowed]).toEqual(['a']);
     for (const choice of [{ mode:'all' } as const, { mode:'selected', workspaceIds:['b','personal'] } as const]) {

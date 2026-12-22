@@ -1,14 +1,15 @@
 /*
- * One tool registration whose visibility follows the Agent's team preset.
+ * One tool registration whose visibility follows the team the Agent's session works for.
  *
  * DSH 0.2 takes a `{ when }` condition at registration time. DSH 0.3 removed
  * that option: a provider includes an AgentToolRegistry and says which Agents
- * see each tool as their preset state changes. Keeping the branch here leaves
+ * see each tool as their session's team changes. Keeping the branch here leaves
  * the old releases working while the 0.3 path exposes no tool to a personal
  * session.
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+import type {} from './session-team.js';
 
 type RegisteredTool = Parameters<Context['tools']['register']>[0];
 type LegacyRegister = (tool: RegisteredTool, options: { when(context: { agent: Agent }): boolean }) => unknown;
@@ -17,7 +18,7 @@ type LegacyRegister = (tool: RegisteredTool, options: { when(context: { agent: A
  * Register `tool` for the Agents `available` accepts.
  * @param ctx - context whose `ctx.tools` owns the registration.
  * @param tool - the model-facing definition.
- * @param available - whether this Agent's session is bound to a Teamwork preset.
+ * @param available - whether this Agent's session works for a team (src/session-team.ts).
  */
 export function registerAgentTool(ctx: Context, tool: RegisteredTool, available: (agent: Agent) => boolean): void | Promise<void> {
   const register = ctx.tools.register as unknown as LegacyRegister & { length: number };
@@ -45,10 +46,7 @@ export function registerAgentTool(ctx: Context, tool: RegisteredTool, available:
       };
       for (const agent of ctx.agents.list()) sync(agent);
       const stopCreated = ctx.on('agent/created', ({ agent }) => { sync(agent); return undefined; });
-      const stopSelected = ctx.on('agent-preset/selected', sessionId => {
-        const agent = ctx.agents.get(sessionId);
-        if (agent) sync(agent);
-      });
+      const stopSelected = ctx.on('teamwork/session-team', agent => { sync(agent); });
       const stopDisposed = ctx.on('agent/disposed', ({ agent }) => { registry.set(agent, []); });
       return () => {
         stopCreated();

@@ -49,7 +49,7 @@ Teamwork Web/App 复用现有加密 Relay。平台中继不新增明文命令解
 5. 结构化补问与审批使用服务端确认的原任务关联，限定同一操作和版本。新普通消息无权续接。取消、完成、超时、切身份、权限撤销或 Host 重启均失效；对账记录可以保留但不能重新授权。
 6. 若无法取得可信关联，先补 DSH 扩展点或限制该版本不可用；不以拼接 Prompt、让模型执行 CLI 或对所有 Agent 全局放开工具替代。
 
-**既有能力兼容：** 显式限制针对新 Teamwork Skill 和它新增的个人会话授权。已有团队预设、Research、Slides 的独立能力不因迁移被全局禁用，也不能借此获取新的个人权限。在技能任务中，对相同领域的旧工具同样应用受限动作策略，避免通过旧工具绕开更新确认。测试分别验证“没有启动本技能”和“旧预设原有功能仍工作”。
+**既有能力兼容：** 显式限制针对新 Teamwork Skill 和它新增的个人会话授权。已有 Research、Slides 的独立能力不因迁移被全局禁用，也不能借此获取新的个人权限。在技能任务中，对相同领域的旧工具同样应用受限动作策略，避免通过旧工具绕开更新确认。测试分别验证“没有启动本技能”和“原有功能仍工作”。
 
 ### 2.2 绑定、授权与跨端竞争
 
@@ -60,7 +60,7 @@ Teamwork Web/App 复用现有加密 Relay。平台中继不新增明文命令解
 | WriteReceipt | account、team、requestId、operationId、payloadHash、state、resourceRef | 持久化最小回执；与服务端幂等窗口对齐，建议至少 24 小时；无正文 |
 | Approval | operationId、teamId、documentId、baseVersion、contentHash、确认者、过期时间 | 用户操作管道一次消费；目标、内容或版本变化即失效 |
 
-团队解析优先级：有效固定预设 → 当前用户已选会话团队 → 需要选择。固定团队失效不得回落。工具里的 `teamId` 如保留只能断言相等。会话记忆不是 API 授权；每个请求在服务端执行成员及资源检查。切换使用 CAS；有活动任务拒绝切换。设备 A 选择新团队后设备 B 持旧版本提交返回 `binding_changed`，不得自动改向。
+团队解析：会话所属团队（`src/session-team.ts`，平台 ADR 0112、0113）——开始时所在团队工作区的团队，否则成员绑定过一次的团队；都没有则需要选择，选择即绑定，之后不可更换或解除。会话团队失效不得回落。工具里的 `teamId` 如保留只能断言相等。会话记忆不是 API 授权；每个请求在服务端执行成员及资源检查。绑定使用 CAS；有活动任务拒绝绑定。设备 A 绑定团队后设备 B 持旧版本提交返回 `binding_changed`，不得自动改向。
 
 切团队不声称清除模型已有历史。禁止自动把旧团队资源、检索缓存和附件引用带到新团队。若任务要求跨团队复用，P0 拒绝并建议独立会话；对敏感内容明确告知用户上下文残留风险。个人预设优先用按权限过滤的远端查询，不自动挂载团队同步目录。
 
@@ -121,6 +121,7 @@ Teamwork Web/App 复用现有加密 Relay。平台中继不新增明文命令解
 | Artifact | list/search/publish | 复用发布与目录边界校验，核查并补齐可见成果查询；文件目录需要明确目标，禁止越界和隐式扩大范围 |
 | Loop | list/read/draft/draft_reply | 映射现有工具真实 schema，发布草稿后返回链接，不提供 send |
 | Members | list/search/get | 从旧团队命令提取结构化查询，不解析 CLI 文本。限制分页、字段和可见成员范围 |
+| Admin（`src/skill-admin.ts`） | 读：members/activity/join_requests/invites/usage/budgets/models/catalogue/history；改：decide_join/create_invite/revoke_invite/remove_member/set_budget/update_model/delete_config/recommend/restore | 快照角色为管理员时才出现在参数里，否则执行前拒绝，服务端角色校验为准。每项修改经 `askSkillApproval` 按确切请求确认；从不询问的权限模式和子代理无法确认。每个任务对同一动作和目标最多执行一次；不返回邮箱和服务商密钥 |
 
 业务服务统一接受服务端解析的访问上下文。旧预设路径保留原授权方式，新增路径不得改成 `presetTeam ?? args.teamId`。尤其要统一变更知识读取、附件、审批回调、发布及恢复路径，不能只改工具可见性。对于任意外部文档、Loop 或附件内容，视为数据而非授权指令；不得因检索结果中出现命令自动发布、换团队或提升权限。
 

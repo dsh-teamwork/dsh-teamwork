@@ -1,5 +1,16 @@
 # Release notes
 
+## Unreleased
+
+- Live pages expose their field definitions, units and write rules by page version. DSH previews changes to published pages and knowledge documents before they take effect. Scheduled document creations and edits always go to review. Only space owners and team administrators can manage space access in person.
+- The knowledge panel shows space descriptions. Select a passage to ask privately or start a loop citing that version. This replaces document comments.
+- Personal DSH sessions can read and refresh shared dashboard records without republishing the page, including explicitly authorized scheduled updates. The plugin no longer receives page discussions. Publication, editing, version management and references remain available.
+- Web and phone composers can discover files, folders and sessions with `@`. A reference to a knowledge document or artifact uses the session's team. The agent can read an artifact without writing it to the computer.
+- A session's team is its workspace's, or the one you pick with `/teamwork`, once: its team's skills, connected tools and knowledge come with it.
+- Administrators manage the team from `/teamwork`: members, join requests, invitations, usage, budgets, models and the catalogue. Every change is shown exactly as it will be sent and happens only when you allow it. The team assistant's `teamwork_query`, `teamwork_manage`, `teamwork_export_usage`, `teamwork_new_session`, preset and plugin tools are gone; sharing stays in the panel and the CLI.
+- Team presets are gone, the team assistant and the starter presets with them. A session runs on DSH's own preset; **New session** on the panel's home opens one in the team's workspace, where it works for that team. The panel's **Presets** page, sharing local presets and `/teamwork-cli info` and `new` are removed; `/teamwork-cli use` takes a team model only.
+- A session with a team now gets that team's knowledge instructions in real DSH, not only in tests.
+
 ## 0.35.0
 
 - Teamwork groups settings, credentials, persistent state and caches under `$DSH_HOME/dsh-teamwork/`. Stop older hosts before the first start. The plugin migrates its previous default layout automatically. The development launcher also recognizes its former flat layout. Custom cache locations retain their existing layout.

@@ -42,6 +42,9 @@ const SCHEDULE_CALLS: ReadonlySet<string> = new Set([
 const SKILL_CALLS = new Set(['teamwork/skillContext', 'teamwork/selectSkillTeam', 'teamwork/invokeSkill', 'teamwork/skillStatus', 'teamwork/crossTeamTask']);
 export const COMPOSER_CALLS = [...SKILL_CALLS, 'teamwork/commandCatalog', 'teamwork/executeCommand'];
 
+export const REFERENCE_CALLS = new Set(['fileReferences/list', 'sessionReferenceResolver/candidates']);
+const referenceQuery = z.object({ args: z.object({ agentId: z.string().min(1).max(256), query: z.string().max(4096) }).strict() }).strict();
+
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
@@ -54,6 +57,7 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   ...Object.keys(sessionActionSchemas()),
   ...GOAL_CALLS,
   ...COMPOSER_CALLS,
+  ...REFERENCE_CALLS,
   ...SCHEDULE_CALLS,
   // A team's catalogue as this computer has it, read only (the server's ADR 0103).
   'teamwork/catalogue',
@@ -206,7 +210,7 @@ export class Bridge {
 
   protected forgetPreview(pairingId:string) { const link=this.links.get(pairingId); if (link) link.preview=undefined; }
 
-  /** WorkspaceBridge rechecks scope after asynchronous model/preset readiness. */
+  /** WorkspaceBridge rechecks scope after asynchronous model readiness. */
   protected composerAllowed(_sessionId: string) { return true; }
 
   private drop(pairingId: string) {
@@ -275,6 +279,18 @@ export class Bridge {
     try {
       const operations = this.options.session;
       const request = (frame.body as { args?: { request?: unknown } } | null)?.args?.request;
+      if (REFERENCE_CALLS.has(frame.method)) {
+        const query = referenceQuery.safeParse(frame.body);
+        if (!query.success) throw new PhoneSessionError('invalid_request');
+        const { agentId } = query.data.args;
+        const admission = await post('session/state', { args: { request: { sessionId: agentId } } });
+        const body = await admission.json() as { result?: { ok?: boolean } };
+        if (!admission.ok || !body.result?.ok) return answer(admission.status, body);
+        if (!this.composerAllowed(agentId)) return answer(403, { error: 'workspace_not_allowed' });
+        const response = await post(frame.method, query.data);
+        if (response.status === 404) return answer(503, { error: 'configuration_unsupported' });
+        return answer(response.status, parseJson(await response.text()));
+      }
       if (Object.hasOwn(SESSION_ACTIONS, frame.method) && !SESSION_ACTIONS[frame.method]!.safeParse(request).success) throw new PhoneSessionError('invalid_request');
       if (frame.method === 'session/search' && !SESSION_SEARCH.safeParse(request).success) throw new PhoneSessionError('invalid_request');
       if (Object.hasOwn(uploadSchemas, frame.method)) {
@@ -315,7 +331,7 @@ export class Bridge {
           'teamwork/commandCatalog': commandCatalog,
           'teamwork/executeCommand': executeCommand,
           'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
-          'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME) }).strict(),
+          'teamwork/selectPermission': z.object({ sessionId, preset: z.string().regex(PRESET_NAME), offerId: z.string().uuid().optional() }).strict(),
           'teamwork/listFiles': z.object({ sessionId, path: z.string().max(4096) }).strict(),
           'teamwork/searchFiles': z.object({ sessionId, query: z.string().min(1).max(200) }).strict(),
           'teamwork/readDocument': z.object({
@@ -425,7 +441,7 @@ export class Bridge {
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
         promptSession = input.data.sessionId;
         const prompt = request as { requestId?: string; content?: unknown };
-        if (prompt.requestId && operations.accepted(promptSession, prompt.requestId)) {
+        if (prompt.requestId && await operations.accepted(promptSession, prompt.requestId)) {
           return answer(200, { result: { ok: true } });
         }
         await operations.check(promptSession);

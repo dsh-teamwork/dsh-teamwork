@@ -1,4 +1,4 @@
-import { test, expect, vi } from 'vitest';
+import { describe, it, test, expect, vi } from 'vitest';
 import { mkdtemp, writeFile, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -5,7 +5,7 @@ import type { PanelState } from '../panel.js';
 import { accountImage } from '../team-icon.js';
 import { api } from './api.js';
 import { refreshAttention } from './attention.js';
-import { ActionMenu, AgentSource, ago, personName, useAgent, useRead } from './common.js';
+import { ActionMenu, AgentSource, ago, open, personName, useAgent, useRead } from './common.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { dueLabel, later, loopPrompt, prepareLoopHandoff, type Draft, type Person, type Summary } from './Loops.js';
 import { RowsSkeleton } from './Loading.js';
@@ -16,7 +16,7 @@ type Box = typeof LOOP_BOXES[number];
 type Member = Person & { userId: string };
 type Event = { id: string; type: string; by: Person; body: string; refs?: string[]; to: Person | null; actor: string; computer: string; sessionId: string; createdAt: string };
 type Detail = Summary & { assist: boolean; events: Event[]; participants: { person: Person; role: string; state: string }[]; unreadable: Draft['unreadable'] | null };
-export type LoopView = { kind: 'list' } | { kind: 'loop'; id: string } | { kind: 'draft'; id: string } | { kind: 'new'; to?: string; everyone?: boolean; example?: Summary['kind'] };
+export type LoopView = { kind: 'list' } | { kind: 'loop'; id: string } | { kind: 'draft'; id: string } | { kind: 'new'; subject?: { type: 'document'; id: string; version: number; quote: string; anchor: string }; to?: string; everyone?: boolean; example?: Summary['kind'] };
 type Intent = 'reply' | 'follow-up' | 'complete' | 'forward' | 'decline';
 type Fields = { kind: Summary['kind']; title: string; body: string; everyone: boolean; to: string[]; due: string };
 const kinds = ['ask', 'do', 'review', 'handoff'] as const;
@@ -40,11 +40,11 @@ function useWords() {
 }
 
 /** The web home's personal work: mine + waiting + private drafts, merged into one row per request. */
-export function HomeCollaboration({ team, server, onOpen, assistant, assistantAvatar, assistantUnavailable }: { team: string; server: string; onOpen(view?: LoopView): void; assistant?(prompt?: string): void; assistantAvatar?: ReactNode; assistantUnavailable?: string }) {
+export function HomeCollaboration({ team, server, onOpen, start }: { team: string; server: string; onOpen(view?: LoopView): void; start(prompt?: string): void }) {
   const t = useT();
   const quick = (key: string) => t(`home.work.quick.${key}` as PanelMessage);
   const [launchFailed, setLaunchFailed] = useState(false);
-  const launch = (prompt?: string) => { if (!assistant) return; setLaunchFailed(false); try { assistant(prompt); } catch { setLaunchFailed(true); } };
+  const launch = (prompt?: string) => { setLaunchFailed(false); try { start(prompt); } catch { setLaunchFailed(true); } };
   const base = pathFor(team);
   const [mine, reloadMine] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'mine' } }), [team]);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'waiting' } }), [team]);
@@ -77,12 +77,11 @@ export function HomeCollaboration({ team, server, onOpen, assistant, assistantAv
   const shown = [...rows.values()].sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.draft) - Number(a.draft) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10);
   return <section className="twui-stack" aria-labelledby="teamwork-home-collaboration">
     <style>{styles}</style>
-    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} note={t('home.work.note')} action={<Button size="sm" variant="ghost" className="twlp-home-assistant" disabled={!assistant} title={assistant ? undefined : assistantUnavailable ?? quick('noAssistant')} onClick={() => launch()}>{assistantAvatar && <span className="twlp-home-assistant-avatar">{assistantAvatar}</span>}<span className="twlp-home-assistant-label">{t('home.work.askAssistant')}</span></Button>} />
+    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} note={t('home.work.note')} action={<Button size="sm" variant="ghost" className="twlp-home-new" icon="plus" onClick={() => launch()}><span className="twlp-home-new-label">{t('home.work.newSession')}</span></Button>} />
     {failed && <p className="twui-muted" role="alert">{t('home.collaborationFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {launchFailed && <p className="twui-muted" role="alert">{quick('failed')}</p>}
     {loaded && !failed && !shown.length ? <div className="twlp-home-quick">
-      <div className="twlp-home-shortcuts">{(['progress', 'pending', 'today'] as const).map(id => <button key={id} type="button" className="twlp-home-shortcut" disabled={!assistant} onClick={() => launch(quick(`${id}.prompt`))}><Icon name="bot" size={16} /><strong>{quick(`${id}.title`)}</strong><span>{quick(`${id}.description`)}</span><Icon name="arrowRight" size={14} /></button>)}</div>
-      {!assistant && <p>{assistantUnavailable ?? quick('noAssistant')}</p>}
+      <div className="twlp-home-shortcuts">{(['progress', 'pending', 'today'] as const).map(id => <button key={id} type="button" className="twlp-home-shortcut" onClick={() => launch(quick(`${id}.prompt`))}><Icon name="bot" size={16} /><strong>{quick(`${id}.title`)}</strong><span>{quick(`${id}.description`)}</span><Icon name="arrowRight" size={14} /></button>)}</div>
     </div> : <div className="twlp-home-table-wrap"><table className="twlp-home-table" aria-label={t('home.start')}>
       <thead><tr><th scope="col">{t('home.work.title')}</th><th scope="col">{t('home.work.category')}</th><th scope="col">{t('home.work.status')}</th><th scope="col">{t('home.work.updated')}</th></tr></thead>
       <tbody>{shown.map(row => <tr key={row.id}>
@@ -216,7 +215,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
       {failure && <p role="alert" className="twui-muted">{common('loops.failed')}</p>}
       {view.kind === 'new' ? <Composer server={state.server} key={`new:${view.to}:${view.example}:${view.everyone}`} members={others} assist={!!list?.assist} busy={busy} initial={view} run={run} base={base} opened={openLoop} />
         : view.kind === 'draft' ? drafts === undefined ? <RowsSkeleton count={3} /> : drafts === null ? error : draft ? <Composer server={state.server} key={draft.id} members={others} assist={false} busy={busy} draft={draft} run={run} base={base} opened={openLoop} discarded={back} /> : <p>{t('draft.gone')}</p>
-        : detail === undefined ? <RowsSkeleton count={4} /> : !detail ? error : <LoopThread key={`${detail.id}:${me}`} l={detail} me={me ?? ''} members={others} base={base} busy={busy} run={run} handle={() => void handle(detail)} draft={drafts?.find(d => d.loop?.id === detail.id)} draftsLoaded={drafts !== undefined} avatar={avatar} />}
+        : detail === undefined ? <RowsSkeleton count={4} /> : !detail ? error : <LoopThread consoleUrl={state.teams.find(x => x.id === team)?.consoleUrl} key={`${detail.id}:${me}`} l={detail} me={me ?? ''} members={others} base={base} busy={busy} run={run} handle={() => void handle(detail)} draft={drafts?.find(d => d.loop?.id === detail.id)} draftsLoaded={drafts !== undefined} avatar={avatar} />}
     </>}
   </div>;
 }
@@ -287,6 +286,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
   const [confirming, setConfirming] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [warnings, setWarnings] = useState(draft?.unreadable ?? []);
+  const subject = draft?.subject ?? initial?.subject;
   const at = draft ? `${base}/loop-drafts/${encoded(draft.id)}` : `${base}/loops`;
   const preview = () => { setF(old => ({ ...old, title: old.title.trim() || Array.from(old.body.trim().split('\n')[0]).slice(0, 120).join('') })); setReview(true); };
   const shape = async () => {
@@ -300,11 +300,12 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
         if (JSON.stringify(updated.unreadable) !== JSON.stringify(warnings) && updated.unreadable.length) { setWarnings(updated.unreadable); return null; }
         return api.team<Detail>('POST', `${at}/send`, { body: {} });
       }
-      return api.team<Detail>('POST', at, { body: sent(f) });
+      return api.team<Detail>('POST', at, { body: { ...sent(f), subject } });
     });
     if (got) opened(got.id);
   };
   return <section className="twlp-bounded twlp-compose"><header><h2>{t(draft ? draft.loop ? 'lifecycle.draftReply' : 'lifecycle.draftOpening' : 'compose.title')}</h2><p className="twui-muted">{t(draft ? draft.actor === 'agent' ? 'draft.agentHint' : 'draft.hint' : assist ? 'compose.lead' : 'compose.manualLead')}</p></header>
+    {subject && <blockquote>{subject.type}:{subject.id}{'version' in subject && `@${subject.version}`}{'quote' in subject && <p>{String(subject.quote ?? '')}</p>}</blockquote>}
     <fieldset disabled={busy || discarding} className="twlp-editor">
       <div className="twlp-editor-head">{draft?.loop ? <span>{t('lifecycle.replyingTo', { name: personName(draft.loop.owner) ?? '' })}</span> : <Recipients f={f} change={setF} members={members} server={server} disabled={busy || discarding} />}</div>
       {review && !draft?.loop && <Input aria-label={t('titleLabel')} maxLength={120} value={f.title} placeholder={t('workspace.titlePlaceholder')} onChange={e => setF({ ...f, title: e.target.value })} />}
@@ -327,7 +328,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
   </section>;
 }
 
-function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoaded, avatar }: { l: Detail; me: string; members: Member[]; base: string; busy: boolean; run: Run; handle(): void; draft?: Draft; draftsLoaded: boolean; avatar(p: Person): ReactNode }) {
+function LoopThread({ consoleUrl, l, me, members, base, busy, run, handle, draft, draftsLoaded, avatar }: { consoleUrl?: string; l: Detail; me: string; members: Member[]; base: string; busy: boolean; run: Run; handle(): void; draft?: Draft; draftsLoaded: boolean; avatar(p: Person): ReactNode }) {
   const t = useWords(); const common = useT(); const agent = useAgent();
   const owner = l.owner.id === me, asked = answering(l, me);
   const [intent, setIntent] = useState<Intent>(owner ? 'complete' : 'reply');
@@ -359,6 +360,9 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
   const event = (e: Event) => <li id={`twlp-event-${e.id}`} key={e.id} className="twlp-event" data-first={e.id === l.events[0]?.id} data-last={e.id === l.events.at(-1)?.id}>{avatar(e.by)}<div><div className="twui-row"><strong>{personName(e.by)}</strong><span className="twui-muted">{t(`event.${e.type}`, { to: e.to ? personName(e.to) ?? '' : '' })}</span><span className="twui-muted">{ago(common, e.createdAt)}</span></div>{e.actor === 'agent' && <p className="twui-muted">{t('drafted')} <AgentSource sessionId={e.sessionId} computer={e.computer} /></p>}{e.body && <p className="twlp-text">{e.body}</p>}</div></li>;
   return <>
     <header><div className="twui-row"><h2>{l.title}</h2>{l.archived && <Badge outline>{common('artifacts.deletedTab')}</Badge>}<Badge outline dot tone={l.state === 'in_progress' ? 'accent' : 'neutral'}>{t(`state.${l.state}`)}</Badge>{l.dueAt && isOpen(l) && <Badge outline>{dueLabel(common, l.dueAt)}</Badge>}</div><p className="twui-muted">{t('line', { kind: t(`kind.${l.kind}`), owner: personName(l.owner) ?? '' })}</p></header>
+    {l.subject?.version && <blockquote>{l.subject.quote && <p>{l.subject.quote}</p>}
+      {consoleUrl && <Button size="sm" onClick={() => open(`${consoleUrl}/${l.subject!.type === 'document' ? 'knowledge' : 'artifacts'}/${encoded(l.subject!.id)}?version=${l.subject!.version}&loop=${encoded(l.id)}`)}>{l.subject.id}@{l.subject.version}</Button>}
+    </blockquote>}
     <Warnings list={l.unreadable ?? []} />
     <div className="twlp-thread-grid">
       <div className="twlp-thread-history">
@@ -419,11 +423,9 @@ function InvitationDialog({ state, team, me, close }: { state: PanelState; team:
 }
 
 const styles = `
-.twui .twui-group-more:has(.twlp-home-assistant){display:block}
-.twui .twui-group-more .twlp-home-assistant{display:inline-block;height:auto;min-height:0;line-height:20px;vertical-align:baseline}
-.twlp-home-assistant-avatar{display:inline-block;width:20px;height:20px;margin-inline-end:8px;vertical-align:middle}
-.twlp-home-assistant-label{position:relative;top:2px}
-.twlp-home-assistant-avatar>svg{display:block;width:100%;height:100%}
+.twui .twui-group-more:has(.twlp-home-new){display:block}
+.twui .twui-group-more .twlp-home-new{display:inline-block;height:auto;min-height:0;line-height:20px;vertical-align:baseline}
+.twlp-home-new-label{position:relative;top:2px}
 .twlp-home-quick{display:flex;flex-direction:column;gap:12px;container-type:inline-size}
 .twlp-home-quick p{margin:0;font-size:12px;line-height:1.65;color:var(--twui-fg-muted)}
 .twlp-home-shortcuts{display:grid;gap:12px}

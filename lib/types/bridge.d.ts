@@ -24,6 +24,7 @@ import { type PhoneSessionOps } from './phone-session.js';
 import { type AttachmentStoreReader } from './phone-files.js';
 import { type FetchRoute } from './panel.js';
 export declare const COMPOSER_CALLS: string[];
+export declare const REFERENCE_CALLS: Set<string>;
 /** Unary methods a phone may call. A test holds this list. */
 export declare const ALLOWED_CALLS: ReadonlySet<string>;
 /** Streams a phone may open on the mux. A test holds this list. */
@@ -93,7 +94,7 @@ export declare class Bridge {
     dropAll(): void;
     private link;
     protected forgetPreview(pairingId: string): void;
-    /** WorkspaceBridge rechecks scope after asynchronous model/preset readiness. */
+    /** WorkspaceBridge rechecks scope after asynchronous model readiness. */
     protected composerAllowed(_sessionId: string): boolean;
     private drop;
     private call;

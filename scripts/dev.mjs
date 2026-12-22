@@ -14,6 +14,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,6 +91,12 @@ function run(cmd, args) {
 
 function start() {
   setup();
+  // Local Premium advertises a LAN address even when discovery uses localhost.
+  const local = Object.values(networkInterfaces()).flat().filter(ip => ip?.family === 'IPv4' && !ip.internal);
+  if (local.length) {
+    const bypass = env.no_proxy ?? env.NO_PROXY ?? '';
+    env.NO_PROXY = env.no_proxy = [bypass, ...local.map(ip => ip.address)].filter(Boolean).join(',');
+  }
   const children = [];
   const launch = (cmd, args, options = {}) => {
     const child = spawn(cmd, args, { cwd: repo, stdio: 'inherit', shell: windows, ...options });

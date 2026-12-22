@@ -4,9 +4,25 @@
 import { dataPaths, identityCachePath } from './paths.js';
 import { randomBytes } from 'node:crypto';
 import { lstatSync, realpathSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve, relative } from 'node:path';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, isAbsolute, resolve, relative, sep } from 'node:path';
 import { z } from 'zod';
+import { PhoneSessionError } from './phone-session.js';
+
+/** Never enqueue work against a vanished folder or silently switch it to a different one. */
+export async function checkSessionWorkspace(cwd?: string) {
+  if (cwd && !await stat(cwd).then(s => s.isDirectory(), () => false)) {
+    throw new PhoneSessionError('unavailable', 'The session’s workspace is unavailable. Restore the folder or start a new session in an existing folder.');
+  }
+}
+
+/** The scheduler also serves unrelated sessions, which remain the host's responsibility. */
+export async function checkScheduledWorkspace(cache: string, cwd?: string) {
+  if (!cwd) return;
+  const child = relative(resolve(dirname(cache), 'workspaces'), cwd);
+  if (isAbsolute(child) || child === '..' || child.startsWith('..' + sep)) return;
+  await checkSessionWorkspace(cwd);
+}
 
 /** Resolve existing components (including aliases above the cache); missing suffixes keep their names. */
 export function workspaceLocation(path: string): string {
@@ -21,6 +37,22 @@ export function workspaceLocation(path: string): string {
 }
 export function sameWorkspace(a: string, b: string) {
   try { return relative(workspaceLocation(a), workspaceLocation(b)) === ''; } catch { return false; }
+}
+
+/** Filter the same bindings used to start local sessions. A grant alone is not a team binding. */
+export function remoteTeamDirectories(paths: readonly string[], teams: readonly string[], owned: Readonly<Record<string, string>>, dedicated: (id: string) => string | undefined) {
+  const directories = [...new Set(paths)];
+  const registered = (path?: string) => path && directories.find(dir => sameWorkspace(dir, path));
+  const teamDirectories: Record<string, string> = {};
+  const dedicatedDirectories: Record<string, string> = {};
+  for (const id of teams) {
+    const current = registered(owned[id]);
+    if (current) teamDirectories[id] = current;
+    // Retain the old folder's isolation and history without presenting it as the selected workspace.
+    const reserved = registered(dedicated(id));
+    if (reserved && reserved !== current) dedicatedDirectories[id] = reserved;
+  }
+  return { directories, teamDirectories, dedicatedDirectories };
 }
 /** Aliases above the cache are valid. No component inside its owned workspace subtree may be a link. */
 export function ownedWorkspacePath(cache: string, key: string, layout: 'legacy' | 'flat' = 'legacy'): string | undefined {
@@ -53,6 +85,11 @@ async function writePrivateJson(path: string, value: unknown) {
   finally { await rm(temporary, { force: true }); }
 }
 
+/** A folder another team holds, or the shared default folder: a folder is at most one team's (platform ADR 0112). */
+export class WorkspaceTaken extends Error {
+  constructor() { super('That folder is already a workspace of another team, or the shared default folder.'); }
+}
+
 export class TeamWorkspaces {
   private state?: Promise<Record<string, string>>;
   private writes: Promise<unknown> = Promise.resolve();
@@ -77,10 +114,29 @@ export class TeamWorkspaces {
     return result;
   }
 
-  /** Saves a team's default; the caller has checked the team and that `path` is one of the offered directories. */
-  set(teamId: string, path: string): Promise<void> {
+  /**
+   * Each listed team's own workspace among `directories`, the folder whose sessions work for it: its saved choice, else
+   * its registered dedicated folder. Never the shared default folder, and never a folder two teams claim (a choice
+   * saved before folders became exclusive), so no folder resolves to two teams.
+   */
+  async owned(teamIds: readonly string[], directories: readonly string[], shared: string | undefined, dedicated?: (id: string) => string | undefined): Promise<Record<string, string>> {
+    // A missing selection must not silently grant access to the retired dedicated folder.
+    const saved = await this.load();
+    const claimed = Object.entries(await this.defaults(teamIds, directories, undefined, id => saved[id] ? undefined : dedicated?.(id)))
+      .filter(([, path]) => shared === undefined || !sameWorkspace(path, shared));
+    return Object.fromEntries(claimed.filter(([team, path]) => !claimed.some(([other, theirs]) => other !== team && sameWorkspace(theirs, path))));
+  }
+
+  /**
+   * Saves a team's workspace; the caller has checked the team and that `path` is one of the offered directories.
+   * Refuses a folder another team saved and any of `refused` (the shared default folder, other teams' dedicated ones).
+   */
+  set(teamId: string, path: string, refused: readonly string[] = []): Promise<void> {
     const task = this.writes.catch(() => {}).then(async () => {
-      const state = { ...(await this.load()), [teamId]: path };
+      const current = await this.load();
+      if (refused.some(other => sameWorkspace(other, path))
+        || Object.entries(current).some(([team, other]) => team !== teamId && sameWorkspace(other, path))) throw new WorkspaceTaken();
+      const state = { ...current, [teamId]: path };
       await writePrivateJson(this.path, state);
       this.state = Promise.resolve(state);
     });
@@ -110,7 +166,7 @@ export interface TeamWorkspaceCreator {
   insertBefore(id: string, beforeId?: string): Promise<unknown>;
 }
 
-/** The remote grant follows the authenticated team's stable workspace, never a user-selected default. */
+/** Provisioning fills only unset choices. Access follows the current enabled team's folder. */
 export class TeamWorkspaceProvisioner {
   private operations: Promise<unknown> = Promise.resolve();
   constructor(private readonly choices: TeamWorkspaces, private readonly pathFor: (id: string) => string | undefined,

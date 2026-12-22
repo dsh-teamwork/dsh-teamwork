@@ -10,9 +10,9 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import type { TeamworkClient } from './client.js';
-import type { PresetContext } from './preset-context.js';
 declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     action: z.ZodLiteral<"list">;
+    subject: z.ZodOptional<z.ZodString>;
     box: z.ZodDefault<z.ZodEnum<{
         mine: "mine";
         done: "done";
@@ -38,6 +38,9 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     subject: z.ZodOptional<z.ZodString>;
     refs: z.ZodOptional<z.ZodArray<z.ZodString>>;
     dueAt: z.ZodOptional<z.ZodString>;
+    version: z.ZodOptional<z.ZodNumber>;
+    quote: z.ZodOptional<z.ZodString>;
+    anchor: z.ZodOptional<z.ZodString>;
     draftId: z.ZodOptional<z.ZodString>;
     teamId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>, z.ZodObject<{
@@ -51,7 +54,7 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
 export type LoopInput = z.infer<typeof input>;
 export interface LoopToolOptions {
     client: TeamworkClient;
-    preset: (agent: Agent) => PresetContext | undefined;
+    team: (agent: Agent) => string | undefined;
 }
 export declare function registerLoopTool(ctx: Context, options: LoopToolOptions): void;
 export {};

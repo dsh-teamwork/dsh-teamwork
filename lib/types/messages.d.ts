@@ -43,15 +43,10 @@ declare const en: {
     'phone.notFound': string;
     'phone.relayBusy': string;
     'phone.relayOff': string;
-    'access.presetUnavailable': string;
     'access.modelTeam': string;
     'use.pick': string;
-    'preset.notPersonaOnly': string;
-    'preset.noPersona': string;
     'model.noContextWindow': string;
     'model.offline': string;
-    'use.missingTools': string;
-    'use.started': string;
     'use.notLoaded': string;
     'use.done': string;
     'install.pick': string;
@@ -76,13 +71,13 @@ declare const en: {
     'share.changed': string;
     'share.unavailable': string;
     'share.previewUnavailable': string;
-    'preset.localUnavailable': string;
-    'preset.previewUnavailable': string;
     'skill.previewUnavailable': string;
     'skill.unpackable': string;
     'skill.localUnavailable': string;
     'workspace.unknownTeam': string;
     'workspace.unknownDirectory': string;
+    'workspace.taken': string;
+    'access.noTeam': string;
 };
 export type HostMessage = keyof typeof en;
 /** The machine locale, used only when a panel caller did not supply DSH's active locale. */

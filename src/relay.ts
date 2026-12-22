@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { decodePacket, encodePacket, securePacket, type SecurePacket } from './secure-channel.js';
+import { decodePacket, encodePacket, MAX_MESSAGE, securePacket, type SecurePacket } from './secure-channel.js';
 const endSchema = z.object({ t: z.enum(['detach', 'revoked']), pairingId: z.string().min(1).max(64) });
 export type RoutedFrame = SecurePacket | z.infer<typeof endSchema>;
 import type { RelayStatus } from './panel.js';
@@ -58,6 +58,8 @@ export class RelayError extends Error {
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
+/** Allow bursts of multi-record phone responses, not an unlimited backlog on a slow uplink. */
+export const MAX_RELAY_BUFFER_BYTES = 8 * MAX_MESSAGE;
 
 /**
  * How often a connected socket asks the relay for a `pong` (the server's `server/relay/protocol.go`), and how long it
@@ -151,15 +153,30 @@ export class RelayLink {
     this.set('off');
   }
 
+  /** A missing encrypted record invalidates the stream. Reconnect rather than silently skipping it. */
+  private write(socket: WebSocket, data: string | Uint8Array): boolean {
+    // Let the close handler process refusal/standby codes when closure has already begun.
+    if (socket !== this.socket || socket.readyState !== 1) return false;
+    const bytes = typeof data === 'string' ? Buffer.byteLength(data) : data.byteLength;
+    if (socket.bufferedAmount + bytes > MAX_RELAY_BUFFER_BYTES) {
+      this.lost(this.run, socket, 'send backlog');
+      return false;
+    }
+    try { socket.send(data); return true; } catch {
+      this.lost(this.run, socket, 'send failed');
+      return false;
+    }
+  }
+
   /** Ask the relay something, once connected; rejects when it is not, or does not answer in time. */
   request(request: RelayRequest): Promise<unknown> {
     const socket = this.socket;
-    if (this.state !== 'connected' || !socket) return Promise.reject(new Error('relay not connected'));
+    if (this.state !== 'connected' || socket?.readyState !== 1) return Promise.reject(new Error('relay not connected'));
     const id = randomBytes(8).toString('hex');
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.requests.delete(id); reject(new Error('relay did not answer')); }, REQUEST_TIMEOUT_MS);
       this.requests.set(id, { resolve, reject, timer });
-      socket.send(JSON.stringify({ ...request, id }));
+      this.write(socket, JSON.stringify({ ...request, id }));
     });
   }
 
@@ -169,7 +186,7 @@ export class RelayLink {
    */
   send(frame: unknown) {
     // An encryption record goes as a binary message (`encodePacket`); everything else is JSON.
-    if (this.state === 'connected' && this.socket?.readyState === 1) this.socket.send(securePacket(frame) ? encodePacket(frame) : JSON.stringify(frame));
+    if (this.state === 'connected' && this.socket) this.write(this.socket, securePacket(frame) ? encodePacket(frame) : JSON.stringify(frame));
   }
 
   private failRequests() {
@@ -243,26 +260,26 @@ export class RelayLink {
     socket.addEventListener('open', () => {
       if (!current()) return;
       const teams = this.teams();
-      socket.send(JSON.stringify({...hello,teams})); lastTeams = JSON.stringify(teams);
+      if (this.write(socket, JSON.stringify({...hello,teams}))) lastTeams = JSON.stringify(teams);
     });
     this.publishTeams = () => {
       if (!current() || socket.readyState !== 1) return;
       const teams = this.teams(), key = JSON.stringify(teams);
-      if (key !== lastTeams) { socket.send(JSON.stringify({t:'teams',teams})); lastTeams = key; }
+      if (key !== lastTeams && this.write(socket, JSON.stringify({t:'teams',teams}))) lastTeams = key;
     };
     let heard = Date.now();
     const heartbeat = () => {
       const beat = setInterval(() => {
         if (this.socket !== socket) return clearInterval(beat);
         const asked = Date.now();
-        socket.send(JSON.stringify({ t: 'ping' }));
+        if (!this.write(socket, JSON.stringify({ t: 'ping' }))) return;
         setTimeout(() => { if (heard < asked && this.socket === socket) this.lost(run, socket); }, PONG_TIMEOUT_MS).unref?.();
       }, PING_EVERY_MS);
       beat.unref?.();
       lifetime.signal.addEventListener('abort', () => clearInterval(beat), { once: true });
     };
     socket.addEventListener('message', (event) => {
-      if (run !== this.run) return;
+      if (!current()) return;
       heard = Date.now();
       if (typeof event.data !== 'string') {
         const packet = decodePacket(event.data as ArrayBuffer);
@@ -318,15 +335,15 @@ export class RelayLink {
     });
   }
 
-  /** A socket that stopped answering: given up at once, without waiting for a close handshake it cannot finish. */
-  private lost(run: number, socket: WebSocket) {
+  /** Give up a stalled socket without waiting for a close handshake it cannot finish. */
+  private lost(run: number, socket: WebSocket, reason = 'no pong') {
     if (run !== this.run || this.socket !== socket) return;
+    this.publishTeams = undefined;
     this.socket = undefined;
     this.socketLifetime?.abort();
     this.socketLifetime = undefined;
     this.failRequests();
-    try { socket.close(4000, 'no pong'); } catch { /* already closing */ }
-    this.attempt = 0;
+    try { socket.close(4000, reason); } catch { /* already closing */ }
     this.set('connecting');
     this.retry(run, this.backoff());
   }
@@ -335,8 +352,7 @@ export class RelayLink {
 }
 
 /**
- * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts and a
- * session's agent for artifact comments keeps its id (src/artifact-send.ts).
+ * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts.
  */
 export async function computerId(path: string) {
   const saved = await readFile(path, 'utf8').then(text => z.object({ clientId: z.string().min(8) }).parse(JSON.parse(text)).clientId, () => undefined);

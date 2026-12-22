@@ -1,7 +1,8 @@
 import { VerificationWaits, type WaitStop } from './verification-waits.js';
 import { rootSession, streamGrant, takeInteraction, visibleFrame, type StreamGrant } from './workspace-feeds.js';
 import { scheduleLocation, taskVisible, visibleModelCatalog } from './workspace-catalogs.js';
-import { Bridge, COMPOSER_CALLS, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
+import { parseSessionReferenceText } from '@deepseek-ai/dsh-session-reference';
+import { Bridge, COMPOSER_CALLS, REFERENCE_CALLS, SNAPSHOT_BYTES, type BridgeOptions, type Forwarded } from './bridge.js';
 import { creationWorkspace, sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.js';
 
 const object = (v: unknown): Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -24,9 +25,24 @@ function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) 
   if (method === 'session/create') return !!creationWorkspace(policy, req);
   if (method === 'teamwork/configuration') return req.sessionId === undefined || sessionAllowed(policy, req.sessionId);
   if (['session/list','session/search','teamwork/catalogue'].includes(method)) return true;
-  if (goals.has(method)) return sessionAllowed(policy, args.agentId);
+  if (goals.has(method) || REFERENCE_CALLS.has(method)) return sessionAllowed(policy, args.agentId);
+  // DSH resolves pasted references as well as picker selections, including bare canonical URIs.
+  if (method === 'teamwork/invokeSkill' && !referencesAllowed(policy, req.prompt)) return false;
+  if (method === 'teamwork/executeCommand' && !referencesAllowed(policy, req.rawInput)) return false;
+  if (method === 'session/prompt' && !referencesAllowed(policy, req.content)) return false;
+  if (method === 'session/updateQueue' && !referencesAllowed(policy, object(req.action).content)) return false;
   // Parent/subagent addresses are not workspace registry identities. Do not forward a second target.
   return scoped.has(method) && Object.keys(req).every(k => !['address','subagent','subagentAddress','target'].includes(k)) && sessionAllowed(policy, req.sessionId);
+}
+
+function referencesAllowed(policy: RemoteWorkspacePolicy, content: unknown): boolean {
+  const blocks = Array.isArray(content) ? content : [content];
+  return blocks.every(block => {
+    const text = typeof block === 'string' ? block : object(block).text;
+    if (typeof text !== 'string' || !text.includes('dsh-session:')) return true;
+    try { return parseSessionReferenceText(text).references.every(ref => sessionAllowed(policy, ref.sessionId)); }
+    catch { return false; }
+  });
 }
 
 type GateOptions = BridgeOptions & {remoteWorkspaces:()=>RemoteWorkspacePolicy|undefined; allowedModel?:(provider:string,model?:string)=>boolean;
@@ -182,6 +198,9 @@ export class WorkspaceBridge extends Bridge {
     if (this.epoch !== epoch || !now || !admitted(now, method, body)) return denied();
     const raw = object(object(response.body).result), v=object(raw.value);
     const filtered=(value:unknown)=>({status:response.status,body:{result:{ok:true,value}}});
+    if (method === 'sessionReferenceResolver/candidates' && raw.ok) {
+      return Array.isArray(raw.value) ? filtered(raw.value.filter(row => sessionAllowed(now, object(row).sessionId))) : denied();
+    }
     if (method==='schedule/catalog') return raw.ok && Array.isArray(raw.value)?filtered(raw.value.filter(e=>taskVisible(now,e))):denied();
     if (method==='schedule/create') return raw.ok && taskVisible(now,raw.value)?response:denied();
     if (method.startsWith('workspace/')) {

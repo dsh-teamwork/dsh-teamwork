@@ -65,7 +65,6 @@ export declare function useWords<N extends keyof typeof en>(namespace: N): impor
             link: string;
             linkPlaceholder: string;
             unlink: string;
-            comment: string;
             turnInto: string;
         };
         turn: {

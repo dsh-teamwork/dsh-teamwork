@@ -12,9 +12,10 @@ declare const keySchema: z.ZodObject<{
 export type SkillReceiptKey = z.infer<typeof keySchema>;
 declare const reference: z.ZodObject<{
     kind: z.ZodEnum<{
+        admin: "admin";
         document: "document";
-        proposal: "proposal";
         artifact: "artifact";
+        proposal: "proposal";
         loopDraft: "loopDraft";
     }>;
     id: z.ZodString;

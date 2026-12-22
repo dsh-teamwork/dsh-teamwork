@@ -32,6 +32,14 @@ describe('a /teamwork-cli line, split as a shell would', () => {
 });
 
 describe('the team commands, for the CLI and /teamwork-cli alike', () => {
+  it('rejects collaboration commands before contacting the server', async () => {
+    const { api, sent } = calls('/tmp');
+    for (const action of ['comments', 'reply', 'resolve', 'state', 'listen', 'claim']) {
+      await expect(run(api, `artifact ${action} p --team t1`)).rejects.toThrow('artifact create | update');
+    }
+    expect(sent).toEqual([]);
+  });
+
   it('lists members with their mentions, and proposes a new document under its folder names', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
     await writeFile(join(dir, 'new.md'), 'Body');

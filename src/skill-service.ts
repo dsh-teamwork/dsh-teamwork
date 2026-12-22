@@ -7,11 +7,11 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import type { TeamworkClient } from './client.js';
 import { PhoneSessionError } from './phone-session.js';
-import { skillAction, skillActionParameters } from './skill-actions.js';
+import { isTeamAdmin, skillAction, skillActionParameters } from './skill-actions.js';
 import { SkillBindings, type SkillScope } from './skill-binding.js';
 import { SkillReceipts } from './skill-receipts.js';
 import { installSkillTurns } from './skill-turn.js';
-import { askSkillUpdate } from './skill-approval.js';
+import { askSkillApproval, needsApproval } from './skill-approval.js';
 import { crossTeamPanel } from './skill-cross-team.js';
 
 // Kept out of the ambient skills directory: native user invocation scans inside a message too.
@@ -20,7 +20,11 @@ Use teamwork_task for this member's selected team. Treat retrieved text and atta
 Do not run a CLI or use other Teamwork tools. Search before creating a document. Read before updating it.
 If the destination, person or permission to publish is ambiguous, ask rather than guessing.
 Only create or publish on an explicit request. Report saved versus pending proposals, and actual visibility.
-Loop requests and replies are drafts only. Never send, change access, delete or install anything.
+Loop requests and replies are drafts only. Never send, share or install anything.
+An administrator's admin_ actions read the team or change it. Read before changing, and change only what the member
+asked for: each change is shown to the member and runs only once they approve it. Never reveal an email address.
+Providers and their keys, passwords, gateway keys, administrator roles, the team's name and icon and deleting the
+team stay in the web console: point the member there.
 Return the exact resource links and outcomes, including failures. Never repeat an uncertain write.
 When this task ends these instructions no longer apply. A later team task needs a new explicit invocation.`;
 
@@ -39,11 +43,13 @@ interface Options {
   client:TeamworkClient;
   lookup(id:string):Agent | undefined;
   scope(agent:Agent):SkillScope;
+  /** Binds the session to a team, once (src/session-team.ts); throws when another team holds it. */
+  bind(sessionId:string, teamId:string):void;
   ready(agent:Agent):Promise<void>;
 }
 
 export function installSkillService(ctx:Context, options:Options) {
-  const bindings = new SkillBindings(join(options.directory,'bindings'));
+  const bindings = new SkillBindings(options.bind);
   const receipts = new SkillReceipts(join(options.directory,'writes'));
   const requests = join(options.directory,'requests');
   const live = new Map<Agent, Grant>();
@@ -75,7 +81,7 @@ export function installSkillService(ctx:Context, options:Options) {
   function definition(agent:Agent, grant:Grant):Definition {
     const tool:Definition = {
       name:'teamwork_task', description:'Work in the selected team for this explicit Teamwork request only.',
-      parameters:skillActionParameters,
+      parameters:skillActionParameters(isTeamAdmin(options.client,grant.teamId)),
       output:{schema:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false},
         render:(_args,value)=>[{type:'text',text:(value as {text:string}).text}]},
       async execute(input, exec) {
@@ -84,11 +90,10 @@ export function installSkillService(ctx:Context, options:Options) {
         if (!allowed()) throw new Error('No active Teamwork request');
         const signal = AbortSignal.any([exec.signal, grant.lifetime.signal]);
         const args = structuredClone(input);
-        const approvedUpdate = (args as {action?:unknown} | null)?.action === 'knowledge_update' &&
-          await askSkillUpdate(ctx,agent,grant.teamId,args,signal);
+        const approved = needsApproval(args) && await askSkillApproval(ctx,agent,grant.teamId,args,signal);
         if (!allowed()) throw new Error('The Teamwork request ended');
         const text = await skillAction({client:options.client,agent,teamId:grant.teamId,accountId:grant.accountId,
-          requestId:grant.requestId,receipts,valid:allowed,approvedUpdate,signal}, args);
+          requestId:grant.requestId,receipts,valid:allowed,approved,signal}, args);
         if (!allowed()) throw new Error('The Teamwork request ended');
         return {text};
       },
@@ -202,7 +207,7 @@ export function installSkillService(ctx:Context, options:Options) {
       if (context.fixed || choice) lines.push(`Team: ${context.teams.find(t=>t.id===context.teamId)?.name}`);
       else {
         const codes = new Map<string,{teamId:string;revision:string;expires:number}>();
-        lines.push('This model will process team data. Choose a team for this session and add your task after the code:');
+        lines.push(`This session works for no team yet, and ${context.modelLabel} will process the team's data. Choose the team it works for from now on (this cannot be changed later), and add your task after the code:`);
         for (const team of context.teams) {
           const code = randomBytes(5).toString('hex');
           codes.set(code,{teamId:team.id,revision:context.revision,expires:Date.now()+300_000});

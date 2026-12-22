@@ -38,15 +38,18 @@ export declare class LocalAccess {
     } | undefined;
     /** An unowned or legacy managed directory must never become an extra grant. */
     private extras;
-    private rows;
+    private ordinary;
     isPersonalTeamOwner(s: Snapshot | undefined): boolean;
-    policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]): {
+    private fingerprint;
+    private matchesFolder;
+    selectedFolder(s: Snapshot, id: string, w: Workspace): void;
+    policy(snapshot: Snapshot | undefined, workspaces: readonly Workspace[], owned?: Readonly<Record<string, string>>): {
         allowed: ReadonlySet<string>;
         workspaces: readonly Workspace[];
     } | undefined;
     private relocated;
-    read(s: Snapshot | undefined, ws: readonly Workspace[]): PanelAccess;
-    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange): Promise<{
+    read(s: Snapshot | undefined, ws: readonly Workspace[], owned?: Readonly<Record<string, string>>): PanelAccess;
+    set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange, owned?: Readonly<Record<string, string>>): Promise<{
         from: string;
         to: string;
     } | undefined>;

@@ -3,7 +3,7 @@
  * panel's home: first the drafts their agent kept, to read, change and send or throw away; then loops asked of them
  * that they have not answered and their own with replies to read, due first, each with its status
  * where it wrote one; then, folded, what they put off. A responder says "I'll handle it" (the loop is claimed, then a
- * session with the team's assistant opens with the loop typed in and not sent) or declines it with a reason; an owner
+ * session in the team's workspace opens with the loop typed in and not sent) or declines it with a reason; an owner
  * brings the replies into a session or closes the loop; either may put it off. Every step is the member's own
  * (platform ADR 0094); forwarding, following up and the full thread are the console's.
  *
@@ -24,6 +24,7 @@ import { useT, type PanelMessage, type Translate } from './messages.js';
 type Notify = (message: string, tone?: 'neutral' | 'danger') => void;
 export type Person = { id: string; name: string | null; handle: string; image: string | null };
 export type Summary = {
+  subject?: import('../loop-text.js').Subject | null;
   archived?: boolean; revision?: string;
   id: string; audience: 'members' | 'everyone'; kind: 'ask' | 'do' | 'review' | 'handoff'; title: string; state: string; owner: Person;
   role: 'owner' | 'responder' | 'watcher' | null; myState: string | null; progress: { replied: number; total: number }; updatedAt: string;
@@ -31,7 +32,7 @@ export type Summary = {
 };
 export type Draft = {
   id: string; loop: Summary | null; kind: Summary['kind']; title: string; body: string; to: Person[]; everyone: boolean; refs: string[];
-  subject: { type: string; id: string } | null; dueAt: string | null;
+  subject: Summary['subject']; dueAt: string | null;
   actor: 'person' | 'agent'; unreadable: { ref: string; people: Person[] }[]; updatedAt: string;
 };
 type Detail = Summary & { assist?: boolean; events: { id: string; type: string; by: Person; body: string; refs?: string[] }[] };

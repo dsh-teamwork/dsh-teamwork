@@ -54,12 +54,33 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
 }
 
 describe('the phone bridge', () => {
+  it.each(['fileReferences/list', 'sessionReferenceResolver/candidates'])('admits %s by agentId, not a second session or an arbitrary folder', async method => {
+    const body = { args: { agentId: 's1', query: '' } };
+    const { b, asked } = bridge();
+    for (const args of [{ request: body.args }, { args: body.args }, { ...body.args, cwd: '/elsewhere' }, { ...body.args, query: 'x'.repeat(4097) }]) {
+      expect((await b.answer('p', 'bad', method, { args })).body).toMatchObject({ result: { ok: false } });
+    }
+    expect(asked).toHaveLength(0);
+    expect((await b.answer('p', 'good', method, body)).status).toBe(200);
+    expect(asked[1]!.url).toContain('/session/state');
+    expect(JSON.parse(String(asked[1]!.init!.body)).payload).toEqual({ args: { request: { sessionId: 's1' } } });
+    expect(JSON.parse(String(asked[2]!.init!.body)).payload).toEqual(body);
+    const denied = bridge({ denied: true });
+    expect((await denied.b.answer('p', 'denied', method, body)).body).toMatchObject({ result: { ok: false } });
+    expect(denied.asked).toHaveLength(2);
+  });
+  it('reports only a missing discovery method as unsupported', async () => {
+    const b = new Bridge({ launchUrl: () => 'http://localhost:3080/?token=test', send: () => {},
+      request: async url => String(url).includes('/connect?') ? new Response(null, { headers: { 'set-cookie': 'dsh=test' } })
+        : String(url).endsWith('/session/state') ? Response.json({ result: { ok: true } }) : new Response(null, { status: 404 }) });
+    expect(await b.answer('p', 'x', 'fileReferences/list', { args: { agentId: 's', query: '' } })).toEqual({ status: 503, body: { error: 'configuration_unsupported' } });
+  });
   it('holds the allow-list', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
-      '$events/result', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
+      '$events/result', 'fileReferences/list', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
-      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
+      'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'sessionReferenceResolver/candidates', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
       'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
       'teamwork/selectSkillTeam', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
@@ -197,7 +218,7 @@ describe('the phone bridge', () => {
     for (let i = 0; i < 20; i++) await tick();
     expect(sent).toContainEqual(expect.objectContaining({ id: 'list', body: { result: { ok: true, value: { path: '', entries: [{ name: 'notes.md', kind: 'file', bytes: 2 }], truncated: false } } } }));
     expect(sent).toContainEqual(expect.objectContaining({ id: 'read', body: { result: { ok: true, value: expect.objectContaining({ path: 'notes.md', text: 'hi', bytes: 2, truncated: false }) } } }));
-    expect(sent).toContainEqual(expect.objectContaining({ id: 'out', body: { result: { ok: false, error: { code: 'teamwork/not_found' } } } }));
+    expect(sent).toContainEqual(expect.objectContaining({ id: 'out', body: { result: { ok: false, error: { code: 'teamwork/outside_workspace' } } } }));
   });
 
   it('reads message attachments only after session admission', async () => {
@@ -231,7 +252,7 @@ describe('the phone bridge', () => {
       await writeFile(join(root, 'report.pdf'), pdf);
       await writeFile(join(dir, 'outside.pdf'), 'outside');
       await symlink(join(dir, 'outside.pdf'), join(root, 'link.pdf'));
-      await expect(readDocument(root, 'link.pdf', 0)).rejects.toMatchObject({ code: 'not_found' });
+      await expect(readDocument(root, 'link.pdf', 0)).rejects.toMatchObject({ code: 'outside_workspace' });
       const head = await readDocument(root, 'report.pdf', 0);
       const tail = await readDocument(root, 'report.pdf', 128 * 1024, head.version);
       expect(Buffer.concat([Buffer.from(head.data, 'base64'), Buffer.from(tail.data, 'base64')])).toEqual(pdf);

@@ -21,7 +21,7 @@ test('team model uses platform only, with session credential, by its readable mo
   const contextWindow = 1048576;
   const configs = [
     { id: 'config1', kind: 'model', modelId:'kimi-for-coding', name: 'Team Kimi', version: 1, data: { provider: 'kimi', model: 'kimi-for-coding', contextWindow, maxTokens: contextWindow, vision: true, reasoningEfforts: ['low', 'max'] } },
-    { id: 'preset1', kind: 'preset', name: 'Writer', version: 1, data: { systemPrompt: 'Write' } },
+    { id: 'plugin1', kind: 'plugin', name: 'Writer', version: 1, data: { package: '@a/writer', version: '1.0.0' } },
   ];
   const client = new TeamworkClient(`http://127.0.0.1:${port}`, join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'platform-session-only'} : {teams:[{teamId:'t', teamName:'T', role:'member', configs}]}));
   try {
@@ -36,8 +36,8 @@ test('team model uses platform only, with session credential, by its readable mo
     expect((await adapter.listModels(provider)).map(model => model.id)).toEqual(['kimi-for-coding']);
     // Named by its model id (platform ADR 0080), and described by the model it calls: what DSH, the console and the phone show.
     expect((await adapter.listModels(provider)).map(({ name, description }) => ({ name, description }))).toEqual([{ name: 'Team Kimi', description: 'kimi-for-coding' }]);
-    // A preset names no model (platform ADR 0079): its id is never a model of the team's provider.
-    await expect(async () => adapter.prepareCall(provider, 'preset1')).rejects.toThrow('no configured model "preset1"');
+    // Only a team model is a model: another item's id is never a model of the team's provider.
+    await expect(async () => adapter.prepareCall(provider, 'plugin1')).rejects.toThrow('no configured model "plugin1"');
     for (const model of ['kimi-for-coding']) {
       const call = await adapter.prepareCall(provider, model);
       expect(call.model).toMatchObject({ id: model, context: { contextWindow } });
@@ -78,7 +78,7 @@ test('a team model without its context window is not offered, and says why', asy
   const configs = [
     {id:'sized',kind:'model',modelId:'sized', name:'Sized',version:1,data:{provider:'kimi',model:'kimi-for-coding',contextWindow:131072}},
     {id:'unsized',kind:'model',modelId:'unsized', name:'DeepSeek Flash',version:1,data:{provider:'hosted:billing',model:'deepseek-flash'}},
-    {id:'writer',kind:'preset',name:'Writer',version:1,data:{systemPrompt:''}},
+    {id:'writer',kind:'plugin',name:'Writer',version:1,data:{package:'@a/writer',version:'1.0.0'}},
   ];
   const client = new TeamworkClient('http://127.0.0.1:9', join(dir,'cache'), async input => Response.json(String(input).endsWith('/auth/plugin/token') ? {token:'t'} : {teams:[{teamId:'t',teamName:'T',role:'member',configs}]}));
   try {

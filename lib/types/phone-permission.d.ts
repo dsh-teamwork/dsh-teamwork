@@ -4,6 +4,7 @@
  * remote device may pick. A preset that leaves the workspace's sandbox or skips approval is `risky`: a client confirms
  * it once.
  */
+import { type SessionLog } from './session-index.js';
 /** What the plugin reads of DSH's `permissionPresets` service. */
 export interface PermissionPresets {
     catalog(): {
@@ -19,8 +20,14 @@ export interface PermissionPresets {
         sandbox: string;
         approval: string;
     };
+    set?(session: unknown, name: string): void;
 }
 export interface PhonePermissions {
+    fullAccessOffer?: {
+        id: string;
+        callId: string;
+        preset: string;
+    };
     /** The session's preset, or `custom` when its settings match none; null for a session not started yet. */
     current: string | null;
     /** The preset a new session starts with. */
@@ -35,5 +42,25 @@ export interface PhonePermissions {
 /** A preset name as `/permission` takes it: one word, so nothing more can ride on the command line. */
 export declare const PRESET_NAME: RegExp;
 export declare function riskyPreset(presets: PermissionPresets, name: string): boolean;
-export declare function phonePermissions(presets: PermissionPresets, session?: unknown): PhonePermissions;
+export declare function phonePermissions(presets: PermissionPresets, session?: unknown, fullAccessOffer?: PhonePermissions['fullAccessOffer']): PhonePermissions;
+type Approval = {
+    agent: {
+        session: SessionLog;
+    };
+    callId?: string;
+    toolName: string;
+    signal?: AbortSignal;
+};
+/** One per live session, never per connection. No offer survives settlement, cancellation or use. */
+export declare class FullAccessOffers {
+    private readonly sessions;
+    track(request: Approval, next: () => unknown): Promise<unknown>;
+    offer(session: SessionLog, presets: PermissionPresets): {
+        id: string;
+        callId: string;
+        preset: string;
+    } | undefined;
+    consume(session: SessionLog, presets: PermissionPresets, preset: string, id: string): boolean;
+}
+export {};
 //# sourceMappingURL=phone-permission.d.ts.map

@@ -22,6 +22,27 @@ function setup(account: string, token: string, url = server) {
   return { access, client, async login() { await access.load(); client.beginLogin(); await client.completeLogin('code'); await client.sync(); } };
 }
 describe('local team access', () => {
+  it('uses only current enabled team folders in every scope, without old dedicated fallback', async()=>{
+    const {access,client,login}=setup('one','token'); await login();
+    const s=client.rawCurrent()!;
+    const owned={a:join(dir,'workspaces','MAGA-SBWLfv2u'),b:join(dir,'Demo')};
+    const ws=Object.entries({...owned,old:access.workspacePath(s,'a')!,extra:join(dir,'ordinary'),other:join(dir,'other')}).map(([id,path])=>({id,path,title:id,sessionIds:[]}));
+    for (const w of ws) await mkdir(w.path,{recursive:true});
+    const allowed=()=>[...access.policy(s,ws,owned)!.allowed].sort();
+    expect(allowed()).toEqual(['a','b']);
+    expect(access.read(s,ws,owned).remote?.workspaces.map(w=>w.id)).toEqual(['extra','other']);
+    await access.set(s,ws,{teamId:'b',enabled:false},owned);
+    expect(allowed()).toEqual(['a']);
+    await access.set(s,ws,{mode:'selected',workspaceIds:['extra']},owned);
+    expect(allowed()).toEqual(['a','extra']);
+    await access.set(s,ws,{mode:'all',workspaceIds:[]},owned);
+    expect(allowed()).toEqual(['a','extra','other']);
+    await access.set(s,ws,{mode:'team',workspaceIds:[]},owned);
+    expect(access.policy(s,ws,{...owned,a:join(dir,'other')})!.allowed).toEqual(new Set(['other']));
+    const fresh=new LocalAccess(path); await fresh.load(); fresh.bind(s,server,'member:another');
+    expect(fresh.policy(s,ws,owned)?.allowed.has('a')).toBe(false);
+    await rename(owned.a,owned.a+'-old'); await mkdir(owned.a); expect(allowed()).toEqual([]);
+  });
   it('retains raw membership, revokes local use without another sync and restores restrictions offline', async () => {
     const { client, access, login } = setup('one', 'first');
     await login();

@@ -5,9 +5,9 @@ export declare const sidebarSchema: z.ZodObject<{
         teams: "teams";
     }>;
     name: z.ZodEnum<{
-        custom: "custom";
         short: "short";
         full: "full";
+        custom: "custom";
     }>;
     customName: z.ZodString;
     logo: z.ZodString;

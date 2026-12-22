@@ -39,6 +39,8 @@ function Scope({ locale, children }: { locale: Locale; children: ReactNode }) {
 }
 
 export interface ReaderProps {
+  sourceOffset?: number;
+  onQuote?(quote: Quote | null): void;
   locale: Locale;
   /** The document's body, front matter split off. */
   body: string;
@@ -54,23 +56,8 @@ export function Reader({ locale, ...props }: ReaderProps) {
   return <Scope locale={locale}><KnowledgeEditor readOnly {...props} /></Scope>;
 }
 
-export interface CommentMark { id: string; quote: string }
-
-export interface ReaderWithCommentsProps extends ReaderProps {
-  /** The threads to mark, and the one open beside the text. */
-  comments?: CommentMark[];
-  activeComment?: string;
-  onCommentClick?(id: string): void;
-  /** Words selected, to comment on, or null once none are. */
-  onQuote?(quote: Quote | null): void;
-}
-
-/** A document's text, read-only, with its comment threads marked and words to comment on picked out. */
-export function CommentedReader({ locale, ...props }: ReaderWithCommentsProps) {
-  return <Scope locale={locale}><KnowledgeEditor readOnly {...props} /></Scope>;
-}
-
 export interface EditorProps extends ReaderProps {
+  selectionActions?: import('react').ComponentProps<typeof KnowledgeEditor>['selectionActions'];
   /** The body as it would save with no edit, once the editor has it. */
   onReady?(normalised: string): void;
   onChange?(): void;
@@ -80,8 +67,6 @@ export interface EditorProps extends ReaderProps {
   /** Who `@` may mention, and what `[[` may link to. */
   members?: Mentionable[];
   documents?: Linkable[];
-  /** Comment on the selected words from the format bar. */
-  onComment?(quote: Quote): void;
   /** The block handle's copy of a link to a heading, by its id. */
   onCopyHeading?(id: string): void;
 }

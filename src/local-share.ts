@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { create as createTar, entries } from 'tar';
+import { say } from './messages.js';
 
 const require = createRequire(import.meta.url);
 const Arborist = require('@npmcli/arborist') as new (options: { path: string }) => { loadActual(): Promise<unknown> };

@@ -1,14 +1,15 @@
 import { nativeWebAvailable } from './workspace-access.js';
 import { dataPaths } from './paths.js';
 import { migrateData } from './migrate-data.js';
-import { validTeamPreset, visibleModel } from './session-access.js';
+import { visibleModel } from './session-access.js';
+import { sessionIndex, sessionProduced, userRequestId } from './session-index.js';
 import { LocalAccess } from './local-access.js';
 import { homedir, hostname } from 'node:os';
 import { createHash } from 'node:crypto';
 import { SidebarPreferencesStore, sidebarPath } from './sidebar.js';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
-import { basename, join as joinPath } from 'node:path';
+import { join as joinPath } from 'node:path';
 import { archiveOf, archiveUsage, pruneArchives, recordInstalled } from './package-archives.js';
 import { connectWebRelay, NativeWebSwitch, WebTunnels } from './web-relay.js';
 import { PhoneKeys, PhoneSecurity } from './phone-security.js';
@@ -26,25 +27,21 @@ import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-attachment';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type { McpHost, PresetContext } from './preset-context.js';
-import { PresetStamps, presetStampPath, sameRevision, startingSandbox, modeChosen, toolReport, assertBlank } from './preset-session.js';
 import { modelLimitProblem, offlineModel, unsizedModel, pinnedPlugin, type TeamConfig } from './client.js';
 import { taskProjection, stepProjection, TaskActions, recoveryHint, retryInstruction, outcomeText } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelLocalPreset, type PanelOps, type PanelPreset, type PanelPresetPreview, type PanelPresetTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
+import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelConfigTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
-import { nativePresetDraft, registerAssistantTools, type NativePresetDefinition } from './assistant-tools.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { KnowledgeSync } from './knowledge-sync.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
-import { knowledgeGuide } from './preset-context.js';
 import { parseSkill, registerBundledSkills } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
-import { skillsDirectory, TeamSkills, type SkillRegistry } from './team-skills.js';
+import { skillsDirectory, TeamSkills } from './team-skills.js';
 import { registerConnectorApproval } from './connector-approval.js';
 import { TeamConnectors, type Credentials, type McpManager } from './team-connectors.js';
 import { teamworkSearch } from './web-search.js';
@@ -56,14 +53,15 @@ import type { PreviewOfficeKit, WorkspaceChanges } from './phone-files.js';
 import { PhoneSessionError, phonePresets } from './phone-session.js';
 import { phoneCommands } from './phone-commands.js';
 import { installSkillService } from './skill-service.js';
-import { phonePermissions, type PermissionPresets } from './phone-permission.js';
+import { FullAccessOffers, phonePermissions, type PermissionPresets } from './phone-permission.js';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import { listenForCode, type LoginCallback } from './login-callback.js';
-import { computerId, offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
-import { ArtifactSends, type SendHost as ArtifactSendHost } from './artifact-send.js';
+import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { sameWorkspace, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath } from './team-workspaces.js';
+import { checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
+import { type McpHost, attachSessionTeam, inheritSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
+import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
 import { selfUpdater } from './self-update.js';
 import { panelLocale, say, speaking } from './messages.js';
@@ -80,42 +78,14 @@ interface WorkspaceRegistry {
   readonly pinnedSessionIds: readonly string[];
   readonly archivedSessionIds: readonly string[];
 }
-/** What the plugin reads of DSH's loader: native presets whose composition a team preset may inherit or convert. */
-interface LoaderEntries { entries(): Iterable<{ options: { id?: string; name: string; config?: { id?: unknown; name?: unknown; description?: unknown; plugins?: unknown } } }> }
-function profilePreset(ctx: Context, id: string): NativePresetDefinition | undefined {
-  for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
-    const config = options.config;
-    if (options.name === '@deepseek-ai/dsh-agent-preset' && config?.id === id && Array.isArray(config.plugins))
-      return { id, name: typeof config.name === 'string' ? config.name : undefined, description: typeof config.description === 'string' ? config.description : undefined, plugins: [...config.plugins] };
-  }
-  return undefined;
-}
-/**
- * The plugin rows of the profile's declared default preset (DSH's `standard`). A team preset composes them before
- * its own context, so a team session has the tools (read, write, bash, web and the rest), persona, compaction and
- * planning a host session has; a template's required tools are DSH's own. Empty, with a warning, when the profile
- * declares its default some other way: the team preset then carries its context alone.
- */
-/**
- * The host's MCP client and scope reader for team preset scopes (src/preset-context.ts, `McpHost`), imported through
- * this plugin's own entry as the host imports a preset's rows. A host that loads it otherwise gets the plugin's copies.
- */
+/** Load the scope and MCP client from the same host as the agent. */
 async function hostMcp(ctx: Context): Promise<McpHost> {
-  const tree = (ctx.fiber as unknown as { entry?: { parent?: { tree?: { import(name: string): Promise<unknown> } } } }).entry?.parent?.tree;
+  const tree = (ctx.fiber as unknown as { entry?: { parent?: { tree?: { import(name: string): Promise<unknown> } } } })?.entry?.parent?.tree;
   const [client, scope] = tree
-    ? await Promise.all([tree.import('@deepseek-ai/dsh-mcp-client'), tree.import('@deepseek-ai/dsh-scope')]) as [McpHost['client'], { scopeOf: McpHost['scopeOf'] }]
+    ? await Promise.all([tree.import('@deepseek-ai/dsh-mcp-client'), tree.import('@deepseek-ai/dsh-scope')]) as [McpHost['client'], Pick<McpHost, 'scopeOf' | 'createScope'>]
     : await Promise.all([import('@deepseek-ai/dsh-mcp-client'), import('@deepseek-ai/dsh-scope')]);
-  return { client, scopeOf: scope.scopeOf as McpHost['scopeOf'] };
+  return { client, createScope: scope.createScope, scopeOf: scope.scopeOf as McpHost['scopeOf'] };
 }
-
-function hostComposition(ctx: Context): unknown[] {
-  const id = ctx.agentPresets.config.default;
-  const preset = id ? profilePreset(ctx, id) : undefined;
-  if (preset) return preset.plugins;
-  ctx.logger.warn('The default agent preset %s is not a profile row; team presets compose no host tools', id ?? '(none)');
-  return [];
-}
-
 /** Package display metadata in the panel's language, with npm's description as the host's fallback. */
 function localText(value: string | Readonly<Record<string, string>> | undefined, locale: 'en' | 'zh-CN'): string {
   if (typeof value === 'string') return value;
@@ -129,18 +99,16 @@ function installedFromTeamwork(source: string | undefined, cachePath: string): b
 
 /**
  * What `/teamwork-cli` does: the team's content, with the Teamwork CLI's words and flags (src/team-commands.ts), and the
- * team's presets, models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
+ * team's models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
  * and `teamwork dsh`'s in a shell.
  */
-const SLASH_HINT = 'members | knowledge … | artifact … | loop … | list | info [id] | new <id> | use <id> | install <id> confirm | plugins | tools | session | help';
+const SLASH_HINT = 'members | knowledge … | artifact … | loop … | list | use <id> | install <id> confirm | plugins | tools | session | help';
 const SLASH_USAGE = `Usage: /teamwork-cli <command>, as the Teamwork CLI reads it
 
 ${TEAM_USAGE}
 
-  list                            The team's models, presets and plugins
-  info [id]                       This session's team preset, or another's, and its tools
-  new <id>                        A new session with a team preset
-  use <id>                        A team model or preset in this session
+  list                            The models you may use, and this session's team's plugins and skills
+  use <id>                        A team model in this session
   install <id> confirm            Install and enable a team plugin
   plugins | tools                 The team's plugins here, and the tools this session sees
   session [check] | continue <instruction> | cancel | retry [confirm]
@@ -155,21 +123,6 @@ export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
 export const Config: z<Config> = z.object({ apiEndpoint: z.string().default(DEFAULT_SERVER), cachePath: z.string().required(), autoSync: z.boolean().default(true), syncIntervalMs: z.number().default(60000), tokenFile: z.string(),
   // A host that provides the token (a cloud computer) may also provide local MCP servers, such as its desktop's browser.
   mcpServers: z.dict(z.object({ command: z.string().required(), args: z.array(z.string()).default([]) })).default({}) });
-
-/** What a session published, from its tool results' cards (src/artifact-tool.ts, src/knowledge-tool.ts). */
-export function sessionProduced(events: readonly { type: string; data?: unknown }[]) {
-  const artifacts = new Set<string>();
-  let proposals = 0, unnamed = 0;
-  for (const event of events) {
-    if (event.type !== 'tool/result') continue;
-    const meta = (event.data as { meta?: unknown } | undefined)?.meta;
-    if (!meta || typeof meta !== 'object') continue;
-    const artifact = (meta as { teamworkArtifact?: { artifactId?: unknown } }).teamworkArtifact;
-    if (artifact) { if (typeof artifact.artifactId === 'string') artifacts.add(artifact.artifactId); else unnamed++; }
-    if ((meta as { teamworkKnowledgeProposal?: unknown }).teamworkKnowledgeProposal) proposals++;
-  }
-  return { artifacts: artifacts.size + unnamed, proposals };
-}
 
 /**
  * DSH's tool registry as the plugin reads it, across the hosts it supports: 0.2.2 lists a session's tools with
@@ -191,10 +144,22 @@ function toolView(tools: unknown) {
 }
 
 export async function apply(ctx: Context, config: Config) {
-  // Only the checkout's dev launcher used a flat DSH_HOME. Never import a
-  // neighbouring profile's credentials just because the names happen to match.
   await migrateData(config.cachePath, process.env.DSH_TEAMWORK_DEV_CACHE === config.cachePath);
   const paths = dataPaths(config.cachePath);
+  // The optional scheduler is not a dependency of the bundle.
+  type ResolveScheduled = (id: SessionId, next: () => Promise<Agent>) => Promise<Agent>;
+  (ctx as Context & { on(event: 'schedule/resolve-agent', listener: ResolveScheduled): unknown })
+    .on('schedule/resolve-agent', async (id, next) => {
+      // Activating a session replays its entire log, including any prior retry storm.
+      const header = ctx.agents.get(id)?.session.header ?? (await ctx.get('sessionPersistence')?.stat(id))?.header;
+      if (header) {
+        await checkScheduledWorkspace(config.cachePath, header.cwd);
+        return next();
+      }
+      const agent = await next();
+      await checkScheduledWorkspace(config.cachePath, agent.session.header.cwd);
+      return agent;
+    });
   const serverChoice = ServerChoice.beside(config.cachePath);
   // Restore the chosen server before constructing the client: setEndpoint is a user sign-out and would delete the kept token.
   // With tokenFile the host names the server in apiEndpoint, and a member's earlier choice does not apply.
@@ -221,43 +186,34 @@ export async function apply(ctx: Context, config: Config) {
   ctx.effect(() => () => taskState.dispose());
   const stepState = await ctx.sessionProjections.register(stepProjection);
   ctx.effect(() => () => stepState.dispose());
-  const stamps = new PresetStamps(presetStampPath(config.cachePath));
-  await stamps.load();
+  // Each session's team (src/session-team.ts): its workspace's, or the one its member bound it to, once.
+  const sessionTeams = new SessionTeams(sessionTeamsPath(config.cachePath));
+  await sessionTeams.load();
   // Team skills installed here (src/team-skills.ts) follow every apply of the configuration, signing out included.
   const teamSkills = new TeamSkills(skillsDirectory(config.cachePath), (teamId, archiveId, sha256) => client.downloadSkill(teamId, archiveId, sha256),
     message => ctx.logger.warn('%s', message));
   // Team connectors (src/team-connectors.ts), which the service runs, follow every apply too, signing out included.
   const connectors = new TeamConnectors(message => ctx.logger.warn('%s', message));
-  const overlay = new TeamOverlay(async (id, item, team) => ctx.agentPresets.register({
-    id, name: `[${team.teamName}] ${item.name}`, description: item.data.description ?? '',
-    plugins: [...hostComposition(ctx) as never[], { name: 'cordis:group', group: true, isolate: {teamworkPreset:true}, config: [{ name: new URL('./preset-context.js', import.meta.url).href, config: {
-      builtin: item.builtin, description: item.data.description ?? '', instructions: item.data.instructions ?? '', outputDescription: item.data.outputDescription ?? '',
-      requiredTools: item.data.requiredTools ?? [], optionalTools: item.data.optionalTools ?? [], systemPrompt: item.data.systemPrompt,
-      ...(item.data.sandbox ? { sandbox: item.data.sandbox } : {}),
-      teamId: team.teamId, id: item.id, name: item.name, version: item.version,
-    } }] }],
-  }), async () => {
-    // A refused route set keeps the previous one; the presets still reconcile.
+  const overlay = new TeamOverlay(async () => {
+    // A refused route set keeps the previous one; skills and MCP servers still apply.
     try { providers.sync(); } catch (error) { ctx.logger.warn('Could not register the team model providers: %s', (error as Error).message); }
     await Promise.all([teamSkills.apply(client.current()),
       connectors.refresh(client.authenticated() ? client.platformCredential() : undefined, client.endpoint, () => client.connectors())]);
   });
   const restartRequired = new Set<string>();
-  const mountedPreset = (agent: Agent) => ctx.agentPresets.serviceFor(agent, 'teamworkPreset');
-  const activePreset = (agent: Agent) => validTeamPreset(client.authenticated() ? client.current() : undefined, mountedPreset(agent));
+  const delegated = (agent: Agent) => !!(agent.session.header.delegationDepth || agent.session.header.parentSession);
+  const inheritedTeams = new WeakMap<Agent, string>();
+  /** All tools, including connector approval, recheck the signed-in member's team. */
+  const sessionTeam = (agent: Agent) => {
+    const id = delegated(agent) ? inheritedTeams.get(agent) : sessionTeams.get(String(agent.id));
+    return id && client.authenticated() && client.current()?.teams.some(team => team.teamId === id) ? id : undefined;
+  };
   const allowedModel = (provider:string, model?:string) => visibleModel(client.authenticated() ? client.current() : undefined, provider, model);
   const assertSessionAccess = (agent: Agent, selection = agent.model.current()) => {
-    const p = activePreset(agent);
     if (selection && !allowedModel(selection.provider, selection.model)) {
       const item = client.authenticated() ? selectedModel(selection) : undefined;
       throw new PhoneSessionError('model_unavailable', (item && modelLimitProblem(item)) || say('access.modelTeam'), 'access.modelTeam');
     }
-    if (mountedPreset(agent) && !p) throw new PhoneSessionError('preset_unavailable', say('access.presetUnavailable'), 'access.presetUnavailable');
-  };
-  const requirements = (agent: Agent, preset: PresetContext) => {
-    const found = ctx.get('tools');
-    const tools = found && toolView(found);
-    return toolReport(preset, name => !tools ? 'unknown' : !tools.has(name, agent) ? 'missing' : tools.runs(name, agent) ? 'available' : 'conditional');
   };
   const readPluginInventory = async () => {
     const manager = ctx.get('pluginManager');
@@ -291,32 +247,7 @@ export async function apply(ctx: Context, config: Config) {
       })
       .sort((a, b) => a.title.localeCompare(b.title));
   };
-  const localPresetDraft = (id: string) => {
-    const defaultId = ctx.agentPresets.config.default;
-    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
-    if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
-    return nativePresetDraft(local, host);
-  };
-  /** Native user presets only: installation-provided DSH modes and synchronized team presets never appear here. */
-  const readLocalPresets = async (): Promise<PanelLocalPreset[]> => {
-    const manager = ctx.get('pluginManager');
-    const [roster, bundles] = await Promise.all([ctx.agentPresets.remoteExportList(), manager ? manager.listBundles() : []]);
-    const builtInRows = new Set(bundles.filter(bundle => bundle.official || bundle.availability === 'installation')
-      .flatMap(bundle => bundle.rows.filter(row => row.moduleName === '@deepseek-ai/dsh-agent-preset').map(row => row.rowId)));
-    const builtInIds = new Set<string>();
-    for (const { options } of (ctx.get('loader') as LoaderEntries | undefined)?.entries() ?? []) {
-      if (options.id && builtInRows.has(options.id) && typeof options.config?.id === 'string') builtInIds.add(options.config.id);
-    }
-    return roster.presets.filter(row => !row.isDefault && !row.id.startsWith('team:') && !builtInIds.has(row.id)).map(row => {
-      let problem = row.broken;
-      if (!problem) {
-        try { localPresetDraft(row.id); }
-        catch (error) { problem = (error as Error).message; }
-      }
-      return { id: row.id, name: row.name ?? row.id, description: row.description ?? '', shareable: !problem, ...(problem ? { problem } : {}) };
-    });
-  };
-  /** The teams' pinned plugins and how each stands on this DSH. A preset depends on none (platform ADR 0105). */
+  /** The teams' pinned plugins and how each stands on this DSH. */
   const plugins = async (readInventory = readPluginInventory, snapshot = client.current()) => {
     const pinned = allConfigs(snapshot).filter((c): c is Extract<TeamConfig,{kind:'plugin'}> => c.kind==='plugin');
     if (!pinned.length) return [];
@@ -328,36 +259,6 @@ export async function apply(ctx: Context, config: Config) {
         ...(item.data.icon || bundle?.meta?.icon ? {icon:item.data.icon || bundle?.meta?.icon} : {}),
         text:`${item.name} @${version} (local ${bundle?.version ?? 'none'}): ${stateText[state]}${state==='missing' ? `; /teamwork-cli install ${item.id}@${version}` : ''}`};
     });
-  };
-  // A stamp that fails to save is retaken on the session's next request; the session itself is unaffected.
-  const keep = (write: Promise<void>) => { write.catch(error => ctx.logger.warn('Could not save the team preset version record: %s', (error as Error).message)); };
-  const stamp = (agent: Agent, preset: PresetContext) => {
-    // A session that takes a read-only preset starts in DSH's read-only sandbox, recorded as the session's own
-    // `sandbox/mode` event as DSH's /permission records one (dsh-sandbox-policy's setSandboxMode); the member may relax it.
-    try {
-      const session = agent.session as unknown as { snapshotEvents(): readonly { type: string }[]; append(type: string, data: unknown): unknown };
-      const chosen = modeChosen(session.snapshotEvents(), ctx.agents.turnBoundaryOf(agent.session).lastTurn);
-      const mode = startingSandbox(stamps.get(String(agent.id)), preset, chosen);
-      if (mode) session.append('sandbox/mode', { mode });
-    } catch (error) { ctx.logger.warn('Could not start the session read-only: %s', (error as Error).message); }
-    keep(stamps.set(String(agent.id), preset));
-  };
-  const detail = (agent: Agent, preset: PresetContext, preview = false) => {
-    const snapshot = client.current();
-    const team = teamOf(snapshot, preset.id);
-    const latest = team?.teamId === preset.teamId ? findConfig(snapshot, preset.id) : undefined;
-    const tools = requirements(agent, preset);
-    const labels = {available:'registered (running it still needs the host’s permission)',conditional:'conditional, checked when run',missing:'missing',unknown:'cannot be checked'};
-    const saved = preview ? null : stamps.get(String(agent.id));
-    const revision = latest ? latest.version === preset.version ? 'Up to date' : `Version v${latest.version} is available; a started session needs a new session to use it` : 'This preset is no longer in the team configuration';
-    return [`${preset.name} · v${preset.version}`, `Source: team ${team?.teamName ?? preset.teamId} / preset ${preset.id}`, revision,
-      saved && !sameRevision(saved,preset) ? `This session recorded v${saved.version}, which differs from the loaded version; inference is blocked. Start a new session.` : '',
-      `Session model: ${agent.model.current()?.provider ?? "none"}/${agent.model.current()?.model ?? "none"}`,
-      `Description: ${preset.description || 'not set'}`, `Instructions: ${preset.instructions || 'not set'}`, `Deliverable: ${preset.outputDescription || 'not set'}`,
-      'Prompt: your local prompt, followed by the team text below', preset.systemPrompt || '(no team text)',
-      ...tools.map(t=>{ const declared=(team?.configs ?? []).filter(c=>c.kind==='plugin' && c.data.providesTools?.includes(t.name)); return `${t.required?'Required':'Optional'} tool ${t.name}: ${labels[t.state]}${declared.length ? '; declared by team plugin '+declared.map(c=>`${c.name} (/teamwork-cli install ${c.id})`).join(', ') : ''}`; }),
-      'Install or enable a missing tool in the local plugin manager; a preset never installs a plugin or grants a permission.',
-    ].filter(Boolean).join('\n');
   };
   /** Selects a team model for this session only, under its team's provider, by its model id. */
   const selectTeamModel = (agent: Agent, model: Extract<TeamConfig, { kind: 'model' }>) => {
@@ -371,26 +272,14 @@ export async function apply(ctx: Context, config: Config) {
   const limitProblem = (selection: { provider: string; model: string }) => { const item = selectedModel(selection); return item ? modelLimitProblem(item) : undefined; };
   // Runs inside the host's model-switch compaction check, so a model without its window gets this reason, not that failure.
   ctx.on('agent/request', async ({agent}, next) => {
+    // The session's team, resolved as it was created (below), before its first request.
+    await sessionTeamsReady.get(agent);
     const selection = agent.model.current();
     assertSessionAccess(agent);
     const limit = selection && isTeamProvider(selection.provider) ? limitProblem(selection) : undefined;
     if (limit) throw new Error(limit);
-    const preset = activePreset(agent);
-    if (preset) {
-      const saved = stamps.get(String(agent.id));
-      if (saved && !sameRevision(saved,preset)) throw new Error('The team preset changed version since this session started. Start a new session.');
-      const missing = requirements(agent,preset).filter(t=>t.required && ['missing','unknown'].includes(t.state));
-      if (missing.length) throw new Error(`Required tools are missing: ${missing.map(t=>t.name).join(', ')}. Install or enable them, then try again.`);
-      if (!saved) stamp(agent,preset);
-    }
     return next();
   });
-  ctx.inject(['tools'], child => registerAssistantTools(child, client, activePreset, id => {
-    const defaultId = ctx.agentPresets.config.default;
-    const host = defaultId ? profilePreset(ctx, defaultId) : undefined, local = profilePreset(ctx, id);
-    if (!host || !local) throw Error(`Native preset ${id} is not a profile declaration`);
-    return nativePresetDraft(local, host);
-  }, () => configSync.sync(), async(id,version)=>{const item=pinnedPlugin(client.current(),id,version);if(!item)throw Error('Plugin version is unavailable');return installPlugin(item);}));
   // The relay admits an account in at least one team; one it refused for being in none rejoins once a sync finds one.
   // Teamwork search (src/web-search.ts) is offered while the signed-in server searches; each sync asks it again.
   const search = teamworkSearch(client);
@@ -403,6 +292,7 @@ export async function apply(ctx: Context, config: Config) {
       // Keeps this profile's installed archives on record, so another profile's sign-out leaves them.
       void installedArchives().then(keep => keep && recordInstalled(config.cachePath, keep)).catch(() => {});
       await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+      await refreshOwnedWorkspaces();
       reconcileAccess();
     },
     () => knowledge.sync().catch(error => { ctx.logger.warn('%s', (error as Error).message); }));
@@ -419,10 +309,11 @@ export async function apply(ctx: Context, config: Config) {
     if (!config.tokenFile || agent.status !== 'idle') return;
     const current = agent.model.current(), snapshot = client.current();
     if (isTeamProvider(current?.provider) || (current && await localCallable(current)) || !snapshot) return;
-    const fallback = snapshot.teams.find(t => t.teamId === activePreset(agent)?.teamId)?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && !modelLimitProblem(c));
+    const fallback = snapshot.teams.find(t => t.teamId === sessionTeam(agent))?.configs.find((c): c is Extract<TeamConfig, { kind: 'model' }> => c.kind === 'model' && !modelLimitProblem(c));
     if (fallback && agent.status === 'idle') selectTeamModel(agent, fallback);
   };
   const readiness = async (agent:Agent, fresh=false) => {
+    await checkSessionWorkspace(agent.session.header.cwd);
     assertSessionAccess(agent);
     const selection=agent.model.current();
     if(!selection) throw new PhoneSessionError('model_unavailable', 'No model is selected. Choose a local model, or run /teamwork-cli use <id>.');
@@ -435,17 +326,10 @@ export async function apply(ctx: Context, config: Config) {
       const limit=modelLimitProblem(item);
       if(limit) throw new PhoneSessionError('model_unavailable', limit);
     }
-    const preset=activePreset(agent);
-    if(preset) {
-      const saved=stamps.get(String(agent.id));
-      if(saved && !sameRevision(saved,preset)) throw new PhoneSessionError('preset_changed', 'The resumed session’s preset version differs. Run /teamwork-cli new <presetId>.');
-      const missing=requirements(agent,preset).filter(t=>t.required && ['missing','unknown'].includes(t.state));
-      if(missing.length) throw new PhoneSessionError('missing_tools', `Required tools are missing: ${missing.map(t=>t.name).join(', ')}; run /teamwork-cli info for install guidance.`);
-    }
   };
   const actions=new TaskActions(agent=>readiness(agent,true),agent=>{
-    const model=agent.model.current(), usesTeam=isTeamProvider(model?.provider) || !!activePreset(agent);
-    return JSON.stringify({live:ctx.agents.get(agent.id)===agent,seq:agent.session.seq,model,preset:stamps.get(String(agent.id)),
+    const model=agent.model.current(), usesTeam=isTeamProvider(model?.provider);
+    return JSON.stringify({live:ctx.agents.get(agent.id)===agent,seq:agent.session.seq,model,
       ...(usesTeam ? {team:client.current(),authenticated:client.authenticated(),authRevision:client.sessionRevision()} : {})});
   });
   const pendingInstalls = new Map<string, string>();
@@ -477,6 +361,7 @@ export async function apply(ctx: Context, config: Config) {
   });
   const directories = () => startDirectories(process.cwd(), workspaces?.list() ?? []);
   /** DSH's permission presets and its command registry, where it composes them (src/phone-permission.ts). */
+  const offers = new FullAccessOffers();
   const permissionPresets = () => (ctx as unknown as { get(name: string): unknown }).get('permissionPresets') as PermissionPresets | undefined;
   let commandRegistry: { execute(agent: unknown, line: string, attachments: readonly unknown[], signal: AbortSignal): Promise<{ result: { kind: string } } | undefined> } | undefined;
   /** Each synced team's default workspace here (src/team-workspaces.ts), where a phone or the console starts a session. */
@@ -484,6 +369,29 @@ export async function apply(ctx: Context, config: Config) {
   const teamWorkspaceProvisioner = new TeamWorkspaceProvisioner(teamWorkspaces, id => localAccess.workspacePath(client.rawCurrent(), id), (team, error) => {
     ctx.logger.warn('Could not synchronize workspace for team %s (%s): %s', team.teamName, team.teamId, (error as Error).message);
   }, (id, registry) => localAccess.prepareWorkspace(client.rawCurrent(), id, registry.list()));
+  /**
+   * Each team's own workspace on this computer, the folder whose sessions work for it (src/team-workspaces.ts `owned`),
+   * read again after each sync and each change of a workspace. Never DSH's shared default folder.
+   */
+  const sharedDirectory = () => workspaces?.list().find(workspace => workspace.title === 'default-workspace')?.path;
+  let ownedWorkspaces: Promise<Record<string, string>> = Promise.resolve({});
+  let activeWorkspaces: Record<string,string> = {};
+  const refreshOwnedWorkspaces = () => {
+    const snapshot = client.rawCurrent(), ids = (snapshot?.teams ?? []).map(team => team.teamId);
+    const enabled = new Set(client.current()?.teams.map(team=>team.teamId));
+    const inventory = teamWorkspaces.owned(ids, directories(), sharedDirectory(), id =>
+      snapshot?.teams.some(team => team.teamId === id) ? localAccess.workspacePath(snapshot, id) : undefined).catch(error => {
+      ctx.logger.warn('Could not read the team workspaces: %s', (error as Error).message);
+      return {};
+    });
+    const pending = inventory.then(paths => {
+      if (pending === ownedWorkspaces) activeWorkspaces = paths;
+      return Object.fromEntries(Object.entries(paths).filter(([id])=>enabled.has(id)));
+    });
+    ownedWorkspaces = pending;
+    return pending;
+  };
+  ctx.inject(['workspaceRegistry'], scoped => scoped.effect(() => { void refreshOwnedWorkspaces(); return () => {}; }));
   /**
    * Where a team that has not chosen lands: DSH's own first-use workspace, which DSH recognises by this title
    * (`DEFAULT_WORKSPACE_DIRECTORY`, @deepseek-ai/dsh-api-workspace-controller), else DSH's first workspace, else the
@@ -500,26 +408,19 @@ export async function apply(ctx: Context, config: Config) {
   };
   const teamDirectories = () => resolveTeamDirectories((client.current()?.teams ?? []).map(team => team.teamId));
   const readAccountAccess = async () => {
-    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? []);
+    const access = await localAccess.read(client.rawCurrent(),workspaces?.list() ?? [],activeWorkspaces);
     const defaults = await resolveTeamDirectories(access.teams.map(team=>team.id));
     return {...access,teams:access.teams.map(team=>({...team,workspace:defaults[team.id]}))};
   };
   const remoteWorkspaceAccess = (): RemoteWorkspacePolicy | undefined => {
-    try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? []); }
+    try { return localAccess.policy(client.rawCurrent(), workspaces?.list() ?? [], activeWorkspaces); }
     catch { return { allowed: new Set<string>(), workspaces: [] }; }
   };
   const remoteDirectories = async () => {
-    const defaults = await teamDirectories(), policy = remoteWorkspaceAccess();
-    if (!policy) return { directories: directories(), teamDirectories: defaults };
-    const paths = new Set(policy.workspaces.flatMap(w => policy.allowed.has(w.id) && w.path ? [w.path] : []));
-    const preferred: Record<string, string> = {};
-    for (const team of client.current()?.teams ?? []) {
-      const own = localAccess.workspacePath(client.rawCurrent(), team.teamId);
-      const saved = defaults[team.teamId];
-      const registered = (saved && [...paths].find(path => sameWorkspace(path, saved))) || (own && [...paths].find(path => sameWorkspace(path, own)));
-      if (registered) preferred[team.teamId] = registered;
-    }
-    return { directories: [...paths], teamDirectories: preferred };
+    const owned = await ownedWorkspaces, policy = remoteWorkspaceAccess();
+    const paths = policy ? policy.workspaces.flatMap(w => policy.allowed.has(w.id) && w.path ? [w.path] : []) : directories();
+    return remoteTeamDirectories(paths, (client.current()?.teams ?? []).map(t => t.teamId), owned,
+      id => localAccess.workspacePath(client.rawCurrent(), id));
   };
   let skillService: ReturnType<typeof installSkillService> | undefined;
   ctx.inject(['tools'], child => {
@@ -527,6 +428,11 @@ export async function apply(ctx: Context, config: Config) {
     const service = installSkillService(child, {
       client, directory: paths.skillService, lookup: id => sessionAgent(id),
       async ready(agent) { await adoptTeamModel(agent); await readiness(agent, true); },
+      bind(sessionId, teamId) {
+        const agent = sessionAgent(sessionId);
+        if (!agent) throw new PhoneSessionError('not_found');
+        bindSessionTeam(agent, teamId);
+      },
       scope(agent) {
         assertSessionAccess(agent);
         const accountId = client.knowledgeOwner(), model = agent.model.current();
@@ -534,10 +440,8 @@ export async function apply(ctx: Context, config: Config) {
         if (!model) throw new PhoneSessionError('model_unavailable');
         const subagents = child.get('subagents' as never) as {rootOf(agent:Agent):Agent} | undefined;
         if (agent.session.header.delegationDepth || (subagents ? subagents.rootOf(agent) !== agent : agent.session.header.parentSession)) throw new PhoneSessionError('not_found');
-        const preset = ctx.agentPresets.presetForSession(agent.session);
-        const fixedTeam = activePreset(agent)?.teamId;
-        if (String(preset).startsWith('team:') && !fixedTeam) throw new PhoneSessionError('preset_unavailable');
-        return {accountId, epoch:client.sessionRevision(), sessionId:String(agent.id), preset:String(preset), fixedTeam,
+        const team = sessionTeams.get(String(agent.id));
+        return {accountId, epoch:client.sessionRevision(), sessionId:String(agent.id), ...(team ? {team} : {}),
           provider:model.provider, model:model.model,
           teams:(client.current()?.teams ?? []).map(t => ({id:t.teamId,name:t.teamName,icon:teamIconAddress(t.teamIcon,client.endpoint)}))};
       },
@@ -585,10 +489,10 @@ export async function apply(ctx: Context, config: Config) {
         const directories = await remoteDirectories();
         const imageModels = images.filter(model => allowedModel(model.provider, model.model));
         const selected = agent?.model.current();
-        return { presets: phonePresets(state, [...roster.presets]), ...directories, imageModels,
+        return { presets: phonePresets([...roster.presets]), ...directories, imageModels,
           ...(skillService ? {teamworkSkillV1:true} : {}), ...(ctx.get('commands')?.list ? {nativeCommandsV1:true} : {}),
           // A session's permission preset and those a remote device may pick; none where DSH composes no presets.
-          permissions: presets ? phonePermissions(presets, agent?.session) : null,
+          permissions: presets ? phonePermissions(presets, agent?.session, agent && agent.status !== 'idle' ? offers.offer(agent.session, presets) : undefined) : null,
           // A session's files can be browsed, read only (src/phone-files.ts).
           files: true,
           current: agent ? {
@@ -623,9 +527,14 @@ export async function apply(ctx: Context, config: Config) {
       async selectPermission(request) {
         const agent = sessionAgent(request.sessionId);
         if (!agent) throw new PhoneSessionError('not_found');
-        if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
         const presets = permissionPresets();
-        if (!presets || !commandRegistry) throw new PhoneSessionError('unavailable');
+        if (!presets) throw new PhoneSessionError('unavailable');
+        if (request.offerId !== undefined) {
+          if (agent.status === 'idle' || !offers.consume(agent.session, presets, request.preset, request.offerId)) throw new PhoneSessionError('busy');
+          return { current: presets.current(agent.session) };
+        }
+        if (agent.status !== 'idle' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) throw new PhoneSessionError('busy');
+        if (!commandRegistry) throw new PhoneSessionError('unavailable');
         if (!phonePermissions(presets).options.some(item => item.id === request.preset)) throw new PhoneSessionError('invalid_request');
         // The way DSH's own picker switches it: its `/permission` command, logged in the session like any other.
         const run = await commandRegistry.execute(agent, `/permission ${request.preset}`, [], AbortSignal.timeout(10_000));
@@ -653,11 +562,14 @@ export async function apply(ctx: Context, config: Config) {
         if (!cwd) throw new PhoneSessionError('not_found');
         return cwd;
       },
-      accepted(sessionId, requestId) {
+      async accepted(sessionId, requestId) {
         const agent = sessionAgent(sessionId);
         if (!agent) return false;
-        const matches = (source: unknown) => typeof source === 'object' && source !== null && 'kind' in source && source.kind === 'user' && 'rpcId' in source && source.rpcId === requestId;
-        return [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some(message => matches(message.source)) || agent.session.snapshotEvents().some(event => event.type === 'user/message' && matches(event.data.source));
+        const queued = () => [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some(message => userRequestId(message.source) === requestId);
+        if (queued()) return true;
+        const history = await sessionIndex(agent.session);
+        if (sessionAgent(sessionId) !== agent) throw new PhoneSessionError('busy');
+        return history.requests.has(requestId) || queued();
       },
       async checkImages(sessionId) {
         const selection = sessionAgent(sessionId)?.model.current();
@@ -670,7 +582,7 @@ export async function apply(ctx: Context, config: Config) {
       async check(sessionId) {
         const agent = sessionAgent(sessionId);
         if (!agent) throw new PhoneSessionError('not_found');
-        // DSH admits prompts to its durable inbox while running; only model and preset readiness gate submission.
+        // Running sessions may queue prompts, but still need an available folder and model.
         await adoptTeamModel(agent);
         await readiness(agent, true);
       },
@@ -690,18 +602,18 @@ export async function apply(ctx: Context, config: Config) {
   });
   ctx.inject(['web'], child => search.attach(child));
   // The legacy tools must recheck the boundary inside their handlers, even if a policy skips middleware.
-  const ordinaryPreset = (agent:Agent) => {
+  const ordinaryTeam = (agent:Agent) => {
     if (skillService?.restricted(agent)) throw new PhoneSessionError('unavailable');
-    return activePreset(agent);
+    return sessionTeam(agent);
   };
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
-  ctx.inject(['tools'], child => registerArtifactTool(child, { client, preset: ordinaryPreset }));
+  ctx.inject(['tools'], child => registerArtifactTool(child, { client, team: ordinaryTeam }));
   // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
-  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, preset: ordinaryPreset }));
-  ctx.inject(['tools'], child => registerLoopTool(child, { client, preset: ordinaryPreset }));
+  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, team: ordinaryTeam }));
+  ctx.inject(['tools'], child => registerLoopTool(child, { client, team: ordinaryTeam }));
   // What an agent does through a team connector waits for the member unless the server marks it read-only.
   ctx.inject(['tools'], child => registerConnectorApproval(child, {
-    connectors: agent => { const teamId = activePreset(agent as Agent)?.teamId; return teamId ? connectors.connected(teamId) : []; },
+    connectors: agent => { const teamId = sessionTeam(agent as Agent); return teamId ? connectors.connected(teamId) : []; },
     token: () => client.authenticated() ? client.platformCredential() : undefined,
   }));
   /** Why the session's team model cannot run, for the current-session card; nothing for a model that can. */
@@ -712,11 +624,10 @@ export async function apply(ctx: Context, config: Config) {
     return offline !== undefined ? { problem: { kind: 'offline' as const, name: offline } }
       : unsized !== undefined ? { problem: { kind: 'noContextWindow' as const, name: unsized } } : {};
   };
-  /** A team preset's session reads its own team's folder only (src/preset-context.ts); '' while it holds none. */
+  /** A session with a team reads its own team's knowledge only (src/session-team.ts); '' once the team is gone. */
   const teamKnowledgeGuide = (teamId: string) => {
-    const folder = knowledge.guideFolder(teamId);
     const team = client.current()?.teams.find(team => team.teamId === teamId)?.teamName;
-    return team ? knowledgeGuide({ team, folder: folder ?? '' }) : '';
+    return team ? knowledgeGuide(team) : '';
   };
   const security = new PhoneSecurity({
     keys: phoneKeys,
@@ -791,7 +702,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   const listen = ctx.on.bind(ctx) as unknown as (name: string, listener: (...args: any[]) => unknown, prepend: boolean) => () => boolean;
   listen('user-questions/request', reportWaiting('question'), true);
-  listen('approval/request', reportWaiting('approval'), true);
+  listen('approval/request', (request, next) => offers.track(request, () => reportWaiting('approval')(request, next)), true);
   // The loopback listener of the sign-in in progress, if any (src/login-callback.ts).
   let callback: LoginCallback | undefined;
   const stopCallback = () => { callback?.close(); callback = undefined; };
@@ -847,93 +758,83 @@ export async function apply(ctx: Context, config: Config) {
     reload: restore,
     list: () => client.current(),
     logout,
-    knowledgeGuide: teamKnowledgeGuide,
-    mcpHost: await hostMcp(ctx).catch((error: unknown) => { ctx.logger.warn('Team MCP servers are unavailable: %s', (error as Error).message); return undefined; }),
-    attachMcp: (teamId, register, status) => connectors.attachPreset(teamId, register, status),
-    attachSkills: (teamId: string, registry: SkillRegistry) => teamSkills.attachTeam(teamId, registry),
   });
-  /**
-   * Comments a member sends from an artifact to one of their sessions (src/artifact-send.ts): every session on a team
-   * preset is that member's agent for its team, and one long poll queues what is sent as the session's next message
-   * through DSH's session controller, never steering a running turn. DSH without a controller registers none.
-   */
-  let sessionController: ArtifactSendHost['prompt'];
-  ctx.inject(['sessionController'], child => {
-    child.effect(() => {
-      const controller = (child as unknown as { sessionController: { prompt: NonNullable<ArtifactSendHost['prompt']> } }).sessionController;
-      sessionController = (request, signal) => controller.prompt(request, signal);
-      for (const agent of ctx.agents.list()) registerForComments(agent);
-      return () => { sessionController = undefined; };
+  /** Each bound agent's scope (`createScope(ctx, agent)`), which carries its team's skills, MCP servers and knowledge. */
+  const mcpHost = await hostMcp(ctx);
+  const teamScopes = new Map<Agent, Scope>();
+  const attachTeam = (agent: Agent, teamId: string) => {
+    if (teamScopes.has(agent)) return;
+    const scope = mcpHost.createScope(ctx, agent);
+    teamScopes.set(agent, scope);
+    return attachSessionTeam(scope.ctx, teamId, {
+      knowledgeGuide: teamKnowledgeGuide,
+      attachMcp: connectors.attachSession.bind(connectors), mcpHost,
+      attachSkills: (team, registry) => teamSkills.attachTeam(team, registry),
     });
+  };
+  ctx.inject(['subagents' as never], child => {
+    const tree = child.get('subagents' as never) as { rootOf(agent: Agent): Agent } | undefined;
+    if (!tree) return;
+    // ToolStep.capture precedes agent/request. Finish registration in the serial creation hook.
+    child.on('agent/created', ({ agent }) => inheritSessionTeam<Agent>(agent, {
+      header: a => a.session.header,
+      lookup: id => ctx.agents.get(id as Agent['id']),
+      rootOf: parent => tree.rootOf(parent),
+      restricted: agent => !!skillService?.restricted(agent),
+      team: sessionTeam,
+      async attach(agent, team) {
+        if (teamScopes.has(agent)) return;
+        inheritedTeams.set(agent, team);
+        const ready = attachTeam(agent, team);
+        ctx.emit('teamwork/session-team', agent);
+        await ready?.();
+      },
+    }).then(() => undefined));
   });
-  const artifactSends = new ArtifactSends({
-    request: (method, path, query, body, signal) => client.teamApi(method, path, query, body, {}, signal),
-    account: () => client.authenticated() ? client.sessionRevision() : undefined,
-    computerKey: () => computerId(relayClientIdPath(config.cachePath)),
-    archived: sessionId => workspaces?.archivedSessionIds.includes(sessionId) ?? false,
-    async check(sessionId) {
-      const agent = sessionAgent(sessionId);
-      if (!agent) return; // cold: DSH resumes it to take the message
-      await adoptTeamModel(agent);
-      await readiness(agent, true);
-    },
-    get prompt() { return sessionController; },
-    sessions: () => ctx.agents.list().flatMap(agent => commentAgent(agent) ?? []),
-    log: (message, ...args) => ctx.logger.warn(message, ...args),
+  /** Binds the session once (platform ADR 0113) and gives the agent its team; another team is refused. */
+  const bindSessionTeam = (agent: Agent, teamId: string) => {
+    if (delegated(agent)) throw new PhoneSessionError('not_found');
+    try { sessionTeams.bind(String(agent.id), teamId).written.catch(error => ctx.logger.warn('Could not save the session team: %s', (error as Error).message)); }
+    catch (error) { if (error instanceof SessionTeamBound) throw new PhoneSessionError('invalid_request'); throw error; }
+    attachTeam(agent, teamId);
+    ctx.emit('teamwork/session-team', agent);
+  };
+  /**
+   * The team a new or resumed session starts with: the one it was bound to, else its starting folder's. A turn waits
+   * for it (`agent/request` above).
+   */
+  const sessionTeamsReady = new WeakMap<Agent, Promise<void>>();
+  ctx.on('agent/created', ({ agent }) => {
+    if (delegated(agent)) return undefined;
+    sessionTeamsReady.set(agent, (async () => {
+      const saved = sessionTeams.get(String(agent.id));
+      const cwd = agent.session.header.cwd;
+      const teamId = saved ?? (cwd ? workspaceTeam(cwd, await ownedWorkspaces) : undefined);
+      if (!teamId || ctx.agents.get(agent.id) !== agent) return;
+      if (saved) attachTeam(agent, teamId); else bindSessionTeam(agent, teamId);
+    })().catch(error => { ctx.logger.warn('Could not bind the session to its team: %s', (error as Error).message); }));
+    return undefined;
   });
-  /** A session on a team preset as an agent for artifact comments; a subagent is none. */
-  function commentAgent(agent: Agent) {
-    const preset = activePreset(agent), header = agent.session.header;
-    if (!preset || header.parentSession) return undefined;
-    const cwd = header.cwd ?? '';
-    return { sessionId: String(agent.id), teamId: preset.teamId, name: `${preset.name}${cwd ? ` · ${basename(cwd)}` : ''}`,
-      workingDirectory: cwd, computer: hostname(), kind: config.tokenFile ? 'cloud' as const : 'dsh' as const };
-  }
-  function registerForComments(agent: Agent) {
-    const session = sessionController && commentAgent(agent);
-    if (!session) return;
-    artifactSends.register(session).catch(error => ctx.logger.warn('Could not register the session for artifact comments: %s', (error as Error).message));
-  }
-  ctx.effect(() => {
-    const stop = new AbortController();
-    void artifactSends.run(stop.signal);
-    return () => stop.abort();
-  });
-  // Selecting a team preset records its version; like DSH's own presets it leaves the session's model as it is.
-  ctx.on('agent-preset/selected', (sessionId) => {
-    const agent = ctx.agents.get(sessionId);
-    if (!agent) return;
-    const active = activePreset(agent);
-    if (active) {
-      if (!sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
-    } else keep(stamps.clear(String(agent.id)));
-    registerForComments(agent);
+  ctx.on('agent/disposed', ({ agent }) => {
+    inheritedTeams.delete(agent);
+    const scope = teamScopes.get(agent);
+    teamScopes.delete(agent);
+    void scope?.dispose();
   });
   ctx.on('agent/created', ({ agent }) => {
-    const preset = activePreset(agent);
-    if (preset && !stamps.get(String(agent.id))) stamp(agent,preset);
-    registerForComments(agent);
     adoptTeamModel(agent).catch(error => ctx.logger.warn('Could not choose a team model: %s', (error as Error).message));
     return undefined;
   });
   ctx.effect(() => async () => { await configSync.stop(); await overlay.apply(); });
-  /** `/teamwork-cli use` and the panel's "use": a team model, or a preset before the session's first turn. */
+  /** `/teamwork-cli use` and the panel's "use": a team model for this session. */
   const useConfig = async (agent: Agent, id: string) => {
     const snapshot = client.current();
     const item = findConfig(snapshot, id), team = teamOf(snapshot, id);
     if (!item || !team || item.kind === 'plugin' || item.kind === 'skill') throw new Error(say('use.pick'));
     const limit = modelLimitProblem(item);
     if (limit) throw new Error(limit);
-    if (item.kind === 'preset') {
-      assertBlank(ctx.agents.turnBoundaryOf(agent.session));
-      const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []};
-      const unavailable = requirements(agent, candidate as PresetContext).filter(t=>t.required && ['missing','unknown'].includes(t.state));
-      if (unavailable.length) throw new Error(say('use.missingTools', { tools: unavailable.map(t=>t.name).join(', ') }));
-      await ctx.agentPresets.select(agent, `team:${team.teamId}:${item.id}`);
-      const active = activePreset(agent); if (active && !sameRevision(stamps.get(String(agent.id)),active)) stamp(agent,active);
-    }
-    else selectTeamModel(agent, item);
-    return { preset: item.kind === 'preset', text: say('use.done', { name: item.name }) };
+    selectTeamModel(agent, item);
+    return { text: say('use.done', { name: item.name }) };
   };
   /** Installs a pinned plugin disabled, enables it only when it adds configuration and overrides nothing. Callers confirm first. */
   // `replace` is the member's confirmed choice to take out the bundle of the same name this profile has (one package,
@@ -966,14 +867,10 @@ export async function apply(ctx: Context, config: Config) {
     if (result.error || ['failed', 'cancelled', 'overridden'].includes(result.application)) throw new Error(result.error?.code ?? result.application);
     if (result.application === 'restart-required') restartRequired.add(spec);
     const refreshed = (await plugins()).find(p=>p.id===item.id);
-    const currentPreset = agent && activePreset(agent);
-    const missingTools = agent && currentPreset ? requirements(agent,currentPreset).filter(t=>t.required && ['missing','unknown'].includes(t.state)) : [];
-    const toolSummary = currentPreset ? `Required tools of the current preset: ${missingTools.length ? missingTools.map(t=>t.name).join(', ') + ' not available yet' : 'all registered (running them still needs the host’s permission)'}` : '';
-    return [say(result.application === 'restart-required' ? 'install.restart' : 'install.done'), refreshed?.text ?? '', toolSummary].filter(Boolean).join('\n');
+    return [say(result.application === 'restart-required' ? 'install.restart' : 'install.done'), refreshed?.text ?? ''].filter(Boolean).join('\n');
   };
   const sessionAgent = (sessionId: string | undefined) => sessionId ? ctx.agents.get(sessionId as SessionId) : undefined;
   const panelPreviews = new Map<string, { plugin: PreparedPlugin; epoch: number; teamId: string }>();
-  const panelPresetPreviews = new Map<string, { config: ReturnType<typeof nativePresetDraft>; epoch: number; teamId: string; localId: string }>();
   // A packed skill is at most 5 MiB; a few are kept while the member reads what they would share.
   const panelSkillPreviews = new Map<string, { archive: Buffer; epoch: number; teamId: string }>();
   // DSH's own skills folder: `skills/` in the agents root other agent tools share ($DSH_AGENTS_HOME, else ~/.agents),
@@ -1009,7 +906,6 @@ export async function apply(ctx: Context, config: Config) {
   ctx.effect(() => async () => {
     await Promise.all([...panelPreviews.values()].map(preview => rm(preview.plugin.directory, { recursive: true, force: true })));
     panelPreviews.clear();
-    panelPresetPreviews.clear();
   });
   const panel: PanelOps = {
     selfUpdate: selfUpdater(() => ctx.get('pluginManager')),
@@ -1021,7 +917,7 @@ export async function apply(ctx: Context, config: Config) {
       // The version this DSH runs of each item, from its last sync, which the catalogue just read may be ahead of.
       const here = new Map((client.current()?.teams.find(team => team.teamId === teamId)?.configs ?? []).map(c => [c.id, c.version]));
       const items = [...configs, ...catalogue.archived]
-        .filter(c => (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill') && !c.builtin)
+        .filter(c => c.kind === 'plugin' || c.kind === 'skill')
         .map((c): PanelCatalogItem => {
           const member = c.assetOwnerId ? members.find(m => m.userId === c.assetOwnerId) : undefined;
           const install = catalogue.host ? catalogue.installs.find(i => i.configId === c.id && i.hostId === catalogue.host) : undefined;
@@ -1029,8 +925,7 @@ export async function apply(ctx: Context, config: Config) {
             id: c.id, kind: c.kind as PanelCatalogItem['kind'], name: c.name,
             description: text(c.data.description) || (c.kind === 'plugin' ? `${text(c.data.package)}@${text(c.data.version)}` : ''),
             version: c.version, updatedAt: c.updatedAt,
-            ...(text(c.data.avatar) ? { avatar: text(c.data.avatar) } : {}),
-            ...((c.kind === 'plugin' || c.kind === 'skill') && itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
+            ...(itemIcon.test(text(c.data.icon)) ? { icon: text(c.data.icon) } : {}),
             author: c.assetOwnerId ? member?.name || (member?.handle ? `@${member.handle}` : '') : '',
             authorPerson: member ? { id: member.userId, name: member.name ?? null, handle: member.handle ?? null, image: member.image ?? null } : undefined,
             users: catalogue.users[c.id] ?? 0,
@@ -1040,7 +935,7 @@ export async function apply(ctx: Context, config: Config) {
             ...(c.kind === 'plugin' ? { package: text(c.data.package), packageVersion: text(c.data.version) } : {}),
             ...(c.kind === 'skill' ? { skillName: text(c.data.name) } : {}),
             ...(install ? { installed: install.mode === 'pinned' && install.version ? { mode: 'pinned' as const, version: install.version } : { mode: 'latest' as const } } : {}),
-            // A preset or skill installed here whose version this DSH has not synced yet; a plugin waits
+            // A skill installed here whose version this DSH has not synced yet; a plugin waits
             // for its own confirmation instead.
             ...(install && c.kind !== 'plugin' && here.has(c.id) && here.get(c.id) !== (install.mode === 'pinned' && install.version ? install.version : c.version)
               ? { running: here.get(c.id)! } : {}),
@@ -1108,47 +1003,6 @@ export async function apply(ctx: Context, config: Config) {
       return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
     },
     discardPluginShare: discardPanelPreview,
-    localPresets: readLocalPresets,
-    async preparePresetShare(teamId, localId) {
-      const team = client.current()?.teams.find(item => item.teamId === teamId);
-      if (!client.authenticated() || !team) throw new Error(say('summary.team'));
-      const local = (await readLocalPresets()).find(preset => preset.id === localId);
-      if (!local?.shareable) throw new Error(local?.problem ?? say('preset.localUnavailable'));
-      const config = localPresetDraft(localId), epoch = client.sessionRevision();
-      const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
-      if (epoch !== client.sessionRevision()) throw new Error(say('auth.changed'));
-      const text = (value: unknown) => typeof value === 'string' ? value : '';
-      const targets: PanelPresetTarget[] = catalog.configs
-        .filter(item => item.kind === 'preset' && (item.assetOwnerId === profile.id || team.role === 'admin' && !item.assetOwnerId))
-        .map(item => ({ id: item.id, name: item.name, version: item.version, description: text(item.data.description) }));
-      const target = targets.find(item => item.name === config.name);
-      if (panelPresetPreviews.size >= 20) {
-        const oldest = panelPresetPreviews.keys().next().value;
-        if (typeof oldest === 'string') panelPresetPreviews.delete(oldest);
-      }
-      const previewId = crypto.randomUUID();
-      panelPresetPreviews.set(previewId, { config, epoch, teamId, localId });
-      return {
-        previewId, teamId, localId, targetId: target?.id ?? '', targets,
-        config: { ...config, name: target?.name ?? config.name, data: { ...config.data, description: target?.description ?? config.data.description } },
-      } satisfies PanelPresetPreview;
-    },
-    async sharePreset(input) {
-      const saved = panelPresetPreviews.get(input.previewId);
-      if (!saved || saved.teamId !== input.teamId || saved.epoch !== client.sessionRevision()) throw new Error(say('preset.previewUnavailable'));
-      const config = {
-        ...saved.config, name: input.name, memberAsset: true,
-        data: { ...saved.config.data, description: input.description },
-      };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, new AbortController().signal);
-      const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
-      panelPresetPreviews.delete(input.previewId);
-      let synced = true;
-      try { await configSync.sync(); } catch { synced = false; }
-      return { configId: published.id, configVersion: published.version, selected: !input.configId, synced };
-    },
-    discardPresetShare: async previewId => { panelPresetPreviews.delete(previewId); },
     localSkills: readLocalSkills,
     localMcp: async () => connectors.local(),
     async prepareSkillShare(teamId, localId) {
@@ -1166,7 +1020,7 @@ export async function apply(ctx: Context, config: Config) {
       const [catalog, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
       if (epoch !== client.sessionRevision()) throw new Error(say('auth.changed'));
       const text = (value: unknown) => typeof value === 'string' ? value : '';
-      const targets: PanelPresetTarget[] = catalog.configs
+      const targets: PanelConfigTarget[] = catalog.configs
         .filter(item => item.kind === 'skill' && item.assetOwnerId === profile.id)
         .map(item => ({ id: item.id, name: item.name, version: item.version, description: text(item.data.description) }));
       const target = catalog.configs.find(item => item.kind === 'skill' && item.assetOwnerId === profile.id && item.data.name === front.name);
@@ -1186,8 +1040,8 @@ export async function apply(ctx: Context, config: Config) {
       const uploaded = await client.uploadSkill(input.teamId, saved.archive, signal);
       const config = { kind: 'skill', name: input.name, memberAsset: true,
         data: { archiveId: uploaded.id, sha256: uploaded.sha256, name: uploaded.name, description: uploaded.description } };
-      const result = await client.assistantChange(input.teamId, input.configId ? 'updateConfig' : 'createConfig',
-        input.configId ? { ...config, id: input.configId, version: input.baseVersion } : config, signal);
+      const result = await client.saveConfig(input.teamId, input.configId,
+        input.configId ? { ...config, version: input.baseVersion } : config, signal);
       const published = zod.object({ id: zod.string().min(1), version: zod.number().int().min(1) }).parse(result);
       panelSkillPreviews.delete(input.previewId);
       let synced = true;
@@ -1208,24 +1062,17 @@ export async function apply(ctx: Context, config: Config) {
       // Inventory scans read the whole host. Share one within this response, never across requests.
       let inventory: ReturnType<typeof readPluginInventory> | undefined;
       const readInventory = () => inventory ??= readPluginInventory();
-      const presets: PanelPreset[] = [];
-      for (const team of snapshot?.teams ?? []) for (const item of team.configs) {
-        if (item.kind !== 'preset') continue;
-        const candidate = {requiredTools:item.data.requiredTools ?? [],optionalTools:item.data.optionalTools ?? []} as PresetContext;
-        presets.push({
-          id: item.id, teamId: team.teamId, teamName: team.teamName, name: item.name, version: item.version, updatedAt: item.updatedAt, ...(item.data.avatar ? { avatar: item.data.avatar } : {}), description: item.data.description ?? '',
-          assistant: item.builtin === 'team-assistant',
-          tools: agent ? requirements(agent, candidate) : toolReport(candidate, () => 'unknown'),
-        });
-      }
-      const selection = agent?.model.current(), active = agent && activePreset(agent), boundary = agent && ctx.agents.turnBoundaryOf(agent.session);
-      const defaults = await teamDirectories();
+      const selection = agent?.model.current(), boundary = agent && ctx.agents.turnBoundaryOf(agent.session);
+      const [defaults, remote] = await Promise.all([teamDirectories(), remoteDirectories()]);
       return {
         sidebar: await sidebarPreferences.get(),
         locale: panelLocale(),
         authRevision: client.sessionRevision(),
         authenticated: status.authenticated,
-        teams: (snapshot?.teams ?? []).map(team => ({ id: team.teamId, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${team.teamId}`, workspace: defaults[team.teamId] ?? null })),
+        teams: (snapshot?.teams ?? []).map(team => {
+          const id = team.teamId, workspace = defaults[id] ?? null, localOnly = !remote.teamDirectories[id];
+          return { id, name: team.teamName, icon: teamIconAddress(team.teamIcon, client.endpoint), role: team.role, consoleUrl: `${client.endpoint}/teams/${id}`, workspace, localOnly };
+        }),
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
         sync: { auto: status.autoSync, running: status.syncing, lastSuccess: status.lastSuccess, lastError: status.lastError },
@@ -1237,11 +1084,9 @@ export async function apply(ctx: Context, config: Config) {
         session: agent ? {
           id: String(agent.id),
           model: selection ? { provider: selection.provider, model: selection.model, team: isTeamProvider(selection.provider), ...modelProblem(selection) } : null,
-          preset: active ? { id: active.id, teamId: active.teamId, name: active.name, version: active.version } : null,
           started: boundary!.openTurnStartSeq !== null || boundary!.lastTurn > 0,
-          produced: sessionProduced(agent.session.snapshotEvents()),
+          produced: await sessionProduced(agent.session),
         } : null,
-        presets: presets.sort((a,b) => Number(b.assistant) - Number(a.assistant)),
         models: (snapshot?.teams ?? []).flatMap(team => team.configs.flatMap(c => c.kind === 'model'
           ? [{
             id: c.id, teamId: team.teamId, teamName: team.teamName, name: c.name, version: c.version,
@@ -1259,20 +1104,34 @@ export async function apply(ctx: Context, config: Config) {
     },
     readAccess: readAccountAccess,
     async setAccess(change) {
-      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change);
+      const raw=client.rawCurrent(); const moved = await localAccess.set(raw,workspaces?.list() ?? [],change,activeWorkspaces);
       if (moved && 'relocatedId' in change && (await teamWorkspaces.defaults([change.teamId],[moved.from],undefined))[change.teamId]) await teamWorkspaces.set(change.teamId,moved.to);
+      await refreshOwnedWorkspaces();
       reconcileAccess();
       if ('enabled' in change) relay.updateTeams();
-      if ('mode' in change && await nativeWeb.on()) relay.refresh();
+      if ('mode' in change) relay.refresh();
       await overlay.apply(client.current());
       await knowledge.restrictAccess();
-      if ('enabled' in change && change.enabled) await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+      if ('enabled' in change && change.enabled) {
+        await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
+        await refreshOwnedWorkspaces();
+      }
       return readAccountAccess();
     },
     async setWorkspace(teamId, path) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('workspace.unknownTeam'));
       if (!directories().includes(path)) throw new Error(say('workspace.unknownDirectory'));
-      await teamWorkspaces.set(teamId, path);
+      // Another team's dedicated folder, or DSH's shared default one, is never this team's (platform ADR 0112).
+      const raw = client.rawCurrent();
+      const refused = [sharedDirectory(), ...(raw?.teams ?? []).filter(team => team.teamId !== teamId).map(team => localAccess.workspacePath(raw, team.teamId))]
+        .filter((path): path is string => !!path);
+      try { await teamWorkspaces.set(teamId, path, refused); }
+      catch (error) { if (error instanceof WorkspaceTaken) throw new Error(say('workspace.taken')); throw error; }
+      const entry = workspaces?.list().find(w=>w.path===path);
+      if (entry && raw && raw === client.rawCurrent()) localAccess.selectedFolder(raw,teamId,entry);
+      await refreshOwnedWorkspaces();
+      reconcileAccess();
+      relay.refresh();
     },
     login: beginLogin,
     authorize: (code) => authorize(code),
@@ -1403,7 +1262,7 @@ export async function apply(ctx: Context, config: Config) {
     },
     async withdraw(teamId, id) {
       const [{ configs }, profile] = await Promise.all([client.catalog(teamId), client.profile()]);
-      const item = configs.find(c => c.id === id && (c.kind === 'preset' || c.kind === 'plugin' || c.kind === 'skill'));
+      const item = configs.find(c => c.id === id && (c.kind === 'plugin' || c.kind === 'skill'));
       // The route also deletes for an admin; the panel only ever withdraws what the member shared.
       if (!item || !item.assetOwnerId || item.assetOwnerId !== profile.id) throw new Error(say('withdraw.notMine'));
       await client.withdraw(teamId, id);
@@ -1510,13 +1369,13 @@ export async function apply(ctx: Context, config: Config) {
   });
   /** The team commands (src/team-commands.ts) as this session runs them: the plugin's sign-in, from its folder. */
   const slashCalls = (agent: Agent): TeamCalls => {
-    const ids = async () => { const p = activePreset(agent); if (!p) throw new CommandError(say('access.presetUnavailable')); return [p.teamId]; };
+    const ids = async () => { const team = sessionTeam(agent); if (!team) throw new CommandError(say('access.noTeam')); return [team]; };
     return {
       name: '/teamwork-cli', server: client.endpoint, cwd: agent.session.header.cwd ?? process.cwd(), teamIds: ids,
       defaultTeam: async () => (await ids())[0],
       call: async (method, path, body) => {
         const [route, query = ''] = path.split(/\?(.*)/s, 2) as [string, string?];
-        if (teamApiTeam(route) !== (await ids())[0]) throw new CommandError(say('access.presetUnavailable'));
+        if (teamApiTeam(route) !== (await ids())[0]) throw new CommandError(say('access.noTeam'));
         const got = await client.teamApi(method as TeamApiMethod, route, query, body, { actor: 'agent', sessionId: String(agent.id), computer: hostname().slice(0, 64) }, AbortSignal.timeout(60000));
         if (got.status === 401) throw new CommandError(say('slash.signIn'));
         if (got.status >= 400) {
@@ -1543,7 +1402,7 @@ export async function apply(ctx: Context, config: Config) {
       },
     }));
     child.effect(() => child.commands.register({
-      name: 'teamwork-cli', description: 'Team knowledge, artifacts and loops, and the team\'s presets, models and plugins',
+      name: 'teamwork-cli', description: 'Team knowledge, artifacts and loops, and the team\'s models and plugins',
       input: { hint: SLASH_HINT },
       handler: async ({ agent, rawInput }) => {
         const [action, requestedId, confirmation] = rawInput.trim().split(/\s+/);
@@ -1560,8 +1419,8 @@ export async function apply(ctx: Context, config: Config) {
           if (action === 'session') {
             let ready='Local checks passed; team access is verified again before continuing.';
             try { await readiness(agent,id==='check'); if(id==='check') ready='Checks passed; the server still verifies access on the real request.'; } catch(error) {ready=(error as Error).message;}
-            const task=taskState.stateOf(agent.session),preset=activePreset(agent),selection=agent.model.current();
-            return {kind:'success',text:[`Session: ${agent.id}`,`Status: ${agent.status==='running'?'running':'idle'} · last task: ${outcomeText(task.outcome)}`,`Task: ${task.task || (task.outcome === 'not-started' ? 'no task started yet' : 'non-text task (see the session history)')}`,`Pending input: ${agent.inbox.nextTurn.length} follow-up / ${agent.inbox.nextStep.length} steering`,`Model: ${selection?.provider ?? 'none'}/${selection?.model ?? 'none'}`,`Preset: ${preset ? preset.name+' v'+preset.version : 'local or no team preset'}`,`Recovery check: ${ready}`,recoveryHint(task.failureCode,task.outcome)].join('\n')};
+            const task=taskState.stateOf(agent.session),selection=agent.model.current(),teamId=sessionTeam(agent);
+            return {kind:'success',text:[`Session: ${agent.id}`,`Status: ${agent.status==='running'?'running':'idle'} · last task: ${outcomeText(task.outcome)}`,`Task: ${task.task || (task.outcome === 'not-started' ? 'no task started yet' : 'non-text task (see the session history)')}`,`Pending input: ${agent.inbox.nextTurn.length} follow-up / ${agent.inbox.nextStep.length} steering`,`Model: ${selection?.provider ?? 'none'}/${selection?.model ?? 'none'}`,`Team: ${teamId ? client.current()?.teams.find(t=>t.teamId===teamId)?.teamName ?? teamId : 'none'}`,`Recovery check: ${ready}`,recoveryHint(task.failureCode,task.outcome)].join('\n')};
           }
           if (action === 'cancel') { actions.cancel(agent); return {kind:'success',text:'Cancellation requested; run /teamwork-cli session to see whether it stopped. History, finished changes and pending input stay; nothing is rolled back.'}; }
           if (action === 'continue') { await actions.submit(agent,rawInput.trim().slice('continue'.length).trim()); return {kind:'success',text:'The follow-up was handed to DSH; run /teamwork-cli session to see its status.'}; }
@@ -1569,19 +1428,18 @@ export async function apply(ctx: Context, config: Config) {
             if(id!=='confirm') {actions.review(agent,taskState.stateOf(agent.session).outcome); return {kind:'success',text:'Retrying sends a follow-up asking the agent to check what is done and finish the task, which may still make new changes. It never replays the original tool calls or rolls files back. To confirm, run /teamwork-cli retry confirm (valid for two minutes; confirm again after the session or configuration changes).'};}
             await actions.submit(agent,retryInstruction,true); return {kind:'success',text:'Recovery instruction sent; no original tool call was replayed.'};
           }
-          const p = activePreset(agent);
+          const ownTeam = sessionTeam(agent);
           if (action === 'list') {
             if (!client.authenticated()) return {kind:'success',text:say('slash.signIn')};
-            const rows=(client.current()?.teams ?? []).flatMap(team => team.configs.filter(c => c.kind === 'model' ? allowedModel(teamProvider(team.teamId),c.modelId) : team.teamId === p?.teamId)
+            const rows=(client.current()?.teams ?? []).flatMap(team => team.configs.filter(c => c.kind === 'model' ? allowedModel(teamProvider(team.teamId),c.modelId) : team.teamId === sessionTeam(agent))
               .map(c => `${c.id} · ${c.kind} · ${c.name} · v${c.version} · ${team.teamName}`));
             return {kind:'success',text:rows.join('\n') || 'No team configuration'};
           }
-          // Selecting a published preset is the same entry as DSH's native preset picker, not an operation on team data.
+          // A team model is chosen as DSH's model picker would choose it, from any team; the rest is the session's team's.
           const picked = id && client.authenticated() ? findConfig(client.current(), id) : undefined;
-          const choosingPreset = (action === 'new' || action === 'use') && picked?.kind === 'preset';
           const choosingModel = action === 'use' && picked?.kind === 'model';
-          if (!p && !choosingPreset && !choosingModel) throw new Error(say('access.presetUnavailable'));
-          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => choosingPreset || choosingModel || t.teamId === p?.teamId) };
+          if (!ownTeam && !choosingModel) throw new Error(say('access.noTeam'));
+          const snapshot = { teams: (client.current()?.teams ?? []).filter(t => choosingModel || t.teamId === ownTeam) };
           const item = id ? action==='install' && pinVersion ? pinnedPlugin(snapshot,id,pinVersion) : findConfig(snapshot, id) : undefined, team = id ? teamOf(snapshot, id) : undefined;
           if (action === 'tools') {
             const found = child.get('tools');
@@ -1594,23 +1452,9 @@ export async function apply(ctx: Context, config: Config) {
             return {kind:'success',text:['Tools visible to this session (a declared source is not a verified runtime owner):',...rows,rows.length?'':'No tools visible'].filter(Boolean).join('\n')};
           }
           if (action === 'plugins') return {kind:'success',text:(await plugins(readPluginInventory,snapshot)).map(p=>p.text).join('\n') || 'No team plugins.'};
-          if (action === 'info') {
-            if (!id) { const active = activePreset(agent); return {kind:'success',text:active ? detail(agent,active) : 'This session has no team preset. Run /teamwork-cli info <presetId> for details.'}; }
-            if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
-            const info: PresetContext = {teamId:team!.teamId,id:item.id,name:item.name,version:item.version,description:'',instructions:'',outputDescription:'',requiredTools:[],optionalTools:[],...item.data};
-            return {kind:'success',text:detail(agent,info,true) + '\nTools are checked for the current session, again after switching and before every request.'};
-          }
-          if (action === 'new') {
-            if (!item || item.kind !== 'preset') throw new Error('Choose a team preset ID');
-            const sessionId = `team-${crypto.randomUUID()}` as SessionId;
-            const agentPreset = `team:${team!.teamId}:${item.id}`;
-            await child.agents.create({sessionId, meta:{cwd:agent.session.header.cwd,agentPreset}, setup:async agentCtx=>{await child.agentPresets.mount(agentCtx,agentPreset);}, ...(agent.model.current() ? {agentOptions:agent.model.current()} : {})});
-            return {kind:'success',text:`Created session ${sessionId} with ${item.name} v${item.version}. Open it from the session list; the original session and its history are unchanged.`};
-          }
           if (action === 'use') {
             if (!item) throw new Error(say('use.pick'));
-            const chosen = await useConfig(agent, id ?? '');
-            return { kind: 'success', text: chosen.text + (chosen.preset ? ' Run /teamwork-cli info for its version and tool status.' : '') };
+            return { kind: 'success', text: (await useConfig(agent, id ?? '')).text };
           }
           if (action === 'install') {
             if (!item || item.kind !== 'plugin') throw new Error(say('install.pick'));

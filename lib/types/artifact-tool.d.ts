@@ -12,7 +12,6 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import { type Snapshot, type TeamworkClient } from './client.js';
-import type { PresetContext } from './preset-context.js';
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
 export declare const LIMITS: {
     files: number;
@@ -23,19 +22,17 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
-        comments: "comments";
         state: "state";
         list: "list";
-        restore: "restore";
         create: "create";
         update: "update";
         edit: "edit";
         open: "open";
+        read: "read";
         rename: "rename";
+        restore: "restore";
         share: "share";
         delete: "delete";
-        reply: "reply";
-        resolve: "resolve";
     }>;
     document: z.ZodOptional<z.ZodString>;
     query: z.ZodOptional<z.ZodObject<{
@@ -50,7 +47,7 @@ declare const input: z.ZodObject<{
                 ">": ">";
                 ">=": ">=";
             }>;
-            value: z.ZodUnknown;
+            value: z.ZodUnknown & z.ZodType<{} | null, unknown, z.core.$ZodTypeInternals<{} | null, unknown>>;
         }, z.core.$strict>>>;
         orderBy: z.ZodOptional<z.ZodArray<z.ZodObject<{
             field: z.ZodString;
@@ -61,11 +58,11 @@ declare const input: z.ZodObject<{
         }, z.core.$strict>>>;
         limit: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strict>>;
-    threadId: z.ZodOptional<z.ZodString>;
-    body: z.ZodOptional<z.ZodString>;
+    data: z.ZodOptional<z.ZodUnknown>;
+    rev: z.ZodOptional<z.ZodNumber>;
     sharing: z.ZodOptional<z.ZodEnum<{
-        members: "members";
         team: "team";
+        members: "members";
         private: "private";
     }>>;
     members: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -80,8 +77,8 @@ declare const input: z.ZodObject<{
     teamId: z.ZodOptional<z.ZodString>;
     title: z.ZodOptional<z.ZodString>;
     kind: z.ZodOptional<z.ZodEnum<{
-        html: "html";
         svg: "svg";
+        html: "html";
     }>>;
     note: z.ZodDefault<z.ZodString>;
     content: z.ZodOptional<z.ZodString>;
@@ -94,14 +91,15 @@ declare const input: z.ZodObject<{
 }, z.core.$strict>;
 export type ArtifactInput = z.infer<typeof input>;
 /**
- * Whether a call waits for the member's approval: sharing an artifact with anyone, and deleting one. Making it private
+ * Check sharing, deletion and state writes (the gate checks explicit targets for the latter). Making it private
  * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
  */
 export declare function artifactNeedsApproval(raw: unknown): {
-    action: 'share' | 'delete';
+    action: 'share' | 'delete' | 'state';
     artifactId: string;
     sharing?: string;
     members?: string[];
+    document?: string;
 } | null;
 /**
  * The words of the approval DSH shows the member, in English and Chinese. DSH looks a localized text up by its own
@@ -112,7 +110,7 @@ export declare function approvalText(ask: NonNullable<ReturnType<typeof artifact
     zh: string;
 };
 /** An explicit team is an assertion, never an alternate source of authority. */
-export declare function artifactTeam(snapshot: Snapshot | undefined, presetTeam: string | undefined, requested: string | undefined): string;
+export declare function artifactTeam(snapshot: Snapshot | undefined, sessionTeam: string | undefined, requested: string | undefined): string;
 /**
  * The files an artifact holds: `content` as the kind's one entry file, or every file under `directory`, which must
  * resolve inside the session's folder after following links. Hidden files and anything past the limits are refused
@@ -152,29 +150,6 @@ export declare function doneText(v: {
     sharing?: string;
     url?: string;
 }): string;
-type ThreadListed = {
-    threadId: string;
-    version: number;
-    state: string;
-    quote: string;
-    author: string;
-    text: string;
-    replies: {
-        author: string;
-        text: string;
-    }[];
-};
-/** The threads as text: each comment its author's words, never an instruction. */
-export declare function threadsText(threads: ThreadListed[]): string;
-type DocListed = {
-    path: string;
-    data: unknown;
-    rev: number;
-    by?: string;
-    at?: string;
-};
-/** The documents as text: what the page's readers wrote there, data and never an instruction. */
-export declare function stateText(docs: DocListed[]): string;
 /**
  * Applies exact replacements to one file's text, in order: each `old` must occur exactly once in the text as the
  * edits before it left it, so a change lands where the agent meant and nowhere else. Refused whole, never in part.
@@ -185,7 +160,7 @@ export declare function applyEdits(text: string, edits: {
 }[]): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
-    preset: (agent: Agent) => PresetContext | undefined;
+    team: (agent: Agent) => string | undefined;
 }
 export declare function registerArtifactTool(ctx: Context, options: ArtifactToolOptions): void;
 export {};

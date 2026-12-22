@@ -22,7 +22,10 @@ export interface DiffGap {
     lines: number;
 }
 export type DiffRow = DiffLine | DiffGap;
-/** Every line of both texts in order, each marked kept, added or removed. */
+/**
+ * Every line of both texts in order, each marked kept, added or removed. Lines are compared without their newline, so
+ * a last line that has none is the same as that line followed by more.
+ */
 export declare function diffText(before: string, after: string): DiffLine[];
 /**
  * The lines to show: every change with `context` unchanged lines on each side,
