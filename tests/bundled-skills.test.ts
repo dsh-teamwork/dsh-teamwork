@@ -17,11 +17,14 @@ const folderWith = (file: string, content: string) => {
 };
 
 describe('bundled skills', () => {
-  it('ships each skill with a SKILL.md the registry accepts, its template, its example and its check', () => {
+  it('ships registered skills and the templates and checks for reports and slides', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(manifest.files).toContain('skills');
     const found = Object.fromEntries(bundledSkills().map(dir => [parseSkill(readFileSync(dir + 'SKILL.md', 'utf8')).name, dir]));
-    expect(Object.keys(found).sort()).toEqual(['teamwork-research', 'teamwork-slides']);
+    expect(Object.keys(found).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
+    const live = parseSkill(readFileSync(found['teamwork-live-pages'] + 'SKILL.md', 'utf8'));
+    expect(live.content).toContain('Update page data:');
+    expect(live.content).toContain('"rev":');
     for (const [name, data] of [['teamwork-slides', 'deck.js'], ['teamwork-research', 'report.js']]) {
       const skill = parseSkill(readFileSync(found[name] + 'SKILL.md', 'utf8'));
       expect(skill.description.length).toBeGreaterThan(40);
@@ -39,10 +42,10 @@ describe('bundled skills', () => {
       get: () => ({ register: (s: (typeof registered)[number]) => { registered.push(s); return () => { disposed++; }; } }),
       effect: (f: () => () => void) => { effects.push(f); },
     } as never);
-    expect(registered.map(s => s.name).sort()).toEqual(['teamwork-research', 'teamwork-slides']);
+    expect(registered.map(s => s.name).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
     for (const s of registered) expect(s.resourceBase.path).toBe(SKILLS_DIR + s.name + '/');
     effects.forEach(f => f()());
-    expect(disposed).toBe(2);
+    expect(disposed).toBe(registered.length);
   });
 
   it('registers nothing on a host without a skill registry', () => {

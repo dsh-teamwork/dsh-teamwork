@@ -22,6 +22,7 @@ declare const kinds: readonly ["html", "svg"];
 type Kind = (typeof kinds)[number];
 declare const input: z.ZodObject<{
     action: z.ZodEnum<{
+        state: "state";
         list: "list";
         create: "create";
         update: "update";
@@ -33,6 +34,32 @@ declare const input: z.ZodObject<{
         share: "share";
         delete: "delete";
     }>;
+    document: z.ZodOptional<z.ZodString>;
+    query: z.ZodOptional<z.ZodObject<{
+        collection: z.ZodString;
+        where: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            op: z.ZodEnum<{
+                "==": "==";
+                "!=": "!=";
+                "<": "<";
+                "<=": "<=";
+                ">": ">";
+                ">=": ">=";
+            }>;
+            value: z.ZodUnknown & z.ZodType<{} | null, unknown, z.core.$ZodTypeInternals<{} | null, unknown>>;
+        }, z.core.$strict>>>;
+        orderBy: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            field: z.ZodString;
+            dir: z.ZodOptional<z.ZodEnum<{
+                asc: "asc";
+                desc: "desc";
+            }>>;
+        }, z.core.$strict>>>;
+        limit: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>>;
+    data: z.ZodOptional<z.ZodUnknown>;
+    rev: z.ZodOptional<z.ZodNumber>;
     sharing: z.ZodOptional<z.ZodEnum<{
         team: "team";
         members: "members";
@@ -64,14 +91,15 @@ declare const input: z.ZodObject<{
 }, z.core.$strict>;
 export type ArtifactInput = z.infer<typeof input>;
 /**
- * Whether a call waits for the member's approval: sharing an artifact with anyone, and deleting one. Making it private
+ * Check sharing, deletion and state writes (the gate checks explicit targets for the latter). Making it private
  * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
  */
 export declare function artifactNeedsApproval(raw: unknown): {
-    action: 'share' | 'delete';
+    action: 'share' | 'delete' | 'state';
     artifactId: string;
     sharing?: string;
     members?: string[];
+    document?: string;
 } | null;
 /**
  * The words of the approval DSH shows the member, in English and Chinese. DSH looks a localized text up by its own

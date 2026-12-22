@@ -48,6 +48,7 @@ conversation. Screenshots use a local demonstration team.
 - ✅ **Web search without a key of your own.** Signed in to a server that offers
   it (the hosted service does), DSH lists **Teamwork** under Web search and
   fetch, searching through the server.
+- ✅ **Data dashboards.** On supporting servers, `teamwork-live-pages` helps your DSH refresh a page's data on demand or on a schedule without republishing the page.
 - ✅ **Research reports and decks.** The bundled `teamwork-research` skill breaks
   a question down, reads primary sources and publishes a report with numbered
   citations, gaps and dated sources, which prints to PDF and saves as Markdown.
