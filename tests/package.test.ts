@@ -14,7 +14,15 @@ test('installing Teamwork cannot bring its own DSH core into a host profile', ()
   // rc.3 is the first DSH whose `workspace.picker` the panel's team workspace uses.
   for (const pkg of Object.keys(manifest.peerDependencies).filter(name => name.startsWith('@deepseek-ai/dsh-'))) {
     expect(manifest.peerDependencies[pkg]).toBe(dshPeerRange);
-    expect(manifest.devDependencies[pkg]).toBe('0.3.0-rc.1');
   }
-  expect(manifest.devDependencies['@deepseek-ai/cordis']).toBe('4.2.0');
+  expect(manifest.devDependencies['@deepseek-ai/cordis']).toBe('4.2.1');
+});
+
+test('development packages match the primary DSH host tested in CI', () => {
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const primary = ci.match(/^\s*dsh:\s*\[\s*([^,\s]+)/m)?.[1];
+  expect(primary).toBeTruthy();
+  for (const name of new Set([...Object.keys(manifest.peerDependencies), ...Object.keys(manifest.devDependencies)])) {
+    if (name.startsWith('@deepseek-ai/dsh-')) expect(manifest.devDependencies[name], `请将 ${name} 与主测试版本 ${primary} 对齐`).toBe(primary);
+  }
 });
