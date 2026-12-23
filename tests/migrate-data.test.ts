@@ -2,6 +2,7 @@ import { lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, writeFile
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { computerId } from '../src/computer-id.js';
 import { migrateData } from '../src/migrate-data.js';
 import { dataPaths, identityCachePath, legacyPaths } from '../src/paths.js';
 
@@ -19,6 +20,44 @@ beforeEach(async () => {
 afterEach(() => rm(home, { recursive: true, force: true }));
 const text = (file: string) => readFile(file, 'utf8');
 const absent = (file: string) => expect(lstat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+
+it.each(['standard', 'dev'])('retains the %s computer identity across migration and restarts', async layout => {
+  const source = layout === 'dev' ? dev : old;
+  const original = await computerId(source.host);
+  if (layout === 'standard') await computerId(dev.host);
+  await migrateData(cache, true);
+  expect(await computerId(next.host)).toBe(original);
+  await absent(source.host);
+  await migrateData(cache, true);
+  expect(await computerId(next.host)).toBe(original);
+});
+
+it('never replaces a current identity with a legacy identity or a backup', async () => {
+  const current = await computerId(next.host);
+  const previous = await computerId(old.host);
+  const backup = join(home, 'dsh-teamwork-back', 'cache.host.json');
+  const unrelated = await computerId(backup);
+  await migrateData(cache, true);
+  expect(await computerId(next.host)).toBe(current);
+  expect(await computerId(old.host)).toBe(previous);
+  expect(await computerId(backup)).toBe(unrelated);
+});
+
+it('shares one complete computer identity on concurrent first starts', async () => {
+  const ids = await Promise.all(Array.from({ length: 16 }, () => computerId(next.host)));
+  expect(new Set(ids)).toEqual(new Set([await computerId(next.host)]));
+});
+
+it('does not regenerate a broken identity or follow a link to another installation', async () => {
+  await writeFile(old.host, '{');
+  await expect(computerId(old.host)).rejects.toThrow();
+  expect(await text(old.host)).toBe('{');
+  if (process.platform === 'win32') return;
+  const linkedHost = join(home, 'linked.host.json');
+  await symlink(dev.host, linkedHost);
+  await expect(computerId(linkedHost)).rejects.toThrow(/regular file/);
+  await absent(dev.host);
+});
 
 it('moves the standard set by rename without mixing in dev data or touching sockets', async () => {
   await writeFile(dev.token, 'other');

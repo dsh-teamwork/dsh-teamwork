@@ -10,15 +10,15 @@
  */
 import { dataPaths } from './paths.js';
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { computerId } from './computer-id.js';
+export { computerId };
 import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
-import { dirname } from 'node:path';
 import { z } from 'zod';
 import { decodePacket, encodePacket, MAX_MESSAGE, securePacket, type SecurePacket } from './secure-channel.js';
 const endSchema = z.object({ t: z.enum(['detach', 'revoked']), pairingId: z.string().min(1).max(64) });
 export type RoutedFrame = SecurePacket | z.infer<typeof endSchema>;
-import type { RelayStatus } from './panel.js';
+import type { RelayIssue, RelayStatus } from './panel.js';
 
 export type { RelayStatus };
 
@@ -69,6 +69,8 @@ export const MAX_RELAY_BUFFER_BYTES = 8 * MAX_MESSAGE;
  */
 export const PING_EVERY_MS = 15_000;
 export const PONG_TIMEOUT_MS = 20_000;
+export const HANDSHAKE_TIMEOUT_MS = 20_000;
+const MEMBERSHIP_CHECK_MS = 60_000;
 const webDialSchema = z.object({ t: z.literal('webDial'), id: z.string().regex(/^[a-f0-9]{64}$/) });
 
 export interface RelayLinkOptions {
@@ -113,8 +115,8 @@ export class RelayLink {
   private publishTeams?: () => void;
   updateTeams() { if (this.state === 'connected') this.publishTeams?.(); }
   private teams() { return [...new Set(this.options.teams?.() ?? [])].sort(); }
-  /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
-  private refusal?: number;
+  private problem?: RelayIssue;
+  private stopped = false;
   /**
    * Another DSH on this computer replaced this link (4409). It dials again on standby: the relay lets it in only once
    * no other socket holds the computer, so the two never take turns, and the computer stays reachable after that one
@@ -126,11 +128,13 @@ export class RelayLink {
   constructor(private readonly options: RelayLinkOptions) {}
 
   get status() { return this.state; }
+  get issue() { return this.problem; }
   /** The relay's id for this computer, once welcomed. */
   get host() { return this.hostId; }
 
   /** Start over: after sign-in, sign-out or a change of server. */
   refresh() {
+    this.stopped = false;
     this.halt();
     const run = ++this.run;
     if (!this.options.token()) return this.set('off');
@@ -144,10 +148,13 @@ export class RelayLink {
    * two do not take turns kicking each other off.
    */
   rejoin() {
-    if (this.state === 'refused' && this.refusal === RELAY_CLOSE.unauthorized) this.refresh();
+    if (this.stopped || !this.options.token()) return;
+    // A failed startup sync may never have reached refresh. Don't bypass 404 rediscovery.
+    if ((this.state === 'off' && !this.timer && !this.problem) || (this.state === 'refused' && this.problem !== 'standby')) this.refresh();
   }
 
   stop() {
+    this.stopped = true;
     this.run++;
     this.halt();
     this.set('off');
@@ -209,7 +216,8 @@ export class RelayLink {
     if (socket && socket.readyState <= 1) socket.close(1000, 'stopped');
   }
 
-  private set(next: RelayStatus) {
+  private set(next: RelayStatus, issue?: RelayIssue) {
+    this.problem = issue;
     if (this.state === next) return;
     this.state = next;
     this.options.onStatus?.(next);
@@ -217,7 +225,11 @@ export class RelayLink {
 
   private retry(run: number, delay: number) {
     if (run !== this.run) return;
-    this.timer = setTimeout(() => { if (run === this.run) void this.connect(run); }, delay);
+    this.timer = setTimeout(() => {
+      if (run !== this.run) return;
+      this.timer = undefined;
+      void this.connect(run);
+    }, delay);
   }
 
   private backoff() {
@@ -227,33 +239,50 @@ export class RelayLink {
   }
 
   private async connect(run: number) {
-    const endpoint = this.options.endpoint(), token = this.options.token();
-    if (!token) return this.set('off');
-    let url: string;
     try {
-      const response = await (this.options.request ?? fetch)(`${this.options.endpoint()}/api/relay`, { signal: AbortSignal.timeout(15_000) });
-      if (run !== this.run) return;
-      if (response.status === 404) {
-        this.set('off');
-        return this.retry(run, this.options.rediscoverMs ?? 10 * 60_000);
-      }
-      if (!response.ok) throw new Error(`relay discovery failed (${response.status})`);
-      url = discoverySchema.parse(await response.json()).url;
+      await this.dial(run);
     } catch {
       if (run !== this.run) return;
-      this.set('connecting');
+      this.set('connecting', 'network');
+      this.retry(run, this.backoff());
+    }
+  }
+
+  private async dial(run: number) {
+    const endpoint = this.options.endpoint(), token = this.options.token();
+    if (!token) return this.set('off');
+    if (this.state === 'off') this.set('connecting');
+    const response = await (this.options.request ?? fetch)(`${endpoint}/api/relay`, { signal: AbortSignal.timeout(15_000) });
+    if (run !== this.run) return;
+    if (response.status === 404) {
+      this.set('off', 'unavailable');
+      return this.retry(run, this.options.rediscoverMs ?? 10 * 60_000);
+    }
+    if (!response.ok) throw new Error(`relay discovery failed (${response.status})`);
+    const url = discoverySchema.parse(await response.json()).url;
+    const web = await this.options.webAvailable?.().catch(() => false);
+    if (run !== this.run) return;
+    let clientId: string;
+    try {
+      clientId = await computerId(this.options.clientIdPath);
+    } catch {
+      if (run !== this.run) return;
+      this.set('connecting', 'identity');
       return this.retry(run, this.backoff());
     }
-    const web = await this.options.webAvailable?.().catch(() => false);
-    const hello = { t: 'hello', ...(this.standby && { standby: true }), token, web, clientId: await this.clientId(), name: this.options.name ?? hostname(), dshVersion: this.options.dshVersion ?? dshVersion(), pluginVersion: this.options.pluginVersion ?? pluginVersion(), os: hostOs() };
+    const hello = { t: 'hello', ...(this.standby && { standby: true }), token, web, clientId, name: this.options.name ?? hostname(), dshVersion: this.options.dshVersion ?? dshVersion(), pluginVersion: this.options.pluginVersion ?? pluginVersion(), os: hostOs() };
     if (run !== this.run) return;
     const Socket = this.options.WebSocket ?? globalThis.WebSocket;
     // Node has a global WebSocket from 22 on; on an older runtime the phone's way in stays closed.
-    if (Socket === undefined) return this.set('off');
+    if (Socket === undefined) return this.set('off', 'unavailable');
     const socket = new Socket(url);
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
     const lifetime = this.socketLifetime = new AbortController();
+    // The heartbeat only starts at welcome. Bound both the upgrade and the wait for admission.
+    const handshake = setTimeout(() => this.lost(run, socket, 'handshake timeout'), HANDSHAKE_TIMEOUT_MS);
+    handshake.unref?.();
+    lifetime.signal.addEventListener('abort', () => clearTimeout(handshake), { once: true });
     socket.addEventListener('close', () => lifetime.abort(), { once: true });
     let lastTeams: string;
     const current = () => this.socket === socket && run === this.run && this.options.endpoint() === endpoint && this.options.token() === token;
@@ -295,6 +324,7 @@ export class RelayLink {
       }
       const welcome = welcomeSchema.safeParse(frame);
       if (welcome.success) {
+        clearTimeout(handshake);
         this.hostId = welcome.data.hostId;
         this.attempt = 0;
         this.standby = false;
@@ -320,17 +350,16 @@ export class RelayLink {
       this.socket = undefined;
       this.failRequests();
       if (event.code === RELAY_CLOSE.replaced) {
-        this.refusal = event.code;
         this.standby = true;
-        this.set('refused');
+        this.set('refused', 'standby');
         const wait = this.options.standbyMs ?? 30_000;
         return this.retry(run, wait / 2 + Math.random() * wait / 2);
       }
       if (event.code === RELAY_CLOSE.unauthorized) {
-        this.refusal = event.code;
-        return this.set('refused');
+        this.set('refused', 'unauthorized');
+        return this.checkLater(run, endpoint, token);
       }
-      this.set('connecting');
+      this.set('connecting', 'network');
       this.retry(run, this.backoff());
     });
   }
@@ -344,23 +373,36 @@ export class RelayLink {
     this.socketLifetime = undefined;
     this.failRequests();
     try { socket.close(4000, reason); } catch { /* already closing */ }
-    this.set('connecting');
+    this.set('connecting', reason === 'no pong' || reason === 'handshake timeout' ? 'timeout' : 'network');
     this.retry(run, this.backoff());
   }
 
-  private clientId() { return computerId(this.options.clientIdPath); }
-}
-
-/**
- * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts.
- */
-export async function computerId(path: string) {
-  const saved = await readFile(path, 'utf8').then(text => z.object({ clientId: z.string().min(8) }).parse(JSON.parse(text)).clientId, () => undefined);
-  if (saved) return saved;
-  const clientId = randomBytes(16).toString('base64url');
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await writeFile(path, JSON.stringify({ clientId }), { mode: 0o600 });
-  return clientId;
+  /** 4401 also means no team. When sync is disabled, verify membership before redialling;
+   * a revoked sign-in must wait for a new login, not loop against the relay. */
+  private checkLater(run: number, endpoint: string, token: string) {
+    const current = () => run === this.run && this.options.endpoint() === endpoint && this.options.token() === token;
+    if (!current()) return;
+    this.timer = setTimeout(async () => {
+      if (!current()) return;
+      this.timer = undefined;
+      try {
+        const response = await (this.options.request ?? fetch)(`${endpoint}/api/teams`, {
+          headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(15_000),
+        });
+        if (!current()) return;
+        if (response.status === 401) return this.set('refused', 'signedOut');
+        if (!response.ok && response.status < 500 && response.status !== 429) return;
+        if (response.ok) {
+          const teams = z.array(z.object({ id: z.string().min(1) })).parse(await response.json());
+          if (!current()) return;
+          if (teams.length) return this.rejoin();
+          this.set('refused', 'noTeam');
+        }
+      } catch { /* a transient failure cannot establish membership */ }
+      this.checkLater(run, endpoint, token);
+    }, MEMBERSHIP_CHECK_MS);
+    this.timer.unref?.();
+  }
 }
 
 /** Persistent per-computer identity, independent of the current team. */

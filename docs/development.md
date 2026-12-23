@@ -382,10 +382,13 @@ its desktop's browser this way, Playwright's MCP server over CDP.
 ## Phone transport
 
 The hosted relay is optional and discovered through `GET /api/relay`. The host
-connects out over WebSocket using its in-memory token and `<cache>.host.json`
-identity. Logout disconnects it. A relay that refuses the account as no team
-member (close 4401) stops the link until sign-in, or until a config sync finds a
-team; one replaced by another connection from this computer (4409), such as a
+connects out over WebSocket using its in-memory token and the identity at
+`dataPaths(cachePath).host`. Concurrent starts share one identity and never
+overwrite an unreadable record. Logout disconnects it. If no welcome arrives
+within 20 seconds, the plugin reconnects. After refusal (4401), a successful
+team sync or a membership check every minute can resume the connection;
+rejected credentials stop those checks. A connection replaced by another
+from this computer (4409), such as a
 second DSH on the same home, dials again about every half minute with
 `standby: true`, which the relay refuses with 4409 while the other socket holds
 the computer and admits once it has left, so the two never take turns and the

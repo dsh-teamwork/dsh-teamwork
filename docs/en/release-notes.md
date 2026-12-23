@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.35.3
+
+- Remote access reconnects after a stalled connection or interrupted startup. Devices and remote access now explains when to check the network, sign in again or wait for another DSH to exit.
+- Starting multiple copies of DSH no longer creates competing device identities. An unreadable device record is preserved instead of being replaced.
+- A dot beside a team name marks pending work in that team. A dot beside the switch arrow means another team needs you.
+
 ## 0.35.2
 
 - Restored the Chinese sidebar label “MCP 连接器”, which was shortened to “连接器” in 0.35.1.

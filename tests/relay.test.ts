@@ -1,8 +1,8 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { hostOs, MAX_RELAY_BUFFER_BYTES, PING_EVERY_MS, PONG_TIMEOUT_MS, RELAY_CLOSE, RelayLink, relayClientIdPath, type RelayStatus } from '../src/relay';
+import { HANDSHAKE_TIMEOUT_MS, hostOs, MAX_RELAY_BUFFER_BYTES, PING_EVERY_MS, PONG_TIMEOUT_MS, RELAY_CLOSE, RelayLink, relayClientIdPath, type RelayStatus } from '../src/relay';
 import { encodePacket, type SecurePacket } from '../src/secure-channel';
 
 /** A WebSocket the test drives by hand: what the plugin sent, and what the relay answers. */
@@ -24,7 +24,7 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 /** Waits until `check` holds, so a test does not depend on how fast the file system or the event loop is. */
 const until = async (check: () => boolean) => { for (let i = 0; i < 100 && !check(); i++) await tick(5); };
 
-async function link(overrides: { status?: number; token?: string; standbyMs?: number; teams?:()=>string[] } = {}) {
+async function link(overrides: { status?: number; token?: string; standbyMs?: number; teams?:()=>string[]; membership?: (init?: RequestInit) => Response | Promise<Response>; socket?: typeof FakeSocket } = {}) {
   FakeSocket.made = [];
   const dir = await mkdtemp(join(tmpdir(), 'relay-'));
   const statuses: RelayStatus[] = [];
@@ -35,8 +35,12 @@ async function link(overrides: { status?: number; token?: string; standbyMs?: nu
     token: () => token, teams: overrides.teams,
     clientIdPath: relayClientIdPath(join(dir, 'cache.json')),
     name: 'laptop', dshVersion: '0.2.2-rc.1', pluginVersion: '0.18.0',
-    request: (async (url: string) => { asked.push(url); const status = overrides.status ?? 200; return new Response(JSON.stringify({ url: 'wss://relay.example.test/plugin' }), { status }); }) as typeof fetch,
-    WebSocket: FakeSocket as unknown as typeof WebSocket,
+    request: (async (url: string, init?: RequestInit) => {
+      asked.push(url);
+      if (url.endsWith('/api/teams') && overrides.membership) return overrides.membership(init);
+      return Response.json({ url: 'wss://relay.example.test/plugin' }, { status: overrides.status ?? 200 });
+    }) as typeof fetch,
+    WebSocket: (overrides.socket ?? FakeSocket) as unknown as typeof WebSocket,
     onStatus: s => statuses.push(s),
     maxBackoffMs: 20, rediscoverMs: 1_000_000, standbyMs: overrides.standbyMs ?? 1_000_000,
   });
@@ -109,6 +113,8 @@ describe('the relay link', () => {
   it('opens no socket when the server runs no relay (a community edition answers 404)', async () => {
     const { relay, asked } = await link({ status: 404 });
     relay.refresh(); await tick(5);
+    relay.rejoin();
+    expect(relay.issue).toBe('unavailable');
     expect(asked).toEqual(['https://www.example.test/api/relay']);
     expect(relay.status).toBe('off');
     expect(FakeSocket.made).toHaveLength(0);
@@ -157,6 +163,68 @@ describe('the relay link', () => {
       expect(FakeSocket.made).toHaveLength(1);
     } finally {relay.stop();}
   });
+  it('starts once after a sync repairs interrupted startup, never after stop or without a token', async () => {
+    const { relay, asked } = await link();
+    relay.rejoin(); relay.rejoin();
+    await until(() => FakeSocket.made.length === 1);
+    expect(FakeSocket.made).toHaveLength(1);
+    relay.stop(); relay.rejoin();
+    expect(asked).toHaveLength(1);
+    const signedOut = await link({ token: undefined });
+    signedOut.relay.rejoin();
+    expect(signedOut.asked).toHaveLength(0);
+  });
+
+  it('reports an unreadable identity without replacing it or dialing under another id', async () => {
+    const { relay, dir } = await link();
+    const path = join(dir, 'cache.host.json');
+    await writeFile(path, '{bad');
+    try {
+      relay.refresh(); await until(() => relay.issue === 'identity');
+      expect(relay.issue).toBe('identity');
+      expect(FakeSocket.made).toHaveLength(0);
+      expect(await readFile(path, 'utf8')).toBe('{bad');
+    } finally { relay.stop(); }
+  });
+
+  it('retries a synchronous socket constructor failure', async () => {
+    let first = true;
+    const { relay } = await link({ socket: class extends FakeSocket {
+      constructor(url: string) {
+        if (first) { first = false; throw new Error('failed to dial'); }
+        super(url);
+      }
+    } });
+    try {
+      relay.refresh(); await until(() => FakeSocket.made.length === 1);
+      expect(relay.issue).toBe('network');
+      expect(FakeSocket.made).toHaveLength(1);
+    } finally { relay.stop(); }
+  });
+
+  it.each([false, true])('bounds a stalled handshake, ignoring a late welcome (open: %s)', async opened => {
+    const { relay, asked } = await link();
+    vi.useFakeTimers();
+    try {
+      relay.refresh();
+      await vi.waitFor(() => expect(FakeSocket.made).toHaveLength(1));
+      const socket = FakeSocket.made[0]!;
+      if (opened) socket.emit('open');
+      await vi.advanceTimersByTimeAsync(HANDSHAKE_TIMEOUT_MS + 20);
+      expect(socket.closedWith).toBe(4000);
+      expect(asked).toHaveLength(2);
+      expect(relay.issue).toBe('timeout');
+      socket.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'late' }) });
+      expect(relay.host).toBeUndefined();
+      await vi.waitFor(() => expect(FakeSocket.made).toHaveLength(2));
+      const next = FakeSocket.made[1]!;
+      next.emit('open'); next.emit('message', { data: JSON.stringify({ t: 'welcome', hostId: 'next' }) });
+      await vi.advanceTimersByTimeAsync(HANDSHAKE_TIMEOUT_MS);
+      expect(relay.status).toBe('connected');
+      expect(relay.issue).toBeUndefined();
+    } finally { relay.stop(); vi.useRealTimers(); }
+  });
+
   it('reconnects after a dropped socket', async () => {
     const { relay } = await link();
     relay.refresh(); await until(() => FakeSocket.made.length > 0);
@@ -191,7 +259,58 @@ describe('the relay link', () => {
     relay.stop();
   });
 
-  it('stops when the relay refuses the sign-in, or another connection from this computer replaced it', async () => {
+  it('checks membership without auto-sync and only redials after verified membership', async () => {
+    const membership = vi.fn().mockReturnValueOnce(new Response(null, { status: 503 }))
+      .mockReturnValueOnce(Response.json([])).mockReturnValueOnce(Response.json([{ id: 'team' }]));
+    const { relay, asked } = await link({ membership });
+    relay.refresh(); await until(() => FakeSocket.made.length === 1);
+    vi.useFakeTimers();
+    try {
+      FakeSocket.made[0]!.emit('close', { code: RELAY_CLOSE.unauthorized });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(relay.issue).toBe('noTeam');
+      expect(FakeSocket.made).toHaveLength(1);
+      expect(membership).toHaveBeenCalledWith(expect.objectContaining({ redirect: 'error', headers: { Authorization: 'Bearer bearer-1' } }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(asked.filter(url => url.endsWith('/api/relay'))).toHaveLength(2);
+    } finally { relay.stop(); vi.useRealTimers(); }
+  });
+
+  it('ignores a membership check still in flight when the account signs out', async () => {
+    let complete!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { complete = resolve; });
+    const membership = vi.fn(() => pending);
+    const { relay, asked, signOut } = await link({ membership });
+    relay.refresh(); await until(() => FakeSocket.made.length === 1);
+    vi.useFakeTimers();
+    try {
+      FakeSocket.made[0]!.emit('close', { code: RELAY_CLOSE.unauthorized });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(membership).toHaveBeenCalledTimes(1);
+      signOut(); relay.refresh();
+      complete(Response.json([{ id: 'old' }]));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(asked).toHaveLength(2);
+      expect(relay.status).toBe('off');
+    } finally { relay.stop(); vi.useRealTimers(); }
+  });
+
+  it.each([401, 403])('does not keep polling after rejected credentials (%s)', async status => {
+    const membership = vi.fn(() => new Response(null, { status }));
+    const { relay } = await link({ membership });
+    relay.refresh(); await until(() => FakeSocket.made.length === 1);
+    vi.useFakeTimers();
+    try {
+      FakeSocket.made[0]!.emit('close', { code: RELAY_CLOSE.unauthorized });
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(membership).toHaveBeenCalledTimes(1);
+      expect(FakeSocket.made).toHaveLength(1);
+      expect(relay.status).toBe('refused');
+      expect(relay.issue).toBe(status === 401 ? 'signedOut' : 'unauthorized');
+    } finally { relay.stop(); vi.useRealTimers(); }
+  });
+
+  it('does not immediately redial on refusal or replacement', async () => {
     for (const code of [RELAY_CLOSE.unauthorized, RELAY_CLOSE.replaced]) {
       const { relay } = await link();
       relay.refresh(); await until(() => FakeSocket.made.length > 0);

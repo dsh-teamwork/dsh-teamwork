@@ -2038,10 +2038,18 @@ function SettingsSkeleton({ section, onSection }: { section: Section; onSection(
 
 /* ── Phones ──────────────────────────────────────────────────────────────── */
 
-const relayText: Record<Exclude<PanelState['relay'], 'connected'>, [PanelMessage, PanelMessage]> = {
+const relayText: Record<Exclude<PanelState['relay'], 'connected'> | NonNullable<PanelState['relayIssue']>, [PanelMessage, PanelMessage]> = {
   off: ['relay.offTitle', 'relay.offBody'],
   connecting: ['relay.connectingTitle', 'relay.connectingBody'],
   refused: ['relay.refusedTitle', 'relay.refusedBody'],
+  unauthorized: ['relay.refusedTitle', 'relay.refusedBody'],
+  signedOut: ['relay.signInTitle', 'relay.signInBody'],
+  noTeam: ['relay.noTeamTitle', 'relay.noTeamBody'],
+  standby: ['relay.standbyTitle', 'relay.standbyBody'],
+  network: ['relay.networkTitle', 'relay.networkBody'],
+  timeout: ['relay.timeoutTitle', 'relay.networkBody'],
+  identity: ['relay.identityTitle', 'relay.identityBody'],
+  unavailable: ['relay.unavailableTitle', 'relay.unavailableBody'],
 };
 
 /** A paired device's kind, as it said when it paired; one paired before devices said shows none. */
@@ -2183,7 +2191,8 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
   const done = justPaired && paired.some((p) => p.id === justPaired.id) ? justPaired.name : undefined;
   const pairing = !!offer || expired || pending.length > 0;
   const pairButton = <Button variant="primary" icon="plus" busy={busy === 'pair'} disabled={!!busy || !connected} onClick={() => void pair()}>{t('phones.pair')}</Button>;
-  const relayBanner = state.relay !== 'connected' && <Banner tone={state.relay === 'connecting' ? 'neutral' : 'warning'} title={t(relayText[state.relay][0])}>{t(relayText[state.relay][1])}</Banner>;
+  const notice = state.relay !== 'connected' && relayText[state.relayIssue ?? state.relay];
+  const relayBanner = notice && <Banner tone={state.relay === 'connecting' && !state.relayIssue ? 'neutral' : 'warning'} title={t(notice[0])}>{t(notice[1])}</Banner>;
 
   return (
     <div className="twui-detail-sections twui-settings-sections">

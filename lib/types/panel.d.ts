@@ -217,6 +217,7 @@ export interface PanelCatalogItem {
  * half minute and connects again once that other connection has left.
  */
 export type RelayStatus = 'off' | 'connecting' | 'connected' | 'refused';
+export type RelayIssue = 'timeout' | 'network' | 'unauthorized' | 'signedOut' | 'noTeam' | 'standby' | 'unavailable' | 'identity';
 /** A phone paired with this computer through the relay; `pending` until the member confirms it here. */
 export interface PanelPhone {
     id: string;
@@ -274,6 +275,7 @@ export interface PanelState {
     knowledge: KnowledgeStatus;
     /** The phone's way in through the hosted relay (`src/relay.ts`); `off` where the server runs none. */
     relay: RelayStatus;
+    relayIssue?: RelayIssue;
     /** Phones paired with this computer; empty while the relay is not connected. */
     phones: PanelPhone[];
     ownerPinEnabled?: boolean;

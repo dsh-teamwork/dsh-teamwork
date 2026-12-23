@@ -1,3 +1,5 @@
+import { computerId } from './computer-id.js';
+export { computerId };
 import { z } from 'zod';
 import { type SecurePacket } from './secure-channel.js';
 declare const endSchema: z.ZodObject<{
@@ -8,7 +10,7 @@ declare const endSchema: z.ZodObject<{
     pairingId: z.ZodString;
 }, z.core.$strip>;
 export type RoutedFrame = SecurePacket | z.infer<typeof endSchema>;
-import type { RelayStatus } from './panel.js';
+import type { RelayIssue, RelayStatus } from './panel.js';
 export type { RelayStatus };
 /** The relay's close codes this side acts on; any other close reconnects. */
 export declare const RELAY_CLOSE: {
@@ -70,6 +72,7 @@ export declare const MAX_RELAY_BUFFER_BYTES: number;
  */
 export declare const PING_EVERY_MS = 15000;
 export declare const PONG_TIMEOUT_MS = 20000;
+export declare const HANDSHAKE_TIMEOUT_MS = 20000;
 export interface RelayLinkOptions {
     /** The server the member signed in to, read on every attempt. */
     endpoint: () => string;
@@ -112,8 +115,8 @@ export declare class RelayLink {
     private publishTeams?;
     updateTeams(): void;
     private teams;
-    /** Why the relay refused this computer: a token that names no team member can recover, a replaced socket cannot. */
-    private refusal?;
+    private problem?;
+    private stopped;
     /**
      * Another DSH on this computer replaced this link (4409). It dials again on standby: the relay lets it in only once
      * no other socket holds the computer, so the two never take turns, and the computer stays reachable after that one
@@ -123,6 +126,7 @@ export declare class RelayLink {
     private requests;
     constructor(options: RelayLinkOptions);
     get status(): RelayStatus;
+    get issue(): RelayIssue | undefined;
     /** The relay's id for this computer, once welcomed. */
     get host(): string | undefined;
     /** Start over: after sign-in, sign-out or a change of server. */
@@ -149,14 +153,13 @@ export declare class RelayLink {
     private retry;
     private backoff;
     private connect;
+    private dial;
     /** Give up a stalled socket without waiting for a close handshake it cannot finish. */
     private lost;
-    private clientId;
+    /** 4401 also means no team. When sync is disabled, verify membership before redialling;
+     * a revoked sign-in must wait for a new login, not loop against the relay. */
+    private checkLater;
 }
-/**
- * A random id generated once per computer and kept at `path`, so the relay keeps one host across restarts.
- */
-export declare function computerId(path: string): Promise<string>;
 /** Persistent per-computer identity, independent of the current team. */
 export declare const relayClientIdPath: (cachePath: string) => string;
 /**
