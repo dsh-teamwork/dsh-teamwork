@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.35.4
+
+- In DSH Web and desktop, `/teamwork` now offers a native team picker instead of selection codes. Confirm once to bind the session permanently and submit your original task. Cancel or skip to do neither.
+- Use `/teamwork` for dashboards, research reports and presentations instead of choosing separate skills. Both slash commands now have Chinese and English hints.
+- Teamwork reads its main Markdown instructions for each task and loads specialist guides as needed. For PowerPoint requests, the slides guide now calls for exporting and verifying an editable file, not just delivering a web link.
+- Shared page previews, readers and version comparisons now respect the system color preference independently of the DSH theme.
+
 ## 0.35.3
 
 - Knowledge documents and attachments now require a connection to Teamwork. The plugin no longer keeps offline copies. On upgrade it removes verified synced files and their index, leaving personal edits and unrecognized files in place. Existing conversation history is unchanged.
