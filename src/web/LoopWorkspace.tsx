@@ -1,11 +1,11 @@
 /** The panel's Loops workspace: the console's list, people rail and reviewed, bounded composers, using host-held credentials. */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Confirm, Icon, Input, Portal, SectionTitle, Tabs, UIRoot } from '@dsh-teamwork/ui';
 import type { PanelState } from '../panel.js';
 import { accountImage } from '../team-icon.js';
 import { api } from './api.js';
 import { refreshAttention } from './attention.js';
-import { ActionMenu, AgentSource, ago, open, personName, useAgent, useRead } from './common.js';
+import { ActionMenu, AgentSource, ago, personName, useAgent, useRead } from './common.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { dueLabel, later, loopPrompt, prepareLoopHandoff, type Draft, type Person, type Summary } from './Loops.js';
 import { RowsSkeleton } from './Loading.js';
@@ -95,7 +95,38 @@ export function HomeCollaboration({ team, server, onOpen, start }: { team: strin
   </section>;
 }
 
-export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialView }: { initialView?: LoopView; actionsTarget: Element | null; state: PanelState; team: string; me?: string; notify(message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>): void }) {
+type Source = NonNullable<Summary['subject']>;
+type References = { base: string; titles?: Map<string, string>; visit(source: Source): void };
+const ReferencesContext = createContext<References | null>(null);
+
+function Reference({ source }: { source: Source }) {
+  const { base, titles, visit } = useContext(ReferencesContext)!;
+  const t = useT();
+  const page = source.type === 'artifact';
+  const [artifact] = useRead(() => page ? api.team<{ title: string }>('GET', `${base}/artifacts/${encoded(source.id)}`).then(item => item.title) : Promise.resolve(null), [base, page, source.id]);
+  const title = page ? artifact : titles ? titles.get(source.id) ?? null : undefined;
+  return <button type="button" className="twlp-reference" disabled={!title} onClick={() => visit(source)}>
+    <span className="twlp-source-icon"><Icon name={page ? 'shapes' : 'fileText'} size={18} /></span>
+    <span className="twlp-source-body">
+      <span className="twui-muted">{t(page ? 'artifacts.title' : 'knowledge.title')}{!!source.version && ` · ${t('kb.versionN', { n: source.version })}`}</span>
+      <strong>{title === undefined ? '…' : title || t('loopPage.sourceUnavailable')}</strong>
+      {title && source.quote && <span className="twlp-source-quote">{source.quote}</span>}
+    </span>
+    {title && <Icon name="chevronRight" size={16} />}
+  </button>;
+}
+
+function Sources({ subject, refs }: { subject?: Source | null; refs?: string[] }) {
+  const items = new Map<string, Source>();
+  if (subject) items.set(`${subject.type}:${subject.id}`, subject);
+  for (const ref of refs ?? []) {
+    const match = /^(artifact|document):([\w-]+)$/.exec(ref);
+    if (match && !items.has(ref)) items.set(ref, { type: match[1] as Source['type'], id: match[2] });
+  }
+  return items.size ? <div className="twlp-sources">{Array.from(items, ([key, source]) => <Reference key={key} source={source} />)}</div> : null;
+}
+
+export function LoopWorkspace({ titles, visit, state, team, me, notify, actionsTarget, initialView }: Omit<References, 'base'> & { initialView?: LoopView; actionsTarget: Element | null; state: PanelState; team: string; me?: string; notify(message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>): void }) {
   const t = useWords();
   const common = useT();
   const agent = useAgent();
@@ -238,9 +269,11 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
     </> : <>
       <Button variant="ghost" icon="arrowLeft" className="twlp-back" onClick={back}>{t('back')}</Button>
       {failure && <p role="alert" className="twui-muted">{common('loops.failed')}</p>}
+      <ReferencesContext.Provider value={{ base, titles, visit }}>
       {view.kind === 'new' ? <Composer server={state.server} key={`new:${view.to}:${view.example}:${view.everyone}`} members={others} assist={!!list?.assist} busy={busy} initial={view} run={run} base={base} opened={openLoop} />
         : view.kind === 'draft' ? drafts === undefined ? <RowsSkeleton count={3} /> : drafts === null ? error : draft ? <Composer server={state.server} key={draft.id} members={others} assist={false} busy={busy} draft={draft} run={run} base={base} opened={openLoop} discarded={back} /> : <p>{t('draft.gone')}</p>
-        : detail === undefined ? <RowsSkeleton count={4} /> : !detail ? error : <LoopThread consoleUrl={state.teams.find(x => x.id === team)?.consoleUrl} key={`${detail.id}:${me}`} l={detail} me={me ?? ''} members={others} base={base} busy={busy} run={run} handle={() => void handle(detail)} draft={drafts?.find(d => d.loop?.id === detail.id)} draftsLoaded={drafts !== undefined} avatar={avatar} />}
+        : detail === undefined ? <RowsSkeleton count={4} /> : !detail ? error : <LoopThread key={`${detail.id}:${me}`} l={detail} me={me ?? ''} members={others} base={base} busy={busy} run={run} handle={() => void handle(detail)} draft={drafts?.find(d => d.loop?.id === detail.id)} draftsLoaded={drafts !== undefined} avatar={avatar} />}
+      </ReferencesContext.Provider>
     </>}
   </div>;
 }
@@ -330,7 +363,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
     if (got) opened(got.id);
   };
   return <section className="twlp-bounded twlp-compose"><header><h2>{t(draft ? draft.loop ? 'lifecycle.draftReply' : 'lifecycle.draftOpening' : 'compose.title')}</h2><p className="twui-muted">{t(draft ? draft.actor === 'agent' ? 'draft.agentHint' : 'draft.hint' : assist ? 'compose.lead' : 'compose.manualLead')}</p></header>
-    {subject && <blockquote>{subject.type}:{subject.id}{'version' in subject && `@${subject.version}`}{'quote' in subject && <p>{String(subject.quote ?? '')}</p>}</blockquote>}
+    <Sources subject={subject} refs={draft?.refs} />
     <fieldset disabled={busy || discarding} className="twlp-editor">
       <div className="twlp-editor-head">{draft?.loop ? <span>{t('lifecycle.replyingTo', { name: personName(draft.loop.owner) ?? '' })}</span> : <Recipients f={f} change={setF} members={members} server={server} disabled={busy || discarding} />}</div>
       {review && !draft?.loop && <Input aria-label={t('titleLabel')} maxLength={120} value={f.title} placeholder={t('workspace.titlePlaceholder')} onChange={e => setF({ ...f, title: e.target.value })} />}
@@ -353,7 +386,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
   </section>;
 }
 
-function LoopThread({ consoleUrl, l, me, members, base, busy, run, handle, draft, draftsLoaded, avatar }: { consoleUrl?: string; l: Detail; me: string; members: Member[]; base: string; busy: boolean; run: Run; handle(): void; draft?: Draft; draftsLoaded: boolean; avatar(p: Person): ReactNode }) {
+function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoaded, avatar }: { l: Detail; me: string; members: Member[]; base: string; busy: boolean; run: Run; handle(): void; draft?: Draft; draftsLoaded: boolean; avatar(p: Person): ReactNode }) {
   const t = useWords(); const common = useT(); const agent = useAgent();
   const owner = l.owner.id === me, asked = answering(l, me);
   const [intent, setIntent] = useState<Intent>(owner ? 'complete' : 'reply');
@@ -382,12 +415,10 @@ function LoopThread({ consoleUrl, l, me, members, base, busy, run, handle, draft
     });
     if (got) { write(''); setReview(null); }
   };
-  const event = (e: Event) => <li id={`twlp-event-${e.id}`} key={e.id} className="twlp-event" data-first={e.id === l.events[0]?.id} data-last={e.id === l.events.at(-1)?.id}>{avatar(e.by)}<div><div className="twui-row"><strong>{personName(e.by)}</strong><span className="twui-muted">{t(`event.${e.type}`, { to: e.to ? personName(e.to) ?? '' : '' })}</span><span className="twui-muted">{ago(common, e.createdAt)}</span></div>{e.actor === 'agent' && <p className="twui-muted">{t('drafted')} <AgentSource sessionId={e.sessionId} computer={e.computer} /></p>}{e.body && <p className="twlp-text">{e.body}</p>}</div></li>;
+  const event = (e: Event) => <li id={`twlp-event-${e.id}`} key={e.id} className="twlp-event" data-first={e.id === l.events[0]?.id} data-last={e.id === l.events.at(-1)?.id}>{avatar(e.by)}<div><div className="twui-row"><strong>{personName(e.by)}</strong><span className="twui-muted">{t(`event.${e.type}`, { to: e.to ? personName(e.to) ?? '' : '' })}</span><span className="twui-muted">{ago(common, e.createdAt)}</span></div>{e.actor === 'agent' && <p className="twui-muted">{t('drafted')} <AgentSource sessionId={e.sessionId} computer={e.computer} /></p>}{e.body && <p className="twlp-text">{e.body}</p>}{e !== l.events[0] && <Sources refs={e.refs} />}</div></li>;
   return <>
     <header><div className="twui-row"><h2>{l.title}</h2>{l.archived && <Badge outline>{common('artifacts.deletedTab')}</Badge>}<Badge outline dot tone={l.state === 'in_progress' ? 'accent' : 'neutral'}>{t(`state.${l.state}`)}</Badge>{l.dueAt && isOpen(l) && <Badge outline>{dueLabel(common, l.dueAt)}</Badge>}</div><p className="twui-muted">{t('line', { kind: t(`kind.${l.kind}`), owner: personName(l.owner) ?? '' })}</p></header>
-    {l.subject?.version && <blockquote>{l.subject.quote && <p>{l.subject.quote}</p>}
-      {consoleUrl && <Button size="sm" onClick={() => open(`${consoleUrl}/${l.subject!.type === 'document' ? 'knowledge' : 'artifacts'}/${encoded(l.subject!.id)}?version=${l.subject!.version}&loop=${encoded(l.id)}`)}>{l.subject.id}@{l.subject.version}</Button>}
-    </blockquote>}
+    <Sources subject={l.subject} refs={l.events[0]?.refs} />
     <Warnings list={l.unreadable ?? []} />
     <div className="twlp-thread-grid">
       <div className="twlp-thread-history">
@@ -399,7 +430,7 @@ function LoopThread({ consoleUrl, l, me, members, base, busy, run, handle, draft
       {isOpen(l) && (owner || asked) && <section className="twlp-compose" aria-label={t('lifecycle.next')}><div className="twlp-heading"><h3>{t(owner ? 'workspace.ownerAction' : 'workspace.responderAction')}</h3>{owner && l.state === 'awaiting' && agent.startDraft && <Button disabled={busy} icon="bot" onClick={() => agent.startDraft?.(loopPrompt(common, l, true))}>{t('bring')}</Button>}</div>
 
         <div className="twui-row" role="group" aria-label={t('lifecycle.next')}>{(owner ? l.state === 'awaiting' ? ['complete', 'follow-up'] as const : ['complete'] as const : l.audience === 'members' ? ['reply', 'forward', 'decline'] as const : ['reply', 'decline'] as const).map(mode => <Button key={mode} variant={intent === mode ? 'secondary' : 'ghost'} disabled={busy} aria-pressed={intent === mode} onClick={() => select(mode)}>{t(`lifecycle.mode.${mode}`)}</Button>)}</div>
-        <fieldset disabled={busy || !draftsLoaded} className="twlp-editor">{intent === 'reply' && draft?.actor === 'agent' && <p className="twui-muted">{t('draft.inReply')}</p>}
+        <fieldset disabled={busy || !draftsLoaded} className="twlp-editor">{intent === 'reply' && <Sources refs={draft?.refs} />}{intent === 'reply' && draft?.actor === 'agent' && <p className="twui-muted">{t('draft.inReply')}</p>}
           {intent === 'forward' && <label>{t('forwardTo')}<select className="twui-input" value={to} onChange={e => { setTo(e.target.value); setReview(null); }}><option value="">{t('compose.choose')}</option>{members.filter(m => m.userId !== l.owner.id && !l.participants.some(p => p.person.id === m.userId && p.role === 'responder')).map(m => <option value={m.userId} key={m.userId}>{personName(m)}</option>)}</select></label>}
           <textarea className="twui-input" rows={5} maxLength={20000} value={text} aria-label={t(`lifecycle.mode.${intent}`)} placeholder={t(`lifecycle.placeholder.${intent}`)} onChange={e => write(e.target.value)} />
         </fieldset>
@@ -574,6 +605,18 @@ const styles = `
 .twlp-examples{display:grid;gap:12px}
 .twlp-example{display:flex;flex-direction:column;gap:6px;border:0;border-radius:8px;text-align:left;color:inherit;background:transparent;padding:16px 8px;cursor:pointer}
 .twlp-note{display:flex;flex-direction:column;gap:8px;background:var(--twui-surface-muted);padding:20px;border-radius:12px}
+.twlp-sources{display:grid;gap:8px;min-width:0;container-type:inline-size}
+.twlp-event>div:last-child{min-width:0}
+.twlp-event .twlp-sources{margin-top:8px}
+.twlp .twlp-reference{display:flex;align-items:center;text-align:left;color:var(--twui-fg);font:inherit;gap:12px;min-width:0;width:100%;padding:12px 14px;background:var(--twui-surface-muted);border:1px solid var(--twui-border);border-radius:12px;cursor:pointer}
+.twlp .twlp-reference:enabled:hover{background:var(--twui-hover);border-color:var(--twui-fg-muted)}
+.twlp .twlp-reference:disabled{cursor:default;color:var(--twui-fg-muted)}
+.twlp-source-icon{align-self:flex-start;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--twui-surface);border:1px solid var(--twui-border);flex:none}
+.twlp-source-body{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere;line-height:1.5}
+.twlp-source-body>.twui-muted{font-size:12px}
+.twlp-source-quote{margin-top:5px;border-left:2px solid var(--twui-border);padding-left:10px;white-space:pre-wrap;font-size:13px}
+@container(max-width:340px){.twlp .twlp-reference{padding:10px;gap:8px}.twlp-source-icon{width:26px;height:26px}}
+@container(max-width:230px){.twlp-reference>.twlp-source-icon,.twlp-reference>svg{display:none}.twlp-source-quote{padding-left:6px}}
 .twlp-back{align-self:flex-start}
 .twlp-compose{display:flex;flex-direction:column;gap:16px}
 .twlp-compose>header{display:flex;flex-direction:column;gap:8px}

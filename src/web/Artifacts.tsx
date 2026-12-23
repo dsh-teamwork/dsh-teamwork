@@ -34,7 +34,7 @@ type Deleted = { revision?: string; id: string; title: string; kind: string; own
 type TeamMember = { userId: string; name?: string; handle: string; image: string | null };
 type Summary = PanelArtifactList['artifacts'][number];
 
-export type ArtifactView = { kind: 'list'; list: PanelArtifactListName } | { kind: 'deleted' } | { kind: 'artifact'; id: string; from: PanelArtifactListName } | { kind: 'sample'; from: PanelArtifactListName };
+export type ArtifactView = { kind: 'list'; list: PanelArtifactListName } | { kind: 'deleted' } | { kind: 'artifact'; id: string; version?: number; from: PanelArtifactListName } | { kind: 'sample'; from: PanelArtifactListName };
 
 const teamPath = (team: string) => `teams/${encodeURIComponent(team)}`;
 const artifactPath = (team: string, id: string) => `${teamPath(team)}/artifacts/${encodeURIComponent(id)}`;
@@ -50,7 +50,7 @@ export function TeamArtifacts({ state, team, notify, view, onView, query = '', l
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   if (view.kind === 'artifact') {
     const back = () => setView({ kind: 'list', list: view.from });
-    return <ArtifactStage key={view.id} team={team} id={view.id} consoleUrl={consoleUrl} person={person} notify={notify} back={back}
+    return <ArtifactStage key={`${view.id}:${view.version}`} initialVersion={view.version} team={team} id={view.id} consoleUrl={consoleUrl} person={person} notify={notify} back={back}
       onChanged={deleted => { changed(); if (deleted) back(); }} />;
   }
   if (view.kind === 'sample') return <SampleStage back={() => setView({ kind: 'list', list: view.from })} />;
@@ -447,8 +447,8 @@ function AgainstStage({ team, id, title, n }: { team: string; id: string; title:
   return <Stage title={title} url={useArtifactFrame(team, id, n)} />;
 }
 
-function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }: {
-  team: string; id: string; consoleUrl?: string; person(p: Person): PanelPerson; notify: Notify; back(): void; onChanged(deleted: boolean): void;
+function ArtifactStage({ initialVersion, team, id, consoleUrl, person, notify, back, onChanged }: {
+  initialVersion?: number; team: string; id: string; consoleUrl?: string; person(p: Person): PanelPerson; notify: Notify; back(): void; onChanged(deleted: boolean): void;
 }) {
   const t = useT();
   const agent = useAgent();
@@ -465,7 +465,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   }, [base, attempt]);
   const reload = () => setAttempt(n => n + 1);
   useResourceRefresh(reload);
-  const [chosen, setChosen] = useState<number>();
+  const [chosen, setChosen] = useState<number | undefined>(initialVersion);
   const [against, setAgainst] = useState<number | null>(null);
   const [rail, setRail] = useState(false);
   const [acting, setActing] = useState(false);

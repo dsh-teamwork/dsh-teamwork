@@ -248,6 +248,8 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const team = browsed?.id ?? '';
   useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
   const [tree, reloadTree] = useKnowledgeDirectory(team, state);
+  const titles = useMemo(() => tree === undefined ? undefined : new Map((tree?.spaces ?? []).flatMap(space => space.documents.map(doc => [doc.id, doc.title] as const))), [tree]);
+  const [referenceTeam, setReferenceTeam] = useState<string>();
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -304,6 +306,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   }, [profile, team, query, page, section, knowledgeView, artifactView]);
 
   const navigate = (next: Page) => {
+    setReferenceTeam(undefined);
     touched.current = true;
     setPage(next);
   };
@@ -394,7 +397,12 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const spaceLanding = knowledgeHere && (knowledgeView.kind === 'home' || knowledgeView.kind === 'space');
   const spacePage = spaceLanding && (knowledgeView.kind !== 'space' || knowledgeView.id === place?.spacePage?.id) ? place?.spacePage : undefined;
   const loadingSpace = spaceLanding && !!team && (place?.loading ?? true);
-  const openLoops = (view: LoopView = { kind: 'list' }) => { setLoopEntry({ team, view }); navigate('loops'); };
+  const openLoops = (view: LoopView = { kind: 'list' }) => {
+    // Let the compact layout reclaim the rail after selecting an item on a narrow screen.
+    if (navCollapsed === false) setNavCollapsed(undefined);
+    setLoopEntry({ team, view }); navigate('loops');
+  };
+  const inspectingSource = referenceTeam === team && (shown === 'knowledge' || shown === 'artifacts');
   const here = attention.get(team);
   const updatedSpaces = new Set(knowledgeUpdates(here?.fresh).map(d => d.spaceId));
   const title: Record<Page, string> = {
@@ -448,6 +456,17 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
             {t('sync.failedBody')}
           </Banner>
         )}
+        {inspectingSource &&
+          <div><Button variant="ghost" icon="arrowLeft" onClick={() => navigate('loops')}>{t('loopPage.backToLoop')}</Button></div>}
+        {/* Keep the composer mounted while inspecting a source so returning never discards an unsent reply. */}
+        {(shown === 'loops' || inspectingSource) &&
+          <div style={{ display: shown === 'loops' ? 'contents' : 'none' }}><Agent.Provider value={agent}>
+            <LoopWorkspace titles={titles} visit={({ type, id, version }) => {
+              if (type === 'document') openKnowledge({ kind: 'document', id, version });
+              else { setArtifactView({ kind: 'artifact', id, version, from: 'shared' }); navigate('artifacts'); }
+              setReferenceTeam(team);
+            }} initialView={loopEntry?.team === team ? loopEntry.view : undefined} actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} />
+          </Agent.Provider></div>}
         {shown === 'choose' ? <TeamChooser state={state} select={selectTeam} />
           : shown === 'settings' ? (inWindow ? <SettingsElsewhere pending={pending} /> : <>
             <Tabs<Section> label={t('settings.sections')} value={section} onChange={openSettings} items={[
@@ -464,7 +483,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} tree={tree} reloadTree={reloadTree} onNewSpace={() => setCreatingSpace({ team, server: state.server })} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
-          : shown === 'loops' ? <Agent.Provider value={agent}><LoopWorkspace initialView={loopEntry?.team === team ? loopEntry.view : undefined} actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} /></Agent.Provider>
+          : shown === 'loops' ? null
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>

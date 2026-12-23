@@ -17,12 +17,13 @@ const summary: Summary = { id: 'l1', audience: 'members', kind: 'ask', title: 'C
 const state = { server: 'https://example.com', authRevision: 1, teams: [{ id: 'a', role: 'admin' }] } as PanelState;
 let detail: Record<string, unknown>;
 let root: ReturnType<typeof createRoot>;
-const notify = vi.fn(), start = vi.fn();
+const notify = vi.fn(), start = vi.fn(), visit = vi.fn();
 let role: 'admin' | 'member';
 beforeEach(() => {
   vi.clearAllMocks(); role = 'admin';
   detail = { ...summary, assist: false, digest: null, unreadable: [], participants: [{ person: kim, role: 'owner', state: 'pending' }, { person: me, role: 'responder', state: 'pending' }], events: [{ id: 'e1', type: 'opened', by: kim, body: 'Please check the proposal.', to: null, actor: 'person', createdAt: summary.updatedAt, computer: '', sessionId: '' }] };
   vi.mocked(api.team).mockImplementation(async (method, path) => {
+    if (path === 'teams/a/artifacts/report') return { title: 'Quarterly review' };
     if (path === 'teams/a') return { members: [me, kim].map(p => ({ ...p, userId: p.id })) };
     if (path === 'teams/a/loops' && method === 'GET') return { loops: [summary], assist: false, counts: { waiting: 101, mine: 0, done: 0 } };
     if (path === 'teams/a/loop-drafts') return { drafts: [] };
@@ -35,7 +36,7 @@ afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; vi.r
 async function mount(initialView?: LoopView) {
   const header = document.createElement('header'); header.id = 'loop-actions'; document.body.append(header);
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
-  await act(async () => root.render(<Words.Provider value={words('en')}><Agent.Provider value={{ start, session: () => undefined }}><LoopWorkspace initialView={initialView} actionsTarget={header} state={{ ...state, teams: [{ ...state.teams[0], role }] }} team="a" me="me" notify={notify} /></Agent.Provider></Words.Provider>));
+  await act(async () => root.render(<Words.Provider value={words('en')}><Agent.Provider value={{ start, session: () => undefined }}><LoopWorkspace titles={new Map([['doc', 'Operations guide']])} visit={visit} initialView={initialView} actionsTarget={header} state={{ ...state, teams: [{ ...state.teams[0], role }] }} team="a" me="me" notify={notify} /></Agent.Provider></Words.Provider>));
 }
 async function click(text: string) {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === text || b.getAttribute('aria-label') === text);
@@ -254,4 +255,23 @@ test('home offers no session shortcuts when a request failed', async () => {
   expect(document.querySelector('[role=alert]')).toBeTruthy(); expect(document.querySelector('table')).toBeTruthy();
   expect(document.querySelector('.twlp-home-shortcuts')).toBeNull();
   expect(start).not.toHaveBeenCalled();
+});
+
+
+test('opens quoted versions and reply references inside the team, never via the console', async () => {
+  const subject = { type: 'document', id: 'doc', version: 2, quote: 'Decide by Friday' };
+  detail.subject = subject;
+  const events = detail.events as Record<string, unknown>[];
+  events.push({ ...events[0], id: 'e2', type: 'replied', refs: ['artifact:report', 'document:restricted'] });
+  await mount({ kind: 'loop', id: 'l1' });
+  const cards = [...document.querySelectorAll<HTMLButtonElement>('.twlp-reference')];
+  expect(cards).toHaveLength(3);
+  expect(cards[0].textContent).toContain('Operations guide');
+  expect(cards[0].textContent).toContain('Version 2');
+  expect(cards[0].textContent).toContain(subject.quote);
+  expect(cards[1].textContent).toContain('Quarterly review');
+  expect(cards[2].disabled).toBe(true);
+  expect(cards[2].textContent).not.toContain('restricted');
+  cards.forEach(card => card.click());
+  expect(visit.mock.calls).toEqual([[subject], [{ type: 'artifact', id: 'report' }]]);
 });
