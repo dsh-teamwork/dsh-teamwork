@@ -1,4 +1,4 @@
-import { ActionMenu, useResourceRefresh } from './common.js';
+import { ActionMenu, type MenuAction, useResourceRefresh } from './common.js';
 /**
  * The browsed team's artifacts as the web console presents them: list rows or lazy page previews with a remembered
  * layout, stable lists while another tab loads, and a first-run guide with prompts and a local sample. One artifact
@@ -502,6 +502,14 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
     await api.team('POST', `${base}/archive`);
     notify(t('artifacts.deletedTab'), 'neutral', async () => { await restore(); onChanged(false); });
   }, true);
+  const more: MenuAction[] = [];
+  if (consoleLink) more.push({ label: t('artifacts.copyLink'), icon: 'copy', onSelect: copyLink });
+  if (artifact.access !== 'reader') more.push(
+    artifact.archived
+      ? { label: t('artifacts.deleted.restore'), icon: 'restore', onSelect: () => void act(restore) }
+      : { label: t('resource.archive'), icon: 'archive', onSelect: () => void archive() },
+    { label: t('artifacts.deleted.purge'), icon: 'trash', danger: true, onSelect: () => setDeleting({ revision: artifact.revision }) },
+  );
   return <section className="twui-artifact-page" aria-label={artifact.title}>
     <header className="twui-artifact-header">
       <div className="twui-artifact-heading">
@@ -519,18 +527,12 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         {artifact.access !== 'reader' && <Button size="sm" variant="secondary" icon={artifact.sharing === 'private' ? 'lock' : artifact.sharing === 'members' ? 'users' : 'usersRound'}
           trailingIcon="chevronDown" disabled={acting} title={artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}
           aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}>{sharingNow}</Button>}
-        {consoleLink && <Button size="sm" variant="secondary" icon="copy" aria-label={t('artifacts.copyLink')} title={t('artifacts.copyLink')} onClick={() => void copyLink()} />}
         <Button size="sm" variant="secondary" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
           onClick={() => { if (typeof view === 'string') open(view); }} />
         {against !== null && !rail && <Button size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}>{t('artifacts.stopCompare')}</Button>}
         <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
           aria-label={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} title={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} onClick={() => setRail(!rail)} />
-        {artifact.access !== 'reader' && <ActionMenu label={t('kb.more')} disabled={acting} items={[
-          artifact.archived
-            ? { label: t('artifacts.deleted.restore'), icon: 'restore', onSelect: () => void act(restore) }
-            : { label: t('resource.archive'), icon: 'archive', onSelect: () => void archive() },
-          { label: t('artifacts.deleted.purge'), icon: 'trash', danger: true, onSelect: () => setDeleting({ revision: artifact.revision }) },
-        ]} />}
+        <ActionMenu label={t('kb.more')} disabled={acting} items={more} />
       </div>
     </header>
     <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>

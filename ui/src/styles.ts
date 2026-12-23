@@ -1057,7 +1057,7 @@ export const css = String.raw`
 .twui-menu > div > button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; font-size: 13px; text-align: start; white-space: nowrap; cursor: pointer; }
 .twui-menu > div > button:hover, .twui-menu > div > button:focus-visible { background: var(--twui-hover); outline: none; }
 .twui-menu > div > button[data-danger] { color: var(--twui-danger, #c2261d); }
-.twui-kb-doc { container-type: inline-size; display: grid; gap: 0; }
+.twui-kb-doc { container: kb-document / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 /* The top spans the page, as the console's: its cover is as wide as the document's column (the container), from the bar down. */
 .twui-kb-top { padding: 32px 32px 16px; }
 .twui-kb-doc-body { padding: 0 32px 32px; }
@@ -1079,19 +1079,23 @@ export const css = String.raw`
 /* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
 .twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; height: 40px; padding-inline: 16px; border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
 .twui-kb-doc-body { display: grid; gap: 24px; align-items: start; }
-.twui-kb-doc-body[data-rail] { grid-template-columns: minmax(0, 1fr) 248px; }
+.twui-kb-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr) clamp(260px, 28cqi, 328px); }
+.twui-kb-content { container-type: inline-size; min-width: 0; }
 .twui-kb-main { display: grid; gap: 16px; min-width: 0; }
 .twui-kb-title { margin: 0; font-size: 30px; font-weight: 700; line-height: 36px; letter-spacing: -0.01em; color: inherit; overflow-wrap: anywhere; }
 .twui-kb-title .twui-kb-title-link, .twui-kb-title .twui-kb-title-link:hover { color: inherit; }
 .twui-kb-title .twui-kb-title-link { font-weight: inherit; }
-.twui-kb-rail { position: sticky; top: 60px; display: grid; gap: 16px; max-height: calc(100vh - 140px); overflow-y: auto; }
-.twui-kb-below { display: grid; gap: 16px; padding-top: 16px; border-top: 1px solid var(--twui-border); font-size: 13px; }
-.twui-kb-below h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--twui-fg); }
+.twui-artifact-rail.twui-kb-rail { position: sticky; top: 48px; box-sizing: border-box; height: calc(100dvh - 140px); padding-bottom: 88px; overflow: auto; border-left: 0.5px solid var(--twui-border); border-top: 0; overflow-wrap: anywhere; }
+.twui-kb-outline { max-height: 30vh; overflow: auto; flex: none; }
+@container kb-document (max-width: 760px) {
+  .twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr); }
+  .twui-kb-workspace[data-rail] .twui-kb-content, .twui-kb-doc-ask:has(~ .twui-kb-workspace[data-rail]) { display: none; }
+  .twui-artifact-rail.twui-kb-rail { position: static; border: 0; height: auto; }
+}
 .twui-confirm .twui-kb-settings { padding: 0; border: 0; }
 .twui-confirm .twui-kb-settings > h3:first-child { display: none; }
 @container twui-kb-page (max-width: 720px) {
-  .twui-kb-doc-body[data-rail] { grid-template-columns: minmax(0, 1fr); }
-  .twui-kb-rail { position: static; max-height: none; }
   .twui-kb-outline { display: none; }
   .twui-kb-version { display: none; }
   .twui-kb-doc-ask { right: 16px; bottom: 16px; }

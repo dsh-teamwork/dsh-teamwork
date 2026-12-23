@@ -637,6 +637,18 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const summary = findDocument(ctx.tree, view.id);
   const doc = online && online !== 'gone' ? online : null;
   const latestShown = !!doc && !view.version && doc.version === doc.currentVersion;
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [details, setDetails] = useState<boolean>();
+  useEffect(() => {
+    if (!panel || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setCompact(entry.contentRect.width <= 760);
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [panel]);
+  useEffect(() => setDetails(undefined), [compact]);
   const tab = view.tab ?? 'read';
   // As in the console, an editor reads the current version already open to change (it saves a minute after they stop,
   // and on leaving it); a reader's change, kept from before, opens again as a suggestion.
@@ -723,7 +735,13 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc.revision}) },
     ] : []),
   ];
-  const rail = kui && kui.hasOutline(body);
+  const outline = !compact && kui && kui.hasOutline(body);
+  const hasDetails = editingNow !== 'propose' && !!(doc || outline || (files && known.size));
+  const rail = hasDetails && (details ?? !compact);
+  const selectVersion = (version?: number, compare?: number) => {
+    if (compact) setDetails(false);
+    set({ version, compare, tab: compare ? 'history' : 'read' });
+  };
   const passageActions = (select: () => Quote | null) => {
     const open = (loop: boolean) => {
       const q = select();
@@ -746,7 +764,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     const top = box.top + box.height / 2;
     if (hovered?.id !== target.id || hovered.top !== top) setHovered({ id: target.id, top, left: box.left });
   };
-  return <section className="twui-kb-doc" aria-label={title}>
+  return <section ref={setPanel} className="twui-kb-doc" aria-label={title}>
     {/* As the console's: back to the space, where the document is, which version and when, then what to do with it. */}
     <header className="twui-kb-doc-head">
       {space && <><button type="button" className="twui-kb-back" onClick={() => ctx.go({ kind: 'space', id: space.id })}>
@@ -769,8 +787,9 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
         {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&
           <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>}
-        {doc && editingNow !== 'propose' && <Button size="sm" variant="ghost" icon="history" aria-pressed={tab === 'history'} aria-label={t('kb.history')} title={t('kb.history')}
-          onClick={() => set({ tab: tab === 'history' ? 'read' : 'history', compare: undefined })} />}
+        {tab === 'history' && <Button size="sm" variant="ghost" icon="columns" onClick={() => selectVersion()}>{t('artifacts.stopCompare')}</Button>}
+        {hasDetails && <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
+          aria-label={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} title={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} onClick={() => setDetails(!rail)} />}
         <ActionMenu label={t('kb.more')} items={more} />
       </div>
     </header>
@@ -785,16 +804,16 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <Icon name="atSign" size={14} />
       <span>{t('kb.mentionNotice')}</span>
       {mention.heading && <Button size="sm" variant="ghost" onClick={() => scrollToAnchor(headingSlug(mention.heading))}>{t('kb.mentionOpen')}</Button>}
-    </div>} {tab === 'history' && doc ? <div className="twui-kb-history">
-      <h2 className="twui-kb-title">{t('kb.history')}</h2>
-      <History ctx={ctx} doc={doc} path={path} compare={view.compare} kui={kui} onRestored={reload}
-        onView={n => set({ version: n === doc.currentVersion ? undefined : n, tab: 'read', compare: undefined })} onCompare={n => set({ compare: n })} />
+    </div>}
+    <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
+    <div className="twui-kb-content">
+    {tab === 'history' && view.compare ? <div className="twui-kb-history">
+      <Compare path={path} n={view.compare} title={title} kui={kui} />
     </div> : <>
-    {/* As the console's: the cover across the page, the icon, title and properties over the text and its rail. */}
     <div className="twui-kb-top">
       {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
     </div>
-    <div className="twui-kb-doc-body" data-rail={editingNow !== 'propose' && rail ? '' : undefined}>
+    <div className="twui-kb-doc-body">
       <div className="twui-kb-main" ref={readRef}>
         {kui === undefined && <DocumentSkeleton />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
@@ -811,11 +830,21 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
             aria-label={t('kb.sectionLink')} title={t('kb.sectionLink')} onClick={() => { copySection(hovered.id); setHovered(null); }}>
             <Icon name="link" size={13} /></button>}
         </div>}
-        {!editingNow && <div className="twui-kb-below">
+      </div>
+    </div></>}
+    </div>
+    {rail && <aside className="twui-artifact-rail twui-kb-rail" aria-label={t('kb.history')}>
+          {outline && kui && tab === 'read' && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
+
           {current && <section>
             <h3>{t('kb.lastChange')}</h3>
             <ByOrigin person={ctx.person(current.author)} origin={current}> · {ago(t, current.createdAt)}</ByOrigin>
             {current.note && <p className="twui-artifact-note">{current.note}</p>}
+          </section>}
+          {doc && <section>
+            <h3>{t('kb.history')}</h3>
+            <History ctx={ctx} doc={doc} path={path} compare={view.compare} editing={!!editingNow} onRestored={() => { reload(); ctx.reloadTree(); selectVersion(); }}
+              onView={n => selectVersion(n === doc.currentVersion ? undefined : n)} onCompare={n => selectVersion(undefined, n)} />
           </section>}
           {!!known.size && files && <section>
             <h3>{t('kb.attachments')}</h3>
@@ -827,12 +856,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
             <h3>{t('kb.backlinks')}</h3>
             <ul className="twui-kb-links">{doc.backlinks.map(b => <li key={b.id}><button type="button" onClick={() => ctx.go({ kind: 'document', id: b.id })}>{b.title}</button></li>)}</ul>
           </section>}
-        </div>}
-      </div>
-      {editingNow !== 'propose' && rail && <aside className="twui-kb-rail">
-        {kui && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
-      </aside>}
-    </div></>}
+    </aside>}
+    </div>
     {picked && !editingNow && <div className="twui-kb-quote" style={{ top: Math.min(window.innerHeight - 44, picked.top + 6), left: Math.max(112, Math.min(window.innerWidth - 112, picked.left)) }}>{passageActions(() => picked)}</div>}
     {moving && doc && <Confirm title={t('kb.manage.moveTitle', { title })} cancelLabel={t('common.close')} onCancel={() => setMoving(false)}>
       <MoveDocument space={space} folderId={doc.folderId} busy={busy === 'move'}
@@ -853,16 +878,15 @@ function scrollToAnchor(anchor?: string) {
 }
 
 /** Every version, the newest first, and what one changed from the one before it. */
-function History({ ctx, doc, path, compare, kui, onView, onCompare, onRestored }: {
-  ctx: Ctx; doc: Doc; path: string; compare?: number; kui: ReturnType<typeof useKnowledge>; onView(n: number): void; onCompare(n: number): void; onRestored(): void;
+function History({ ctx, doc, path, compare, editing, onView, onCompare, onRestored }: {
+  ctx: Ctx; doc: Doc; path: string; compare?: number; editing: boolean; onView(n: number): void; onCompare(n: number): void; onRestored(): void;
 }) {
   const t = useT();
   const { busy, act } = useAct(ctx.notify);
   const versions = [...doc.versions].sort((a, b) => b.number - a.number);
   return <div className="twui-stack">
-    {compare && <Compare path={path} n={compare} title={doc.title} kui={kui} />}
     <ol className="twui-artifact-versions">
-      {versions.map(v => <li key={v.number} aria-current={v.number === compare}>
+      {versions.map(v => <li key={v.number} aria-current={v.number === (compare ?? doc.version)}>
         <span className="twui-artifact-dot" aria-hidden="true" />
         <div>
           <button type="button" className="twui-artifact-version" onClick={() => onView(v.number)}>
@@ -873,7 +897,7 @@ function History({ ctx, doc, path, compare, kui, onView, onCompare, onRestored }
           {v.note && <div className="twui-subtle">{v.note}</div>}
           <div className="twui-kb-editbar-actions">
             {v.number > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={v.number === compare} onClick={() => onCompare(v.number)}>{t('kb.whatChanged')}</Button>}
-            {doc.canEdit && v.number !== doc.currentVersion && <Button size="sm" variant="ghost" icon="restore" busy={busy === String(v.number)} disabled={!!busy}
+            {!editing && doc.canEdit && v.number !== doc.currentVersion && <Button size="sm" variant="ghost" icon="restore" busy={busy === String(v.number)} disabled={!!busy}
               onClick={() => void act(String(v.number), () => api.team('POST', `${path}/versions/${v.number}/restore`).then(onRestored), t('kb.manage.restoredVersion', { n: v.number }))}>
               {t('kb.manage.restoreVersion', { n: v.number })}</Button>}
           </div>

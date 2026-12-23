@@ -158,6 +158,8 @@ test('the detail stage reuses its view, opens the source session and folds the i
   expect(document.querySelector('.twui-agent-menu')).toBeNull();
   expect(document.body.textContent).not.toContain('用团队助手开一个会话');
 
+  expect(document.querySelector('.twui-artifact-actions [aria-label=复制链接]')).toBeNull();
+  await press('更多');
   await press('复制链接');
   expect(clipboard.writeText).toHaveBeenCalledWith('https://example.com/teams/a/artifacts/art_1');
   expect(notify).toHaveBeenCalledWith('链接已复制');
@@ -202,7 +204,7 @@ test('archiving a page offers undo and never calls permanent deletion', async ()
   expect(document.querySelector('.twui-artifact-header [aria-label="更多"]')).not.toBeNull();
   expect(document.querySelector('.twui-artifact-rail')?.textContent).not.toContain('永久删除');
   await press('更多');
-  expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(2);
+  expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(3);
   await press('归档');
   expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/artifacts/art_1/archive');
   const undo = notify.mock.calls.find(([message]) => message === '已归档')?.[2];

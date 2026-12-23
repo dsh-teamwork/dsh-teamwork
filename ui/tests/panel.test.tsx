@@ -1392,6 +1392,11 @@ test('knowledge opens its first space and hands the current document to a sessio
     expect([...document.querySelectorAll('button')].some(button => button.textContent === '编辑')).toBe(false);
     expect(document.body.textContent).not.toContain('完成');
     expect(document.querySelector('.twui-kb-doc-head')?.textContent).not.toContain('在控制台打开');
+    expect(document.querySelector('.twui-kb-rail [aria-current="true"]')?.textContent).toContain('版本 3');
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="收起文档详情"]')!.click());
+    expect(document.querySelector('.twui-kb-rail')).toBeNull();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="显示文档详情"]')!.click());
+    expect(document.querySelector('.twui-kb-rail')?.textContent).toContain('历史版本');
     // One click hands a useful, editable template to the session composer; there is no second composer here.
     const ask = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '问智能体')!;
     expect(ask.classList.contains('twui-kb-doc-ask')).toBe(true);
