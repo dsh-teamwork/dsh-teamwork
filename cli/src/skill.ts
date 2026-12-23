@@ -52,6 +52,12 @@ Put a report, a progress page or a diagram in a folder with an \`index.html\` (o
 \`artifact_stale\`, read the current version first. The answer's \`url\` is where the user opens it: give it to
 them. A new artifact is visible only to the user until they share it there.
 
+For shared page data, run \`teamwork artifact state get <artifact> --team <id> --json\` for the page version and
+field definitions. Add \`--path <record>\` to read a record and its rev. Use \`state query <artifact> --file <query.json>\`
+with collection and optional where, orderBy (array of {field, dir}) and limit. Only on an explicit request, follow the dictionary and
+use \`teamwork artifact state put <artifact> --team <id> --path <record> --base-version <n> --rev <n> --file <record.json> --json\`
+with the full record, preserving unrelated fields and using the latest rev (0 to create). Stop on conflict. Do not republish the page.
+
 ## Team skills
 
 \`teamwork skill list --team <id> --json\` lists the team's skills. Install one into OpenCode only when the user

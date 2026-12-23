@@ -32,9 +32,34 @@ describe('a /teamwork-cli line, split as a shell would', () => {
 });
 
 describe('the team commands, for the CLI and /teamwork-cli alike', () => {
+  it('reads and updates page records without publishing a version', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'page-data-'));
+    const query = { collection: 'metrics', where: [], orderBy: [{ field: 'amount', dir: 'asc' }], limit: 10 };
+    await writeFile(join(cwd, 'query.json'), JSON.stringify(query));
+    await writeFile(join(cwd, 'record.json'), '{"amount":42}');
+    const { api, sent } = calls(cwd);
+    const base = 'teams/t/artifacts/a/state';
+    await run(api, 'artifact state get a --team t');
+    await run(api, 'artifact state get a --team t --path metrics/today');
+    await run(api, 'artifact state query a --team t --file query.json');
+    const put = 'artifact state put a --team t --file record.json --base-version 3 --path metrics/today --rev';
+    for (const rev of [0, 4]) await run(api, `${put} ${rev}`);
+    await expect(run(api, `${put} -1`)).rejects.toThrow('--rev');
+    await expect(run(api, `${put} 2 --path ../bad`)).rejects.toThrow('path');
+    await writeFile(join(cwd, 'record.json'), 'null');
+    await expect(run(api, `${put} 2`)).rejects.toThrow('JSON object');
+    expect(sent).toEqual([
+      { method: 'GET', path: `${base}:dictionary` },
+      { method: 'GET', path: `${base}/metrics/today` },
+      { method: 'POST', path: `${base}:query`, body: query },
+      ...[0, 4].map(rev => ({ method: 'PUT', path: `${base}/metrics/today?version=3`, body: { rev, data: { amount: 42 } } })),
+    ]);
+  });
+
   it('rejects collaboration commands before contacting the server', async () => {
     const { api, sent } = calls('/tmp');
-    for (const action of ['comments', 'reply', 'resolve', 'state', 'listen', 'claim']) {
+    await expect(run(api, 'artifact state delete p --team t1')).rejects.toThrow('artifact state get | query | put');
+    for (const action of ['comments', 'reply', 'resolve', 'listen', 'claim']) {
       await expect(run(api, `artifact ${action} p --team t1`)).rejects.toThrow('artifact create | update');
     }
     expect(sent).toEqual([]);

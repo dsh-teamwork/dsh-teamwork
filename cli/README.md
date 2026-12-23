@@ -18,12 +18,22 @@ teamwork status
 teamwork members --team <id>
 teamwork knowledge spaces | search | read | propose | add
 teamwork artifact create | update
+teamwork artifact state get <artifact> [--path <record>]
+teamwork artifact state query <artifact> --file <query.json>
+teamwork artifact state put <artifact> --path <record> --base-version <n> --rev <n> --file <record.json>
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish | export
 teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
+
+On servers with shared page data, `state get` without a path returns the page version and field definitions.
+Use `--path metrics/today` to read a record and its revision. A query file contains `collection` and optionally
+`where`, an `orderBy` array of `{field, dir}` objects and `limit`, for example `{"collection":"metrics","limit":10}`.
+With write permission, `put` takes the complete record as a JSON object, the dictionary's page version and
+the current revision (`0` for a new record). It does not publish a page version. Stop on conflict and review the latest data.
+All three commands accept `--team <id>` and `--json`.
 
 - `src/main.ts` is every command; `src/bin.ts` runs one. `knowledge`,
   `artifact` and `loop` are `src/team-commands.ts` at the root, which DSH's
