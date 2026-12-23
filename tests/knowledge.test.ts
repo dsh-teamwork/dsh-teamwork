@@ -609,7 +609,7 @@ test('each team\'s documents are a folder of their own, and a session with a tea
     expect(s.proposals).toEqual([]);
     await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'x', content: '# mine' }, exec);
     const read = vi.spyOn(client, 'readKnowledge');
-    await expect(tool.execute({ action: 'read', documentId: 'd2', teamId: 't2' }, exec)).rejects.toThrow(/works for team t1/);
+    await expect(tool.execute({ action: 'read', documentId: 'd2', teamId: 't2' }, exec)).rejects.toThrow(/works for team Core and cannot access another team/);
     expect(read).not.toHaveBeenCalled();
     // A personal session must not submit even a known document id.
     team.mockReturnValue(undefined);
@@ -872,7 +872,7 @@ test('the tool searches and reads on the server what the copy lacks, in the memb
   expect(doc.text).toBe(withFrontMatter('d9', 4, '# Pricing'));
   expect(tool.output.render({}, doc)[0].text).toContain('knowledge: d9@4');
   // A session of team Two reads only team Two's documents.
-  await expect(tool.execute({ action: 'read', documentId: 'd9', teamId: 't1' }, exec)).rejects.toThrow(/works for team t2/);
+  await expect(tool.execute({ action: 'read', documentId: 'd9', teamId: 't1' }, exec)).rejects.toThrow(/works for team Two and cannot access One/);
   await expect(tool.execute({ action: 'read', documentId: 'gone' }, exec)).rejects.toThrow(/not one this member may read/);
   await expect(tool.execute({ action: 'search', query: 'x'.repeat(101) }, exec)).rejects.toThrow();
 });
@@ -1028,7 +1028,7 @@ describe('the agent manages a document as its member', () => {
 
   it('finds a document outside the copy in the named team, and words a refusal the agent can act on', async () => {
     const { tool, exec, asked } = managing((method) => (method === 'GET' ? { status: 200, body: doc } : { status: 403, body: { error: 'knowledge_space_reviews' } }));
-    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X', teamId: 'b' }, exec)).rejects.toThrow(/works for team a/);
+    await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X', teamId: 'b' }, exec)).rejects.toThrow(/works for team A and cannot access B/);
     expect(asked).toEqual([]);
     await expect(tool().execute({ action: 'rename', documentId: 'd2', title: 'X' }, exec)).rejects.toThrow(/reviews its agents' changes/);
     expect(asked[0][1]).toBe('teams/a/knowledge/documents/d2');

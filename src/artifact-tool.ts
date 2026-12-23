@@ -15,6 +15,7 @@ import { hostname } from 'node:os';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
+import { say, teamMismatch } from './messages.js';
 import { artifactUrl } from './console-links.js';
 import { registerAgentTool } from './agent-tool.js';
 import { changeReview } from './change-review.js';
@@ -122,8 +123,8 @@ export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApp
 
 /** An explicit team is an assertion, never an alternate source of authority. */
 export function artifactTeam(snapshot: Snapshot | undefined, sessionTeam: string | undefined, requested: string | undefined) {
-  if (!sessionTeam || !snapshot?.teams.some(team => team.teamId === sessionTeam)) throw new Error('This session works for no team. Start it in a team workspace, or choose its team with /teamwork.');
-  if (requested !== undefined && requested !== sessionTeam) throw new Error(`This session works for team ${sessionTeam}`);
+  if (!sessionTeam || !snapshot?.teams.some(team => team.teamId === sessionTeam)) throw new Error(say('access.noTeam'));
+  if (requested !== undefined && requested !== sessionTeam) throw new Error(teamMismatch(snapshot, sessionTeam, requested));
   return sessionTeam;
 }
 

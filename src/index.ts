@@ -64,7 +64,7 @@ import { type McpHost, attachSessionTeam, inheritSessionTeam, knowledgeGuide, Se
 import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
 import { selfUpdater } from './self-update.js';
-import { panelLocale, say, speaking } from './messages.js';
+import { panelLocale, say, speaking, teamMismatch } from './messages.js';
 import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
 export const name = 'dsh-teamwork';
@@ -1376,7 +1376,9 @@ export async function apply(ctx: Context, config: Config) {
       defaultTeam: async () => (await ids())[0],
       call: async (method, path, body) => {
         const [route, query = ''] = path.split(/\?(.*)/s, 2) as [string, string?];
-        if (teamApiTeam(route) !== (await ids())[0]) throw new CommandError(say('access.noTeam'));
+        const current = (await ids())[0]!;
+        const requested = teamApiTeam(route);
+        if (requested !== current) throw new CommandError(speaking(panelLocale(), () => teamMismatch(client.current(), current, requested)));
         const got = await client.teamApi(method as TeamApiMethod, route, query, body, { actor: 'agent', sessionId: String(agent.id), computer: hostname().slice(0, 64) }, AbortSignal.timeout(60000));
         if (got.status === 401) throw new CommandError(say('slash.signIn'));
         if (got.status >= 400) {

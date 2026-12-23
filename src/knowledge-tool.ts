@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { KnowledgeError, MAX_ATTACHMENT, type TeamworkClient } from './client.js';
 import { stripFrontMatter, withFrontMatter, type KnowledgeSync } from './knowledge-sync.js';
 import { artifactTeam } from './artifact-tool.js';
+import { say, teamMismatch } from './messages.js';
 import { changeReview } from './change-review.js';
 import { askChangeApproval } from './skill-approval.js';
 import { knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
@@ -132,7 +133,7 @@ export async function newDocumentText(cwd: string | undefined, content: string |
  */
 export function spaceFor(spaces: { teamId: string; id: string; name: string }[], space: string, sessionTeam: string | undefined, teamId: string | undefined, teamName: (id: string) => string) {
   const team = sessionTeam ?? teamId;
-  if (sessionTeam && teamId && teamId !== sessionTeam) throw new Error(`This session works for team ${teamName(sessionTeam)}`);
+  if (sessionTeam && teamId && teamId !== sessionTeam) throw new Error(say('access.otherTeam', { current: teamName(sessionTeam), requested: teamName(teamId) }));
   const found = spaces.filter(s => (s.id === space || s.name === space) && (!team || s.teamId === team));
   if (found.length === 1) return found[0];
   const known = spaces.filter(s => !team || s.teamId === team).map(s => `${s.name} (${teamName(s.teamId)}, ${s.id})`).join(', ');
@@ -241,7 +242,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
     const team = artifactTeam(client.current(), agent ? sessionTeam?.(agent) : undefined, requested);
     const synced = knowledge.find(id);
     if (synced) {
-      if (team && synced.teamId !== team) throw new Error(`Document ${id} belongs to another team than this session's; change it from a session of that team`);
+      if (synced.teamId !== team) throw new Error(teamMismatch(client.current(), team, null));
       return synced.teamId;
     }
     return team;

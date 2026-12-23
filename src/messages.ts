@@ -7,6 +7,7 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Snapshot } from './client.js';
 import { pickLocale, translator, type Locale } from './locale.js';
 
 const en = {
@@ -81,6 +82,8 @@ const en = {
   'workspace.unknownDirectory': 'That folder is not one of this DSH’s workspaces. Add it as a workspace in DSH first.',
   'workspace.taken': 'That folder is another team’s workspace, or DSH’s shared default folder. A folder belongs to one team at most.',
   'access.noTeam': 'This session works for no team. Start it in a team’s workspace, or choose its team with /teamwork.',
+  'access.otherTeam': 'This session works for team {current} and cannot access {requested}. Start a new session in the {requested} workspace.',
+  'access.differentTeam': 'This session works for team {current} and cannot access another team’s data. Start a new session in the other team’s workspace.',
 };
 
 const zhCN: Record<keyof typeof en, string> = {
@@ -155,6 +158,8 @@ const zhCN: Record<keyof typeof en, string> = {
   'workspace.unknownDirectory': '该文件夹不是这台 DSH 的工作区，请先在 DSH 中添加为工作区。',
   'workspace.taken': '该文件夹已是另一个团队的工作区，或是 DSH 共用的默认文件夹。一个文件夹最多属于一个团队。',
   'access.noTeam': '此会话尚未属于任何团队。请在团队工作区中开始会话，或用 /teamwork 选择它所属的团队。',
+  'access.otherTeam': '当前会话属于「{current}」，无法访问「{requested}」的团队数据。请在「{requested}」工作区新建会话。',
+  'access.differentTeam': '当前会话属于「{current}」，无法访问其他团队的数据。请在目标团队的工作区新建会话。',
 };
 
 export type HostMessage = keyof typeof en;
@@ -175,4 +180,13 @@ export function speaking<T>(locale: Locale, answer: () => T): T { return speaker
 /** English, except inside `speaking`. */
 export function say(key: HostMessage, values?: Record<string, string | number>) {
   return translator({ en, 'zh-CN': zhCN }, speaker.getStore() ?? 'en')(key, values);
+}
+
+/** Use only names the member has synced, never an arbitrary team ID supplied by a tool. */
+export function teamMismatch(snapshot: Snapshot | undefined, currentId: string, requestedId: string | null) {
+  const current = snapshot?.teams.find(t => t.teamId === currentId)?.teamName || currentId;
+  const requested = snapshot?.teams.find(t => t.teamId === requestedId)?.teamName;
+  return requested && requested !== current
+    ? say('access.otherTeam', { current, requested })
+    : say('access.differentTeam', { current });
 }

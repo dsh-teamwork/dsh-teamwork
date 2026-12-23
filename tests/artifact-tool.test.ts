@@ -8,13 +8,13 @@ import type { Snapshot } from '../src/client.js';
 
 const team = (teamId: string) => ({ teamId, teamName: teamId.toUpperCase(), role: 'member' as const, configs: [] });
 
-test('an artifact goes to the session\'s team, the only team, or the one named among the member\'s', () => {
+test('an artifact goes only to the team bound to this session', () => {
   const two: Snapshot = { teams: [team('a'), team('b')] };
   expect(artifactTeam(two, 'b', undefined)).toBe('b');
   expect(() => artifactTeam({ teams: [team('a')] }, undefined, undefined)).toThrow(/works for no team/);
   expect(() => artifactTeam(two, undefined, 'a')).toThrow(/works for no team/);
   expect(() => artifactTeam(two, 'gone', undefined)).toThrow(/works for no team/);
-  expect(() => artifactTeam(two, 'a', 'b')).toThrow(/works for team a/);
+  expect(() => artifactTeam(two, 'a', 'b')).toThrow(/works for team A and cannot access B/);
   expect(() => artifactTeam({ teams: [] }, undefined, undefined)).toThrow(/works for no team/);
 });
 

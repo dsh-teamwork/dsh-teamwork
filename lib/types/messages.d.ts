@@ -5,6 +5,7 @@
  * word these in DSH's active locale, supplied by the browser for each request;
  * the machine locale is only a fallback when no request locale is available.
  */
+import type { Snapshot } from './client.js';
 import { type Locale } from './locale.js';
 declare const en: {
     'request.invalid': string;
@@ -78,6 +79,8 @@ declare const en: {
     'workspace.unknownDirectory': string;
     'workspace.taken': string;
     'access.noTeam': string;
+    'access.otherTeam': string;
+    'access.differentTeam': string;
 };
 export type HostMessage = keyof typeof en;
 /** The machine locale, used only when a panel caller did not supply DSH's active locale. */
@@ -88,5 +91,7 @@ export declare function panelLocale(): Locale;
 export declare function speaking<T>(locale: Locale, answer: () => T): T;
 /** English, except inside `speaking`. */
 export declare function say(key: HostMessage, values?: Record<string, string | number>): string;
+/** Use only names the member has synced, never an arbitrary team ID supplied by a tool. */
+export declare function teamMismatch(snapshot: Snapshot | undefined, currentId: string, requestedId: string | null): string;
 export {};
 //# sourceMappingURL=messages.d.ts.map
