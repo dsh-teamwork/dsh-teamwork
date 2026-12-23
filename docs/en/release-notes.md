@@ -4,7 +4,7 @@
 
 - Remote access reconnects after a stalled connection or interrupted startup. Devices and remote access now explains when to check the network, sign in again or wait for another DSH to exit.
 - Starting multiple copies of DSH no longer creates competing device identities. An unreadable device record is preserved instead of being replaced.
-- A dot beside a team name marks pending work in that team. A dot beside the switch arrow means another team needs you.
+- The team header shows a dot only for work in the current team. Open the team list to see which other teams need you.
 
 ## 0.35.2
 

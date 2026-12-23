@@ -556,7 +556,6 @@ function SettingsElsewhere({ pending }: { pending: number }) {
 function TeamSwitcher({ state, team, waiting, selectTeam, collapse, expand }: { state: PanelState; team: string; waiting: readonly string[]; selectTeam(id: string): void; collapse(): void; expand(): void }) {
   const t = useT();
   const current = waiting.includes(team);
-  const elsewhere = waiting.some(id => id !== team);
   const shown = state.teams.find(x => x.id === team);
   const [detail] = useRead(() => shown ? api.team<{ members: unknown[] }>('GET', `teams/${encodeURIComponent(shown.id)}`) : Promise.resolve(undefined), [shown?.id]);
   const mark = shown ? <TeamIcon team={shown} size={30} /> : <BrandMark size={30} title="DSH Teamwork" />;
@@ -566,7 +565,6 @@ function TeamSwitcher({ state, team, waiting, selectTeam, collapse, expand }: { 
       <strong className="twui-team-name"><span>{shown?.name ?? 'Teamwork'}</span>{current && <span className="twui-signal-dot twui-nav-team-signal" role="img" aria-label={t('nav.waiting')} title={t('nav.waiting')} />}</strong>
       <small>{detail ? t(detail.members.length === 1 ? 'nav.memberCountOne' : 'nav.memberCount', { count: detail.members.length }) : '…'}</small>
     </span>
-    {elsewhere && <span className="twui-signal-dot twui-nav-switch-signal" role="img" aria-label={t('nav.waitingElsewhere')} title={t('nav.waitingElsewhere')} />}
   </>;
   return <div className="twui-nav-team-header" data-switchable={state.teams.length > 1 || undefined}>
     {state.teams.length > 1

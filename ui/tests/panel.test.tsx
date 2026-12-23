@@ -1771,6 +1771,20 @@ test('a panel that cannot read its first state says so as DSH’s lists do, and 
 });
 
 
+test('the header only marks the selected team while the menu identifies all pending teams', async () => {
+  vi.mocked(api.team).mockImplementation(async (_, path) => path === 'attention'
+    ? { teams: [{ teamId: 'b', actions: { loops: 1 } }] } : { members: [] });
+  await mount(); await pick();
+  const header = () => document.querySelector('.twui-nav-team-header')!;
+  expect(header().querySelector('.twui-signal-dot')).toBeNull();
+  await act(async () => header().querySelector<HTMLButtonElement>('.twui-select-trigger')!.click());
+  const options = header().querySelectorAll<HTMLElement>('[role="option"]');
+  expect(options[0]?.textContent).not.toContain('有待你处理的事项');
+  expect(options[1]?.textContent).toContain('有待你处理的事项');
+  await act(async () => options[1]!.click());
+  expect(header().querySelector('.twui-team-name .twui-signal-dot')).not.toBeNull();
+});
+
 test('the full-width team header collapses independently and remembers its rail state', async () => {
   await mount(); await pick();
   const header = document.querySelector('.twui-nav-team-header')!;
