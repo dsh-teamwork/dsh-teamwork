@@ -138,7 +138,11 @@ export function TeamKnowledgeBrowser({ openLoops, state, team, local, notify, vi
   const openDocument = currentView.kind === 'document' && tree ? findDocument(tree, currentView.id) : null;
   const spaceId = currentView.kind === 'space' || currentView.kind === 'spaceSettings' ? currentView.id
     : currentView.kind === 'deleted' ? currentView.spaceId ?? '' : openDocument?.space.id ?? '';
-  const go = (next: View) => { setView(next); document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 }); };
+  const go = (next: View) => {
+    setView(next);
+    document.querySelector('.twui-shell-body')?.scrollTo({ top: 0 });
+    document.querySelector('.twui-kb-content')?.scrollTo({ top: 0 });
+  };
   const spacePage = currentView.kind === 'space' ? tree?.spaces.find(s => s.id === spaceId) : undefined;
   const loading = tree === undefined;
   useEffect(() => { onPlace?.({ team, server: state.server, spaceId, loading, spacePage }); }, [onPlace, team, state.server, spaceId, loading, spacePage]);
@@ -638,6 +642,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const doc = online && online !== 'gone' ? online : null;
   const latestShown = !!doc && !view.version && doc.version === doc.currentVersion;
   const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [compact, setCompact] = useState(false);
   const [details, setDetails] = useState<boolean>();
   useEffect(() => {
@@ -734,9 +739,9 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       { label: t('kb.manage.purge'), icon: 'trash' as const, danger: true, onSelect: () => setDeleting({revision: doc.revision}) },
     ] : []),
   ];
-  const outline = !compact && kui && kui.hasOutline(body);
-  const hasDetails = editingNow !== 'propose' && !!(doc || outline || (files && known.size));
+  const hasDetails = editingNow !== 'propose' && !!(doc || (files && known.size));
   const rail = hasDetails && (details ?? !compact);
+  const outline = !rail && !compact && tab === 'read' && editingNow !== 'propose' && kui?.hasOutline(body);
   const selectVersion = (version?: number, compare?: number) => {
     if (compact) setDetails(false);
     set({ version, compare, tab: compare ? 'history' : 'read' });
@@ -794,13 +799,13 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     </header>
     {agent.start && doc && latestShown && tab === 'read' && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"
       onClick={() => agent.start!(`${t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })}\n\n${t('agent.document.askTemplate')}`)}>{t('agent.askSend')}</Button>}
+    <div className="twui-kb-workspace" data-rail={rail ? '' : undefined} data-outline={outline ? '' : undefined}>
+    <div className="twui-kb-content" ref={setScroller}>
     {latestShown && !!waiting.length && <div className="twui-kb-notice" role="status">
       <Icon name="pullRequest" size={14} />
       <span>{toDecide ? t('kb.pendingToDecide', { n: toDecide }) : t('kb.pendingMine', { n: waiting.length })}</span>
       <Button size="sm" variant="ghost" onClick={() => ctx.go({ kind: 'proposals', id: waiting.length === 1 ? waiting[0]!.id : undefined })}>{t(toDecide ? 'kb.reviewChanges' : 'kb.pendingOpen')}</Button>
     </div>}
-    <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
-    <div className="twui-kb-content">
     {tab === 'history' && view.compare ? <div className="twui-kb-history">
       <Compare path={path} n={view.compare} title={title} kui={kui} />
     </div> : <>
@@ -827,8 +832,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       </div>
     </div></>}
     </div>
+    {outline && kui && scroller && <aside className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={scroller} /></aside>}
     {rail && <aside className="twui-artifact-rail twui-kb-rail" aria-label={t('kb.history')}>
-          {outline && kui && tab === 'read' && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={document.querySelector<HTMLElement>('.twui-shell-body')} /></div>}
 
           {current && <section>
             <h3>{t('kb.lastChange')}</h3>
@@ -881,7 +886,7 @@ function History({ ctx, doc, path, compare, editing, onView, onCompare, onRestor
   return <div className="twui-stack">
     <ol className="twui-artifact-versions">
       {versions.map(v => <li key={v.number} aria-current={v.number === (compare ?? doc.version)}>
-        <span className="twui-artifact-dot" aria-hidden="true" />
+        <span className="twui-artifact-timeline" aria-hidden="true"><span className="twui-artifact-dot" /></span>
         <div>
           <button type="button" className="twui-artifact-version" onClick={() => onView(v.number)}>
             <span><strong>{v.number === doc.currentVersion ? t('kb.latest', { n: v.number }) : t('kb.versionN', { n: v.number })}</strong>

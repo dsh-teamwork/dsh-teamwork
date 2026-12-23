@@ -930,8 +930,8 @@ export const css = String.raw`
 .twui-artifact-title > button:hover { background: var(--twui-hover); }
 .twui-artifact-title > .twui-input { width: min(28rem, 70cqw); height: 32px; }
 .twui-artifact-current-version { flex: none; font-size: 12px; white-space: nowrap; }
-.twui-artifact-workspace { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; }
-.twui-artifact-workspace[data-rail] { grid-template-columns: minmax(0, 1fr) 340px; }
+.twui-artifact-workspace, .twui-kb-workspace { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; }
+.twui-artifact-workspace[data-rail], .twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr) 340px; }
 .twui-artifact-stage { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 12px; }
 .twui-artifact-stage[data-compare] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; overflow: auto; background: var(--twui-surface-muted); }
 .twui-artifact-compare-pane { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 8px; }
@@ -965,7 +965,7 @@ export const css = String.raw`
   .twui-artifact-stage { height: 70vh; min-height: 420px; }
   .twui-artifact-stage[data-compare] { height: auto; min-height: 70vh; grid-template-columns: minmax(0, 1fr); }
   .twui-artifact-compare-pane { min-height: 60vh; }
-  .twui-artifact-rail { overflow: visible; border-top: 0.5px solid var(--twui-border); border-left: 0; }
+  .twui-artifact-workspace > .twui-artifact-rail { overflow: visible; border-top: 0.5px solid var(--twui-border); border-left: 0; }
 }
 @container (max-width: 720px) {
   .twui-artifact-list-head, .twui-artifact-list-actions { align-items: stretch; flex-direction: column; }
@@ -1057,7 +1057,8 @@ export const css = String.raw`
 .twui-menu > div > button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--twui-radius-sm); background: none; color: var(--twui-fg); font: inherit; font-size: 13px; text-align: start; white-space: nowrap; cursor: pointer; }
 .twui-menu > div > button:hover, .twui-menu > div > button:focus-visible { background: var(--twui-hover); outline: none; }
 .twui-menu > div > button[data-danger] { color: var(--twui-danger, #c2261d); }
-.twui-kb-doc { container: kb-document / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.twui-kb-doc { container: kb-document / inline-size; display: flex; flex-direction: column; height: 100cqh; }
+.twui-kb-doc > .twui-kb-doc-head { flex: none; }
 /* The top spans the page, as the console's: its cover is as wide as the document's column (the container), from the bar down. */
 .twui-kb-top { padding: 32px 32px 16px; }
 .twui-kb-doc-body { padding: 0 32px 32px; }
@@ -1079,19 +1080,18 @@ export const css = String.raw`
 /* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
 .twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; height: 40px; padding-inline: 16px; border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
 .twui-kb-doc-body { display: grid; gap: 24px; align-items: start; }
-.twui-kb-workspace { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
-.twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr) clamp(260px, 28cqi, 328px); }
-.twui-kb-content { container-type: inline-size; min-width: 0; }
+.twui-kb-workspace[data-outline] { grid-template-columns: minmax(0, 1fr) 220px; }
+.twui-kb-content { container-type: inline-size; min-width: 0; overflow: hidden auto; }
 .twui-kb-main { display: grid; gap: 16px; min-width: 0; }
 .twui-kb-title { margin: 0; font-size: 30px; font-weight: 700; line-height: 36px; letter-spacing: -0.01em; color: inherit; overflow-wrap: anywhere; }
 .twui-kb-title .twui-kb-title-link, .twui-kb-title .twui-kb-title-link:hover { color: inherit; }
 .twui-kb-title .twui-kb-title-link { font-weight: inherit; }
-.twui-artifact-rail.twui-kb-rail { position: sticky; top: 48px; box-sizing: border-box; height: calc(100dvh - 140px); padding-bottom: 88px; overflow: auto; border-left: 0.5px solid var(--twui-border); border-top: 0; overflow-wrap: anywhere; }
-.twui-kb-outline { max-height: 30vh; overflow: auto; flex: none; }
+.twui-kb-rail { overflow-wrap: anywhere; }
+.twui-kb-outline { overflow: auto; padding: 24px 16px; }
 @container kb-document (max-width: 760px) {
   .twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr); }
   .twui-kb-workspace[data-rail] .twui-kb-content, .twui-kb-doc-ask:has(~ .twui-kb-workspace[data-rail]) { display: none; }
-  .twui-artifact-rail.twui-kb-rail { position: static; border: 0; height: auto; }
+  .twui-kb-rail { border: 0; }
 }
 .twui-confirm .twui-kb-settings { padding: 0; border: 0; }
 .twui-confirm .twui-kb-settings > h3:first-child { display: none; }
