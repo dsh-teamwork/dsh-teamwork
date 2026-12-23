@@ -189,7 +189,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
       {listed.items?.length === 0 && !listed.error && !listed.stale && (list === 'mine'
         ? <FirstArtifact openSample={() => setView({ kind: 'sample', from: list })} notify={notify} />
         : <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.noneAll')}</p>)}
-      {!!items.length && !matching.length && <p className="twui-muted">{t('artifacts.noMatch')}</p>}
+      {!!items.length && !matching.length && !listed.next && <p className="twui-muted">{t('artifacts.noMatch')}</p>}
       {!!matching.length && layout === 'list' && <ul className="twui-home-table twui-artifact-list" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
         {matching.map(a => <li key={a.id}>
           <EntityRow icon="shapes" title={title(a)} tooltip={a.title} onActivate={() => openArtifact(a)}
@@ -208,7 +208,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
         </li>)}
       </ul>}
       {listed.moreFailed && <p className="twui-muted" role="alert">{t('artifacts.failed')}</p>}
-      {listed.next && !query && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={listed.loading} onClick={() => void listed.more()}>{t('artifacts.more')}</Button></div>}
+      {listed.next && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={listed.loading} onClick={() => void listed.more()}>{t('artifacts.more')}</Button></div>}
     </>}
   </section>;
 }

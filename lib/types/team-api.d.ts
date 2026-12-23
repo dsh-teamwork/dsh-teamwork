@@ -12,6 +12,8 @@
  * sandbox, so a page that is served here runs in an opaque origin and cannot reach DSH. The key is the capability: it
  * holds for an hour, and the newest 200 are kept.
  */
+import type { TeamworkClient } from './client.js';
+import type { PanelOps } from './panel.js';
 export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** Whether the panel may send `method` to `path` (relative to `/api/`, without its query). */
 export declare function teamApiAllowed(method: string, path: string): method is TeamApiMethod;
@@ -24,6 +26,8 @@ export declare function teamApiTeam(path: string): string | null;
 export declare function visibleAttention(body: unknown, allowed: (teamId: string) => boolean): {
     teams: any[];
 };
+/** Shared host boundary for the panel's JSON requests and paginated artifact list. */
+export declare function panelTeamRequests(client: TeamworkClient, teamEnabled: (id: string) => boolean): Pick<PanelOps, 'artifacts' | 'teamApi'>;
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */
 export interface ArtifactViewAddress {
     url: string;

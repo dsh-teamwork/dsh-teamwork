@@ -9,7 +9,7 @@ import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSetting
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ ...await original<typeof import('../../src/web/api.js')>(), setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ ...await original<typeof import('../../src/web/api.js')>(), setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), searchKnowledge: vi.fn(), knowledgeFiles: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -1224,6 +1224,21 @@ test.each(['search', 'failed refresh'])('Shared keeps its first summary and row 
   expect(document.querySelector('.twui-artifact-row-title .twui-info-dot')).toBeNull();
 });
 
+test('artifact title filtering can reach a match on the next page', async () => {
+  vi.mocked(api.artifacts).mockImplementation(async (_team, _list, before) => ({
+    artifacts: [{ id: before ? 'two' : 'one', title: before ? 'Later match' : 'Report', kind: 'html', sharing: 'private', via: null,
+      owner: { id: 'owner', name: null }, currentVersion: 1, updatedAt: new Date().toISOString() }],
+    next: before ? null : 'one', counts: { mine: 2, shared: 0 },
+  }));
+  await mount(); await pick(); await navTo('共享页面');
+  await input('input[type="search"]', 'Later');
+  expect(document.body.textContent).not.toContain('这里没有标题包含它的页面。');
+  await click('显示更多');
+  expect(api.artifacts).toHaveBeenCalledWith('a', 'mine', 'one');
+  expect(document.body.textContent).toContain('Later match');
+  expect(document.querySelector('.twui-artifact-more')).toBeNull();
+});
+
 test('knowledge searches the selected team on the platform and hides the directory when access is revoked', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const updatedAt = new Date().toISOString();
@@ -1234,13 +1249,19 @@ test('knowledge searches the selected team on the platform and hides the directo
       if (revoked) throw new TeamApiError(403, 'forbidden');
       return { canCreateSpace: false, spaces: [{ id: 's1', name: 'Handbook', folders: [], documents: [doc] }] };
     }
-    if (path.endsWith('/search')) return { results: [{ ...doc, snippet: 'Release checklist' }] };
     return { members: [], proposals: [], changes: [], entries: [], documents: [] };
   });
+  const hit = { ...doc, heading: '', titleMatch: false, snippet: 'Release checklist' };
+  vi.mocked(api.searchKnowledge).mockResolvedValueOnce({ results: [{ ...hit, spaceId: 'other' }], next: 'cursor', total: 2 })
+    .mockResolvedValueOnce({ results: [hit], next: null, total: 2 });
   await mount(); await pick(); await navTo('知识文档');
   await input('input[type="search"]', 'release');
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/knowledge/search', { query: { q: 'release' } });
+  expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'release');
+  expect(document.body.textContent).not.toContain('Release checklist');
+  await click('显示更多');
+  expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'release', 'cursor');
+  expect(document.querySelector('.twui-artifact-more')).toBeNull();
   expect(document.body.textContent).toContain('Release checklist');
   revoked = true;
   await act(async () => { window.dispatchEvent(new Event('focus')); });

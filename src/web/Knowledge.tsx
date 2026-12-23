@@ -22,7 +22,7 @@ import {
 import { accountImage } from '../team-icon.js';
 import type { PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
-import { api, TeamApiError } from './api.js';
+import { api, TeamApiError, type Found, type SearchPage } from './api.js';
 import { documentDots, refreshAttention, useAttention, useSeenMention, useSeenSummary } from './attention.js';
 import { isNew } from './attention-rules.js';
 import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead, useResourceRefresh } from './common.js';
@@ -45,7 +45,6 @@ type Doc = KnowledgeDocumentSummary & {
   versions: Version[]; attachments: { name: string; contentType: string; size: number }[]; backlinks: { id: string; title: string; spaceId: string }[];
 };
 type Change = Origin & { documentId: string; title: string; spaceId: string; number: number; author: Person; note: string; createdAt: string };
-type Found = { id: string; title: string; spaceId: string; version: number; titleMatch: boolean; heading: string; snippet: string; updatedAt: string };
 type Mention = Found & { mentionedAt?: string; mentionSeen?: boolean };
 type ProposalState = 'pending' | 'accepted' | 'declined' | 'withdrawn';
 type Proposal = Origin & {
@@ -496,30 +495,44 @@ function activityLine(t: Translate, a: Activity) {
 function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; spaceId?: string }) {
   const t = useT();
   const q = query.trim();
-  const [found, setFound] = useState<{ q: string; results: Found[] | null }>();
+  const [found, setFound] = useState<SearchPage | null>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => {
-      api.team<{ results: Found[] }>('GET', `${ctx.base}/search`, { query: { q } }).then(
-        got => { if (live) setFound({ q, results: got.results }); },
-        () => { if (live) setFound({ q, results: null }); },
+      api.searchKnowledge(ctx.team, q).then(
+        got => { if (live) setFound(got); },
+        () => { if (live) setFound(null); },
       );
     }, 250);
     return () => { live = false; clearTimeout(timer); };
-  }, [ctx.base, q]);
+  }, [ctx.team, q]);
+  const more = async () => {
+    if (!found?.next || loading) return;
+    setLoading(true); setFailed(false);
+    try {
+      const page = await api.searchKnowledge(ctx.team, q, found.next);
+      setFound({ ...page, results: [...found.results, ...page.results] });
+    } catch { setFailed(true); }
+    finally { setLoading(false); }
+  };
   const spaceName = new Map(ctx.tree.spaces.map(s => [s.id, s.name]));
   const icons = new Map(ctx.tree.spaces.flatMap(s => s.documents.map(d => [d.id, d.icon] as const)));
-  if (!found || found.q !== q) return <RowsSkeleton count={2} />;
-  if (found.results === null) return <p className="twui-muted" role="status">{t('knowledge.searchFailed')}</p>;
+  if (found === undefined) return <RowsSkeleton count={2} />;
+  if (found === null) return <p className="twui-muted" role="status">{t('knowledge.searchFailed')}</p>;
   const results = found.results.filter(f => !spaceId || f.spaceId === spaceId);
-  if (!results.length) return <p className="twui-muted" role="status">{t('knowledge.noHits')}</p>;
-  return <ul className="twui-home-table twui-kb-table" aria-label={t('knowledge.hits', { count: results.length })}>
+  if (!results.length && !found.next) return <p className="twui-muted" role="status">{t('knowledge.noHits')}</p>;
+  return <>{!!results.length && <ul className="twui-home-table twui-kb-table" aria-label={t('knowledge.hits', { count: results.length })}>
     {results.map(f => <li key={f.id}><EntityRow media={<KnowledgeGlyph icon={icons.get(f.id) ?? ''} />} title={f.title}
       onActivate={() => ctx.go({ kind: 'document', id: f.id, anchor: f.heading ? headingSlug(f.heading) : undefined })}
       meta={<><span>{[spaceName.get(f.spaceId), f.heading, t('kb.versionN', { n: f.version })].filter(Boolean).join(' · ')}</span>
         {f.snippet && <span className="twui-kb-clamp">{readableLine(f.snippet, nameOf(ctx))}</span>}</>}
       time={ago(t, f.updatedAt)} /></li>)}
-  </ul>;
+  </ul>}
+  {failed && <p className="twui-muted" role="alert">{t('knowledge.searchFailed')}</p>}
+  {found.next && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={loading} onClick={() => void more()}>{t('artifacts.more')}</Button></div>}
+  </>;
 }
 
 /** A space's own page: who reads it, how it is edited, and its documents, the most recently changed first. */
@@ -571,7 +584,7 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
         : kui ? <kui.Starter locale={t.locale === 'zh-CN' ? 'zh-CN' : 'en'} space={space.name} busy={busy === 'start'} onStart={start} />
         : <p className="twui-muted">{t('kb.spaceEmpty')}</p>
       : <p className="twui-muted">{t('kb.spaceEmpty')}</p>)
-    : query.trim() ? <SearchResults ctx={ctx} query={query} spaceId={space.id} />
+    : query.trim() ? <SearchResults key={`${ctx.team}:${space.id}:${query.trim()}`} ctx={ctx} query={query} spaceId={space.id} />
     : <div className="twui-kb-home">
       <SpaceDocuments ctx={ctx} space={space} />
       <Waiting ctx={ctx} spaceId={space.id} pending={ctx.pending.filter(p => p.spaceId === space.id)}

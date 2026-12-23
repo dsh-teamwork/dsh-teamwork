@@ -78,9 +78,9 @@ jobs:
         with:
           go-version-file: _platform/server/go.mod
           cache-dependency-path: _platform/server/go.sum
-      - name: Compare native tools, Teamwork tasks, CLI and MCP
+      - name: Compare panel, native tools, Teamwork tasks, CLI and MCP
         if: steps.platform.outputs.ref != ''
         working-directory: _platform/server
         env:
           DSH_TEAMWORK_PLUGIN: ${{ github.workspace }}
-        run: go test -count=1 -tags e2e,parity -run '^TestAgent' ./internal/httpapi ./e2e
+        run: go test -count=1 -tags e2e,parity -run '^TestAgent' -skip '^TestAgentParity$/./^web$' ./internal/httpapi ./e2e

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In the panel, use **Show more** to keep searching knowledge documents or filtering artifacts by title beyond the first page.
+
 - Filter loops by `archived` in native tools, Teamwork tasks and the CLI as well as MCP. Shared page records sort ascending if direction is omitted.
 
 ## 0.35.4

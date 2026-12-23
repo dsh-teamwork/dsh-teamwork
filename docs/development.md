@@ -65,9 +65,13 @@ pnpm test:cloud
 
 The primary job also runs Platform's `TestAgentContract`, `TestAgentEntrypoints` and
 `TestAgentParity` against this build. The contract lives in Platform's
-`api/agent-operations.json`. Use matching branch names for coordinated changes;
+`api/agent-operations.json`. The panel check reads Platform's OpenAPI-generated
+`apps/web/src/lib/api.gen.ts` directly, and checks the requests in `src/web`
+against both that contract and the host routes. The panel shares the disposable
+team with the agent interfaces. Platform runs its own web client subtest.
+Use matching branch names for coordinated changes;
 otherwise each repository tests against the other's main branch. For local checks
-build the plugin first, then run `go test -count=1 -tags e2e,parity -run '^TestAgent' ./internal/httpapi ./e2e`
+build the plugin first, then run `go test -count=1 -tags e2e,parity -run '^TestAgent' -skip '^TestAgentParity$/./^web$' ./internal/httpapi ./e2e`
 from the adjacent Platform `server/` directory.
 
 CI repeats this on Linux against DSH 0.3.0-rc.4 as the primary host, DSH's

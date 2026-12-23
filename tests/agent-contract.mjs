@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { checkPanel } from './panel-contract.mjs';
 import { agentPolicy } from '../lib/agent-policy.js';
 import { registerArtifactTool } from '../lib/artifact-tool.js';
 import { registerKnowledgeTool } from '../lib/knowledge-tool.js';
@@ -162,6 +163,7 @@ compare('CLI dispatch vs help', sorted(dispatched), sorted(Object.keys(cli)));
 
 assert(process.argv[2], 'Pass the path to platform/api/agent-operations.json after pnpm build');
 const { operations, pluginInputs, taskGuides, policy, mcpInputs } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+checkPanel(operations, process.argv[2]);
 const exposed = key => sorted(Object.values(operations).map(op => op[key]).filter(name => !name.startsWith('-')));
 compare('native actions', sorted(nativeActions), exposed('native'));
 const direct = exposed('task').filter(name => !name.includes('.'));

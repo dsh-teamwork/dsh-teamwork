@@ -76,7 +76,12 @@ async function attachKnowledge(teamId: string, documentId: string, file: File): 
   return data as PanelKnowledgeAttached;
 }
 
+export type Found = { id: string; title: string; spaceId: string; version: number; titleMatch: boolean; heading: string; snippet: string; updatedAt: string };
+export type SearchPage = { results: Found[]; total: number; next: string | null };
+
 export const api = {
+  searchKnowledge: (teamId: string, q: string, before?: string) =>
+    team<SearchPage>('GET', `teams/${encodeURIComponent(teamId)}/knowledge/search`, { query: { q, ...(before ? { before } : {}) } }),
   selfUpdate: (target?: string, refresh = false) => call<import('../panel.js').UpdateState>('self-update', { target, refresh }),
   readAccess: () => call<PanelAccess>('access'),
   setAccess: (change: PanelAccessChange) => call<PanelAccess>('set-access', { ...change }),

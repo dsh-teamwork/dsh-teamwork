@@ -14,6 +14,10 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { hostname } from 'node:os';
+import type { TeamworkClient } from './client.js';
+import type { PanelOps } from './panel.js';
+import { say } from './messages.js';
 
 export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -70,6 +74,24 @@ export function teamApiTeam(path: string): string | null {
 export function visibleAttention(body: unknown, allowed: (teamId: string) => boolean) {
   const rows = body && typeof body === 'object' && 'teams' in body && Array.isArray(body.teams) ? body.teams : [];
   return { teams: rows.filter(row => typeof row?.teamId === 'string' && allowed(row.teamId)) };
+}
+
+/** Shared host boundary for the panel's JSON requests and paginated artifact list. */
+export function panelTeamRequests(client: TeamworkClient, teamEnabled: (id: string) => boolean): Pick<PanelOps, 'artifacts' | 'teamApi'> {
+  return {
+    async artifacts(teamId, list, before) {
+      if (!teamEnabled(teamId)) throw new Error(say('summary.team'));
+      return client.listArtifacts(teamId, list, before, AbortSignal.timeout(15000));
+    },
+    async teamApi(method, path, query, body) {
+      // The panel acts for the member themself, from this computer: the console's routes, by their method, and no other.
+      if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
+      const teamId = teamApiTeam(path);
+      if (teamId === null ? !client.authenticated() : !teamEnabled(teamId)) throw new Error(say('summary.team'));
+      const result = await client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
+      return path === 'attention' ? { ...result, body: visibleAttention(result.body, teamEnabled) } : result;
+    },
+  };
 }
 
 /** A version's view address, as `POST …/versions/{n}/view` answers it. */

@@ -139,7 +139,7 @@ export function LoopWorkspace({ titles, visit, state, team, me, notify, actionsT
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [failure, setFailure] = useState(false);
-  const [members, reloadMembers] = useRead(() => api.team<{ members: Omit<Member, 'id'>[] }>('GET', base).then(x => x.members.map(m => ({ ...m, id: m.userId }))), [team]);
+  const [members, reloadMembers] = useRead(() => api.team<{ members: { userId: string; handle: string; name?: string; image: string | null }[] }>('GET', base).then(x => x.members.map(m => ({ ...m, id: m.userId, name: m.name ?? null }))), [team]);
   const [list, reloadList] = useRead(() => api.team<{ loops: Summary[]; assist: boolean; counts: Partial<Record<Box, number>> }>('GET', `${base}/loops`, { query: { box } }), [team, box]);
   const [drafts, reloadDrafts] = useRead(() => api.team<{ drafts: Draft[] }>('GET', `${base}/loop-drafts`).then(x => x.drafts), [team]);
   const [detail, reloadDetail] = useRead(() => view.kind === 'loop' ? api.team<Detail>('GET', `${base}/loops/${encoded(view.id)}`) : Promise.resolve(null), [team, view.kind === 'loop' ? view.id : '']);

@@ -32,7 +32,7 @@ import { capabilitySummary } from './client.js';
 import { taskProjection, stepProjection } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX } from './team-api.js';
+import { ArtifactViews, panelTeamRequests, VIEW_PREFIX } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { desktopWindowRequest, panelRoutes, type FetchRoute, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelConfigTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
@@ -1098,18 +1098,7 @@ export async function apply(ctx: Context, config: Config) {
     sync: () => configSync.sync(),
     logout,
     signOutPreview,
-    async artifacts(teamId, list, before) {
-      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return client.listArtifacts(teamId, list, before, AbortSignal.timeout(15000));
-    },
-    async teamApi(method, path, query, body) {
-      // The panel acts for the member themself, from this computer: the console's routes, by their method, and no other.
-      if (!teamApiAllowed(method, path)) throw new Error(say('request.invalid'));
-      const teamId = teamApiTeam(path);
-      if (teamId === null ? !client.authenticated() : !client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      const result = await client.teamApi(method, path, query, method === 'GET' || method === 'DELETE' ? undefined : body ?? {}, { actor: 'person', computer: hostname().slice(0, 64) });
-      return path === 'attention' ? { ...result, body: visibleAttention(result.body, teamEnabled) } : result;
-    },
+    ...panelTeamRequests(client, teamEnabled),
     async artifactView(teamId, artifactId, version, parent) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
       if (!servingViews) throw new Error(say('artifacts.noView'));

@@ -365,7 +365,8 @@ can read, check recent changes, review proposals and see documents that mention
 you. You can **Undo** or **Restore** changes an agent made in a space you own.
 Each space lists folders and documents together. Use a folder’s **…** menu to
 add a document or subfolder, rename the folder or delete it. A new document
-can start from a template in the space.
+can start from a template in the space. When searching a space or filtering
+artifacts by title, use **Show more** to continue with the same search.
 
 The toolbar shows the document’s location and version. The outline floats
 beside the text on wide screens. Open the details panel to see the version
