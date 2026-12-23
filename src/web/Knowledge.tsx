@@ -711,7 +711,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const more: MenuAction[] = [
     ...(canChange && latestShown ? [
       { label: t('kb.manage.move'), icon: 'folderInput' as const, onSelect: () => setMoving(true) },
-      { label: t('resource.archive'), onSelect: () => void act('archive', () => api.team('POST', `${path}/archive`)).then(ok => { if (ok) { ctx.reloadTree(); ctx.go({kind: 'space', id: spaceId});
+      { label: t('resource.archive'), icon: 'archive' as const, onSelect: () => void act('archive', () => api.team('POST', `${path}/archive`)).then(ok => { if (ok) { ctx.reloadTree(); ctx.go({kind: 'space', id: spaceId});
           ctx.notify(t('artifacts.deletedTab'), 'neutral', async () => {
             await api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(view.id)}/restore`); ctx.reloadTree();
           }); } }) },
