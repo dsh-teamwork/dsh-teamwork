@@ -18,7 +18,8 @@ A deck is two files in a folder of its own:
 2. **Storyline.** Put the conclusion first, then the reasons that support it, then what to do next.
    Allow about one slide for every one to two minutes of a talk. Write the outline as a numbered list:
    for each slide its layout and its title, written as the takeaway sentence ("Retention grew because
-   onboarding got shorter", not "Retention"). Show it and ask once for changes.
+    onboarding got shorter", not "Retention"). Ask for approval only if the person requests an outline review
+    or the decision would materially change the deck. Otherwise proceed directly.
 3. **Write `deck.js`.** Create a folder for the deck in the workspace (a short lowercase name, such as
    `q3-review`), copy `template/index.html` into it, and write `deck.js` beside it. Pictures go in
    the same folder and are named relatively (`"image": "chart.png"`).
@@ -31,18 +32,20 @@ A deck is two files in a folder of its own:
    problems as JSON (a layout that would cut content off, too many or too long bullets, a missing
    note, a mistake in `deck.js`); `[]` means none. Fix them in `deck.js` and run it again. **Publish
    only once it prints `[]`**, and run it again after every change: a `deck.js` that does not run shows
-   the person an empty deck. Do not
-   open the deck in a browser yourself: the page shrinks text that is a little long and shows what
-   still does not fit in its toolbar.
-6. **Publish** the folder with `teamwork_artifact` (`action: "create"`, `kind: "html"`, the deck's title,
+    the person an empty deck. Preview the deck in a browser when available. Check all slides for
+    clipping, overlap, missing images and toolbar warnings. Correct the source before export.
+6. **Export when asked for PPT, PPTX or PowerPoint.** Open the checked `index.html`, click **PPTX**
+    and save the download outside the page folder. The exporter needs network access to jsDelivr.
+    Verify slide count, editable text and speaker notes against `deck.js`. Render and inspect the
+    exported slides when possible. Deliver the actual file. If export fails, explain the blocker;
+    never describe an HTML page or a renamed file as a completed PowerPoint.
+7. **Publish only if requested.** Publish the folder with `teamwork_artifact` (`action: "create"`, `kind: "html"`, the deck's title,
    `directory` the deck folder). Give the person the link it returns. For a change, edit `deck.js`
    and publish again with `action: "update"`, the artifact id and the version you published last as
    `baseVersion`, and a one-line `note` saying what changed.
-7. **Hand over.** The page makes the PDFs and the PowerPoint file for the person; do not make them
-   yourself, and do not render or screenshot the deck. Say how to use it: open the link; `F` presents full screen, `N` shows the notes;
+8. **Hand over.** For an online presentation, give the verified link. `F` presents full screen, `N` shows the notes;
    the toolbar's **PDF** and **Notes PDF** save PDFs, and **PPTX** saves an editable PowerPoint
-   file. A **⚠** in the toolbar lists problems the deck found in itself (a slide too full, missing
-   notes); ask the person to tell you what it says if they see one. The artifact is private until they
+    file. The artifact is private until they
    share it from its **Share** in the console.
 
 Without `teamwork_artifact` (no team, or not signed in), the folder still works: the person opens

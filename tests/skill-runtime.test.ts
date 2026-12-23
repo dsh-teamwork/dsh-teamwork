@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -113,16 +113,25 @@ it.skipIf(!runtime)('loads specialist methods on demand and scopes the page tool
       scope:()=>({accountId:'u',sessionId:String(agent.id),team:'t1',epoch:1,provider:'offline',model:'local',teams:[{id:'t1',name:'Local'}]}),
     });
     registerArtifactTool(ctx,{client,team:(a,action)=>service.pageTeam(a,action)});
-    await service.native(agent,'Research and present a dashboard',new AbortController().signal);
+    await service.native(agent,'调研产品，做一份可编辑的 PPT 和动态看板',new AbortController().signal);
     await agent.whenIdle();
     expect(errors).toEqual([]);
+    const instructions = agent.session.snapshotEvents().filter((e:any)=>e.type==='user/message' && e.data.source.kind==='skill-invocation');
+    expect(instructions).toHaveLength(1);
+    const main = readFileSync(new URL('../skills/TEAMWORK.md',import.meta.url),'utf8');
+    expect(instructions[0].data.content[0].text).toBe(main);
+    expect(main).toContain('{"action":"guide","guide":"slides"}');
     expect(requests[0]).toEqual(['teamwork_task']);
     expect(requests[1]).toContain('teamwork_artifact');
     expect(teamApi).toHaveBeenCalledTimes(1);
     expect(teamApi.mock.calls[0]).toEqual(expect.arrayContaining(['GET',expect.stringContaining('teams/t1/artifacts/dash')]));
     expect(service.pageTeam(agent)).toBeUndefined();
     const results = JSON.stringify(agent.session.snapshotEvents().filter((e:any)=>e.type==='tool/result'));
-    for (const name of ['research','slides','live-pages']) expect(results).toContain(name);
+    for (const name of ['research','slides','live-pages']) {
+      const guideText = readFileSync(new URL(`../skills/${name}/GUIDE.md`,import.meta.url),'utf8');
+      expect(main).not.toContain(guideText);
+      expect(results).toContain(JSON.stringify(guideText).slice(1,-1));
+    }
   } finally { await handle.dispose(); rmSync(directory,{recursive:true,force:true}); }
 });
 

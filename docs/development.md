@@ -80,7 +80,9 @@ can contain a local browser token. Do not publish raw host logs.
 
 ## On-demand Teamwork guides
 
-`/teamwork` is the single entry point for dashboards, research and presentations. These guides
+`/teamwork` reads `skills/TEAMWORK.md` at the first step of each explicit task. Editing that file
+does not require rebuilding TypeScript. Keep the main instructions separate from the dashboard,
+research and presentation guides so only requested methods enter the conversation. These guides
 ship as internal resources, not separately registered DSH skills. During an explicit task,
 `teamwork_task` loads the relevant instructions with `action: "guide"`. Reading instructions
 does not grant access. Specialized page operations use `teamwork_artifact` with the session's
