@@ -540,6 +540,7 @@ const styles = `
 .twlp-person{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px;width:100%;text-align:left;border:0;background:transparent;color:inherit;border-radius:6px}
 .twlp-person>span{display:flex;flex:1;min-width:0;flex-direction:column}
 .twlp-person strong{font-weight:500}
+.twlp button.twlp-person{cursor:pointer}
 .twlp button.twlp-person:hover,.twlp-example:hover{background:var(--twui-hover)}
 .twlp-main{container:loop-list / inline-size}
 .twlp-list-wrap{overflow:visible}
