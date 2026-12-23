@@ -1007,10 +1007,12 @@ export const css = String.raw`
 .twui-kb-table ul { margin: 0; padding: 0; list-style: none; }
 .twui-document-tree { container: document-tree / inline-size; }
 .twui-document-tree .twui-kb-folder { padding-inline-end: 10px; border-radius: 0; }
-.twui-document-tree .twui-kb-folder > .twui-kb-row { min-height: 44px; padding-inline-start: calc(10px + var(--tree-indent)); gap: 8px; font-size: 14px; font-weight: 500; }
-.twui-document-tree .twui-kb-glyph:nth-child(2) { width: 24px; color: var(--twui-fg-muted); }
-.twui-document-tree .twui-artifact-row { position: relative; gap: 8px; min-height: 44px; padding: 8px 14px; padding-inline-start: calc(34px + var(--tree-indent)); }
-.twui-document-tree ul .twui-artifact-row::before { content: ''; position: absolute; inset-inline-start: calc(20px + var(--tree-indent)); inset-block: 0; border-inline-start: 1px solid var(--twui-border); }
+.twui-document-tree .twui-kb-folder > .twui-kb-row { font-size: 14px; font-weight: 500; }
+.twui-document-tree .twui-kb-glyph:first-child { width: 24px; color: var(--twui-fg-muted); }
+.twui-document-tree .twui-kb-label { flex: 0 1 auto; }
+.twui-document-tree .twui-artifact-row { position: relative; padding: 8px 14px; }
+.twui-document-tree .twui-kb-folder > .twui-kb-row, .twui-document-tree .twui-artifact-row { gap: 8px; min-height: 44px; padding-inline-start: calc(10px + var(--tree-indent)); }
+.twui-document-tree ul .twui-artifact-row::before { content: ''; position: absolute; inset-inline-start: calc(var(--tree-indent) - 4px); inset-block: 0; border-inline-start: 1px solid var(--twui-border); }
 .twui-document-tree ul li:last-child > .twui-artifact-row::before { inset-block-end: 50%; width: 12px; border-bottom: 1px solid var(--twui-border); border-end-start-radius: 5px; }
 @container document-tree (min-width: 540px) {
   .twui-document-tree .twui-artifact-row-main { flex-direction: row; align-items: center; gap: 16px; }

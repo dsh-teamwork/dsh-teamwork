@@ -276,9 +276,9 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
     return <li key={id} style={indent(depth)}>
       <div className="twui-kb-folder">
         <button type="button" className="twui-kb-row" title={name} aria-expanded={!shut} onClick={() => toggle(id)}>
-          <span className="twui-kb-glyph" aria-hidden="true"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
           <span className="twui-kb-glyph" aria-hidden="true"><Icon name="folder" size={18} /></span>
           <span className="twui-kb-label">{name}</span>
+          <span className="twui-kb-glyph" aria-hidden="true"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
         </button>
         <ActionMenu label={t('kb.folderActions', { name })} items={space.canEdit ? [
           { label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: id }) },
