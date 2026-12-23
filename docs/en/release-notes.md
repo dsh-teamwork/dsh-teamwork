@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Filter loops by `archived` in native tools, Teamwork tasks and the CLI as well as MCP. Shared page records sort ascending if direction is omitted.
+
 ## 0.35.4
 
 - In DSH Web and desktop, `/teamwork` now offers a native team picker instead of selection codes. Confirm once to bind the session permanently and submit your original task. Cancel or skip to do neither.

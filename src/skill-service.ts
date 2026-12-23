@@ -1,4 +1,5 @@
 /** Explicit Teamwork invocations. No model-visible argument, saved binding or message text grants access. */
+import { agentPolicy } from './agent-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +39,12 @@ interface Options {
   ready(agent:Agent):Promise<void>;
 }
 
+/** An omitted action checks tool visibility; dispatch always checks the individual page operation. */
+export function allowsPageAction(page: Grant['page'], action?: string): boolean {
+  return !!page && (action === undefined || ['list','read','open','create','update','edit'].includes(action) ||
+    (action === 'state' && page === 'live'));
+}
+
 export function installSkillService(ctx:Context, options:Options) {
   const bindings = new SkillBindings(options.bind);
   const receipts = new SkillReceipts(join(options.directory,'writes'));
@@ -51,7 +58,10 @@ export function installSkillService(ctx:Context, options:Options) {
     return scope.accountId === grant.accountId && bindings.accepts(scope, grant.teamId, grant.revision);
   };
   const turns = installSkillTurns<Grant>(ctx, {
-    get instructions() { return readFileSync(instructionsFile, 'utf8'); }, valid,
+    get instructions() {
+      const instructions = readFileSync(instructionsFile, 'utf8');
+      return instructions.trim() ? `${agentPolicy}\n\n${instructions}` : '';
+    }, valid,
     onClaim(agent, grant) { tools.set(agent, definition(agent,grant)); },
     onActivate(_agent, grant) { grant.state = 'running'; },
     onEnd(agent, grant) {
@@ -99,9 +109,7 @@ export function installSkillService(ctx:Context, options:Options) {
   }));
   function pageTeam(agent: Agent, action?: string) {
     const grant = turns.current(agent);
-    if (!grant?.page || (action && !['list','read','open','create','update','edit'].includes(action) &&
-      !(action === 'state' && grant.page === 'live'))) return undefined;
-    return grant.teamId;
+    return grant && allowsPageAction(grant.page, action) ? grant.teamId : undefined;
   }
   ctx.on('tools/pre-execute',async (exec,next) => {
     const agent = exec.agent;

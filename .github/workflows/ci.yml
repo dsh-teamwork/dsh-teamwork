@@ -30,6 +30,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Check the committed agent build
+        if: strategy.job-index == 0
+        run: |
+          git diff --exit-code -- lib ':!lib/web'
+          test -z "$(git ls-files --others --exclude-standard -- lib)" || { echo 'Commit new plugin build files under lib'; exit 1; }
       - run: pnpm typecheck
       - run: pnpm test
       # DSH's plugin manager installs a plugin with the pnpm on PATH into a profile whose pnpm-workspace.yaml holds
@@ -50,3 +55,32 @@ jobs:
           node tests/host/run.mjs --presets
           node tests/host/run.mjs --assistant
           node tests/host/run.mjs --cloud
+      # Test the installed handlers and CLI against the actual server, not a second fixture contract.
+      - name: Resolve matching Platform branch or main
+        if: strategy.job-index == 0
+        id: platform
+        run: |
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          refs=$(git ls-remote --heads https://github.com/dsh-teamwork/dsh-teamwork-platform.git refs/heads/main "refs/heads/$branch")
+          ref=$(awk -v branch="refs/heads/$branch" '$2 == branch {print $1}' <<< "$refs")
+          if [[ -z "$ref" ]]; then ref=$(awk '$2 == "refs/heads/main" {print $1}' <<< "$refs"); fi
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.platform.outputs.ref != ''
+        with:
+          repository: dsh-teamwork/dsh-teamwork-platform
+          ref: ${{ steps.platform.outputs.ref }}
+          path: _platform
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        if: steps.platform.outputs.ref != ''
+        with:
+          go-version-file: _platform/server/go.mod
+          cache-dependency-path: _platform/server/go.sum
+      - name: Compare native tools, Teamwork tasks, CLI and MCP
+        if: steps.platform.outputs.ref != ''
+        working-directory: _platform/server
+        env:
+          DSH_TEAMWORK_PLUGIN: ${{ github.workspace }}
+        run: go test -count=1 -tags e2e,parity -run '^TestAgent' ./internal/httpapi ./e2e

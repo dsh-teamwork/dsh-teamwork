@@ -3,7 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { parseTeamJSON } from './team-json.js';
 import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl, knowledgeSpaceUrl, teamUrl } from './console-links.js';
-import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
+import { loopBoxes, draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
 
 /** A mistake in the command or a refusal, said as it is, without a stack. */
 export class CommandError extends Error {}
@@ -43,7 +43,7 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
   artifact state put <artifact> [--team <id>] --path <record> --base-version <n> --rev <n> --file <record.json>
             Save a complete JSON object without publishing. Use the page version and latest record rev (0 to create).
             Add --help to artifact state for examples of reads, filters and writes.
-  loop list [--team <id>] [--box waiting|mine|done]
+  loop list [--team <id>] [--box ${loopBoxes.join('|')}]
   loop read <loop> [--team <id>]
   loop drafts [--team <id>]       Your drafts, which you send in the console or DSH's Teamwork panel
   loop open [--team <id>] --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
@@ -146,7 +146,6 @@ async function readText(flags: Record<string, string>, cwd: string) {
 
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const LOOP_KINDS = ['ask', 'do', 'review', 'handoff'];
-const LOOP_BOXES = ['waiting', 'mine', 'done'];
 const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
 
 /** Links a loop carries, as `document:<id>` or `artifact:<id>`, at most ten. */
@@ -393,7 +392,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       // and every send is the member's; the server refuses them to this token.
       if (sub === 'list') {
         const box = flags.box ?? 'waiting';
-        if (!LOOP_BOXES.includes(box)) throw new CommandError(`--box is one of ${LOOP_BOXES.join(', ')}.`);
+        if (!loopBoxes.some(value => value === box)) throw new CommandError(`--box is one of ${loopBoxes.join(', ')}.`);
         const ids = flags.team ? [flags.team] : await api.teamIds();
         const { values: lists, failed } = await acrossTeams(ids, async (teamId) => {
           const page = await api.call('GET', `teams/${path(teamId)}/loops?${new URLSearchParams({ box })}`) as { loops: Summary[] };

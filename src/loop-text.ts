@@ -3,6 +3,8 @@
  * loop, a list and a draft, and the words an agent reads them in. `teamwork_loop` and the Teamwork CLI share them.
  */
 
+export const loopBoxes = ['waiting', 'mine', 'done', 'archived'] as const;
+
 export type Person = { id: string; name: string | null; handle: string };
 export type Subject = { type: 'document' | 'artifact'; id: string; version?: number; quote?: string; anchor?: string };
 export type Summary = {

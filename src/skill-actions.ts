@@ -6,8 +6,9 @@ import { artifactFiles } from './artifact-tool.js';
 import { guides, teamworkGuide } from './bundled-skills.js';
 import type { TeamworkClient } from './client.js';
 import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl, knowledgeSpaceUrl } from './console-links.js';
+import { folderName, folderNameField } from './knowledge-text.js';
 import { newDocumentText, proposalText, teamStatus } from './knowledge-tool.js';
-import { loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Summary } from './loop-text.js';
+import { loopBoxes, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Summary } from './loop-text.js';
 import { adminAction, adminActions, adminParameters, adminSchemas, isAdminAction, isAdminArgs } from './skill-admin.js';
 import { skillPayloadHash, type SkillReceipts, type SkillResourceRef } from './skill-receipts.js';
 
@@ -35,7 +36,7 @@ const note = z.string().trim().min(1).max(200);
 const body = z.string().trim().min(1).max(20000);
 const refs = z.array(z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$/)).max(10).default([]);
 export const knowledgeCreation = z.strictObject({ action: z.literal('knowledge_create'), spaceId: id, title, content: z.string().min(1).max(1 << 20),
-  note, folders: z.array(title).max(32).default([]) });
+  note, folders: z.array(folderName).max(32).default([]) });
 const argsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('status') }),
   z.strictObject({ action: z.literal('guide'), guide: z.enum(guides) }),
@@ -49,7 +50,7 @@ const argsSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('artifact_list'), list: z.enum(['mine', 'shared']).default('mine'),
     before: z.string().min(1).max(100).optional(), query: query.optional() }),
   z.strictObject({ action: z.literal('artifact_publish'), title, kind: z.enum(['html', 'svg']), content: z.string().min(1).max(32 << 20), note }),
-  z.strictObject({ action: z.literal('loop_list'), box: z.enum(['waiting', 'mine', 'done']).default('waiting') }),
+  z.strictObject({ action: z.literal('loop_list'), box: z.enum(loopBoxes).default('waiting') }),
   z.strictObject({ action: z.literal('loop_read'), loopId: id }),
   z.strictObject({ action: z.literal('loop_draft'), title, body, kind: z.enum(['ask', 'do', 'review', 'handoff']),
     to: z.array(z.string().trim().min(1).max(64)).min(1).max(50), refs }),
@@ -74,14 +75,14 @@ export const skillActionParameters = (admin: boolean) => ({
     documentId: { type: 'string', description: 'knowledge_read and knowledge_update' },
     baseVersion: { type: 'integer', minimum: 1, description: 'knowledge_update: version from knowledge_read; submit complete replacement Markdown in content.' },
     spaceId: { type: 'string', description: 'knowledge_create: choose from knowledge_spaces' },
-    folders: { type: 'array', maxItems: 32, items: { type: 'string' }, description: 'knowledge_create: existing folder names, root first' },
+    folders: { type: 'array', maxItems: 32, items: folderNameField, description: 'knowledge_create: existing folder names, root first' },
     title: { type: 'string', maxLength: 120, description: 'knowledge_create, artifact_publish, loop_draft' },
     content: { type: 'string', minLength: 1, description: 'knowledge_create and knowledge_update: full Markdown; artifact_publish: complete inline HTML or SVG (private to its author).' },
     note: { type: 'string', maxLength: 200, description: 'Required for knowledge_create, knowledge_update and artifact_publish.' },
     list: { type: 'string', enum: ['mine', 'shared'], description: 'artifact_list defaults to mine; query shared separately.' },
     before: { type: 'string', description: 'artifact_list and knowledge_search: repeat the same list and query with next as before until next is null.' },
     kind: { type: 'string', enum: ['html', 'svg', 'ask', 'do', 'review', 'handoff'], description: 'artifact_publish: html/svg; loop_draft: ask/do/review/handoff' },
-    box: { type: 'string', enum: ['waiting', 'mine', 'done'], description: 'loop_list defaults to waiting' },
+    box: { type: 'string', enum: [...loopBoxes], description: 'loop_list defaults to waiting' },
     loopId: { type: 'string', description: 'loop_read and loop_reply' },
     body: { type: 'string', maxLength: 20000, description: 'loop_draft or loop_reply: unsent draft text' },
     to: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' }, description: 'loop_draft: exact handles from members' },

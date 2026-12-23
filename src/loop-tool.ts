@@ -12,14 +12,13 @@ import { hostname } from 'node:os';
 import { z } from 'zod';
 import type { TeamworkClient } from './client.js';
 import { artifactTeam } from './artifact-tool.js';
-import { loopDraftText, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
+import { loopBoxes as boxes, loopDraftText, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
 import { registerAgentTool } from './agent-tool.js';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const ref = z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$/, 'document:<id> or artifact:<id>');
 const handle = z.string().trim().min(1).max(64).transform(v => v.replace(/^@/, ''));
 const kinds = ['ask', 'do', 'review', 'handoff'] as const;
-const boxes = ['waiting', 'mine', 'done'] as const;
 
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list'), subject: ref.optional(), box: z.enum(boxes).optional(), teamId: z.string().min(1).optional() }).strict()
@@ -74,7 +73,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
       name: 'teamwork_loop',
       description:
         "The team's loops: requests that need someone's answer (a question, a task, a review or a handoff), each with its owner and the members asked. " +
-        'list shows the member\'s loops: waiting (the default: asked of them and not yet answered, or their own with new replies), mine (opened by them) or done. ' +
+        'list shows the member\'s loops: waiting (the default: asked of them and not yet answered, or their own with new replies), mine (opened by them), done or archived. ' +
         'read gives one loop with everyone in it and every step in order. ' +
         'open drafts a loop asking members (to, by handle) or everyone in the team (everyone) something: kind, a one-line title, and body, the full request; subject, a document or artifact it is about (document:<id> or artifact:<id>); refs, more links; dueAt, when it is needed by (ISO 8601 with offset), only when the member said. ' +
         'reply drafts an answer to a loop the member is asked in (loopId, body; refs, links). ' +

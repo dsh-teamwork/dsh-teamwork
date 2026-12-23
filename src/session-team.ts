@@ -4,6 +4,7 @@
  * its member binds it to, once. Stored beside the configuration cache and read back, never recomputed, so a later
  * `cd`, a renamed folder or a changed default leaves it as it was, and a resumed session has it again.
  */
+import { agentPolicy } from './agent-policy.js';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -22,6 +23,8 @@ import { workspaceLocation } from './team-workspaces.js';
  * so both words are here.
  */
 export const knowledgeGuide = (team: string) => `## Team knowledge
+${agentPolicy}
+
 This session works only for ${team}. For requests like “我有哪些文档” or “list my documents”, call teamwork_knowledge with action spaces once: it returns the readable spaces, folders and document titles, IDs and versions. Answer from the directory; do not fetch each document. Use teamwork_knowledge search and read for keyword queries and specific pages. Use the returned knowledge: line for identity and version. If the tool is unavailable or access is refused, report that and stop. Never inspect plugins, host internals, local files, credentials or other teams for Teamwork documents.
 
 - When availability matters, use teamwork_knowledge with action status for this team's capabilities, your access and this session's runtime. Do not infer them from the server address or edition. Cloud DSH availability does not mean this session runs there. Shared page data is independent; check the page's own rules before writing.

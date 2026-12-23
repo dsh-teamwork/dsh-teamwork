@@ -2,6 +2,7 @@
  * How a team's loops read as text (docs/tech/loops.md in the platform repository): the answers the server gives for a
  * loop, a list and a draft, and the words an agent reads them in. `teamwork_loop` and the Teamwork CLI share them.
  */
+export declare const loopBoxes: readonly ["waiting", "mine", "done", "archived"];
 export type Person = {
     id: string;
     name: string | null;

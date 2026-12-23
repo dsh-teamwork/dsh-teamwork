@@ -180,7 +180,9 @@ export declare const skillActionParameters: (admin: boolean) => {
             type: string;
             maxItems: number;
             items: {
-                type: string;
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly maxLength: 80;
             };
             description: string;
         };
@@ -215,7 +217,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         box: {
             type: string;
-            enum: string[];
+            enum: ("mine" | "archived" | "done" | "waiting")[];
             description: string;
         };
         loopId: {

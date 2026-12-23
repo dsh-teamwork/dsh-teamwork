@@ -1,3 +1,8 @@
+import { z } from 'zod';
+
+export const folderNameField = { type: 'string', minLength: 1, maxLength: 80 } as const;
+export const folderName = z.string().trim().min(folderNameField.minLength).max(folderNameField.maxLength).refine(v => !/[/\\]/.test(v), 'A folder name has no slash');
+
 const FRONT_LINE = /^(---\r?\n)knowledge:[ \t]*([A-Za-z0-9_-]+)@(\d+)[ \t]*\r?\n(?:knowledge-review-by:[^\r\n]*\r?\n)?/;
 
 /** Include citation and review metadata in the tool result, preserving the document's own front matter. */

@@ -15,6 +15,7 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     subject: z.ZodOptional<z.ZodString>;
     box: z.ZodOptional<z.ZodEnum<{
         mine: "mine";
+        archived: "archived";
         done: "done";
         waiting: "waiting";
     }>>;

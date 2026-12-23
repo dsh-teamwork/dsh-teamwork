@@ -40,7 +40,7 @@ function safeNumbers(value: unknown): boolean {
 }
 const stateValue = z.unknown().refine(v => v !== undefined && safeNumbers(v), 'Use strings for large identifiers; this number cannot be represented safely.');
 const query = z.object({
-  before: z.string().min(1).optional(),
+  before: z.string().min(1).max(64).optional(),
   collection: statePath.refine(path => path.split('/').length < 8),
   where: z.array(z.object({ field: z.string().min(1), op: z.enum(operators), value: stateValue }).strict()).max(8).optional(),
   orderBy: z.array(z.object({ field: z.string().min(1), dir: z.enum(['asc', 'desc']).optional() }).strict()).max(2).optional(),
@@ -480,9 +480,9 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
           data: { description: 'state: complete non-null JSON; use strings for large identifiers. No deletion.' },
           rev: { type: 'integer', minimum: 0, description: 'state writes: revision just read, 0 only if absent.' },
           query: { type: 'object', description: 'state: query instead of document', required: ['collection'], additionalProperties: false, properties: {
-            before: { type: 'string', description: 'next from the same query' }, collection: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 500 },
+            before: { type: 'string', minLength: 1, maxLength: 64, description: 'next from the same query' }, collection: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
             where: { type: 'array', maxItems: 8, items: { type: 'object', required: ['field','op','value'], additionalProperties: false, properties: { field: { type: 'string' }, op: { type: 'string', enum: [...operators] }, value: {} } } },
-            orderBy: { type: 'array', maxItems: 2, items: { type: 'object', required: ['field'], additionalProperties: false, properties: { field: { type: 'string' }, dir: { type: 'string', enum: ['asc','desc'] } } } },
+            orderBy: { type: 'array', maxItems: 2, items: { type: 'object', required: ['field'], additionalProperties: false, properties: { field: { type: 'string' }, dir: { type: 'string', enum: ['asc','desc'], default: 'asc' } } } },
           } },
           sharing: { type: 'string', enum: ['private', 'members', 'team'], description: 'share: who reads it' },
           members: { type: 'array', items: { type: 'string' }, description: "share with members: the teammates' handles" },
