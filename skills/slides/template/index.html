@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   A Teamwork slide deck. This file is the runtime and is never edited: the deck itself is deck.js
-  (window.DECK) beside it, as the teamwork-slides skill's SKILL.md describes. Every layout is computed
+  (window.DECK) beside it, as the Teamwork slides guide describes. Every layout is computed
   once as positioned elements on a 1280x720 canvas; the page draws them as HTML and "Export PPTX"
   draws the same elements with pptxgenjs, so the two match and the PowerPoint text stays editable.
 -->
@@ -160,7 +160,7 @@ function dataProblem() {
   function str(v) { return v == null ? "" : String(v); }
   function arr(v) { return Array.isArray(v) ? v : v == null ? [] : [v]; }
 
-  /* checks:start: check.mjs beside the skill runs this block on its own, so it uses nothing outside it. */
+  /* checks:start: check.mjs beside the guide runs this block on its own, so it uses nothing outside it. */
   /** The problems a deck has that its words alone show: what a layout would cut off, an unknown layout, missing notes, too much text. */
   function checkDeck(deck) {
     var LAYOUT_NAMES = ["cover", "agenda", "section", "bullets", "two-column", "stats", "quote", "chart", "process", "table", "compare", "image", "closing"];

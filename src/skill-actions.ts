@@ -3,6 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { hostname } from 'node:os';
 import { z } from 'zod';
 import { artifactFiles } from './artifact-tool.js';
+import { guides, teamworkGuide } from './bundled-skills.js';
 import type { TeamworkClient } from './client.js';
 import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
 import { newDocumentText, proposalText } from './knowledge-tool.js';
@@ -19,6 +20,7 @@ export interface SkillActionContext {
   receipts: SkillReceipts;
   /** Recheck the trusted task, account, session and binding, including after asynchronous work. */
   valid: () => boolean;
+  onGuide?: (name: typeof guides[number]) => void;
   signal?: AbortSignal;
   /** True only after the member approved these exact arguments in DSH (src/skill-approval.ts), for this task. */
   approved?: boolean;
@@ -35,6 +37,7 @@ const refs = z.array(z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$
 export const knowledgeCreation = z.strictObject({ action: z.literal('knowledge_create'), spaceId: id, title, content: z.string().min(1).max(1 << 20),
   note, folders: z.array(title).max(32).default([]) });
 const argsSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('guide'), guide: z.enum(guides) }),
   z.strictObject({ action: z.literal('members'), query: query.optional() }),
   z.strictObject({ action: z.literal('knowledge_spaces') }),
   z.strictObject({ action: z.literal('knowledge_search'), query }),
@@ -65,6 +68,7 @@ export const skillActionParameters = (admin: boolean) => ({
   properties: {
     action: { type: 'string', enum: admin ? [...memberActions, ...adminActions] : memberActions,
       description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action and target per task. Knowledge writes and admin_ changes require the member\'s approval. No sharing or sending.' },
+    guide: { type: 'string', enum: [...guides], description: 'For action guide: live-pages for dashboards or data updates, research for sourced reports, slides for decks. Load only the methods needed.' },
     query: { type: 'string', maxLength: 100, description: 'Required for knowledge_search; optional member or current artifact page filter.' },
     documentId: { type: 'string', description: 'knowledge_read and knowledge_update' },
     version: { type: 'integer', minimum: 1, description: 'knowledge_read: the cited version, otherwise the latest' },
@@ -171,6 +175,11 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
   }
 
   switch (args.action) {
+    case 'guide': {
+      const text = teamworkGuide(args.guide);
+      ctx.onGuide?.(args.guide);
+      return text;
+    }
     case 'members': {
       const needle = args.query?.replace(/^@/, '').toLowerCase() ?? '';
       const found = (await members()).filter(m => [m.name, m.handle].some(value => value?.toLowerCase().includes(needle)));

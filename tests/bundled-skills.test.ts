@@ -1,13 +1,16 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { bundledSkills, frontMatterField, parseSkill, registerBundledSkills, SKILLS_DIR } from '../src/bundled-skills.js';
+import { frontMatterField, parseSkill, teamworkGuide } from '../src/bundled-skills.js';
 
-// Each skill's check.mjs runs the checks block of the template the page runs, so the agent's check and the page's agree.
-const check = (skill: string, folder: string) => {
-  try { return { code: 0, issues: JSON.parse(execFileSync(process.execPath, [SKILLS_DIR + skill + '/check.mjs', folder], { encoding: 'utf8' })) as string[] }; }
+const SKILLS_DIR = fileURLToPath(new URL('../skills/', import.meta.url));
+
+// Each guide's check.mjs runs the checks block of the template the page runs, so the agent's check and the page's agree.
+const check = (guide: string, folder: string) => {
+  try { return { code: 0, issues: JSON.parse(execFileSync(process.execPath, [SKILLS_DIR + guide + '/check.mjs', folder], { encoding: 'utf8' })) as string[] }; }
   catch (error) { const e = error as { status: number; stdout: string }; return { code: e.status, issues: JSON.parse(e.stdout) as string[] }; }
 };
 const folderWith = (file: string, content: string) => {
@@ -16,42 +19,31 @@ const folderWith = (file: string, content: string) => {
   return dir;
 };
 
-describe('bundled skills', () => {
-  it('ships registered skills and the templates and checks for reports and slides', () => {
+describe('on-demand Teamwork guides', () => {
+  it('ships the guides without exposing standalone skills or arbitrary paths', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     expect(manifest.files).toContain('skills');
-    const found = Object.fromEntries(bundledSkills().map(dir => [parseSkill(readFileSync(dir + 'SKILL.md', 'utf8')).name, dir]));
-    expect(Object.keys(found).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
-    const live = parseSkill(readFileSync(found['teamwork-live-pages'] + 'SKILL.md', 'utf8'));
-    expect(live.content).toContain('Update page data:');
-    expect(live.content).toContain('"rev":');
-    for (const [name, data] of [['teamwork-slides', 'deck.js'], ['teamwork-research', 'report.js']]) {
-      const skill = parseSkill(readFileSync(found[name] + 'SKILL.md', 'utf8'));
-      expect(skill.description.length).toBeGreaterThan(40);
-      expect(skill.content).toContain('template/index.html');
-      expect(skill.content).toContain('check.mjs');
-      for (const file of ['template/index.html', 'template/' + data, 'check.mjs']) expect(existsSync(found[name] + file), name + ' ' + file).toBe(true);
+    expect(readdirSync(SKILLS_DIR, {recursive:true}).filter(f => /(^|[\\/])skill\.md$/i.test(f)),
+      'Keep Teamwork methods in GUIDE.md files, not discoverable standalone skills').toEqual([]);
+    expect(() => teamworkGuide('../skills/slides' as never)).toThrow('Unknown Teamwork guide');
+  });
+
+  it.each(['live-pages', 'slides', 'research'] as const)('returns the full %s guide with its resource directory', name => {
+    const dir = join(SKILLS_DIR, name);
+    const guide = teamworkGuide(name);
+    expect(guide).toContain(dir);
+    expect(guide).toContain(readFileSync(join(dir, 'GUIDE.md'), 'utf8'));
+    expect(guide).toContain('teamwork_artifact');
+    if (name === 'live-pages') {
+      expect(guide).toContain('Update page data:');
+      expect(guide).toContain('"rev":');
+      return;
     }
-  });
-
-  it('registers every skill with the host registry and unregisters them with the plugin', () => {
-    const registered: { name: string; resourceBase: { path: string } }[] = [];
-    let disposed = 0;
-    const effects: (() => () => void)[] = [];
-    registerBundledSkills({
-      get: () => ({ register: (s: (typeof registered)[number]) => { registered.push(s); return () => { disposed++; }; } }),
-      effect: (f: () => () => void) => { effects.push(f); },
-    } as never);
-    expect(registered.map(s => s.name).sort()).toEqual(['teamwork-live-pages', 'teamwork-research', 'teamwork-slides']);
-    for (const s of registered) expect(s.resourceBase.path).toBe(SKILLS_DIR + s.name + '/');
-    effects.forEach(f => f()());
-    expect(disposed).toBe(registered.length);
-  });
-
-  it('registers nothing on a host without a skill registry', () => {
-    let effects = 0;
-    registerBundledSkills({ get: () => undefined, effect: () => { effects++; } } as never);
-    expect(effects).toBe(0);
+    for (const file of ['template/index.html', name === 'slides' ? 'template/deck.js' : 'template/report.js', 'check.mjs']) {
+      expect(guide).toContain(file);
+      expect(guide).toContain(join(dir, file));
+      expect(existsSync(join(dir, file)), name + ' ' + file).toBe(true);
+    }
   });
 
   it('refuses a SKILL.md without its front matter', () => {
@@ -60,15 +52,15 @@ describe('bundled skills', () => {
   });
 });
 
-describe('teamwork-slides', () => {
+describe('slides', () => {
   it('pins the PowerPoint library the deck loads by version and integrity', () => {
-    const html = readFileSync(SKILLS_DIR + 'teamwork-slides/template/index.html', 'utf8');
+    const html = readFileSync(SKILLS_DIR + 'slides/template/index.html', 'utf8');
     expect(html).toMatch(/pptxgenjs@\d+\.\d+\.\d+\/dist\/pptxgen\.bundle\.js/);
     expect(html).toMatch(/PPTX_SRI = "sha256-[A-Za-z0-9+/]{43}="/);
   });
 
   it('finds nothing wrong with the example deck', () => {
-    expect(check('teamwork-slides', SKILLS_DIR + 'teamwork-slides/template')).toEqual({ code: 0, issues: [] });
+    expect(check('slides', SKILLS_DIR + 'slides/template')).toEqual({ code: 0, issues: [] });
   });
 
   it('reports what a deck would lose or lacks, and a deck.js that does not run', () => {
@@ -78,7 +70,7 @@ describe('teamwork-slides', () => {
       { layout: 'chart', title: 'Chart', chart: { categories: ['a', 'b'], series: [{ name: 's', values: [1] }] } },
       { layout: 'nope', title: 'x', notes: 'n' },
     ] }));
-    expect(check('teamwork-slides', dir)).toEqual({ code: 1, issues: [
+    expect(check('slides', dir)).toEqual({ code: 1, issues: [
       '1: 7 bullet lines; split the slide (at most 6)',
       '2: table shows at most 8 rows; the rest are cut off',
       '3: chart series "s" has 1 values for 2 categories',
@@ -86,13 +78,13 @@ describe('teamwork-slides', () => {
       '4: unknown layout "nope"',
     ] });
     writeFileSync(join(dir, 'deck.js'), 'window.DECK = { slides: [');
-    expect(check('teamwork-slides', dir).issues[0]).toMatch(/^deck\.js does not run/);
+    expect(check('slides', dir).issues[0]).toMatch(/^deck\.js does not run/);
   });
 });
 
-describe('teamwork-research', () => {
+describe('research', () => {
   it('finds nothing wrong with the example report', () => {
-    expect(check('teamwork-research', SKILLS_DIR + 'teamwork-research/template')).toEqual({ code: 0, issues: [] });
+    expect(check('research', SKILLS_DIR + 'research/template')).toEqual({ code: 0, issues: [] });
   });
 
   it('reports citations to nothing, sources nobody can check or cites, uncited figures and a missing answer', () => {
@@ -109,7 +101,7 @@ describe('teamwork-research', () => {
         { id: 2, title: 'Unused, no link', url: 'example.org/b', accessed: 'yesterday', kind: 'blog' },
       ],
     }));
-    expect(check('teamwork-research', dir)).toEqual({ code: 1, issues: [
+    expect(check('research', dir)).toEqual({ code: 1, issues: [
       'source 2: has no http(s) url, so nobody can check it',
       'source 2: has no accessed date (YYYY-MM-DD)',
       'source 2: kind is not primary, secondary or data',
@@ -122,7 +114,7 @@ describe('teamwork-research', () => {
       'summary: no answer to the question',
     ] });
     writeFileSync(join(dir, 'report.js'), 'window.REPORT = {');
-    expect(check('teamwork-research', dir).issues[0]).toMatch(/^report\.js does not run/);
+    expect(check('research', dir).issues[0]).toMatch(/^report\.js does not run/);
   });
 });
 

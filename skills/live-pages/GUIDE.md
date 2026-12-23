@@ -1,8 +1,3 @@
----
-name: teamwork-live-pages
-description: Build a Teamwork dashboard or interactive page with persistent shared data, query records, or refresh a report manually or on a schedule without republishing it.
----
-
 # Live page data
 
 Use `teamwork_artifact` in the member's team session. Shared state requires a supporting server,
@@ -11,7 +6,7 @@ The artifact ID is stable across versions. Changing or restoring the layout does
 
 ## Build a dashboard
 
-Publish an HTML directory with `index.html` and a root `artifact.json`. For example, for daily
+Use `teamwork_artifact` (`action: "create"`, `kind: "html"`, `title` and `directory`) to publish an HTML directory with `index.html` and a root `artifact.json`. For example, for daily
 aggregates readable by page viewers but writable only by its owner:
 
 ```json

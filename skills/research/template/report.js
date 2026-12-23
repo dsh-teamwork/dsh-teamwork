@@ -1,6 +1,6 @@
 // The report: index.html beside this file draws it, prints it to PDF and saves it as Markdown.
 // This example is illustrative: its sources are placeholders on example.org. Replace it with the report you are
-// writing and keep the shape (see the skill's SKILL.md).
+// writing and keep the shape (see the Teamwork research guide).
 window.REPORT = {
   title: "Buy a hosted search service rather than run our own",
   kicker: "Vendor selection",

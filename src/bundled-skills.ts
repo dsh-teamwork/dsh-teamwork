@@ -1,33 +1,17 @@
-/**
- * The skills this package ships (`skills/<name>/` beside `lib/`), registered with DSH's skill registry whenever the
- * host has one, so any session finds its method with no install:
- *
- * - `teamwork-slides`: plan a talk, write it as an HTML deck with speaker notes, publish it with `teamwork_artifact`;
- * - `teamwork-research`: research a question from sources, write a cited report, publish it with `teamwork_artifact`;
- *
- * - `teamwork-live-pages`: build data dashboards and refresh records on demand or on a schedule.
- *
- * Each folder holds its `SKILL.md`. Slides and research also include templates and a headless check.
- */
-import type { Context } from '@deepseek-ai/cordis';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** What the plugin uses of DSH's skill registry (`@deepseek-ai/dsh-skill`). */
-interface SkillRegistry {
-  register(skill: {
-    name: string; description: string; content: string; source: string; path: string;
-    resourceBase: { kind: 'directory'; path: string };
-  }): () => void;
-}
+export const guides = ['live-pages', 'research', 'slides'] as const;
 
-export const SKILLS_DIR = fileURLToPath(new URL('../skills/', import.meta.url));
-
-/** The folder of each bundled skill, by name. */
-export function bundledSkills() {
-  return readdirSync(SKILLS_DIR, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && existsSync(SKILLS_DIR + entry.name + '/SKILL.md'))
-    .map(entry => SKILLS_DIR + entry.name + '/');
+/** Load only the requested method, never an ambient DSH skill or an arbitrary path. */
+export function teamworkGuide(name: typeof guides[number]): string {
+  if (!guides.includes(name)) throw new Error('Unknown Teamwork guide');
+  const dir = fileURLToPath(new URL(`../skills/${name}/`, import.meta.url));
+  const guide = readFileSync(join(dir, 'GUIDE.md'), 'utf8');
+  const resources = name === 'live-pages' ? [] : ['template/index.html', name === 'slides' ? 'template/deck.js' : 'template/report.js', 'check.mjs'];
+  return [`Guide directory: ${dir}`, ...resources.map(file => join(dir, file)),
+    'Write only to the workspace, not the guide directory.', '', guide].join('\n');
 }
 
 /** A SKILL.md's front matter name and description, and the body after it. */
@@ -64,14 +48,4 @@ export function frontMatterField(front: string, key: string) {
 /** A folded block's lines joined with spaces, a blank line keeping a break. */
 function fold(lines: string[]) {
   return lines.map((line, i) => !line ? '\n' : i > 0 && lines[i - 1] ? ` ${line}` : line).join('').trim();
-}
-
-export function registerBundledSkills(ctx: Context) {
-  const skills = ctx.get('skills' as never) as SkillRegistry | undefined;
-  if (!skills) return;
-  for (const dir of bundledSkills()) {
-    const path = dir + 'SKILL.md';
-    const dispose = skills.register({ ...parseSkill(readFileSync(path, 'utf8')), source: 'bundled', path, resourceBase: { kind: 'directory', path: dir } });
-    ctx.effect(() => dispose);
-  }
 }

@@ -39,7 +39,7 @@ import { registerArtifactTool } from './artifact-tool.js';
 import { removeLegacyKnowledge } from './legacy-knowledge.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
-import { parseSkill, registerBundledSkills } from './bundled-skills.js';
+import { parseSkill } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
 import { skillsDirectory, TeamSkills } from './team-skills.js';
 import { registerConnectorApproval } from './connector-approval.js';
@@ -102,7 +102,7 @@ function installedFromTeamwork(source: string | undefined, cachePath: string): b
  * team's models and plugins in this session. Signing in, syncing and the device PIN are the Teamwork panel's,
  * and `teamwork dsh`'s in a shell.
  */
-const SLASH_HINT = 'members | knowledge … | artifact … | loop … | list | use <id> | install <id> confirm | plugins | tools | session | help';
+const SLASH_HINT = '输入命令 · Enter a command: members, knowledge spaces, help';
 const SLASH_USAGE = `Usage: /teamwork-cli <command>, as the Teamwork CLI reads it
 
 ${TEAM_USAGE}
@@ -588,7 +588,6 @@ export async function apply(ctx: Context, config: Config) {
   });
   let keyScope: { revision: number; value: Promise<string> } | undefined;
   const phoneKeys = new PhoneKeys(paths.phoneKeys);
-  ctx.inject(['skills'], registerBundledSkills);
   ctx.inject(['mcpManager'], child => {
     connectors.attachManager(child.get('mcpManager' as never) as McpManager | undefined);
     child.effect(() => () => { connectors.attachManager(undefined); });
@@ -605,7 +604,9 @@ export async function apply(ctx: Context, config: Config) {
     return sessionTeam(agent);
   };
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
-  ctx.inject(['tools'], child => registerArtifactTool(child, { client, team: ordinaryTeam }));
+  ctx.inject(['tools'], child => registerArtifactTool(child, {
+    client, team: (agent, action) => skillService?.restricted(agent) ? skillService.pageTeam(agent, action) : sessionTeam(agent),
+  }));
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, team: ordinaryTeam }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, team: ordinaryTeam }));
   // What an agent does through a team connector waits for the member unless the server marks it read-only.
@@ -1368,8 +1369,8 @@ export async function apply(ctx: Context, config: Config) {
       return () => { commandRegistry = undefined; };
     });
     child.effect(() => child.commands.register({
-      name: 'teamwork', description: 'Use the Teamwork skill for one task in your team space',
-      input: {hint:'<task>'}, recordInput:false,
+      name: 'teamwork', description: '团队协作 · Team tasks',
+      input: { hint: '描述团队任务 · Describe a team task' }, recordInput:false,
       handler: async ({agent,rawInput,signal}) => {
         if (!skillService) return {kind:'error',text:'Teamwork skill unavailable. Use /teamwork-cli help for commands.'};
         try { return {kind:'success',text:await skillService.native(agent,rawInput,signal)}; }
@@ -1377,7 +1378,7 @@ export async function apply(ctx: Context, config: Config) {
       },
     }));
     child.effect(() => child.commands.register({
-      name: 'teamwork-cli', description: 'Team knowledge, artifacts and loops, and the team\'s models and plugins',
+      name: 'teamwork-cli', description: '团队命令 · Team CLI',
       input: { hint: SLASH_HINT },
       handler: async ({ agent, rawInput }) => {
         const [action, requestedId, confirmation] = rawInput.trim().split(/\s+/);

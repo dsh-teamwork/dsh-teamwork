@@ -160,7 +160,7 @@ export declare function applyEdits(text: string, edits: {
 }[]): string;
 export interface ArtifactToolOptions {
     client: TeamworkClient;
-    team: (agent: Agent) => string | undefined;
+    team: (agent: Agent, action?: ArtifactInput['action']) => string | undefined;
 }
 export declare function registerArtifactTool(ctx: Context, options: ArtifactToolOptions): void;
 export {};

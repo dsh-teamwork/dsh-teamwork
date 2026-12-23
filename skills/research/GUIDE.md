@@ -1,13 +1,8 @@
----
-name: teamwork-research
-description: Research a question from sources the reader can check, and write a decision-ready report with numbered citations, published as a Teamwork artifact that prints to PDF and saves as Markdown. Use for any competitor or market analysis, vendor or technology selection, industry or policy research, fact-finding or literature review.
----
-
 # Teamwork research
 
 A report is two files in a folder of its own:
 
-- `index.html`, copied unchanged from `template/index.html` in this skill's directory. It draws the
+- `index.html`, copied unchanged from `template/index.html` in this guide's directory. It draws the
   answer, the findings with numbered citations, the gaps and the sources; prints to PDF; saves the
   report as Markdown; and lists problems it finds in itself (a citation to no source, a figure with
   no citation) in its toolbar.
@@ -73,7 +68,7 @@ you need is in this file and that example; do not read `index.html` to learn how
      that holds a fact); `highlight` the column the decision turns on.
    - List in `gaps` what you could not establish, what rests on one source, and what may be out of
      date. A report that says what it could not find is worth more than one that guesses.
-6. **Check it** with Node: `node "<this skill's directory>/check.mjs" <report folder>`. It prints
+6. **Check it** with Node: `node "<this guide's directory>/check.mjs" <report folder>`. It prints
    the problems as JSON; `[]` means none. Fix them in `report.js` and run it again. **Publish only
    once it prints `[]`**, and run it again after every change: a `report.js` that does not run shows
    the person an empty report. Do not open the

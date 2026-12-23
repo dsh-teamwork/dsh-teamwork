@@ -1,6 +1,7 @@
 /** The explicit Teamwork task's restricted tools. The Host owns the binding, request and step identities. */
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
+import { guides } from './bundled-skills.js';
 import type { TeamworkClient } from './client.js';
 import { type SkillReceipts } from './skill-receipts.js';
 export interface SkillActionContext {
@@ -12,6 +13,7 @@ export interface SkillActionContext {
     receipts: SkillReceipts;
     /** Recheck the trusted task, account, session and binding, including after asynchronous work. */
     valid: () => boolean;
+    onGuide?: (name: typeof guides[number]) => void;
     signal?: AbortSignal;
     /** True only after the member approved these exact arguments in DSH (src/skill-approval.ts), for this task. */
     approved?: boolean;
@@ -156,7 +158,12 @@ export declare const skillActionParameters: (admin: boolean) => {
         } | undefined;
         action: {
             type: string;
-            enum: ("members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_create" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
+            enum: ("members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_create" | "guide" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
+            description: string;
+        };
+        guide: {
+            type: string;
+            enum: ("live-pages" | "research" | "slides")[];
             description: string;
         };
         query: {

@@ -1,5 +1,5 @@
 // The deck: index.html beside this file draws it, and exports it to PDF and PowerPoint.
-// Replace this example with the deck you are writing; keep the shape (see the skill's SKILL.md).
+// Replace this example with the deck you are writing; keep the shape (see the Teamwork slides guide).
 window.DECK = {
   title: "Quarterly product review",
   lang: "en",

@@ -78,22 +78,21 @@ retained run's cache directories to reuse partial downloads; their defaults
 remain unique per run. Successful runs clean up; failures retain diagnostics that
 can contain a local browser token. Do not publish raw host logs.
 
-## Bundled skills
+## On-demand Teamwork guides
 
-Each folder under `skills/` with a `SKILL.md` ships in the package, and `src/bundled-skills.ts`
-registers every one with DSH's skill registry (`ctx.skills.register`, resource base the skill's
-folder) wherever the host has one, so the console's templates and any session find them without
-an install. Each skill has a `SKILL.md`. Template skills have a `check.mjs` that checks the
-agent's work without a browser (a headless browser in the agent's shell proved too unreliable to rely
-on). The slides and research skills also hold a `template/` runtime the agent copies beside the data
-file it writes, and their `check.mjs` runs the runtime's own `checks:start`…`checks:end` block on that
-file; with them the agent never writes HTML or CSS.
+`/teamwork` is the single entry point for dashboards, research and presentations. These guides
+ship as internal resources, not separately registered DSH skills. During an explicit task,
+`teamwork_task` loads the relevant instructions with `action: "guide"`. Reading instructions
+does not grant access. Specialized page operations use `teamwork_artifact` with the session's
+team, existing permissions and confirmation requirements. The presentation and research
+templates each include a `check.mjs` that validates the data file against the runtime's
+`checks:start`…`checks:end` block without a browser.
 
-- `teamwork-slides`: `deck.js`. The runtime computes each layout once as positioned elements on a
+- Presentations: `deck.js`. The runtime computes each layout once as positioned elements on a
   1280x720 canvas, draws them as HTML, prints them to PDF and exports the same elements with
   pptxgenjs (pinned on jsDelivr with its integrity hash), so the page and the PowerPoint file
   match and stay editable.
-- `teamwork-research`: `report.js`. The runtime draws the answer, sections with numbered
+- Research: `report.js`. The runtime draws the answer, sections with numbered
   citations, gaps and sources; prints to PDF and saves Markdown with footnotes. Its checks hold the
   citations together: every `[n]` names a source, every source is cited, has a URL, an access date
   and a quote from the page, and a figure outside the summary carries a citation.
@@ -156,7 +155,7 @@ ever saw a preset's scope. `pnpm test:presets` holds this against a real host.
 `baseVersion` and publishes the complete result as a new version. A stale base fails; `read` returns
 bounded, untrusted entry text without opening a working copy. The CLI offers create and update only.
 
-The bundled `teamwork-live-pages` skill describes dashboards and scheduled refreshes. `state` reads
+The dashboard guide covers shared data and scheduled refreshes. `state` reads
 one document or queries a collection and writes only with a revision. Data calls use the session team
 and agent identity; the server enforces the current page rules. Manual writes ask for confirmation.
 Only a host schedule message in the current turn with a dedicated page update header and instructions

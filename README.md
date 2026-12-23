@@ -48,13 +48,8 @@ conversation. Screenshots use a local demonstration team.
 - ✅ **Web search without a key of your own.** Signed in to a server that offers
   it (the hosted service does), DSH lists **Teamwork** under Web search and
   fetch, searching through the server.
-- ✅ **Data dashboards.** On supporting servers, `teamwork-live-pages` helps your DSH refresh a page's data on demand or on a schedule without republishing the page.
-- ✅ **Research reports and decks.** The bundled `teamwork-research` skill breaks
-  a question down, reads primary sources and publishes a report with numbered
-  citations, gaps and dated sources, which prints to PDF and saves as Markdown.
-  The bundled `teamwork-slides` skill plans a talk, writes the slides and
-  speaker notes, and publishes a deck that presents full screen and exports to
-  PDF and an editable PowerPoint file.
+- ✅ **Data dashboards.** Ask `/teamwork Build a weekly sales dashboard`. On supporting servers, refresh authorized data without republishing the page. Ask explicitly to set up scheduled updates.
+- ✅ **Research reports and decks.** Use the same `/teamwork` command for reports with numbered citations, dated sources and gaps (PDF or Markdown), or full-screen presentations with speaker notes (PDF or editable PowerPoint). No separate skill selection is needed.
 
 The phone and the computer talk through the relay end to end encrypted: it
 forwards and cannot read. Pairing is a scanned code plus a safety code both

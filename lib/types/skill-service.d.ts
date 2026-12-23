@@ -39,6 +39,7 @@ export declare function installSkillService(ctx: Context, options: Options): {
         state: string;
     }>;
     native: (agent: Agent, raw: string, signal: AbortSignal) => Promise<string>;
+    pageTeam: (agent: Agent, action?: string) => string | undefined;
     restricted: (agent: Agent) => boolean;
 };
 export {};

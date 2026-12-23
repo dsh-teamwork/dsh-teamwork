@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import type { TeamworkClient } from '../src/client.js';
 import { installSkillTurns } from '../src/skill-turn.js';
 import { registerAgentTool } from '../src/agent-tool.js';
+import { registerArtifactTool } from '../src/artifact-tool.js';
 
 // Optional real-Host contract test. In a disposable directory install @deepseek-ai/
 // dsh-{agent-loop,session-data-persisted,tool-registry-native}@0.3.0-rc.1,
@@ -92,6 +93,37 @@ it.skipIf(!runtime)('captures the claimed tool before pre-step and withdraws it 
     const injections = agent.session.snapshotEvents().filter((e: any) => e.type === 'user/message' && e.data.source.kind === 'skill-invocation');
     expect(injections).toHaveLength(1);
   } finally { await handle.dispose(); }
+});
+
+it.skipIf(!runtime)('loads specialist methods on demand and scopes the page tool to the selected team and task', async () => {
+  const {installSkillService} = await import('../src/skill-service.js');
+  const guide = (guide:string) => ({name:'teamwork_task',arguments:JSON.stringify({action:'guide',guide})});
+  const page = (args:object) => ({name:'teamwork_artifact',arguments:JSON.stringify(args)});
+  const state = {action:'state',artifactId:'dash',version:1};
+  const {ctx,handle,agent,requests,errors} = await offlineHost({
+    1:guide('research'), 2:page(state), 3:guide('slides'), 4:page({action:'rename',artifactId:'dash',title:'new'}),
+    5:guide('live-pages'), 6:page({...state,teamId:'other'}), 7:page(state),
+  });
+  const directory = mkdtempSync(join(tmpdir(),'tw-guides-'));
+  try {
+    const teamApi = vi.fn(async () => ({status:200,body:{rules:[]}}));
+    const client = {authenticated:()=>true,current:()=>({teams:[{teamId:'t1'},{teamId:'other'}]}),teamApi} as unknown as TeamworkClient;
+    const service = installSkillService(ctx,{
+      directory,client,lookup:()=>agent,ready:async()=>{},bind:()=>{throw Error('already bound');},
+      scope:()=>({accountId:'u',sessionId:String(agent.id),team:'t1',epoch:1,provider:'offline',model:'local',teams:[{id:'t1',name:'Local'}]}),
+    });
+    registerArtifactTool(ctx,{client,team:(a,action)=>service.pageTeam(a,action)});
+    await service.native(agent,'Research and present a dashboard',new AbortController().signal);
+    await agent.whenIdle();
+    expect(errors).toEqual([]);
+    expect(requests[0]).toEqual(['teamwork_task']);
+    expect(requests[1]).toContain('teamwork_artifact');
+    expect(teamApi).toHaveBeenCalledTimes(1);
+    expect(teamApi.mock.calls[0]).toEqual(expect.arrayContaining(['GET',expect.stringContaining('teams/t1/artifacts/dash')]));
+    expect(service.pageTeam(agent)).toBeUndefined();
+    const results = JSON.stringify(agent.session.snapshotEvents().filter((e:any)=>e.type==='tool/result'));
+    for (const name of ['research','slides','live-pages']) expect(results).toContain(name);
+  } finally { await handle.dispose(); rmSync(directory,{recursive:true,force:true}); }
 });
 
 it.skipIf(!runtime)('runs members through the real service but denies the same model call in a later ordinary turn', async () => {

@@ -1,13 +1,8 @@
----
-name: teamwork-slides
-description: Plan and write a presentation with its speaker notes, as an HTML deck the team can open, present and share as a Teamwork artifact, and export to PDF or an editable PowerPoint file. Use for any slide deck, presentation, pitch, report-out or talk.
----
-
 # Teamwork slides
 
 A deck is two files in a folder of its own:
 
-- `index.html`, copied unchanged from `template/index.html` in this skill's directory. It draws the
+- `index.html`, copied unchanged from `template/index.html` in this guide's directory. It draws the
   slides, presents them (arrow keys, `F` full screen, `N` speaker notes, `O` overview), prints them to
   PDF (one slide a page, or each slide above its notes) and exports an editable PowerPoint file.
 - `deck.js`, which you write: `window.DECK = { ... }`, the content of every slide. You never write
@@ -32,7 +27,7 @@ A deck is two files in a folder of its own:
 4. **Write the speaker notes.** Every slide gets `notes`: what the speaker says, in full sentences,
    in the deck's language, sized to the time the slide gets (about 150 words or 300 Chinese
    characters a minute). Notes carry the detail the slide leaves out; the slide never repeats them.
-5. **Check it** with Node: `node "<this skill's directory>/check.mjs" <deck folder>`. It prints the
+5. **Check it** with Node: `node "<this guide's directory>/check.mjs" <deck folder>`. It prints the
    problems as JSON (a layout that would cut content off, too many or too long bullets, a missing
    note, a mistake in `deck.js`); `[]` means none. Fix them in `deck.js` and run it again. **Publish
    only once it prints `[]`**, and run it again after every change: a `deck.js` that does not run shows

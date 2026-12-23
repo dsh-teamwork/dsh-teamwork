@@ -422,6 +422,14 @@ To bind a session without starting a model task, enter `/teamwork` alone and con
 The old selection codes are no longer supported. In a terminal or a client without a team picker,
 start a new session in the team's workspace.
 
+Use `/teamwork` for dashboards, research and presentations. Describe the result you want instead of choosing a separate skill:
+
+- `/teamwork Build a dashboard from the approved orders export and publish it as a private page.`
+- `/teamwork Compare three competitors' pricing and publish a report with dated sources.`
+- `/teamwork Turn this report into a five-slide deck with speaker notes.`
+
+Publishing a page does not share it with the team. Dashboard data requires server support and page permissions. Confirm manual data writes, and ask explicitly if you want scheduled updates.
+
 The session remembers the team, not the activation. Start each new skill task explicitly,
 for example `/teamwork Draft a review request for this design`. Ordinary messages do not
 activate this skill. You still send Loop drafts yourself. If the skill is unavailable on
