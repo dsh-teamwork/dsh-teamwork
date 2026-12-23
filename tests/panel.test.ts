@@ -13,17 +13,12 @@ const ops: PanelOps = {
   login: async () => ({ url: 'https://teamwork.example.com/plugin?challenge=abc', automatic: true }),
   authorize: async (code) => { calls.push(['authorize', [code]]); },
   sync: async () => { throw new Error('Sync failed'); },
-  acknowledgeKnowledgeRecovery: async id => { calls.push(['knowledge-recovery-ack', [id]]); },
-  syncKnowledge: async () => { calls.push(['knowledge-sync', []]); },
   logout: async () => {},
-  signOutPreview: async () => ({ teams: [], knowledgeDocuments: 0, archives: null }),
-  chooseKnowledgeSpace: async () => {},
-  searchKnowledge: async () => [],
+  signOutPreview: async () => ({ teams: [], archives: null }),
   artifacts: async (teamId, list, before) => { calls.push(['team-artifacts', [teamId, list, before]]); return { artifacts: [], next: null, counts: { mine: 0, shared: 0 } }; },
   teamApi: async (method, path, query, body) => { calls.push(['team-api', [method, path, query, body]]); return { status: 200, body: {} }; },
   artifactView: async (teamId, artifactId, version, parent) => { calls.push(['artifact-view', [teamId, artifactId, version, parent]]); return { path: '/teamwork-a/k/', origin: null, expiresAt: '' }; },
   knowledgeFiles: async (teamId, documentId) => { calls.push(['knowledge-files', [teamId, documentId]]); return { path: '/teamwork-k/k/', origin: null, expiresAt: '' }; },
-  knowledgeCopy: async (teamId, documentId) => { calls.push(['knowledge-copy', [teamId, documentId]]); return null; },
   knowledgeAttach: async (teamId, documentId, name, bytes) => {
     calls.push(['knowledge-attach', [teamId, documentId, name, bytes.length]]);
     if (name === 'taken.png') throw Object.assign(new Error('Knowledge request refused (409 knowledge_name_taken)'), { code: 'knowledge_name_taken' });
@@ -149,14 +144,8 @@ describe('panel routes', () => {
     }
   });
   it('registers POST-only routes under /api/teamwork', () => {
-    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-copy', 'knowledge-files', 'knowledge-recovery-ack', 'knowledge-search', 'knowledge-space', 'knowledge-sync', 'local-mcp', 'local-plugins', 'local-skills', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'self-update', 'server', 'set-access', 'share-plugin', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
+    expect([...routes.keys()].sort()).toEqual(['access', 'artifact-view', 'authorize', 'catalog', 'decide-phone', 'discard-share', 'discard-skill-share', 'here', 'install', 'knowledge-attach', 'knowledge-files', 'local-mcp', 'local-plugins', 'local-skills', 'login', 'logout', 'native-web', 'native-web-disconnect', 'owner-pin', 'pair-phone', 'plugin-enabled', 'prepare-share', 'prepare-skill-share', 'profile', 'replace-plugin', 'revoke-phone', 'self-update', 'server', 'set-access', 'share-plugin', 'share-skill', 'sidebar', 'sign-out-preview', 'state', 'summary', 'sync', 'team-api', 'team-artifacts', 'team-usage', 'uninstall-plugin', 'update-profile', 'use', 'withdraw', 'workspace'].map((n) => `${ROUTE_PREFIX}/${n}`));
     for (const route of routes.values()) expect(route.methods).toEqual(['POST']);
-  });
-
-  it('refreshes only the knowledge copy through its dedicated route', async () => {
-    calls.length = 0;
-    expect((await post('knowledge-sync')).status).toBe(200);
-    expect(calls).toEqual([['knowledge-sync', []]]);
   });
 
   it('installs an item on this DSH or takes it off only with an explicit keep', async () => {
@@ -198,11 +187,9 @@ describe('panel routes', () => {
     expect((await post('artifact-view', { teamId: 't', version: 1 })).status).toBe(400);
     expect(calls).toEqual([]);
     await post('knowledge-files', { teamId: 't', documentId: 'd' });
-    await post('knowledge-copy', { teamId: 't', documentId: 'd' });
-    expect(calls).toEqual([['knowledge-files', ['t', 'd']], ['knowledge-copy', ['t', 'd']]]);
+    expect(calls).toEqual([['knowledge-files', ['t', 'd']]]);
     calls.length = 0;
     expect((await post('knowledge-files', { teamId: 't' })).status).toBe(400);
-    expect((await post('knowledge-copy', { documentId: 'd' })).status).toBe(400);
     expect(calls).toEqual([]);
   });
 

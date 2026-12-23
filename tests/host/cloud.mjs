@@ -1,12 +1,12 @@
-import { syncTeams, panelClient } from './account.mjs';
+import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools } from './account.mjs';
 // On a cloud computer (tokenFile) a session whose model cannot be called there answers with the team's first model,
 // and the bridge route its server calls passes a computer's automation tasks to DSH's own Schedule (the server's ADR 0066).
 import { reportResult } from './result.mjs';
 import { launchUrl } from './launch.mjs';
 import { join } from 'node:path';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'systemPrompt'];
+export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'systemPrompt', 'tools', 'commands'];
 export function apply(ctx) {
   const timer = setTimeout(async () => {
     try {
@@ -15,6 +15,7 @@ export function apply(ctx) {
       await syncTeams(ctx,[snapshot], {computer:true});
       await ctx.agents.create({ sessionId: 'plain-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD } });
       const agent = ctx.agents.get('plain-' + process.pid);
+      assertTeamTools(ctx,agent,false);
       assert.notEqual(agent.model.current()?.provider,'teamwork-platform-host-smoke');
       // A missing local key does not give a personal session a team model.
       await ctx.agents.create({ sessionId: 'keyless-' + process.pid, meta: { cwd: process.env.DSH_TEAMWORK_TEST_CWD }, agentOptions: { provider: 'deepseek-official', model: 'deepseek-flash' } });
@@ -22,7 +23,7 @@ export function apply(ctx) {
       assert.notEqual(keyless.model.current()?.provider,'teamwork-platform-host-smoke');
       await automationTasks(ctx,snapshot);
       await reportResult({ passed: true, checks: ['personal cloud sessions never borrow team models', 'remote creation and old session denied outside team workspace',
-        'same-team renewal survives one configs 503 without refetching knowledge or losing its team', 'scoped schedule operations and revocation of files, old sessions and task history'] });
+        'same-team renewal survives one configs 503; documents are read online only by team sessions', 'scoped schedule operations and revocation of files, old sessions and task history'] });
     } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
   }, 3000);
   ctx.effect(() => () => clearTimeout(timer));
@@ -71,8 +72,16 @@ async function automationTasks(ctx,snapshot) {
     return assembly.sections.find(section=>section.name==='teamwork:knowledge')?.text;
   };
   await until(async()=>/Host smoke/.test(await mounted()??''));const original=await mounted();
-  const doc=join(process.env.DSH_TEAMWORK_TEST_CWD,'teamwork-knowledge','Host smoke','Handbook','Renewal.md');
-  const installed=await stat(doc); assert.match(await readFile(doc,'utf8'),/Committed knowledge/);
+  const teamAgent=ctx.agents.get(trial);
+  assertTeamTools(ctx,teamAgent,true);
+  await assertNoKnowledgeCopy(0);
+  const readOnline=async revision=>{
+    const {result}=await ctx.commands.execute(teamAgent,'/teamwork-cli knowledge read renewal',[],new AbortController().signal);
+    assert.equal(result.kind,'success',result.text);
+    assert.ok(result.text.includes(`Online revision ${revision}.`),result.text);
+    await assertNoKnowledgeCopy(revision);
+  };
+  await readOnline(1);
   let confirmedTeam=snapshot.teamId;
   const rotate = async (token,team,onVerifying) => {
     const control = process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation';
@@ -83,37 +92,29 @@ async function automationTasks(ctx,snapshot) {
     try { await onVerifying?.(); await new Promise(done=>setTimeout(done,40)); assert.equal(settled,false,'new calls wait without being dispatched during verification'); }
     finally { await fetch(control,{method:'DELETE'}); }
     assert.equal((await waiting).status,confirmedTeam===team.teamId && team.teamId===snapshot.teamId?200:403,'waiting calls cannot cross a change of team');
-    // A returning team's directory is already registered before access reconciliation
-    // invalidates in-flight requests. The next knowledge sync starts after that boundary.
-    if (confirmedTeam !== team.teamId) await until(async () => (await (await fetch(control)).json()).postRotationKnowledge);
     confirmedTeam=team.teamId;
     await until(async ()=>{
       const reply=await call('teamwork/configuration',{});
       return reply.status===200 && !!reply.body.result?.value?.teamDirectories?.[team.teamId];
     });
   };
-  // Keep an older ConfigSync flight inside KnowledgeSync while the supervisor replaces its credential.
-  const hold=process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/hold-knowledge';
-  await fetch(hold,{method:'POST'});
-  let completed=false;
-  const previous=ctx.dshTeamwork.sync().finally(()=>{completed=true;});
-  await until(async ()=>(await (await fetch(hold)).json()).observed);
   await rotate('renewed-computer-token',snapshot,async()=>{
-    const progress=await (await fetch(process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation')).json();assert.equal(progress.failed,true);assert.equal(progress.documentFetches,1);
-    assert.notEqual(await mounted(),undefined,'the session keeps its team while the credential is verified');assert.equal((await stat(doc)).ino,installed.ino);
-    await fetch(hold,{method:'DELETE'});
-    await new Promise(done=>setTimeout(done,40));
-    assert.equal(completed,false,'old knowledge results wait for identity verification, without blocking it');
+    const progress=await (await fetch(process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation')).json();assert.equal(progress.failed,true);
+    assert.notEqual(await mounted(),undefined,'the session keeps its team while the credential is verified');
+    await assertNoKnowledgeCopy(1);
   });
-  await previous;assert.equal(await mounted(),original);assert.equal((await stat(doc)).ino,installed.ino);
-  assert.equal((await (await fetch(process.env.DSH_TEAMWORK_TEST_SERVER+'/__test/rotation')).json()).documentFetches,1);
+  assert.equal(await mounted(),original);
+  await readOnline(2);
   assert.equal(value(await call('teamwork/configuration',{})).teamDirectories[snapshot.teamId],own);
   value(await call('session/state',{sessionId}));
   await rotate('different-team-token',{...snapshot,teamId:'other-cloud-team',teamName:'Other cloud team',configs:[]});
+  assertTeamTools(ctx,teamAgent,false);
   assert.equal((await call('session/state',{sessionId})).status,403);
   assert.equal((await call('session/create',{cwd:own})).status,403);
   await rotate('restored-computer-token',snapshot);
-  value(await call('session/state',{sessionId}));
+  await until(async()=> (await call('session/state',{sessionId})).status===200);
+  assertTeamTools(ctx,teamAgent,true);
+  await readOnline(3);
   const created = value(await call('schedule/create', { title: 'Host check', prompt: 'Report the build.', timing: { kind: 'at', at: new Date(Date.now() + 3600_000).toISOString() }, target: { kind: 'session', sessionId } }));
   assert.equal(created.status, 'active');
   assert.ok(value(await call('schedule/catalog')).some(task => task.id === created.id));

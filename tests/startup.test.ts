@@ -15,7 +15,7 @@ async function fixture() {
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
     agentPresets: { register: async () => async () => {} },
-    agents: { get: () => undefined },
+    agents: { list: () => [], get: () => undefined },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
     provide: (name: string, service: unknown) => { services[name] = service; },

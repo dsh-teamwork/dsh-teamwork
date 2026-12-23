@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { TeamworkClient } from '../src/client.js';
 import { installSkillTurns } from '../src/skill-turn.js';
+import { registerAgentTool } from '../src/agent-tool.js';
 
 // Optional real-Host contract test. In a disposable directory install @deepseek-ai/
 // dsh-{agent-loop,session-data-persisted,tool-registry-native}@0.3.0-rc.1,
@@ -39,6 +40,25 @@ async function offlineHost(toolCalls: Record<number, { name: string; arguments: 
   const plain = () => agent.followup(createUserMessage({ content: [{ type: 'text', text: 'ordinary' }], source: { kind: 'user' } }));
   return { ctx, load, handle, agent, requests, errors, plain };
 }
+
+it.skipIf(!runtime)('a resumed Agent sees its team tools in the next model request after login and loses them on logout', async () => {
+  const { ctx, handle, agent, requests, errors, plain } = await offlineHost({});
+  let enabled = false;
+  try {
+    const names = ['teamwork_knowledge', 'teamwork_loop', 'teamwork_artifact'];
+    for (const name of names) await registerAgentTool(ctx, {
+      name, description: 'session tool', parameters: { type: 'object', properties: {} },
+      output: { schema: { type: 'string' }, render: () => [{ type: 'text', text: 'ok' }] },
+      execute: async () => 'ok',
+    }, viewer => viewer === agent && enabled);
+    for (const state of [false, true, false, true]) {
+      enabled = state;
+      plain(); await agent.whenIdle();
+    }
+    expect(errors).toEqual([]);
+    expect(requests.map(list => list.slice().sort())).toEqual([[], [...names].sort(), [], [...names].sort()]);
+  } finally { await handle.dispose(); }
+});
 
 it.skipIf(!runtime)('captures the claimed tool before pre-step and withdraws it for the next turn', async () => {
   const { ctx, load, handle, agent, requests, errors, plain } = await offlineHost({ 2: { name: 'test_early', arguments: '{}' } });

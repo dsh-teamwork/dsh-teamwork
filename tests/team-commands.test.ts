@@ -56,8 +56,10 @@ describe('the team commands, for the CLI and /teamwork-cli alike', () => {
 
   it('takes the team the caller means when --team is left out, and asks for it when none is plain', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
-    const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }, 'GET teams/other/knowledge': { spaces: [] } });
-    expect((await run(one.api, 'knowledge spaces')).lines).toEqual(['s1  Handbook  (your change lands directly)']);
+    const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review', folders: [], documents: [{ id: 'd', title: 'Guide', folderId: '', currentVersion: 2, text: 'not for the directory' }] }] }, 'GET teams/other/knowledge': { spaces: [] } });
+    const directory = await run(one.api, 'knowledge spaces');
+    expect(directory.lines).toEqual(['s1  Handbook  (your change lands directly)', '  d  "Guide"  v2']);
+    expect(JSON.stringify(directory)).not.toContain('not for the directory');
     expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.']);
     expect(one.sent.map((r) => r.path)).toEqual(['teams/bound/knowledge', 'teams/other/knowledge']);
     await expect(run(calls(dir).api, 'knowledge read d1')).rejects.toThrow(/--team is required/);

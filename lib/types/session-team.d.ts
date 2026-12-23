@@ -3,14 +3,8 @@ import type * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import type * as HostScope from '@deepseek-ai/dsh-scope';
 import type { TeamConnectors } from './team-connectors.js';
 import type { SkillRegistry } from './team-skills.js';
-declare module '@deepseek-ai/cordis' {
-    interface Events {
-        /** A session was given its team (src/index.ts): the team's tools now show to it (src/agent-tool.ts). */
-        'teamwork/session-team'(agent: import('@deepseek-ai/dsh-agent').Agent): void;
-    }
-}
 /**
- * Where the team's knowledge is and how to use it (platform docs/tech/knowledge.md), for a session with a team. People say "page" for a document too (platform ADR 0069),
+ * How to use the team's knowledge (platform docs/tech/knowledge.md), for a session with a team. People say "page" for a document too (platform ADR 0069),
  * so both words are here.
  */
 export declare const knowledgeGuide: (team: string) => string;

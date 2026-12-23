@@ -1,4 +1,3 @@
-import { useResourceRefresh } from './common.js';
 /**
  * The browsed team's knowledge in the panel, laid out as the web console's Knowledge screen (platform
  * apps/web/src/pages/team/knowledge): with a space, landing directly on the first one's search, recent documents and
@@ -10,25 +9,23 @@ import { useResourceRefresh } from './common.js';
  * its place, its versions restored; proposals decided; what was deleted restored; spaces and folders made and set up.
  *
  * Everything says who did it and from where (platform ADR 0090): a version, a proposal or a change an agent made is
- * marked as that member's agent, with its computer. A document the knowledge copy on this computer holds opens from it
- * at once, and from the platform when it answers; its images and files come from the copy too, when it holds them
- * (src/knowledge-files.ts).
+ * marked as that member's agent, with its computer.
  */
 
 import { RowsSkeleton, DocumentSkeleton } from './Loading.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Confirm, EntityRow, Icon, Input, Portal, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
 import {
-  findDocument, folderPaths, headingSlug, isAttachmentName, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
+  findDocument, folderPaths, headingSlug, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
   type FolderNode, type KnowledgeDocumentSummary, type KnowledgeSpace, type KnowledgeTree,
 } from '@dsh-teamwork/knowledge-ui/format';
 import { accountImage } from '../team-icon.js';
-import type { PanelKnowledgeCopy, PanelPerson, PanelState } from '../panel.js';
+import type { PanelPerson, PanelState } from '../panel.js';
 import type { Quote } from './knowledge/chunk.js';
 import { api, TeamApiError } from './api.js';
 import { documentDots, refreshAttention, useAttention, useSeenMention, useSeenSummary } from './attention.js';
 import { isNew } from './attention-rules.js';
-import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead } from './common.js';
+import { ActionMenu, AgentSource, ago, useAgent, Byline, type MenuAction, open, personName, servedAddress, useRead, useResourceRefresh } from './common.js';
 import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
   DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, RenameFolder, SpaceSettings, useAct, type Notify,
@@ -87,6 +84,22 @@ function linkTarget(href: string): { id: string; anchor?: string } | null {
 
 const knowledgePath = (team: string) => `teams/${encodeURIComponent(team)}/knowledge`;
 
+/** The navigation, home and browser share a single platform directory. Never show the previous identity's result. */
+export function useKnowledgeDirectory(team: string, state: PanelState | undefined) {
+  const scope = JSON.stringify([team, state?.server, state?.authRevision]);
+  const [directory, reload] = useRead(async () => {
+    if (!team) return null;
+    try { return { scope, tree: await api.team<KnowledgeTree>('GET', knowledgePath(team)) }; }
+    catch (error) {
+      if (error instanceof TeamApiError && [401, 403, 404].includes(error.status)) return null;
+      throw error;
+    }
+  }, [scope]);
+  useResourceRefresh(reload, !!team);
+  const tree = directory && directory.scope !== scope ? undefined : directory && directory.tree;
+  return [tree, reload] as const;
+}
+
 /** The document's text as the reader shows it: no front matter, and no first heading that only repeats its title. */
 export function readableBody(text: string, title: string) {
   return splitLeadingTitle(splitFrontMatter(text).body, title).rest;
@@ -110,14 +123,12 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
  * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
  * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
  */
-export function TeamKnowledgeBrowser({ openLoops, state, team, local, notify, view: shownView, onView, onPlace, headerActionsTarget, sync, onNewSpace, revision = 0 }: {
-  state: PanelState; team: string; local: ReactNode; notify: Notify;
+export function TeamKnowledgeBrowser({ openLoops, state, team, tree, reloadTree, notify, view: shownView, onView, onPlace, headerActionsTarget, onNewSpace }: {
+  state: PanelState; team: string; tree: KnowledgeTree | null | undefined; reloadTree(): void; notify: Notify;
   openLoops?: Ctx['openLoops'];
   view?: View; onView?(view: View): void; onPlace?(place: KnowledgePlace | undefined): void;
   headerActionsTarget: Element | null;
-  sync(): Promise<unknown>;
   onNewSpace(): void;
-  revision?: number;
 }) {
   const t = useT();
   const [ownView, setOwnView] = useState<View>({ kind: 'home' });
@@ -125,8 +136,6 @@ export function TeamKnowledgeBrowser({ openLoops, state, team, local, notify, vi
   const setView = onView ?? setOwnView;
   setKnowledgeServer(state.server);
   const base = knowledgePath(team);
-  const [tree, reloadTree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base, revision]);
-  useResourceRefresh(reloadTree);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ proposals: Proposal[] }>('GET', `${base}/proposals`, { query: { state: 'pending' } }), [base]);
   const [mentions, reloadMentions] = useRead(() => api.team<{ documents: Mention[] }>('GET', `${base}/mentions`), [base]);
   const [members] = useRead(() => api.team<{ members: Member[] }>('GET', `teams/${encodeURIComponent(team)}`).then(x => x.members), [team]);
@@ -150,20 +159,17 @@ export function TeamKnowledgeBrowser({ openLoops, state, team, local, notify, vi
   useEffect(() => { onPlace?.({ team, server: state.server, spaceId, loading, spacePage }); }, [onPlace, team, state.server, spaceId, loading, spacePage]);
   useEffect(() => () => onPlace?.(undefined), [onPlace]);
 
-  // Without the server, the copy on this computer is still what agents read, so it stays on the page.
   if (tree === undefined) return <div className="twui-stack">
     {view.kind === 'home' || view.kind === 'space' ? <SpaceSkeleton />
       : <div className="twui-loading-space"><Skeleton width="35%" height={24} /><Skeleton width="60%" height={14} /><RowsSkeleton count={4} /></div>}
-    {local}
   </div>;
   if (tree === null) {
     return <div className="twui-stack">
       <p className="twui-muted" role="alert">{t('kb.failed')} <Button size="sm" variant="ghost" onClick={reloadTree}>{t('common.retry')}</Button></p>
-      {local}
     </div>;
   }
 
-  const ctx: Ctx = { openLoops, newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, sync, mentions: mentions?.documents ?? [], reloadMentions,
+  const ctx: Ctx = { openLoops, newSpace: onNewSpace, team, tree, base, go, person, consoleUrl, members: members ?? [], me: profile?.id ?? '', notify, reloadTree, pending: waiting?.proposals ?? [], reloadPending: () => { reloadWaiting(); void refreshAttention(); }, mentions: mentions?.documents ?? [], reloadMentions,
     mentionsReady: !!mentions, dots: documentDots(profile?.id ?? '', waiting?.proposals ?? [], fresh) };
   const page = currentView.kind === 'home'
     ? <Home ctx={ctx} />
@@ -199,7 +205,6 @@ interface Ctx {
   /** The suggested changes waiting on an editor, across the team's spaces, read again after one is decided. */
   pending: Proposal[];
   reloadPending(): void;
-  sync(): Promise<unknown>;
   mentions: Mention[];
   mentionsReady: boolean;
   reloadMentions(): void;
@@ -221,11 +226,10 @@ export function KnowledgeGlyph({ icon }: { icon: string }) {
 }
 
 /** The platform's newest document changes as the team home's compact table. */
-export function HomeKnowledge({ state, team, open: go }: { state: PanelState; team: string; open(view: KnowledgeView): void }) {
+export function HomeKnowledge({ state, team, tree, open: go }: { state: PanelState; team: string; tree: KnowledgeTree | null | undefined; open(view: KnowledgeView): void }) {
   const t = useT();
   const base = knowledgePath(team);
   const [changes, reload] = useRead(() => api.team<{ changes: Change[] }>('GET', `${base}/changes`).then(x => x.changes), [base]);
-  const [tree] = useRead(() => api.team<KnowledgeTree>('GET', base), [base]);
   const documents = new Map(tree && Array.isArray(tree.spaces) ? tree.spaces.flatMap(space => space.documents.map(document => [document.id, { icon: document.icon, space: space.name }] as const)) : []);
   // One row per document, its newest version: this is what changed, not each save.
   const shown = changes?.filter((change, index, all) => all.findIndex(other => other.documentId === change.documentId) === index).slice(0, 5);
@@ -333,7 +337,7 @@ function SpaceSettingsPage({ ctx, id }: { ctx: Ctx; id: string }) {
     </div></div>
     <SpaceSettings base={ctx.base} space={space} members={ctx.members} notify={ctx.notify} onChanged={ctx.reloadTree}
       onCancel={() => ctx.go({ kind: 'space', id: space.id })}
-      onDeleted={() => { ctx.reloadTree(); ctx.go({ kind: 'home' }); void ctx.sync(); }} />
+      onDeleted={() => { ctx.reloadTree(); ctx.go({ kind: 'home' }); }} />
   </section>;
 }
 
@@ -592,7 +596,7 @@ function size(bytes: number) {
 }
 
 /**
- * One document: from the copy on this computer first when it holds it, then as the platform has it now. Its history
+ * One document from the platform. Its history
  * lists every version, by whom (a person or their agent, and where), any one opened read-only, what any one changed
  * from the one before it, and for an editor, any one restored as the next. An editor edits it (./KnowledgeEdit.tsx)
  * and renames, moves or deletes it; a reader suggests a change; passages link to their version.
@@ -602,7 +606,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const kui = useKnowledge();
   const agent = useAgent();
   const path = `${ctx.base}/documents/${encodeURIComponent(view.id)}`;
-  const [copy] = useRead<PanelKnowledgeCopy | null>(() => api.knowledgeCopy(ctx.team, view.id).catch(() => null), [ctx.team, view.id]);
   const [online, setOnline] = useState<Doc | null | 'gone'>();
   const [attempt, setAttempt] = useState(0);
   const shownKey = useRef('');
@@ -672,13 +675,10 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   const [picked, setPicked] = useState<Quote | null>(null);
   const [hovered, setHovered] = useState<{ id: string; top: number; left: number } | null>(null);
-  // The copy stands in only for the current version, and only while it is as new as what the platform answered.
-  const fromCopy = !view.version && copy && (!doc || copy.version > doc.version) ? copy : null;
   const title = doc?.title ?? summary?.document.title ?? '';
-  const text = fromCopy ? fromCopy.text : doc?.text;
-  const shownVersion = fromCopy ? fromCopy.version : doc?.version;
+  const shownVersion = doc?.version;
   const current = doc?.versions.find(v => v.number === shownVersion);
-  const readRef = useSeenMention(ctx.team, view.id, latestShown && !fromCopy && !doc.archived && tab === 'read' && kui !== undefined ? current?.createdAt : undefined);
+  const readRef = useSeenMention(ctx.team, view.id, latestShown && !doc.archived && tab === 'read' && kui !== undefined ? current?.createdAt : undefined);
   const spaceId = doc?.spaceId ?? summary?.space.id ?? '';
   const space = ctx.tree.spaces.find(s => s.id === spaceId);
   const set = (next: Partial<Extract<View, { kind: 'document' }>>) => ctx.go({ ...view, ...next });
@@ -690,10 +690,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const known = new Map([...(doc?.attachments ?? []), ...added].map(a => [a.name, a]));
   const attachment = (name: string) => {
     const file = known.get(name);
-    // Read from the copy, a file is taken to be there (the copy serves it, or the platform says it is gone); the
-    // platform's answer for the version it shows says whether it is.
-    if (!files || (!file && (!fromCopy || !isAttachmentName(name)))) return null;
-    return { href: `${files}${encodeURIComponent(name)}`, inline: isImageName(name) || /\.pdf$/i.test(name), size: file ? size(file.size) : '' };
+    if (!files || !file) return null;
+    return { href: `${files}${encodeURIComponent(name)}`, inline: isImageName(name) || /\.pdf$/i.test(name), size: size(file.size) };
   };
   const member = (id: string) => {
     const m = ctx.members.find(x => x.userId === id);
@@ -707,16 +705,16 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     } else if (/^https?:/i.test(href)) open(href);
   };
   const linkable = useMemo(() => ctx.tree.spaces.flatMap(s => s.documents.filter(d => d.id !== view.id).map(d => ({ id: d.id, title: d.title, detail: s.name }))), [ctx.tree, view.id]);
-  useEffect(() => { if (text !== undefined && kui && view.anchor) scrollToAnchor(view.anchor); }, [text !== undefined, kui, view.anchor]);
+  useEffect(() => { if (doc && kui && view.anchor) scrollToAnchor(view.anchor); }, [!!doc, kui, view.anchor]);
 
   const consoleLink = ctx.consoleUrl && `${ctx.consoleUrl}/knowledge/${encodeURIComponent(view.id)}`;
   const copySection = (id: string) => {
     if (!consoleLink) return;
     void navigator.clipboard.writeText(`${consoleLink}#${encodeURIComponent(id)}`).then(() => ctx.notify(t('kb.sectionCopied')), () => {});
   };
-  if (online === 'gone' && !fromCopy) return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
-  if (text === undefined) return online === null && !fromCopy ? <Failed retry={reload} /> : <DocumentSkeleton />;
-  const canChange = !!doc && doc.canEdit;
+  if (online === 'gone') return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
+  if (!doc) return online === null ? <Failed retry={reload} /> : <DocumentSkeleton />;
+  const { text, canEdit: canChange } = doc;
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
   const body = readableBody(text, title);
   const folders = place(space, doc?.folderId ?? summary?.document.folderId ?? '').slice(1);
@@ -784,8 +782,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
         {current && <> · {ago(t, current.createdAt)}</>}
         {current?.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
       </span>
-      {fromCopy && <Badge outline title={t('kb.fromCopyHint')}>{t('kb.fromCopy')}</Badge>}
-      {online === null && <Badge tone="warning" outline>{t('kb.offline')}</Badge>}
       {doc?.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
       {doc && !doc.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}
       <div className="twui-kb-doc-actions">

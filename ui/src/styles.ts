@@ -1303,10 +1303,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 /* What a share confirmation says of the thing shared: three lines at most, the rest on hover. */
 .twui-share-summary { display: -webkit-box; margin: 0; overflow: hidden; color: var(--twui-fg-subtle); font-size: 12px; line-height: 17px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .twui-status-line { margin: 0; font-size: 13px; line-height: 20px; color: var(--twui-fg-subtle); }
-/* The knowledge on this computer, as DSH's account card: one settings card, a medium line over tertiary ones. */
-.twui-knowledge-summary { display: grid; gap: 4px; }
-.twui-knowledge-summary > strong { font-size: 14px; line-height: 22px; font-weight: 500; }
-.twui-knowledge-summary > span, .twui-knowledge-summary > p { margin: 0; font-size: 12px; line-height: 18px; color: var(--twui-fg-subtle); }
 .twui-tile.twui-tile-media { background: none; overflow: hidden; }
 .twui-tile-media > svg { display: block; width: 100%; height: 100%; }
 .twui-loading-identity, .twui-loading-nav-items { pointer-events: none; }
@@ -1353,7 +1349,7 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-home-team-settings .twui-detail-section-head { flex-wrap: wrap; }
 .twui-home-team-settings .twui-section-desc, .twui-home-team-settings .twui-muted { font-size: 12px; }
 .twui-home-team-settings .twui-setting-row { flex-wrap: wrap; }
-:is(.twui-home-workspace-line, .twui-home-space-path-line) { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 10px; }
+.twui-home-workspace-line { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 10px; }
 .twui-workspace-section .twui-home-workspace-line { grid-template-columns: minmax(0, 1fr) 28px auto; gap: 0 8px; }
 .twui-home-workspace-line > .twui-home-space-name { grid-column: 1 / 3; }
 .twui-home-workspace-line > .twui-home-local-path { grid-column: 1; grid-row: 2; }
@@ -1369,10 +1365,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 code.twui-home-local-path { position: relative; }
 .twui-home-path-measure { position: absolute; visibility: hidden; width: max-content; }
 .twui-home-local-path { min-width: 0; overflow: hidden; color: var(--twui-fg-subtle); font-family: var(--twui-mono); font-size: 11px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.twui-home-space-rows { display: grid; margin: 0; padding: 0; list-style: none; }
-.twui-home-space-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 0.5px solid var(--twui-border); }
-.twui-home-space-details { display: grid; min-width: 0; }
-.twui-home-space-row:last-child { border-bottom: 0; }
 .twui-home-space-name { display: flex; align-items: baseline; min-width: 0; gap: 8px; }
 .twui-home-space-name > span { min-width: 0; overflow: hidden; color: var(--twui-fg); font-size: 14px; line-height: 16px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 520px) {

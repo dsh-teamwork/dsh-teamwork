@@ -70,23 +70,19 @@ const expectedSnapshot = join(work, 'expected.json');
 const localArchive = join(work, 'fixture.tgz');
 let teamEndpoint = 'http://localhost:3000', teamServer;
 {
-  let teams = [], computerToken = 'host-written-token', rotation, knowledgeGate, documentFetches=0;
+  let teams = [], computerToken = 'host-written-token', rotation, manifestFetches=0, documentFetches=0;
 
   let betaCalls=0;
   teamServer = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
-    if (cloudOnly && req.url === '/__test/hold-knowledge') {
-      if (req.method==='POST') { let release; const gate=new Promise(done=>{release=done;}); knowledgeGate={gate,release,observed:false}; }
-      else if (req.method==='DELETE') { knowledgeGate?.release(); knowledgeGate=undefined; }
-      json(200,{observed:knowledgeGate?.observed??false}); return;
-    }
+    if (req.url === '/__test/knowledge-counts') { json(200,{manifestFetches,documentFetches}); return; }
     if (cloudOnly && req.url === '/__test/rotation') {
       if (req.method === 'POST') {
         let raw=''; for await (const chunk of req) raw+=chunk;
-        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams; teamServer.postRotationKnowledge=false;
+        const next=JSON.parse(raw); computerToken=next.token; teams=next.teams;
         let release; const gate=new Promise(done=>{ release=done; }); rotation={gate,release,observed:false,failOnce:next.failOnce,failed:false};
       } else if (req.method === 'DELETE') { rotation?.release(); rotation=undefined; }
-      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false,documentFetches,postRotationKnowledge:teamServer.postRotationKnowledge}); return;
+      json(200,{observed:rotation?.observed??false,failed:rotation?.failed??false}); return;
     }
     if (req.method === 'POST' && req.url === '/__test/configs') { let raw=''; for await (const chunk of req) raw+=chunk; teams=JSON.parse(raw).teams; json(200, {}); return; }
     if (req.method === 'POST' && req.url === '/__test/fail-next-sync') {
@@ -94,13 +90,12 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     }
     if (req.method === 'DELETE' && req.url === '/api/auth/plugin/token') { res.writeHead(204); res.end(); return; }
     if (req.headers.authorization !== (cloudOnly ? 'Bearer '+computerToken : 'Bearer host-token')) { json(401, { error: 'unauthenticated' }); return; }
-    if (cloudOnly && req.url==='/api/knowledge') {
-      if (!rotation) teamServer.postRotationKnowledge=true;
-      const manifest={teams:teams.map(t=>({teamId:t.teamId,teamName:t.teamName,spaces:t.teamId===snapshot.teamId?[{id:'s1',name:'Handbook',documents:[{id:'renewal',title:'Renewal',version:1,folders:[],reviewBy:'',attachments:[]}]}]:[]}))};
-      if(knowledgeGate){knowledgeGate.observed=true; await knowledgeGate.gate;} json(200,manifest); return;
+    if (req.url?.split('?')[0]==='/api/knowledge') {
+      manifestFetches++; json(410,{error:'knowledge_sync_removed'}); return;
     }
-    if(cloudOnly && req.url?.startsWith('/api/teams/host-smoke/knowledge/documents/renewal')) {
-      documentFetches++; json(200,{id:'renewal',title:'Renewal',version:1,text:'Committed knowledge.'});return;
+    if (req.method==='GET' && req.url?.split('?')[0]==='/api/teams/host-smoke/knowledge/documents/renewal') {
+      documentFetches++;
+      json(200,{id:'renewal',title:'Renewal',version:documentFetches,spaceId:'s1',canEdit:false,text:`Online revision ${documentFetches}.`});return;
     }
     if (req.url === '/__test/beta-calls') { json(200,{calls:betaCalls}); return; }
     if (req.method==='POST' && req.url==='/api/llm/teams/second-team/chat/completions') {
@@ -137,7 +132,7 @@ let teamEndpoint = 'http://localhost:3000', teamServer;
     }
     if (req.method === 'PATCH' && req.url === '/api/teams/host-smoke/knowledge/documents/example') { json(req.headers['teamwork-actor'] === 'person' && !req.headers['teamwork-session'] ? 200 : 403, { edited:true }); return; }
     if (req.method === 'GET' && req.url === '/api/teams/host-smoke/knowledge') {
-      json(200, { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review' }] }); return;
+      json(200, { spaces: [{ id: 's1', name: 'Handbook', description: '', canManage: false, canEdit: true, edits: 'review', folders: [], documents: [{ id: 'renewal', title: 'Renewal guide', folderId: '', currentVersion: 1 }] }] }); return;
     }
     json(404, { error: 'not_found' });
   });

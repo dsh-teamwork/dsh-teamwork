@@ -244,34 +244,7 @@ export declare class KnowledgeError extends Error {
     readonly detail: string;
     constructor(status: number, code: string, detail: string);
 }
-/** `GET /api/knowledge` (platform docs/tech/knowledge.md, "The sync manifest"): every document the member reads, per team and space. */
-export declare const knowledgeManifestSchema: z.ZodObject<{
-    teams: z.ZodArray<z.ZodObject<{
-        teamId: z.ZodString;
-        teamName: z.ZodString;
-        spaces: z.ZodArray<z.ZodObject<{
-            id: z.ZodString;
-            name: z.ZodString;
-            documents: z.ZodArray<z.ZodObject<{
-                id: z.ZodString;
-                folders: z.ZodArray<z.ZodString>;
-                title: z.ZodString;
-                version: z.ZodNumber;
-                reviewBy: z.ZodDefault<z.ZodString>;
-                attachments: z.ZodArray<z.ZodObject<{
-                    name: z.ZodString;
-                    size: z.ZodNumber;
-                    digest: z.ZodString;
-                }, z.core.$strip>>;
-            }, z.core.$strip>>;
-        }, z.core.$strip>>;
-    }, z.core.$strip>>;
-}, z.core.$strip>;
-/** The server's limit on one knowledge attachment, which the copy and the tool hold too. */
 export declare const MAX_ATTACHMENT: number;
-/** An attachment's digest as the manifest names it: the first 24 bytes of its SHA-256, base64url. */
-export declare const attachmentDigest: (bytes: Uint8Array) => string;
-export type KnowledgeManifest = z.infer<typeof knowledgeManifestSchema>;
 /**
  * Who acts on the team's knowledge and artifacts (platform ADR 0090): an agent in a session, the default, or the
  * member themself in the panel. The server records it with each change; the computer it names only when the relay has
@@ -374,13 +347,7 @@ export declare class TeamworkClient {
         summary?: string | undefined;
         publishedAt?: string | undefined;
     }[]>;
-    /** Read-only knowledge copy, separate from the disposable configuration snapshot. */
-    get knowledgePath(): string;
-    /** Which version of each document the copy holds, and where. */
-    get knowledgeStatePath(): string;
     private knowledgeRequest;
-    /** What the member reads of every team's knowledge; a server without knowledge (404) holds none. */
-    knowledgeManifest(signal?: AbortSignal): Promise<KnowledgeManifest>;
     /** One document's text at `version`, or at its current version when none is named. */
     readKnowledge(teamId: string, documentId: string, version: number | undefined, signal?: AbortSignal): Promise<{
         id: string;
@@ -395,8 +362,6 @@ export declare class TeamworkClient {
         headers: Record<string, string>;
         signal: AbortSignal;
     }): Promise<Response>;
-    /** One attachment's bytes, held to the manifest's `digest` and to the size limit, so a cut-off body never lands in the copy. */
-    readKnowledgeAttachment(teamId: string, documentId: string, name: string, digest: string, signal?: AbortSignal): Promise<Buffer<ArrayBuffer>>;
     /**
      * Uploads `bytes` as the attachment `name` of a document the member reads. The same name with the same bytes is
      * the same attachment (200); other bytes are `knowledge_name_taken`, since a name keeps its bytes for the document's life.
@@ -788,8 +753,8 @@ export declare class TeamworkClient {
     private computerLifetime;
     computerVerificationSignal(): AbortSignal;
     stopComputerVerification(): void;
-    /** Only account-bound member caches or a live singleton computer snapshot can claim a knowledge copy. */
-    knowledgeOwner(): string | undefined;
+    /** Stable scope for actions performed by a verified member or a single-team computer. */
+    accountScope(): string | undefined;
     private supervisorGeneration;
     private appliedGeneration;
     private verification?;
@@ -802,7 +767,7 @@ export declare class TeamworkClient {
      * same computer; signing in from none, or out to none, moves it and drops the cached configuration on the way out.
      */
     useToken(token: string | undefined, tokenFile?: string): Promise<void>;
-    /** Drops the configuration and the knowledge copy, which belong to the account that synced them. */
+    /** Drops the configuration belonging to the previous account. */
     clear(): Promise<void>;
     logout(): Promise<void>;
     /** Forgets the token here and revokes it at the server that issued it, so a copy of it opens nothing either. */

@@ -77,9 +77,7 @@ If you have no teams and have not saved a scope, no workspaces are accessible re
 
 When workspace restrictions apply, you can open an attachment from its own conversation. To run a scheduled task immediately, use this computer’s local DSH interface: the remote scheduler cannot guarantee that the task still targets the workspace you were allowed to use.
 
-Disabling a team, or leaving it, revokes the access of the sessions that belong to it. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again. If the service is temporarily unavailable, the computer retries verification without unbinding sessions or clearing synced knowledge. Phone operations wait briefly; a verification timeout is marked retryable only if the operation was not dispatched. If a prompt was already sent, check the session before sending it again.
-
-If the local knowledge index is missing or corrupt, Teamwork preserves the previous directory, including personal files, in a separate recovery folder next to the copy. The sync section in Account & server shows its location. Dismissing this notice does not delete the saved files. Personal files left by a normal sign-out stay in place after restart. Re-sync to populate a clean copy; use the recovery folder to retrieve personal files.
+Disabling a team, or leaving it, revokes the access of the sessions that belong to it. On a hosted computer without a verified member identity, a fresh sync must confirm exactly one team before its dedicated workspace is available; other directories cannot be added. Credential renewal on the same computer keeps this workspace once the same server confirms the same team again. If the service is temporarily unavailable, the computer retries verification without unbinding sessions. Phone operations wait briefly; a verification timeout is marked retryable only if the operation was not dispatched. If a prompt was already sent, check the session before sending it again.
 
 You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer, or on a server run `teamwork dsh access` (below). Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
 
@@ -325,17 +323,21 @@ or bound to it with `/teamwork`. That session receives knowledge instructions
 and the `teamwork_knowledge` tool for that team only. A session that works for
 no team receives neither.
 
-On each sync, the plugin keeps a read-only copy of the documents you may read
-in the knowledge directory (`~/.dsh/dsh-teamwork/knowledge`
-by default), organized by team and space. The agent searches its team’s folder,
-cites the document and heading an answer rests on as
-`knowledge:{documentId}@{version}#{heading}`, and says so when two documents
-disagree or when the knowledge does not hold the answer. When a document's space
-reviews its documents and the document is past its review date, the agent says
-it may be out of date beside the citation. Only new and changed
-documents are downloaded, and a document you may no longer read is deleted from
-the copy on the next sync. A document's images and files are beside it, in a
-`{title}.files` folder; its text names them as `![[name]]` or `[[name]]`.
+The panel and your agent request documents, images and attachments from
+Teamwork as needed. The service checks your current access on each request.
+You need a connection to open them. Syncing team configuration does not
+populate a knowledge folder on this computer.
+
+Ask “Which documents can I read?” to see the directory without opening every
+page. The agent uses `teamwork_knowledge` to list spaces and documents
+(`spaces`), find matches (`search`) or open a document (`read`). If the tool
+is unavailable or access is denied, the agent should tell you instead of
+searching local files or inspecting installed plugins.
+
+The agent cites the document and heading as `knowledge:{documentId}@{version}#{heading}`.
+It flags overdue reviews beside the citation and tells you when documents
+disagree or do not answer the question. Images and attachments are referenced
+as `![[name]]` or `[[name]]` in the text.
 
 An agent changes a document with its `teamwork_knowledge` tool, with any new
 image or file the text names attached (at most 20 MiB each). In a space that
@@ -356,44 +358,29 @@ administrator can manage space access in person under **Settings**.
 In a space that reviews its agents' changes it
 only proposes. Each is recorded
 as your agent's, with the computer and session.
-Signing out removes the copy.
 Knowledge needs a Teamwork server that offers it.
 
-The panel's **Knowledge** page is laid out as the console's. Its home searches
-every document you read; beside what changed lately, by day and by whom (a
-person, or their agent and the computer it ran on), it lists what waits on you
-(proposals to decide, what an agent saved or did in a space you own, with
-**Undo** or **Restore**, documents that mention you) and the spaces. A space's
-page counts its documents and folders, lists the twelve changed last, and an
-empty one offers its editors a starter: a first document of a chosen shape and
-a guide to the space. A new document can start from one of the space's
-templates. A space opens with
-its folders and documents in a tree beside the page, under the space's name,
-its proposals (a dot while some wait on you), mentions, **Archived**,
-**Settings** and **New document**; each folder's **…** opens it as a table,
-makes a document or folder in it, renames or deletes it. A document is drawn
-with the console's own editor and its parts: a bar across the top leads back
-to the space and shows where the document is and which version, with
-**History** and **…** (open in the console, move, delete); its
-cover, icon and properties stand over the title; its outline
-is beside the text, and the files and the documents linking to it under it.
-Links to other documents open in the panel, images and files show in place,
-and **History** lists every version by whom and from where, and what each one
-changed; a link to a heading is copied from beside it. Select words to
-ask your agent privately or start a loop citing that version. **Open as a table** lists a folder's documents with their properties,
-filtered and sorted. In a narrow panel the tree goes above the page and the
-rail under the text. A document the copy
-on this computer holds opens from it at once, marked **From this computer**,
-and from the server when it answers; its images and files come from the copy
-too. A note over a document says when suggested changes to it wait. The panel
-also lists proposals with what each would change, in the text or by line,
-beside who suggested it and why; your mentions; and **Archived**.
+On the panel’s **Knowledge** page, search the selected team’s documents you
+can read, check recent changes, review proposals and see documents that mention
+you. You can **Undo** or **Restore** changes an agent made in a space you own.
+Each space lists folders and documents together. Use a folder’s **…** menu to
+add a document or subfolder, rename the folder or delete it. A new document
+can start from a template in the space.
+
+The toolbar shows the document’s location and version. The outline floats
+beside the text on wide screens. Open the details panel to see the version
+history, authors, changes, attachments and links from other documents in
+place of the outline. Links to other documents open in the panel. Copy a
+link beside a heading or select saved text to ask your agent privately or
+start a loop citing that version. A notice appears above a document with
+pending proposals. The panel also lists proposals with the changes, author
+and reason, documents that mention you, and **Archived** items.
 
 You change it there as yourself, from this computer, as in the console. In a
 space you edit, the document opens ready to change, as in the console: its
 icon, cover and properties are edited over the title, and your change is saved
 as the next version a minute after you stop typing, with **Save** in the bar
-or Ctrl+S, and when you leave it or open **History**; a file you paste, drop or **Attach** is uploaded
+or Ctrl+S, and when you leave the document; a file you paste, drop or **Attach** is uploaded
 to the document and named where the cursor is. In a space you only read,
 **Suggest a change** sends your edit with a note as a proposal. A change not
 yet saved is kept in the panel, so closing DSH loses nothing, and if the
@@ -415,12 +402,6 @@ home's **Ask the knowledge base** box does the same with your question. A
 change your agent made in a session of this DSH shows **this computer's
 session** and its title wherever the change is listed; click it to open that
 session. A change from another computer shows that computer's name.
-
-Below the home, the page shows the shown team's spaces on this computer, when they
-last synced, and whether the last sync failed, which leaves agents reading the
-copy they had. Under **Home → On this computer**, turn a space's switch off to stop syncing it:
-its copy is deleted on the next sync. A new space syncs until you turn it off.
-Its search box finds the team's documents in the copy by title and text: **Use in a new session** opens one in the team's workspace with the document cited in its input, **Copy citation** copies `knowledge:{documentId}@{version}`. When a space's switch is off, the server is searched for it as well; its documents are marked **Not synced** and open in the console. An agent reaches such a space the same way, with the tool's `search` and `read` actions. `teamwork dsh status` shows the copy too.
 
 **For you**, on the panel's **Home**, is read from the server each time
 Home shows a team: documents that mention you, your own proposals that
@@ -540,8 +521,8 @@ until sign-in. Provider keys remain on the service; team-model prompts and
 context travel through that service's gateway.
 Artifacts an agent publishes are stored on the Teamwork server, private until
 their owner shares them; the rest of a session stays on the computer.
-The knowledge copy holds only what you may read and is removed when you sign out;
-a proposal sends the text, its note, this computer's name and the session id.
+A proposal sends the text, its note, this computer’s name and the session ID.
+Losing access stops new requests. It does not erase text already in a conversation.
 
 The hosted service may advertise a relay. A matching Teamwork App and an online
 DSH web/desktop host are required. Headless-only hosts return 503 for device

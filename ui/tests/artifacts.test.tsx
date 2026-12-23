@@ -35,7 +35,7 @@ const detail = {
 };
 const state: PanelState = {
   locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
-  sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
+  sync: { auto: true, running: false }, relay: 'connected', phones: [], session: null,
   teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }],
   models: [], plugins: [], skills: [],
 };

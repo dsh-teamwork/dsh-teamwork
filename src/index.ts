@@ -33,10 +33,10 @@ import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
 import { ArtifactViews, visibleAttention, teamApiAllowed, teamApiTeam, VIEW_PREFIX, type TeamApiMethod } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
-import { desktopWindowRequest, panelRoutes, type FetchRoute, type KnowledgeHit, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelConfigTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
+import { desktopWindowRequest, panelRoutes, type FetchRoute, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelConfigTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { registerArtifactTool } from './artifact-tool.js';
-import { KnowledgeSync } from './knowledge-sync.js';
+import { removeLegacyKnowledge } from './legacy-knowledge.js';
 import { registerKnowledgeTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
 import { parseSkill, registerBundledSkills } from './bundled-skills.js';
@@ -146,6 +146,8 @@ function toolView(tools: unknown) {
 export async function apply(ctx: Context, config: Config) {
   await migrateData(config.cachePath, process.env.DSH_TEAMWORK_DEV_CACHE === config.cachePath);
   const paths = dataPaths(config.cachePath);
+  const cleanup = await removeLegacyKnowledge(paths.knowledge, paths.knowledgeState);
+  for (const path of cleanup.remaining) ctx.logger.warn('Unverified files remain from an earlier knowledge sync. Review them before running agents: %s', path);
   // The optional scheduler is not a dependency of the bundle.
   type ResolveScheduled = (id: SessionId, next: () => Promise<Agent>) => Promise<Agent>;
   (ctx as Context & { on(event: 'schedule/resolve-agent', listener: ResolveScheduled): unknown })
@@ -173,10 +175,8 @@ export async function apply(ctx: Context, config: Config) {
     mint: (teamId, artifactId, version) => client.artifactView(teamId, artifactId, version, { actor: 'person', computer: hostname().slice(0, 64) }, AbortSignal.timeout(15000)),
     fetch: (url, init) => client.artifactFile(url, init),
   });
-  // A document's attachments, from the copy first: `knowledge` is made below, before anything is served.
   const files = new KnowledgeFiles({
     allowed: teamEnabled,
-    local: (teamId, documentId, name) => knowledge.attachment(documentId, name, teamId),
     fetch: (teamId, documentId, name, init) => client.knowledgeAttachment(teamId, documentId, name, init),
   });
   let servingViews: (() => string | null) | undefined;
@@ -283,8 +283,6 @@ export async function apply(ctx: Context, config: Config) {
   // The relay admits an account in at least one team; one it refused for being in none rejoins once a sync finds one.
   // Teamwork search (src/web-search.ts) is offered while the signed-in server searches; each sync asks it again.
   const search = teamworkSearch(client);
-  // The team knowledge copy (src/knowledge-sync.ts) follows each configuration sync in its flight.
-  const knowledge = new KnowledgeSync(client);
   const configSync = new ConfigSync(client, overlay, config.autoSync ?? true, config.syncIntervalMs ?? 60000,
     async () => {
       relay.updateTeams();
@@ -294,8 +292,7 @@ export async function apply(ctx: Context, config: Config) {
       await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
       await refreshOwnedWorkspaces();
       reconcileAccess();
-    },
-    () => knowledge.sync().catch(error => { ctx.logger.warn('%s', (error as Error).message); }));
+    });
   /** Whether DSH offers a local model here, as its own catalogue decides: a provider with no key lists none. */
   const localCallable = async (selection: { provider: string; model: string }) => {
     if (!ctx.llm.listProviders().some(provider => provider.id === selection.provider)) return false;
@@ -435,7 +432,7 @@ export async function apply(ctx: Context, config: Config) {
       },
       scope(agent) {
         assertSessionAccess(agent);
-        const accountId = client.knowledgeOwner(), model = agent.model.current();
+        const accountId = client.accountScope(), model = agent.model.current();
         if (!client.authenticated() || !accountId) throw new PhoneSessionError('not_authenticated');
         if (!model) throw new PhoneSessionError('model_unavailable');
         const subagents = child.get('subagents' as never) as {rootOf(agent:Agent):Agent} | undefined;
@@ -608,8 +605,7 @@ export async function apply(ctx: Context, config: Config) {
   };
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
   ctx.inject(['tools'], child => registerArtifactTool(child, { client, team: ordinaryTeam }));
-  // Team knowledge: every session is told where the copy is while it holds a document, and proposes changes with the tool.
-  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, knowledge, team: ordinaryTeam }));
+  ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, team: ordinaryTeam }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, team: ordinaryTeam }));
   // What an agent does through a team connector waits for the member unless the server marks it read-only.
   ctx.inject(['tools'], child => registerConnectorApproval(child, {
@@ -720,10 +716,11 @@ export async function apply(ctx: Context, config: Config) {
   };
   const restore = async () => {
     if (client.teamVerificationPending()) return;
-    await client.restore(!!config.tokenFile); if (client.teamVerificationPending()) return; await knowledge.restore();
+    await client.restore(!!config.tokenFile); if (client.teamVerificationPending()) return;
     try { await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [],workspaces); }
     catch (error) { ctx.logger.warn('Could not restore team workspaces: %s', (error as Error).message); }
     if (client.teamVerificationPending()) return;
+    await refreshOwnedWorkspaces();
     await overlay.apply(client.current()); reconcileAccess(); relay.refresh();
   };
   const logout = async () => { hostManaged(); pendingInstalls.clear(); stopCallback(); views.clear(); files.clear(); try { await client.logout(); } finally { await nativeWeb.set(false); await overlay.apply(); reconcileAccess(); relay.refresh(); await pruneTeamworkArchives(); } };
@@ -749,7 +746,7 @@ export async function apply(ctx: Context, config: Config) {
   /** What signing out would remove and keep here, for the panel's confirmation; archives null when that is unknown. */
   const signOutPreview = async (): Promise<PanelSignOutPreview> => {
     const archives = await installedArchives().then(keep => keep ? archiveUsage(config.cachePath, keep) : null, () => null);
-    return { teams: (client.current()?.teams ?? []).map(team => team.teamName), knowledgeDocuments: knowledge.count(), archives };
+    return { teams: (client.current()?.teams ?? []).map(team => team.teamName), archives };
   };
   ctx.provide('dshTeamwork', {
     beginLogin, completeLogin: authorize,
@@ -772,11 +769,12 @@ export async function apply(ctx: Context, config: Config) {
       attachSkills: (team, registry) => teamSkills.attachTeam(team, registry),
     });
   };
+  let prepareChild: ((agent: Agent) => Promise<void>) | undefined;
   ctx.inject(['subagents' as never], child => {
     const tree = child.get('subagents' as never) as { rootOf(agent: Agent): Agent } | undefined;
     if (!tree) return;
     // ToolStep.capture precedes agent/request. Finish registration in the serial creation hook.
-    child.on('agent/created', ({ agent }) => inheritSessionTeam<Agent>(agent, {
+    const inherit = (agent: Agent) => inheritSessionTeam<Agent>(agent, {
       header: a => a.session.header,
       lookup: id => ctx.agents.get(id as Agent['id']),
       rootOf: parent => tree.rootOf(parent),
@@ -786,10 +784,14 @@ export async function apply(ctx: Context, config: Config) {
         if (teamScopes.has(agent)) return;
         inheritedTeams.set(agent, team);
         const ready = attachTeam(agent, team);
-        ctx.emit('teamwork/session-team', agent);
         await ready?.();
       },
-    }).then(() => undefined));
+    });
+    child.effect(() => {
+      prepareChild = inherit;
+      return () => { if (prepareChild === inherit) prepareChild = undefined; };
+    });
+    child.on('agent/created', ({ agent }) => inherit(agent).then(() => undefined));
   });
   /** Binds the session once (platform ADR 0113) and gives the agent its team; another team is refused. */
   const bindSessionTeam = (agent: Agent, teamId: string) => {
@@ -797,24 +799,26 @@ export async function apply(ctx: Context, config: Config) {
     try { sessionTeams.bind(String(agent.id), teamId).written.catch(error => ctx.logger.warn('Could not save the session team: %s', (error as Error).message)); }
     catch (error) { if (error instanceof SessionTeamBound) throw new PhoneSessionError('invalid_request'); throw error; }
     attachTeam(agent, teamId);
-    ctx.emit('teamwork/session-team', agent);
   };
   /**
    * The team a new or resumed session starts with: the one it was bound to, else its starting folder's. A turn waits
    * for it (`agent/request` above).
    */
   const sessionTeamsReady = new WeakMap<Agent, Promise<void>>();
-  ctx.on('agent/created', ({ agent }) => {
-    if (delegated(agent)) return undefined;
-    sessionTeamsReady.set(agent, (async () => {
+  const prepareTeam = (agent: Agent) => {
+    const pending = sessionTeamsReady.get(agent);
+    if (pending) return pending;
+    const ready = (async () => {
       const saved = sessionTeams.get(String(agent.id));
       const cwd = agent.session.header.cwd;
       const teamId = saved ?? (cwd ? workspaceTeam(cwd, await ownedWorkspaces) : undefined);
       if (!teamId || ctx.agents.get(agent.id) !== agent) return;
       if (saved) attachTeam(agent, teamId); else bindSessionTeam(agent, teamId);
-    })().catch(error => { ctx.logger.warn('Could not bind the session to its team: %s', (error as Error).message); }));
-    return undefined;
-  });
+    })().catch(error => { ctx.logger.warn('Could not bind the session to its team: %s', (error as Error).message); });
+    sessionTeamsReady.set(agent, ready);
+    return ready;
+  };
+  ctx.on('agent/created', ({ agent }) => delegated(agent) ? undefined : prepareTeam(agent).then(() => undefined));
   ctx.on('agent/disposed', ({ agent }) => {
     inheritedTeams.delete(agent);
     const scope = teamScopes.get(agent);
@@ -1076,7 +1080,6 @@ export async function apply(ctx: Context, config: Config) {
         server: client.endpoint,
         defaultServer: serverAddress(config.apiEndpoint),
         sync: { auto: status.autoSync, running: status.syncing, lastSuccess: status.lastSuccess, lastError: status.lastError },
-        knowledge: knowledge.status(),
         relay: relay.status,
         relayIssue: relay.issue,
         ownerPinEnabled: config.tokenFile ? undefined : await pins.enabled(),
@@ -1112,7 +1115,6 @@ export async function apply(ctx: Context, config: Config) {
       if ('enabled' in change) relay.updateTeams();
       if ('mode' in change) relay.refresh();
       await overlay.apply(client.current());
-      await knowledge.restrictAccess();
       if ('enabled' in change && change.enabled) {
         await teamWorkspaceProvisioner.provision(client.current()?.teams ?? [], workspaces);
         await refreshOwnedWorkspaces();
@@ -1137,28 +1139,8 @@ export async function apply(ctx: Context, config: Config) {
     login: beginLogin,
     authorize: (code) => authorize(code),
     sync: () => configSync.sync(),
-    syncKnowledge: () => knowledge.sync(),
-    acknowledgeKnowledgeRecovery: id => knowledge.acknowledgeRecovery(id),
     logout,
     signOutPreview,
-    async searchKnowledge(teamId, query) {
-      // The copy answers for the spaces it holds; the server for those the member chose not to sync, whose documents
-      // it can open in the console but not cite here. A server that cannot search leaves the copy's answer alone.
-      const status = knowledge.status();
-      const held = new Set(status.spaces.filter(space => space.teamId === teamId && space.synced).map(space => space.id));
-      const names = new Map(status.spaces.map(space => [space.id, space.name]));
-      const [local, online] = await Promise.all([
-        knowledge.search(teamId, query),
-        [...query.trim()].length <= 100 && status.spaces.some(space => space.teamId === teamId && !space.synced)
-          ? client.searchKnowledgeOnline(teamId, query.trim()).catch(() => []) : Promise.resolve([]),
-      ]);
-      const seen = new Set(local.map(hit => hit.documentId));
-      const more: KnowledgeHit[] = online.filter(found => !held.has(found.spaceId) && !seen.has(found.id)).map(found => ({
-        documentId: found.id, version: found.version, title: found.title,
-        place: [names.get(found.spaceId) ?? found.spaceId, ...(found.heading ? [found.heading] : [])], snippet: found.snippet, online: true,
-      }));
-      return [...local, ...more];
-    },
     async artifacts(teamId, list, before) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
       return client.listArtifacts(teamId, list, before, AbortSignal.timeout(15000));
@@ -1182,20 +1164,9 @@ export async function apply(ctx: Context, config: Config) {
       if (!servingViews) throw new Error(say('artifacts.noView'));
       return { ...files.open(teamId, documentId), origin: servingViews() };
     },
-    async knowledgeCopy(teamId, documentId) {
-      if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      return (await knowledge.read(teamId, documentId)) ?? null;
-    },
     async knowledgeAttach(teamId, documentId, name, bytes) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
       return client.attachKnowledge(teamId, documentId, name, bytes, AbortSignal.timeout(120000), { actor: 'person', computer: hostname().slice(0, 64) });
-    },
-    async chooseKnowledgeSpace(spaceId, synced) {
-      await knowledge.chooseSpace(spaceId, synced);
-      // A sync already running laid out the copy before this choice: the one after it applies it. Each reports its
-      // own failure in the state the panel reads next.
-      const running = configSync.status().syncing;
-      void (async () => { if (running) await configSync.sync().catch(() => {}); await configSync.sync().catch(() => {}); })();
     },
     async setServer(server) {
       hostManaged();
@@ -1476,6 +1447,12 @@ export async function apply(ctx: Context, config: Config) {
     }));
   });
   try { await restore(); } catch { ctx.logger.warn('The team cache could not be restored; sign in and sync again.'); }
+  // A plugin reload does not replay creation events. Restore parents before their live children.
+  const active = [...ctx.agents.list()];
+  await Promise.all(active.filter(agent => !delegated(agent)).map(prepareTeam));
+  for (const agent of active.filter(delegated).sort((a, b) => (a.session.header.delegationDepth ?? 0) - (b.session.header.delegationDepth ?? 0))) {
+    if (ctx.agents.get(agent.id) === agent) await prepareChild?.(agent);
+  }
   // A sign-in kept from the last run syncs now rather than at the first interval; offline, the cache stands meanwhile.
   if (!config.tokenFile && client.authenticated() && config.autoSync !== false) void configSync.sync().catch(() => { /* status retains the failure */ });
   // The same routes for `teamwork dsh` on this machine, once restored state answers them (src/control-socket.ts).
@@ -1484,13 +1461,12 @@ export async function apply(ctx: Context, config: Config) {
   if (config.tokenFile) {
     let observed = 0;
     const watcher = watchTokenFile(config.tokenFile, async (token) => {
-      const revision = ++observed, previousIdentity = client.sessionRevision();
+      const revision = ++observed;
       await client.useToken(token,config.tokenFile);
       if (revision !== observed) return;
       const settled=async()=>{
         if(revision!==observed || client.teamVerificationPending())return;
         reconcileAccess();
-        if(client.sessionRevision()!==previousIdentity)await knowledge.restrictAccess();
       };
       if(token) await configSync.verifyComputer(settled);
       else { await overlay.apply(client.current()); await settled(); }

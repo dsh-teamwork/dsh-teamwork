@@ -9,33 +9,44 @@ const tool = {
   execute: async () => ({}),
 };
 
-test('DSH 0.3 adds the tool only to the Agents that work for a team', async () => {
+test('DSH 0.3 resolves the live session at capture and dispatch, including restore, re-enable and sign-out', async () => {
   const first = { id: 'first' }, second = { id: 'second' }, later = { id: 'later' };
-  let included: { get(name: string, agent: unknown): unknown } | undefined;
-  let created: ((payload: { agent: unknown }) => undefined) | undefined;
+  let included: { get(name: string, agent?: unknown): unknown; getAll(agent?: unknown): unknown[] } | undefined;
+  const agents = new Map([first, second].map(agent => [agent.id, agent]));
+  const allowed = new Set<object>();
   const cleanups: (() => void)[] = [];
+  const remove = vi.fn();
   const ctx = {
     fiber: { uid: 1 },
     logger: { warn: vi.fn() },
-    agents: { list: () => [first, second], get: (id: string) => [first, second].find(agent => agent.id === id) },
+    agents: { list: () => [...agents.values()], get: (id: string) => agents.get(id) },
     effect: (effect: () => () => void) => { cleanups.push(effect()); },
-    on: (event: string, listener: (payload: unknown) => undefined) => {
-      if (event === 'agent/created') created = listener as typeof created;
-      return () => {};
-    },
+    on: () => () => {},
     tools: {
       register: (_tool: unknown) => () => {},
-      include: (registry: typeof included) => { included = registry; return () => {}; },
+      include: (registry: typeof included) => { included = registry; return remove; },
     },
   };
-  // The modern signature is one parameter; include() marks the AgentToolRegistry path.
-  Object.defineProperty(ctx.tools.register, 'length', { value: 1 });
-  await registerAgentTool(ctx as never, tool, agent => agent !== second);
+  await registerAgentTool(ctx as never, tool, agent => allowed.has(agent));
+  expect(included?.getAll()).toEqual([tool]);
+  expect(included?.getAll(first)).toEqual([]);
+  allowed.add(first);
+  expect(included?.getAll(first)).toEqual([tool]);
   expect(included?.get(tool.name, first)).toBe(tool);
+  expect(included?.get('other', first)).toBeUndefined();
   expect(included?.get(tool.name, second)).toBeUndefined();
-  created!({ agent: later });
+  agents.set(later.id, later);
+  allowed.add(later);
   expect(included?.get(tool.name, later)).toBe(tool);
+  allowed.clear();
+  expect(included?.get(tool.name, first)).toBeUndefined();
+  expect(included?.getAll(later)).toEqual([]);
+  allowed.add(first);
+  expect(included?.get(tool.name, first)).toBe(tool);
+  agents.delete(first.id);
+  expect(included?.get(tool.name, first)).toBeUndefined();
   for (const cleanup of cleanups) cleanup();
+  expect(remove).toHaveBeenCalledOnce();
 });
 
 test('DSH 0.2 keeps the registration-time condition', () => {

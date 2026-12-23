@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type KnowledgeHit, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeCopy, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
 import type { PanelAccess, PanelAccessChange } from '../panel.js';
 import type { Locale } from '../locale.js';
 
@@ -89,17 +89,12 @@ export const api = {
   login: (manual = false) => call<{ url: string; automatic: boolean }>('login', manual ? { manual: true } : {}),
   authorize: (code: string) => call('authorize', { code }),
   sync: () => call('sync'),
-  syncKnowledge: () => call<void>('knowledge-sync'),
-  acknowledgeKnowledgeRecovery: (id: string) => call<void>('knowledge-recovery-ack', { id }),
   logout: () => call('logout'),
   signOutPreview: () => call<PanelSignOutPreview>('sign-out-preview'),
-  chooseKnowledgeSpace: (spaceId: string, synced: boolean) => call<void>('knowledge-space', { spaceId, synced }),
-  searchKnowledge: (teamId: string, query: string) => call<KnowledgeHit[]>('knowledge-search', { teamId, query }),
   team,
   /** Where this DSH serves a version for the panel's frame; the page's address names the frame's one parent. */
   artifactView: (teamId: string, artifactId: string, version: number) => call<PanelArtifactView>('artifact-view', { teamId, artifactId, version, parent: location.href }),
   knowledgeFiles: (teamId: string, documentId: string) => call<PanelKnowledgeFiles>('knowledge-files', { teamId, documentId }),
-  knowledgeCopy: (teamId: string, documentId: string) => call<PanelKnowledgeCopy | null>('knowledge-copy', { teamId, documentId }),
   attachKnowledge,
   artifacts: (teamId: string, list: PanelArtifactListName, before?: string) => call<PanelArtifactList>('team-artifacts', { teamId, list, ...(before ? { before } : {}) }),
   setWorkspace: (teamId: string, path: string) => call<void>('workspace', { teamId, path }),

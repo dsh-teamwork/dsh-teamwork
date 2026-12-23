@@ -1,12 +1,11 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Badge, Banner, BrandMark, Button, Card, Confirm, DefinitionList, DetailHeader, DetailSection, Disclosure, EmptyState, EntityRow, ErrorState, Field, Icon, type IconName, Input, Item, ItemBody, NavItem, NavSubItem, Notice, PageHeader, Panel, ProviderMark, SectionTitle, Select, SettingRow, Shell, Skeleton, StatusNotice, StepMark, Switch, Table, TableRow, Tabs, Toast, type Tone, Tooltip, UIRoot } from '@dsh-teamwork/ui';
-import type { KnowledgeTree } from '@dsh-teamwork/knowledge-ui/format';
 import qrcode from 'qrcode-generator';
 import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
 import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
-import type { KnowledgeHit, PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState } from '../panel.js';
+import type { PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState } from '../panel.js';
 import { api, setRequestLocale } from './api.js';
 import { describe } from './request-error.js';
 import { knowledgeUpdates, navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
@@ -17,7 +16,7 @@ import { useT, Words, words, type PanelMessage, type Translate } from './message
 import { ActionMenu, Agent, ago, Byline, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
-import { HomeKnowledge, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
+import { HomeKnowledge, useKnowledgeDirectory, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
 import { accessSurface, AccessNotice, RemoteAccessSettings, useLocalAccess } from './AccessSettings.js';
@@ -233,7 +232,6 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
     try { localStorage.setItem('teamwork:sidebar-collapsed', String(collapsed)); } catch { /* The rail remains usable without storage. */ }
   };
   const [creatingSpace, setCreatingSpace] = useState<{ team: string; server: string }>();
-  const [knowledgeRevision, setKnowledgeRevision] = useState(0);
   const [page, setPage] = useState<Page>('home');
   const [loopActions, setLoopActions] = useState<HTMLDivElement | null>(null);
   const [loopEntry, setLoopEntry] = useState<{ team: string; view: LoopView }>();
@@ -249,8 +247,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
     : undefined;
   const team = browsed?.id ?? '';
   useEffect(() => { setArtifactQuery(''); setCreatingSpace(undefined); }, [team, state?.server, state?.authenticated]);
-  const [knowledgeAccess] = useRead(() => team ? api.team<Pick<KnowledgeTree, 'canCreateSpace'>>('GET', `teams/${encodeURIComponent(team)}/knowledge`)
-    .then(x => ({ team, canCreateSpace: x.canCreateSpace })) : Promise.resolve({ team, canCreateSpace: false }), [team, state?.server, state?.authRevision]);
+  const [tree, reloadTree] = useKnowledgeDirectory(team, state);
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<PanelProfile>();
   const [profileError, setProfileError] = useState<unknown>();
@@ -389,7 +386,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
       <Button size="lg" block icon="refresh" onClick={() => run(() => api.sync(), t('noTeam.refreshed'))}>{t('noTeam.refresh')}</Button>
     </div>
   </Onboarding>;
-  const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
+  const spaces = tree?.spaces ?? [];
   // The console's Knowledge, with its spaces under it: the one open is marked, and a new one is a click away.
   const openKnowledge = (view: KnowledgeView) => { setKnowledgeView(view); navigate('knowledge'); };
   const knowledgeHere = shown === 'knowledge';
@@ -424,8 +421,8 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           <NavItem icon="loops" label={t('loopPage.title')} current={shown === 'loops'} signal={navSignal(here, 'loops', t)} onClick={() => openLoops()} />
           <NavItem icon="shapes" label={t('artifacts.title')} current={shown === 'artifacts'} signal={navSignal(here, 'artifacts', t)} onClick={() => navigate('artifacts')} />
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place?.spaceId}
-            signal={navSignal(here, 'knowledge', t)} warning={state.knowledge.lastError ? t('sync.failed') : undefined} onClick={() => openKnowledge({ kind: 'home' })}
-            action={knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
+            signal={navSignal(here, 'knowledge', t)} onClick={() => openKnowledge({ kind: 'home' })}
+            action={tree?.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
           {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
             update={updatedSpaces.has(space.id) ? t('kb.newUpdate') : undefined}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
@@ -465,9 +462,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           : !state.teams.length ? noTeam
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
-            sync={() => run(() => api.sync(), t('sync.done'))}
-            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} revision={knowledgeRevision} onNewSpace={() => setCreatingSpace({ team, server: state.server })}
-            local={<TeamKnowledge state={state} team={team} dsh={dsh} run={run} choose={() => navigate('home')} />} /></Agent.Provider>
+            view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} tree={tree} reloadTree={reloadTree} onNewSpace={() => setCreatingSpace({ team, server: state.server })} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
           : shown === 'loops' ? <Agent.Provider value={agent}><LoopWorkspace initialView={loopEntry?.team === team ? loopEntry.view : undefined} actionsTarget={loopActions} key={`loops:${state.server}:${team}:${state.authRevision}`} state={state} team={team} me={profile?.id} notify={notify} /></Agent.Provider>
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
@@ -475,11 +470,11 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
               <div>
                 <Agent.Provider value={agent}><HomeCollaboration server={state.server} start={prompt => startSession(dsh, state, team, prompt, 'append')} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
                 <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
-                <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} open={openKnowledge} />
+                <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} tree={tree} open={openKnowledge} />
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
               </div>
               <div>
-                {browsed && <TeamHomeSettings saveWorkspace={saveWorkspace} dsh={dsh} key={team} state={state} team={browsed} run={run} />}
+                {browsed?.workspace && <TeamHomeSettings saveWorkspace={saveWorkspace} dsh={dsh} key={team} team={browsed} run={run} />}
                 <section className="twui-stack" aria-labelledby="teamwork-home-mobile">
                   <SectionTitle id="teamwork-home-mobile" title={t('home.mobileTitle')} />
                   <Card><div className="twui-stack">
@@ -493,12 +488,11 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
 
               </div>
             </div>}
-        {creatingSpace?.team === team && creatingSpace.server === state.server && knowledgeAccess?.team === team && knowledgeAccess.canCreateSpace && <NewSpace
+        {creatingSpace?.team === team && creatingSpace.server === state.server && tree?.canCreateSpace && <NewSpace
           key={`${state.server}:${team}`} base={`teams/${encodeURIComponent(team)}/knowledge`} notify={notify}
           onClose={() => setCreatingSpace(undefined)} onMade={id => {
-            setCreatingSpace(undefined); setKnowledgeRevision(n => n + 1);
+            setCreatingSpace(undefined); reloadTree();
             openKnowledge({ kind: 'space', id });
-            void run(() => api.sync());
           }} />}
         {toastNode}
       </Shell>
@@ -717,82 +711,6 @@ function TeamRecent({ team, onOpen }: { team: string; onOpen(): void }) {
   </section>;
 }
 
-/** The browsed team's knowledge on this computer: what agents read, its last sync, and a way to choose its spaces. */
-function TeamKnowledge({ state, team, dsh, run, choose }: { state: PanelState; team: string; dsh: Host; run: Run; choose(): void }) {
-  const t = useT();
-  const k = state.knowledge;
-  const spaces = k.spaces.filter(space => space.teamId === team), held = spaces.filter(space => space.synced);
-  const documents = held.reduce((count, space) => count + space.documents, 0);
-  const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
-  return <section className="twui-stack" aria-labelledby="teamwork-knowledge-local">
-    <SectionTitle id="teamwork-knowledge-local" title={t('knowledge.local')} action={<>
-      {consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge`)}>{t('knowledge.console')}</Button>}
-      {!!spaces.length && <Button size="sm" variant="ghost" onClick={choose}>{t('knowledge.choose')}</Button>}
-    </>} />
-    {k.lastError && <Banner tone="warning" title={t('knowledge.failedTitle')} action={<Button size="sm" icon="refresh" onClick={() => run(() => api.sync(), t('sync.done'))}>{t('common.retry')}</Button>}>
-      {k.lastSuccess ? t('knowledge.failedBody', { time: new Date(k.lastSuccess).toLocaleString(t.locale) }) : t('knowledge.failedNever')}
-    </Banner>}
-    <Card>
-      <div className="twui-knowledge-summary">
-        {!spaces.length ? <p>{k.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-          : !held.length ? <p>{t('knowledge.noneSynced')}</p>
-          : <>
-              <strong>{t('knowledge.summary', { spaces: held.length, documents })}</strong>
-              <span>{held.map(space => space.name).join(t('list.separator'))} · {synced(t, k.lastSuccess)}</span>
-              <span>{t('knowledge.scope')}</span>
-            </>}
-      </div>
-    </Card>
-    {!!spaces.length && <KnowledgeSearch key={team} state={state} team={team} run={run} />}
-  </section>;
-}
-
-/**
- * Searches the team's documents in the copy on this computer as the member types. A result opens a session in the
- * team's workspace with the document cited in its input, copies the citation, or opens it in the console.
- */
-function KnowledgeSearch({ state, team, run }: { state: PanelState; team: string; run: Run }) {
-  const t = useT();
-  const agent = useContext(Agent);
-  const [query, setQuery] = useState('');
-  /** undefined while nothing is searched or a search runs; null when it failed. */
-  const [hits, setHits] = useState<KnowledgeHit[] | null>();
-  useEffect(() => {
-    setHits(undefined);
-    if (!query.trim()) return;
-    let alive = true;
-    const timer = setTimeout(() => {
-      api.searchKnowledge(team, query.trim()).then(next => { if (alive) setHits(next); }, () => { if (alive) setHits(null); });
-    }, 250);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [team, query]);
-  const consoleUrl = state.teams.find(x => x.id === team)?.consoleUrl;
-  return <div className="twui-stack" style={{ gap: 12 }}>
-    <Input type="search" icon="search" size="lg" aria-label={t('knowledge.search')} placeholder={t('knowledge.search')} value={query} onChange={e => setQuery(e.target.value)} />
-    {hits === null && <p className="twui-status-line" role="status">{t('knowledge.searchFailed')}</p>}
-    {hits && !hits.length && <p className="twui-status-line" role="status">{t('knowledge.noHits')}</p>}
-    {hits && !!hits.length && <div className="twui-resource-list" aria-label={t('knowledge.hits', { count: hits.length })}>
-      {hits.map(hit => {
-        const citation = `knowledge:${hit.documentId}@${hit.version}`;
-        return <Item key={hit.documentId} icon="fileText" title={hit.title}
-          description={hit.snippet || undefined}
-          tags={<>{hit.online && <Badge outline title={t('knowledge.onlineHint')}>{t('knowledge.online')}</Badge>}<span className="twui-subtle">{[...hit.place, `v${hit.version}`].join(' · ')}</span></>}
-          actions={hit.online ? (consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge/${encodeURIComponent(hit.documentId)}`)}>{t('knowledge.open')}</Button>) : <>
-            {agent.start && <Button size="sm" onClick={() => agent.start?.(t('knowledge.askPrompt', { title: hit.title, citation }))}>{t('knowledge.use')}</Button>}
-            <Button size="sm" variant="ghost" onClick={() => run(async () => {
-              // A page served over plain HTTP has no clipboard: the citation is shown to copy by hand.
-              if (!navigator.clipboard?.writeText) throw new Error(t('knowledge.copyUnavailable', { citation }));
-              await navigator.clipboard.writeText(citation);
-            }, t('knowledge.copied'))}>{t('knowledge.copy')}</Button>
-            {consoleUrl && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${consoleUrl}/knowledge/${encodeURIComponent(hit.documentId)}`)}>{t('knowledge.open')}</Button>}
-          </>} />;
-      })}
-    </div>}
-  </div>;
-}
-
-
-
 /** Local membership rows also include teams switched off on this computer. */
 function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: string): void; run: Run }) {
   const t = useT(), access = useLocalAccess(run);
@@ -806,7 +724,7 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
       return <div key={x.id} className="twui-item twui-account-team-row">
         <TeamIcon team={detail ?? x} size={32} />
         <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
-          {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
+          {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
           {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal')}</span>}
         </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
@@ -824,64 +742,37 @@ function AccountSync({ state, run }: { state: PanelState; run: Run }) {
   return <DetailSection title={t('syncCard.title')}>
     <ul className="twui-setting-rows">
       <SettingRow title={<>{state.sync.auto ? t('syncCard.auto') : t('syncCard.manual')}<span className="twui-account-sync-server" title={state.server}>· {host(state.server)}</span></>}
-        description={t('syncCard.last', { when: state.sync.running ? t('sync.running') : synced(t, state.sync.lastSuccess), teams: state.teams.length, documents: state.knowledge.documents })}>
+        description={t('syncCard.last', { when: state.sync.running ? t('sync.running') : synced(t, state.sync.lastSuccess), teams: state.teams.length })}>
         <Button size="sm" icon="refresh" busy={busy || state.sync.running} onClick={async () => { setBusy(true); try { await run(() => api.sync(), t('sync.done')); } finally { setBusy(false); } }}>{t('sync.refresh')}</Button>
       </SettingRow>
     </ul>
-    {state.knowledge.recovery && <SettingRow title={t('knowledge.recovered')} description={<LocalDirectoryPath path={state.knowledge.recovery.directory} />}>
-      <Button size="sm" onClick={() => void run(() => api.acknowledgeKnowledgeRecovery(state.knowledge.recovery!.id))}>{t('knowledge.ackRecovery')}</Button>
-    </SettingRow>}
     {state.sync.lastError && <Notice tone="warning">{state.sync.lastError}</Notice>}
   </DetailSection>;
 }
 
-function TeamHomeSettings({ state, team, dsh, saveWorkspace, run }: {
+function TeamHomeSettings({ team, dsh, saveWorkspace, run }: {
   saveWorkspace:typeof api.setWorkspace;
   dsh: Host;
-  state: PanelState; team: PanelState['teams'][number]; run: Run;
+  team: PanelState['teams'][number]; run: Run;
 }) {
   const t = useT();
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
     <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
       {team.workspace && <TeamWorkspace saveWorkspace={saveWorkspace} team={team} path={team.workspace} dsh={dsh} run={run} />}
-      <DetailSection title={t('knowledge.spacesTitle')}><KnowledgeSpaces state={state} team={team.id} run={run} /></DetailSection>
     </div></Card>
   </section>;
 }
 
-function LocalPathCopy({ path, label, run, workspace = false }: { path?: string; label: string; run: Run; workspace?: boolean }) {
+function LocalPathCopy({ path, label, run }: { path: string; label: string; run: Run }) {
   const t = useT();
   return <Button size="sm" variant="ghost" icon="copy" aria-label={label} title={label} disabled={!path} onClick={() => {
     if (!path) return;
     void run(async () => {
       try { await navigator.clipboard.writeText(path); }
-      catch { throw new Error(t(workspace ? 'teams.workspaceCopyUnavailable' : 'knowledge.pathCopyUnavailable', { path })); }
-    }, t(workspace ? 'teams.workspaceCopied' : 'knowledge.pathCopied'));
+      catch { throw new Error(t('teams.workspaceCopyUnavailable', { path })); }
+    }, t('teams.workspaceCopied'));
   }} />;
-}
-
-/** The space name and local copy path are stacked beside the sync switch. */
-function KnowledgeSpaces({ state, team, run }: { state: PanelState; team: string; run: Run }) {
-  const t = useT();
-  const spaces = state.knowledge.spaces.filter(space => space.teamId === team);
-  return <>
-    <p className="twui-section-desc">{t('knowledge.spacesBody')}</p>
-    {!spaces.length ? <p className="twui-muted">{state.knowledge.lastSuccess ? t('knowledge.none') : t('knowledge.spacesUnknown')}</p>
-      : <ul className="twui-home-space-rows" aria-label={t('knowledge.spacesTitle')}>
-          {spaces.map(space => <li key={space.id} className="twui-home-space-row">
-            <div className="twui-home-space-details">
-              <div className="twui-home-space-name"><span title={space.name}>{space.name}</span></div>
-              <div className="twui-home-space-path-line">
-                {space.path ? <LocalDirectoryPath path={space.path} /> : <span className="twui-home-local-path">{t('knowledge.pathPending')}</span>}
-                <LocalPathCopy path={space.path} label={t('knowledge.copyPath', { space: space.name })} run={run} />
-              </div>
-            </div>
-            <Switch checked={space.synced} label={t('knowledge.syncSpace', { space: space.name })}
-              onChange={on => void run(() => api.chooseKnowledgeSpace(space.id, on), t(on ? 'knowledge.spaceOn' : 'knowledge.spaceOffDone', { space: space.name }))} />
-          </li>)}
-        </ul>}
-  </>;
 }
 
 function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:typeof api.setWorkspace; team:PanelState['teams'][number]; path:string; dsh:Host; run:Run }) {
@@ -897,7 +788,7 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
       <div className="twui-home-workspace-line">
         <div className="twui-home-space-name"><span title={team.name}>{team.name}</span></div>
         <LocalDirectoryPath path={path} />
-        <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} workspace />
+        <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} />
         <Button size="sm" variant="secondary" className="twui-workspace-change" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('teams.workspaceChange')}</Button>
       </div>
       <p className="twui-muted">{t(team.localOnly ? 'teams.workspaceLocal' : 'teams.workspaceHint')}</p>
@@ -1112,7 +1003,6 @@ function SignOutLists({ preview }: { preview: PanelSignOutPreview | null | undef
       <ul>
         {row(t('signOut.token'), t('signOut.tokenDetail'))}
         {row(t('signOut.teams'), preview?.teams.length ? preview.teams.join(t('signOut.separator')) : undefined)}
-        {row(t('signOut.knowledge'), preview ? t('signOut.documents', { count: preview.knowledgeDocuments }) : undefined)}
         {row(t('signOut.archives'), archives ? t('signOut.archivesDetail', { count: archives.removed, size: megabytes(archives.removedBytes) })
           : preview !== undefined ? t('signOut.archivesUnknown') : undefined)}
         {row(t('signOut.remote'), t('signOut.remoteDetail'))}

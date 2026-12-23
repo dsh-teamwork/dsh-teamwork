@@ -76,14 +76,11 @@ ends confirm.
 - ✅ **Manage the team from `/teamwork`.** Administrators ask for members, join
   requests, invitations, usage, budgets, models and the catalogue, and approve
   each change in DSH exactly as it will be sent.
-- ✅ **Team knowledge your agents read.** The documents in the console's
-  **Knowledge** sync to a read-only copy on each member's computer; agents
-  search it, cite the document and heading they rely on, and propose changes
-  that an editor accepts, or save them directly in a space that allows it. A
-  session started in a team's workspace works for that team and reads only its
-  knowledge. Read, edit
-  and discuss it in the panel as in the console, choose which spaces sync, and
-  hand a document or a space to your agent in one click.
+- ✅ **Team knowledge your agents read.** An agent searches Teamwork online
+  and cites the document and heading it used. It can only read documents you
+  can access in the session’s team. You can read, edit and discuss documents
+  in the panel, or hand a document or space to your agent. The agent proposes
+  changes for review or saves them directly where the space allows it.
 - ✅ **Artifacts.** An agent publishes the report, deck or dashboard it made
   to the team, where its owner opens it on any device and shares it; the panel
   shows each one, which computer and session made each version, and opens that

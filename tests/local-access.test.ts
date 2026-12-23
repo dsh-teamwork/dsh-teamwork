@@ -153,12 +153,12 @@ describe('local team access', () => {
   it('seals rather than revokes a known computer on transient verification errors and releases only live waiters',async()=>{
     const access=new LocalAccess(path); let failed=false;
     const client=new TeamworkClient(server,path,async()=>failed?new Response(null,{status:503}):Response.json({teams:[snap.teams[0]!]}),access);
-    await client.useToken('initial'); await client.sync(); const owner=client.knowledgeOwner(), revision=client.sessionRevision();
+    await client.useToken('initial'); await client.sync(); const owner=client.accountScope(), revision=client.sessionRevision();
     expect(owner).toMatch(/^[a-f0-9]{64}$/); const signal=access.signal(client.rawCurrent()!,'a');
     await client.useToken('renewed'); failed=true; await expect(client.sync()).rejects.toThrow('503');
-    expect(client.teamVerificationPending()).toBe(true); expect(client.knowledgeOwner()).toBeUndefined(); expect(signal.aborted).toBe(false);
+    expect(client.teamVerificationPending()).toBe(true); expect(client.accountScope()).toBeUndefined(); expect(signal.aborted).toBe(false);
     const canceled=new AbortController(), stopped=client.awaitTeamVerification(canceled.signal), live=client.awaitTeamVerification(); canceled.abort(); expect(await stopped).toBe(false);
-    failed=false; await client.sync(); expect(await live).toBe(true); expect(client.sessionRevision()).toBe(revision); expect(client.knowledgeOwner()).toBe(owner);
+    failed=false; await client.sync(); expect(await live).toBe(true); expect(client.sessionRevision()).toBe(revision); expect(client.accountScope()).toBe(owner);
   });
   it('cancels an obsolete network verification without revoking the pending owner of the replacement',async()=>{
     const access=new LocalAccess(path); let enter!:()=>void;
@@ -169,19 +169,19 @@ describe('local team access', () => {
       }
       return Response.json({teams:[snap.teams[0]!]});
     },access);
-    await client.useToken('first'); await client.sync(); const owner=client.knowledgeOwner(),rev=client.sessionRevision();
+    await client.useToken('first'); await client.sync(); const owner=client.accountScope(),rev=client.sessionRevision();
     await client.useToken('intermediate'); const waiting=client.awaitTeamVerification(); const old=client.sync().then(()=>false,()=>true);
     await began; await client.useToken('newest'); expect(await old).toBe(true); expect(client.teamVerificationPending()).toBe(true);
-    await client.sync(); expect(await waiting).toBe(true); expect(client.knowledgeOwner()).toBe(owner); expect(client.sessionRevision()).toBe(rev);
+    await client.sync(); expect(await waiting).toBe(true); expect(client.accountScope()).toBe(owner); expect(client.sessionRevision()).toBe(rev);
   });
   it('retries a 503 on first boot with no cache and no scheduled sync without reporting success', async()=>{
     vi.useFakeTimers(); const access=new LocalAccess(path); let attempts=0;
     const client=new TeamworkClient(server,path,async()=>++attempts===1?new Response(null,{status:503}):Response.json({teams:[snap.teams[0]!]}),access);
     let done!:()=>void; const settled=new Promise<void>(r=>{done=r;}); const overlay={apply:vi.fn(async()=>{})};
-    const job=new ConfigSync(client,overlay as unknown as TeamOverlay,false,10000,()=>{},async()=>{});
+    const job=new ConfigSync(client,overlay as unknown as TeamOverlay,false,10000,()=>{});
     try {
       await client.useToken('cold'); await job.verifyComputer(done);
-      expect(job.status().lastSuccess).toBeUndefined(); expect(overlay.apply).not.toHaveBeenCalled(); expect(client.knowledgeOwner()).toBeUndefined();
+      expect(job.status().lastSuccess).toBeUndefined(); expect(overlay.apply).not.toHaveBeenCalled(); expect(client.accountScope()).toBeUndefined();
       expect(client.teamVerificationPending()).toBe(true); await vi.advanceTimersByTimeAsync(1000); await settled;
       expect(attempts).toBe(2); expect(client.teamVerificationPending()).toBe(false); expect(job.status().lastSuccess).toBeDefined();
     } finally { await job.stop(); vi.useRealTimers(); }
@@ -200,15 +200,15 @@ describe('local team access', () => {
   });
   it('requires live supervisor proof before upgrading a credential-bound legacy computer cache',async()=>{
     const access=new LocalAccess(path); const client=new TeamworkClient(server,path,async()=>Response.json({teams:[snap.teams[0]!]}),access);
-    await client.useToken('secret'); await client.sync(); const initial=client.knowledgeOwner(), old=JSON.parse(await readFile(path,'utf8'));
+    await client.useToken('secret'); await client.sync(); const initial=client.accountScope(), old=JSON.parse(await readFile(path,'utf8'));
     old.identity.account='unverified:'+old.identity.credential; await writeFile(path,JSON.stringify(old));
     const restart=new TeamworkClient(server,path,async()=>Response.json({teams:[snap.teams[0]!]}),new LocalAccess(path));
     await restart.useToken('secret'); await restart.restore(true);
-    expect(restart.knowledgeOwner()).toBeUndefined(); const revision=restart.sessionRevision(); await restart.sync();
-    expect(restart.knowledgeOwner()).toBe(initial); expect(restart.sessionRevision()).toBe(revision);
-    const member=setup('alice','alice-token'); await member.login(); const alice=member.client.knowledgeOwner();
-    const retained=setup('alice','alice-token'); await retained.client.restore(); expect(retained.client.knowledgeOwner()).toBe(alice);
-    const computer=setup('alice','alice-token'); await computer.client.restore(true); expect(computer.client.knowledgeOwner()).toBeUndefined();
+    expect(restart.accountScope()).toBeUndefined(); const revision=restart.sessionRevision(); await restart.sync();
+    expect(restart.accountScope()).toBe(initial); expect(restart.sessionRevision()).toBe(revision);
+    const member=setup('alice','alice-token'); await member.login(); const alice=member.client.accountScope();
+    const retained=setup('alice','alice-token'); await retained.client.restore(); expect(retained.client.accountScope()).toBe(alice);
+    const computer=setup('alice','alice-token'); await computer.client.restore(true); expect(computer.client.accountScope()).toBeUndefined();
   });
   it('allocates readable team names without adopting colliding directories and retains the legacy path', async () => {
     const access = new LocalAccess(join(dir,'cache.json'));

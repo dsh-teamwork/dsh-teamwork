@@ -1,6 +1,25 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { launchUrl } from './launch.mjs';
+
+export function assertTeamTools(ctx, agent, expected) {
+  const tools = ctx.tools;
+  const definitions = tools.definitions?.(agent) ?? tools.getAll(agent);
+  for (const name of ['teamwork_knowledge', 'teamwork_loop', 'teamwork_artifact']) {
+    assert.equal(definitions.some(tool => tool.name === name), expected, `${name} visible to ${agent.id}`);
+    assert.equal(!!tools.get(name, agent), expected, `${name} registered for ${agent.id}`);
+  }
+}
+
+export async function assertNoKnowledgeCopy(documentFetches) {
+  const response = await fetch(`${process.env.DSH_TEAMWORK_TEST_SERVER}/__test/knowledge-counts`);
+  assert.deepEqual(await response.json(), {manifestFetches:0, documentFetches}, 'only explicit document reads may reach the fixture');
+  const cache = process.env.DSH_TEAMWORK_TEST_CACHE;
+  for (const path of [join(dirname(cache),'teamwork-knowledge'),cache.replace(/\.json$/, '.knowledge.json')]) {
+    await assert.rejects(lstat(path), {code:'ENOENT'}, `unexpected knowledge copy: ${path}`);
+  }
+}
 
 // Only change the fixture platform. The installed plugin fetches its member profile,
 // binds the snapshot itself, and writes its own cache just as on a signed-in host.

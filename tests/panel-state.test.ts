@@ -52,7 +52,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
     agentPresets: { remoteExportList: async () => ({ presets: [{ id: 'standard', name: 'Standard', isDefault: true }] }) },
-    agents: { get: () => undefined },
+    agents: { list: () => [], get: () => undefined },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
     provide: (name: string, service: unknown) => { services[name] = service; },
@@ -165,7 +165,7 @@ test('a panel request reads the plugin inventory once and sees changes on the ne
     const preview = await routes.get('/api/teamwork/sign-out-preview')!.fetch(new Request('http://localhost/api/teamwork/sign-out-preview', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     }));
-    expect(await preview.json()).toEqual({ teams: ['Team'], knowledgeDocuments: 0, archives: { removed: 1, removedBytes: 2, kept: 1 } });
+    expect(await preview.json()).toEqual({ teams: ['Team'], archives: { removed: 1, removedBytes: 2, kept: 1 } });
     await services.dshTeamwork.logout();
     expect((await readdir(archives)).filter(name => name !== '.profiles').sort()).toEqual([`${'a'.repeat(64)}.tgz`, 'notes.txt']);
     expect((await read()).plugins).toEqual([]);
@@ -203,7 +203,7 @@ test('a team model without its context window is shown as not ready and stops a 
     llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
     sessionProjections: { register: async () => ({ dispose() {} }) },
     agentPresets: { presetForSession: () => undefined },
-    agents: { get: () => chosen },
+    agents: { list: () => [], get: () => chosen },
     logger: { warn: vi.fn(), debug() {} },
     get: (name: string) => services[name],
     provide: (name: string, service: unknown) => { services[name] = service; },
@@ -247,7 +247,7 @@ test('native Web is off by default, refused while it cannot work, kept across a 
       llm: { registerAdapter: () => Object.assign(() => {}, { replace() {} }) },
       sessionProjections: { register: async () => ({ dispose() {} }) },
       agentPresets: { remoteExportList: async () => ({ presets: [{ id: 'standard', name: 'Standard', isDefault: true }] }) },
-      agents: { get: () => undefined },
+      agents: { list: () => [], get: () => undefined },
       logger: { warn: vi.fn(), debug() {} },
       get: (name: string) => services[name],
       provide: (name: string, service: unknown) => { services[name] = service; },
@@ -318,7 +318,7 @@ test('every successful sync refreshes the relay announcement even with unchanged
     await boundCache(cachePath,snapshot);
     const ctx:any={llm:{registerAdapter:()=>Object.assign(()=>{},{replace(){}})},sessionProjections:{register:async()=>({dispose(){}})},
       agentPresets:{register:async()=>async()=>{}},get:(id:string)=>services[id],provide:(id:string,v:unknown)=>{services[id]=v;},
-      agents:{get:()=>undefined},logger:{warn(){},debug(){}},on:()=>()=>{},inject:()=>{},effect:(f:()=>()=>unknown)=>cleanup.push(f())};
+      agents:{list:()=>[],get:()=>undefined},logger:{warn(){},debug(){}},on:()=>()=>{},inject:()=>{},effect:(f:()=>()=>unknown)=>cleanup.push(f())};
     await apply(ctx,{apiEndpoint:'http://localhost:3800',cachePath,autoSync:false});
     for(let i=0;i<2;i++){updates.mockClear();await services.dshTeamwork.sync();expect(updates).toHaveBeenCalledTimes(1);}
   } finally {for(const f of cleanup.reverse())await f();updates.mockRestore();fetch.mockRestore();await rm(dir,{recursive:true,force:true});}

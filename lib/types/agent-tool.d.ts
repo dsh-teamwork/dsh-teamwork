@@ -7,6 +7,6 @@ type RegisteredTool = Parameters<Context['tools']['register']>[0];
  * @param tool - the model-facing definition.
  * @param available - whether this Agent's session works for a team (src/session-team.ts).
  */
-export declare function registerAgentTool(ctx: Context, tool: RegisteredTool, available: (agent: Agent) => boolean): void | Promise<void>;
+export declare function registerAgentTool(ctx: Context, tool: RegisteredTool, available: (agent: Agent) => boolean): void;
 export {};
 //# sourceMappingURL=agent-tool.d.ts.map

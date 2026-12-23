@@ -34,7 +34,7 @@ export interface TeamCalls {
 export const TEAM_COMMANDS = ['members', 'knowledge', 'artifact', 'loop'] as const;
 
 export const TEAM_USAGE = `  members [--team <id>]           The team's members, and how a document mentions each
-  knowledge spaces [--team <id>]  The knowledge spaces you read
+  knowledge spaces [--team <id>]  List readable spaces and documents without fetching their contents
   knowledge search <query> [--team <id>]
   knowledge read <document> [--team <id>] [--at <version>]
   knowledge propose <document> [--team <id>] --base-version <n> --file <path> --note <why>
@@ -204,12 +204,23 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
     case 'knowledge': {
       if (sub === 'spaces') {
         const team = await teamOf(api, flags);
-        const tree = await api.call('GET', `teams/${path(team)}/knowledge`) as { spaces: { id: string; name: string; description: string; canManage: boolean; canEdit: boolean; edits: string }[] };
-        const spaces = tree.spaces.map(({ id, name, description, canManage, canEdit, edits }) => ({ id, name, description, canManage, canEdit, edits }));
+        const tree = await api.call('GET', `teams/${path(team)}/knowledge`) as { spaces: {
+          id: string; name: string; description: string; canManage: boolean; canEdit: boolean; edits: string;
+          folders: { id: string; parentId: string; name: string }[];
+          documents: { id: string; title: string; folderId: string; currentVersion: number }[];
+        }[] };
+        const spaces = tree.spaces.map(({ id, name, description, canManage, canEdit, edits, folders, documents }) => ({
+          id, name, description, canManage, canEdit, edits,
+          folders: folders.map(({ id, parentId, name }) => ({ id, parentId, name })),
+          documents: documents.map(({ id, title, folderId, currentVersion }) => ({ id, title, folderId, currentVersion })),
+        }));
         // canEdit is the server's answer for this agent: true only where its change lands directly. Anywhere else
         // it may still propose, and an editor of the space decides (platform ADR 0092).
         return done({ spaces }, spaces.length === 0 ? ['You read no knowledge space in this team.']
-          : spaces.map((s) => `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})${s.description ? `  ${JSON.stringify(s.description)}` : ''}`));
+          : spaces.flatMap((s) => [
+            `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})${s.description ? `  ${JSON.stringify(s.description)}` : ''}`,
+            ...s.documents.map(d => `  ${d.id}  ${JSON.stringify(d.title)}  v${d.currentVersion}`),
+          ]));
       }
       if (sub === 'search') {
         const query = words.slice(2).join(' ');

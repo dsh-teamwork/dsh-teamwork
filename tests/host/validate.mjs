@@ -1,4 +1,4 @@
-import { syncTeams, panelClient } from './account.mjs';
+import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools } from './account.mjs';
 import { reportResult } from './result.mjs';
 import { readFile, mkdir, rename, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const { call: socketCall } = await import(new URL('../../lib/dsh-commands.js', import.meta.url));
 const { controlSocketPath } = await import(new URL('../../lib/control-socket.js', import.meta.url));
 const teamworkRoute = (route, body) => socketCall(controlSocketPath(process.env.DSH_TEAMWORK_TEST_CACHE), route, body);
-export const inject = ['dshTeamwork', 'agents', 'commands', 'pluginManager', 'workspaceRegistry', 'connection', 'webServer', 'profileContext'];
+export const inject = ['dshTeamwork', 'agents', 'commands', 'pluginManager', 'workspaceRegistry', 'connection', 'webServer', 'profileContext', 'tools'];
 export function apply(ctx) {
  const timer = setTimeout(async () => {
   try {
@@ -84,6 +84,17 @@ export function apply(ctx) {
    const execute = line => ctx.commands.execute(agent, line, [], new AbortController().signal);
    const session = await execute('/teamwork-cli session');
    assert.match(session.result.text, new RegExp(`^Team: ${snapshot.teamName}$`, 'm'), session.result.text);
+   assertTeamTools(ctx,agent,true);
+   const plainId = `teamwork-plain-${process.pid}`;
+   await ctx.agents.create({sessionId:plainId,meta:{cwd:sample}});
+   const plain = ctx.agents.get(plainId);
+   assertTeamTools(ctx,plain,false);
+   const denied = await ctx.commands.execute(plain,`/teamwork-cli knowledge read renewal --team ${snapshot.teamId}`,[],new AbortController().signal);
+   assert.equal(denied.result.kind,'error');
+   assert.match((await execute('/teamwork-cli knowledge spaces')).result.text,/Renewal guide/);
+   await assertNoKnowledgeCopy(0);
+   assert.match((await execute('/teamwork-cli knowledge read renewal')).result.text,/Online revision 1\./);
+   await assertNoKnowledgeCopy(1);
    const unprompted = await execute('/teamwork-cli install fixture confirm');
    assert.equal(unprompted.result.kind, 'error');
    const prompt = await execute('/teamwork-cli install fixture');

@@ -9,11 +9,10 @@ export class ConfigSync {
   private lastError?: string;
   /**
    * `synced` hears every successful sync, manual or scheduled, and finishes post-sync work such as new-team
-   * workspace provisioning in the same flight. `knowledge` follows it (src/knowledge-sync.ts); it reports its own
-   * failures, which never fail the configuration's sync.
+   * workspace provisioning in the same flight.
    */
   constructor(private client: TeamworkClient, private overlay: TeamOverlay,
-    private enabled: boolean, private interval: number, private synced: () => void | Promise<void>, private knowledge: () => Promise<void>) {
+    private enabled: boolean, private interval: number, private synced: () => void | Promise<void>) {
     if (!Number.isInteger(interval) || interval < 10000 || interval > 86400000) throw new Error('syncIntervalMs must be between 10000 and 86400000');
   }
   status() {
@@ -31,8 +30,6 @@ export class ConfigSync {
         if (this.client.teamVerificationPending()) return;
         this.lastSuccess = new Date().toISOString(); this.lastError = undefined;
         await this.synced();
-        if (this.client.teamVerificationPending()) return;
-        await this.knowledge().catch(() => { /* reported by the knowledge sync */ });
       } catch (error) {
         // Do not expose arbitrary transport errors, which can contain credentials.
         this.lastError = this.client.authenticated() ? 'Sync failed; the last synced configuration is kept. Try again later, or sync in the Teamwork panel.' : 'Sign in again, then sync.';
@@ -42,7 +39,7 @@ export class ConfigSync {
     return this.flight;
   }
   private cancelComputerRetry?: () => void;
-  /** The supervisor can rotate while an old ConfigSync is waiting on knowledge. Verify independently,
+  /** The supervisor can rotate while an old ConfigSync is still running. Verify independently,
    * and recheck transient failures even on computers with scheduled sync turned off. */
   async verifyComputer(settled: () => void | Promise<void>): Promise<void> {
     if (this.stopped) return;
@@ -71,7 +68,6 @@ export class ConfigSync {
       await this.synced();
       if(signal.aborted || this.stopped)return;
       await settled();
-      if(!signal.aborted && !this.stopped && this.client.authenticated()) await this.knowledge().catch(()=>{});
     };
     await attempt();
   }

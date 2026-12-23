@@ -3,18 +3,18 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TeamworkPanel, TeamworkSettings, settingsWindow } from '../../src/web/TeamworkPanel.js';
-import { api, setRequestLocale } from '../../src/web/api.js';
+import { api, setRequestLocale, TeamApiError } from '../../src/web/api.js';
 import { refreshAttention } from '../../src/web/attention.js';
 import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSettings.js';
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable, setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), chooseKnowledgeSpace: vi.fn(), searchKnowledge: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), syncKnowledge: vi.fn(), acknowledgeKnowledgeRecovery: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn(), knowledgeCopy: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ ...await original<typeof import('../../src/web/api.js')>(), setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), knowledgeFiles: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
   locale: 'zh-CN', authRevision: 0, authenticated: true, server: 'https://example.com', defaultServer: 'https://example.com',
-  sync: { auto: true, running: false }, knowledge: { documents: 0, spaces: [] }, relay: 'connected', phones: [], session: null,
+  sync: { auto: true, running: false }, relay: 'connected', phones: [], session: null,
   teams: [{ id: 'a', name: 'Alpha', role: 'admin', consoleUrl: 'https://example.com/teams/a', workspace: '/home/ada/work' }, { id: 'b', name: 'Beta', role: 'member', consoleUrl: 'https://example.com/teams/b', workspace: '/home/ada' }],
   models: [], plugins: [], skills: [],
 };
@@ -33,7 +33,7 @@ const host: Host = {
 Element.prototype.scrollTo ??= () => {};
 let root: ReturnType<typeof createRoot>;
 let scenario = 0;
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); vi.mocked(api.syncKnowledge).mockResolvedValue(undefined); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue({ servers: [], connectors: false }); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], knowledgeDocuments: 3, archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(host.uiWorkspace.listDirectory).mockImplementation(async(path='/home/ada')=>({path,crumbs:[{name:path,path,hidden:false}],entries:['work','Demo'].map(name=>({name,path:'/home/ada/'+name,hidden:false})),truncated:false})); vi.mocked(host.workspaces.create).mockImplementation(async({path})=>({workspaceId:'ws-new',path,title:'Demo'})); profile.id = `user-${++scenario}`; vi.mocked(api.state).mockResolvedValue(state); vi.mocked(api.profile).mockResolvedValue(profile); vi.mocked(api.teamUsage).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.catalog).mockResolvedValue([]); vi.mocked(api.localPlugins).mockResolvedValue([]); vi.mocked(api.localMcp).mockResolvedValue({ servers: [], connectors: false }); vi.mocked(api.team).mockRejectedValue(new Error('Unavailable')); vi.mocked(api.artifacts).mockResolvedValue({ artifacts: [], next: null, counts: { mine: 0, shared: 0 } }); vi.mocked(api.signOutPreview).mockResolvedValue({ teams: ['Alpha', 'Beta'], archives: { removed: 2, removedBytes: 4194304, kept: 1 } }); });
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = ''; localStorage.clear(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 test('remote and lookalike origins do not request access settings', async () => {
   for (const url of ['https://team.example/', 'file:///tmp/index.html','ftp://localhost/', 'dsh-app://shell/', 'dsh-app://app.example/', 'dsh-app://app:443/', 'dsh-app://other@app/']) expect(accessSurface(url)).toBe('hidden');
@@ -195,7 +195,7 @@ test.each([
   const lists = document.querySelector('.twui-sign-out-lists')?.textContent ?? '';
   expect(lists).toContain('将从这台电脑删除');
   expect(lists).toContain('Alpha、Beta');
-  expect(lists).toContain('3 篇');
+  expect(lists).not.toContain('知识文档副本');
   expect(lists).toContain('2 个 · 4.0 MB');
   expect(lists).toContain('1 个安装包');
   expect(lists).toContain('本机会话记录');
@@ -207,7 +207,7 @@ test.each([
 });
 
 test('says nothing is removed when the installed plugins cannot be read', async () => {
-  vi.mocked(api.signOutPreview).mockResolvedValue({ teams: [], knowledgeDocuments: 0, archives: null });
+  vi.mocked(api.signOutPreview).mockResolvedValue({ teams: [], archives: null });
   await mount();
   await settings('账号与服务器'); await click('退出登录');
   expect(document.querySelector('.twui-sign-out-lists')?.textContent).toContain('读不到已安装插件，本次不删除');
@@ -538,7 +538,6 @@ test('the artifacts header shows the page lead instead of the team name', async 
 });
 
 test('knowledge space loads in the shell header and the space content grid', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
   let finish!: () => void;
   const loading = new Promise<void>(resolve => { finish = resolve; });
@@ -563,7 +562,6 @@ test('knowledge space loads in the shell header and the space content grid', asy
 });
 
 test('an empty first space still leads to a proposal to create its first document', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const none = { count: 0, through: null, seen: null };
   const space = { id: 'sp1', name: 'Empty space', reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
   const proposal = { id: 'p', spaceId: space.id, documentId: '', documentTitle: 'Proposed first page', author: { id: 'other', name: 'Lee' },
@@ -588,7 +586,6 @@ test('a new login in the same team takes its own mention mark on the first Knowl
   const space = { id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'other', edits: 'direct', folders: [], documents: [doc] };
   const none = { count: 0, through: null, seen: null };
   let seen: string | null = mentionedAt;
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_, path) => {
     if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
       fresh: { artifactShares: none, knowledgeMentions: { count: seen ? 0 : 1, seen, through: mentionedAt, documents: seen ? [] : [{ spaceId: space.id, documentId: doc.id, through: mentionedAt }] }, knowledgeEdits: none }, extensions: {} }] };
@@ -602,14 +599,12 @@ test('a new login in the same team takes its own mention mark on the first Knowl
   expect(dots()).toHaveLength(0);
   seen = null;
   vi.mocked(api.profile).mockResolvedValue({ ...profile, id: 'next-member' });
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, authRevision: state.authRevision + 1 });
+  vi.mocked(api.state).mockResolvedValue({ ...state, authRevision: state.authRevision + 1 });
   await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
   expect(dots()).toHaveLength(1);
 });
 
 test('only a visible, loaded current version clears its own mention, preserving updates in other spaces', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
-  vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
   vi.mocked(api.knowledgeFiles).mockRejectedValue(new Error('Unavailable'));
   const through = '2026-12-17T00:00:00Z';
   const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
@@ -622,7 +617,7 @@ test('only a visible, loaded current version clears its own mention, preserving 
     if (path === 'attention') return { teams: [{ teamId: 'a', actions: { loops: 0, proposals: 0, joinRequests: 0 },
       fresh: { artifactShares: { count: 0 }, knowledgeMentions: { count: mentions.length, through, seen: null, documents: mentions.slice() }, knowledgeEdits: { count: 0 } }, extensions: {} }] };
     if (path === 'teams/a/seen') { posts.push(options?.body); mentions.shift(); return {}; }
-    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space] };
+    if (path === 'teams/a/knowledge') return { canCreateSpace: false, spaces: [space, { ...space, id: 's2', name: 'Sales', documents: [] }] };
     if (path.endsWith('/documents/page')) return { ...page, spaceId: 's1', version: 2, text: 'Read me', versions: [{ number: 2, author: who, createdAt }], attachments: [], backlinks: [] };
     return { members: [], proposals: [], changes: [], entries: [], documents: [] };
   });
@@ -649,7 +644,6 @@ test('only a visible, loaded current version clears its own mention, preserving 
 });
 
 test('opening an unrelated space cannot acknowledge agent edits in an owned space', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const through = '2026-12-17T00:00:00Z';
   const none = { count: 0, seen: null, through: null };
   const space = { id: 's1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'other', edits: 'direct', folders: [], documents: [] };
@@ -672,7 +666,6 @@ test('opening an unrelated space cannot acknowledge agent edits in an owned spac
 });
 
 test('opening a space keeps mentions fresh; their list keeps marking only new mentions after acknowledging them', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const none = { count: 0, through: null, seen: null };
   const through = '2026-12-17T00:00:00Z';
   const before = '2026-12-16T00:00:00Z';
@@ -695,7 +688,6 @@ test('opening a space keeps mentions fresh; their list keeps marking only new me
 });
 
 test('returns from a session to the last Teamwork page and knowledge location', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   const tree = { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', reading: 'team', canEdit: false, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? tree : path.endsWith('/proposals') ? { proposals: [] }
@@ -716,7 +708,6 @@ test('returns from a session to the last Teamwork page and knowledge location', 
 });
 
 test('new space is an action beside Knowledge instead of a child entry', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.sync).mockResolvedValue(undefined);
   const tree = { canCreateSpace: true, spaces: [{ id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] }] };
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
@@ -745,12 +736,10 @@ test('new space is an action beside Knowledge instead of a child entry', async (
   expect(create.disabled).toBe(false);
   await click('创建');
   expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/knowledge/spaces', { body: { name: 'New space' } });
-  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(api.sync).not.toHaveBeenCalled();
 });
 
-test('deleting a space automatically syncs and refreshes the panel', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
-  vi.mocked(api.sync).mockResolvedValue(undefined);
+test('deleting a space refreshes the platform directory without a configuration sync', async () => {
   let removed = false;
   const space = { id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [] };
   vi.mocked(api.team).mockImplementation(async (method, path) => {
@@ -771,11 +760,11 @@ test('deleting a space automatically syncs and refreshes the panel', async () =>
   await input('.twui-confirm input[aria-label="空间名称"]', 'Handbook');
   await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '删除空间')!.click(); });
   expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/knowledge/spaces/sp1');
-  expect(api.sync).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.twui-nav-sub')).toBeNull();
+  expect(api.sync).not.toHaveBeenCalled();
 });
 
 test('knowledge home is only a guide when no space exists', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? { canCreateSpace: true, spaces: [] }
     : path.endsWith('/proposals') ? { proposals: [] } : { members: [] });
@@ -1170,14 +1159,6 @@ test('follows DSH locale when the account has no explicit preference', async () 
   }
 });
 
-const knowledge: PanelState['knowledge'] = {
-  documents: 5, lastSuccess: new Date().toISOString(),
-  spaces: [
-    { teamId: 'a', id: 's1', name: 'Handbook', documents: 3, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook' },
-    { teamId: 'a', id: 's2', name: 'Sales', documents: 9, synced: false, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales' },
-    { teamId: 'b', id: 's3', name: 'Beta notes', documents: 2, synced: true, path: '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Beta/Beta notes' },
-  ],
-};
 const pick = async () => act(async () => document.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
 test('shares stay local, acknowledge the displayed page summary only in front and never follow later polls', async () => {
@@ -1243,56 +1224,44 @@ test.each(['search', 'failed refresh'])('Shared keeps its first summary and row 
   expect(document.querySelector('.twui-artifact-row-title .twui-info-dot')).toBeNull();
 });
 
-test('the workbench shows the team’s knowledge on this computer, and a failed sync with the copy agents still read', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge: { ...knowledge, lastError: 'Teamwork knowledge sync failed: the server could not be reached' } });
-  vi.mocked(api.sync).mockResolvedValue(undefined);
-  await mount(); await pick();
-  // The knowledge page keeps the local copy and its sync failure; the home lists platform changes instead.
-  await navTo('知识文档');
-  const text = document.body.textContent!;
-  expect(text).toContain('本机 1 个空间 · 3 篇');
-  expect(text).toContain('Handbook');
-  expect(text).not.toContain('Beta notes');
-  expect(text).toContain('属于本团队的会话只读本团队的文档');
-  expect(text).toContain('知识文档同步失败');
-  expect(text).toContain('同步的副本');
-  // The host's English failure is for the terminal; the panel words it.
-  expect(text).not.toContain('could not be reached');
-  const banner = [...document.querySelectorAll('.twui-banner')].find(b => b.textContent?.includes('知识文档同步失败'))!;
-  await act(async () => banner.querySelector('button')!.click());
-  expect(api.sync).toHaveBeenCalledTimes(1);
+test('knowledge searches the selected team on the platform and hides the directory when access is revoked', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const updatedAt = new Date().toISOString();
+  const doc = { id: 'doc1', title: 'Runbook', spaceId: 's1', version: 1, currentVersion: 1, folderId: '', icon: '', updatedAt, updatedBy: profile };
+  let revoked = false;
+  vi.mocked(api.team).mockImplementation(async (_, path) => {
+    if (path === 'teams/a/knowledge') {
+      if (revoked) throw new TeamApiError(403, 'forbidden');
+      return { canCreateSpace: false, spaces: [{ id: 's1', name: 'Handbook', folders: [], documents: [doc] }] };
+    }
+    if (path.endsWith('/search')) return { results: [{ ...doc, snippet: 'Release checklist' }] };
+    return { members: [], proposals: [], changes: [], entries: [], documents: [] };
+  });
+  await mount(); await pick(); await navTo('知识文档');
+  await input('input[type="search"]', 'release');
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/knowledge/search', { query: { q: 'release' } });
+  expect(document.body.textContent).toContain('Release checklist');
+  revoked = true;
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(document.body.textContent).not.toMatch(/Release checklist|Handbook/);
 });
 
-test('Settings › Teams lists the shown team’s spaces, and a switch chooses whether one syncs', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
-  vi.mocked(api.chooseKnowledgeSpace).mockResolvedValue(undefined);
+test('knowledge retries the platform directory without a local fallback', async () => {
   await mount(); await pick(); await navTo('知识文档');
-  await click('选择同步的空间');
-  const switches = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
-  const firstRow = switches[0]!.closest('li')!;
-  expect(firstRow.querySelector('.twui-home-space-details > .twui-home-space-name + .twui-home-space-path-line code')?.getAttribute('title')).toBe(knowledge.spaces[0].path);
-  expect(firstRow.querySelector('.twui-home-space-details + [role="switch"]')).toBe(switches[0]);
-  expect(switches.map(box => [
-    box.closest('li')?.querySelector('.twui-home-space-name')?.textContent,
-    box.closest('li')?.querySelector('.twui-home-local-path')?.textContent,
-    box.getAttribute('aria-checked'), box.getAttribute('aria-label'),
-  ])).toEqual([
-    ['Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', 'true', '同步「Handbook」到本机'],
-    ['Sales', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales', 'false', '同步「Sales」到本机'],
-  ]);
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  await press('复制「Handbook」的副本路径');
-  expect(writeText).toHaveBeenCalledWith(knowledge.spaces[0].path);
-  expect(document.body.textContent).toContain('已复制知识副本路径');
-  await act(async () => switches[1].click());
-  expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s2', true);
-  expect(document.body.textContent).toContain('已开始同步「Sales」');
+  expect(document.body.textContent).not.toMatch(/本机副本|选择同步的空间/);
+  expect(document.querySelector('input[type="search"]')).toBeNull();
+  vi.mocked(api.team).mockImplementation(async (_, path) => path === 'teams/a/knowledge'
+    ? { canCreateSpace: false, spaces: [{ id: 's', name: 'Handbook', folders: [], documents: [] }] }
+    : { members: [], proposals: [], changes: [], entries: [], documents: [] });
+  await click('重试');
+  expect(document.querySelector('.twui-nav-sub')?.textContent).toBe('Handbook');
+  expect(api.sync).not.toHaveBeenCalled();
 });
 
 test('the home does not show the current session even when one is open', async () => {
   const session = { id: 's1', model: { provider: 'teamwork-a', model: 'deepseek-v4', team: true }, started: true, produced: { artifacts: 1, proposals: 2 } };
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge, session });
+  vi.mocked(api.state).mockResolvedValue({ ...state, session });
   host.sessions.list.getSnapshot = () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } } }) as never;
   try {
     await mount(); await pick();
@@ -1300,39 +1269,7 @@ test('the home does not show the current session even when one is open', async (
   } finally { host.sessions.list.getSnapshot = () => ({ byId: sessionsById }); }
 });
 
-test('a search of the team’s knowledge lists matches, and one starts a session citing it, or copies its citation', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
-  vi.mocked(api.searchKnowledge).mockResolvedValue([{ documentId: 'doc_8f2a', version: 15, title: 'Release runbook', place: ['Handbook', 'Ops'], snippet: '…roll back within ten minutes…' }]);
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-  await mount(); await pick(); await navTo('知识文档');
-  await input('input[type="search"]', 'roll back');
-  expect(api.searchKnowledge).not.toHaveBeenCalled();
-  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'roll back');
-  const text = document.body.textContent!;
-  for (const shown of ['Release runbook', 'Handbook · Ops · v15', '…roll back within ten minutes…']) expect(text).toContain(shown);
-  await click('在新会话中使用');
-  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { prompt: '参考团队知识文档《Release runbook》（knowledge:doc_8f2a@15）：', whenDraftExists: 'replace' });
-  await click('复制引用');
-  expect(writeText).toHaveBeenCalledWith('knowledge:doc_8f2a@15');
-  vi.mocked(api.searchKnowledge).mockResolvedValue([]);
-  await input('input[type="search"]', 'nothing');
-  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  expect(document.body.textContent).toContain('没有匹配的文档');
-  // A space this computer does not sync is searched on the server: its document opens in the console, with nothing to cite.
-  vi.mocked(api.searchKnowledge).mockResolvedValue([{ documentId: 'doc_9', version: 2, title: 'Pricing notes', place: ['Sales'], snippet: 'discount', online: true }]);
-  await input('input[type="search"]', 'discount');
-  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  const item = [...document.querySelectorAll('.twui-item')].find(node => node.textContent?.includes('Pricing notes'))!;
-  expect(item.textContent).toContain('未同步');
-  expect(item.textContent).not.toContain('复制引用');
-  expect(item.textContent).toContain('打开');
-});
-
 test('knowledge opens its first space and hands the current document to a session in the team workspace', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   sessionsById = { 's-here': { id: 's-here', title: 'Release prep', displayTitle: 'Release prep' } };
   const at = new Date().toISOString();
   const who = { id: 'u2', name: 'Lee', handle: 'lee', image: null };
@@ -1343,7 +1280,6 @@ test('knowledge opens its first space and hands the current document to a sessio
     documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 3, updatedAt: at, updatedBy: who }] }] };
   const doc = { ...tree.spaces[0]!.documents[0]!, spaceId: 'sp1', canEdit: true, version: 3, text: '# Runbook\n\nRelease carefully.', updatedBy: who,
     versions: [{ number: 3, author: who, note: '', createdAt: at, actor: 'agent', client: 'plugin', computer: 'this-box', sessionId: 's-here' }], attachments: [], backlinks: [] };
-  vi.mocked(api.knowledgeCopy).mockResolvedValue(null);
   vi.mocked(api.knowledgeFiles).mockRejectedValue(new Error('Unavailable'));
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? tree
@@ -1416,7 +1352,6 @@ test('knowledge opens its first space and hands the current document to a sessio
 });
 
 test('space home holds the document tree and recently-deleted filter in one column', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
   vi.mocked(api.team).mockImplementation(async (_method, path) =>
     path === 'teams/a/knowledge' ? { canCreateSpace: false, spaces: [{ id: 'sp1', name: 'Handbook', description: 'Operating procedures', canManage: true, reading: 'team', canEdit: true, templatesFolderId: '', ownerId: 'u2', edits: 'direct', folders: [], documents: [{ id: 'd1', folderId: '', title: 'Runbook', icon: '', currentVersion: 1, updatedAt: new Date().toISOString(), updatedBy: { id: 'u2', name: 'Lee', handle: 'lee', image: null } }] }] }
     : path.endsWith('/proposals') ? { proposals: [] } : path.endsWith('/activity') ? { entries: [] }
@@ -1542,8 +1477,7 @@ test('returns from a session to the last shared artifact detail', async () => {
   expect(document.querySelector('.twui-artifacts')).toBeNull();
 });
 
-test('DSH’s settings window holds Teamwork’s page: the account, the teams and their spaces, and devices; a team opens in the panel', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+test('DSH’s settings window holds the account, teams and devices; a team opens in the panel', async () => {
   const close = vi.fn();
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { root.render(<TeamworkSettings host={host} close={close} />); });
@@ -1635,15 +1569,6 @@ test('a personal account with no teams can still configure its computer-wide sco
   expect(document.querySelector('.twui-remote-scope [aria-haspopup="listbox"]')).not.toBeNull();
 });
 
-test('dismissing a knowledge recovery notice acknowledges only the displayed batch', async () => {
-  const recovery = { directory:'/saved-knowledge', id:'cdf1b4a6-c8aa-481a-881c-53710497fb86' };
-  vi.mocked(api.state).mockResolvedValue({...state,knowledge:{...state.knowledge,recovery}});
-  vi.mocked(api.acknowledgeKnowledgeRecovery).mockImplementation(async () => {vi.mocked(api.state).mockResolvedValue(state);});
-  await mount(); await settings('账号与服务器'); expect(document.body.textContent).toContain('原知识文件已保存在这里');
-  await click('不再提示'); expect(api.acknowledgeKnowledgeRecovery).toHaveBeenCalledWith(recovery.id);
-  expect(document.body.textContent).not.toContain('原知识文件已保存在这里');
-});
-
 test('account settings group identity, teams, sync and server, with logout last', async () => {
   await mount(); await settings('账号与服务器');
   const page = document.querySelector('.twui-account-page')!;
@@ -1669,17 +1594,11 @@ test('account settings group identity, teams, sync and server, with logout last'
   expect(page.querySelector('button[role="switch"]')).toBeNull();
 });
 
-test('home settings only change knowledge spaces for the currently selected team', async () => {
-  vi.mocked(api.state).mockResolvedValue({ ...state, knowledge });
+test('home team settings keep the selected workspace without knowledge switches', async () => {
   await mount(); await pick();
   const local = () => document.querySelector('.twui-home-team-settings')!;
   expect(local().textContent).toContain('/home/ada/work');
-  expect([...local().querySelectorAll('button[role="switch"]')].map(box => box.closest('li')?.querySelector('.twui-home-space-name')?.textContent)).toEqual(['Handbook', 'Sales']);
-  expect([...local().querySelectorAll('.twui-home-space-row .twui-home-local-path')].map(path => path.textContent)).toEqual([
-    '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Handbook', '/home/ada/.dsh/dsh-teamwork/teamwork-knowledge/Alpha/Sales',
-  ]);
-  await act(async () => { local().querySelector<HTMLButtonElement>('button[role="switch"]')!.click(); });
-  expect(api.chooseKnowledgeSpace).toHaveBeenCalledWith('s1', false);
+  expect(local().querySelector('button[role="switch"]')).toBeNull();
   await settingsOf('Beta');
   expect(local().textContent).toContain('/home/ada');
   expect(local().textContent).not.toContain('Handbook');

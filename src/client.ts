@@ -87,19 +87,7 @@ export class ArtifactError extends Error {
 export class KnowledgeError extends Error {
   constructor(readonly status:number,readonly code:string,readonly detail:string) { super(`Knowledge request refused (${status}${code?` ${code}`:''})${detail?`: ${detail}`:''}`); }
 }
-/** `GET /api/knowledge` (platform docs/tech/knowledge.md, "The sync manifest"): every document the member reads, per team and space. */
-export const knowledgeManifestSchema = z.object({ teams: z.array(z.object({ teamId: z.string().min(1), teamName: z.string(), spaces: z.array(z.object({
-  id: z.string().min(1), name: z.string(),
-  documents: z.array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/), folders: z.array(z.string()), title: z.string(), version: z.number().int().positive(),
-    // When it is due for review (ADR 0088 in the platform repository), or empty; a server before review dates sends none.
-    reviewBy: z.string().default(''),
-    attachments: z.array(z.object({ name: z.string().min(1), size: z.number().int().nonnegative(), digest: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) })) })),
-})) })) });
-/** The server's limit on one knowledge attachment, which the copy and the tool hold too. */
 export const MAX_ATTACHMENT = 20 << 20;
-/** An attachment's digest as the manifest names it: the first 24 bytes of its SHA-256, base64url. */
-export const attachmentDigest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest().subarray(0, 24).toString('base64url');
-export type KnowledgeManifest = z.infer<typeof knowledgeManifestSchema>;
 const pointsSchema = z.string().regex(/^\d+(?:\.\d{1,9})?$/);
 const budgetSchema = z.object({
   remaining: pointsSchema.nullable(),
@@ -343,26 +331,12 @@ export class TeamworkClient {
       :`Teamwork search failed (${response.status}${body.error?` ${body.error}`:''}); try again shortly.`);
     return z.object({sources:z.array(z.object({url:z.string(),title:z.string().optional(),snippet:z.string().optional(),summary:z.string().optional(),publishedAt:z.string().optional()}))}).parse(body).sources;
   }
-  /** Read-only knowledge copy, separate from the disposable configuration snapshot. */
-  get knowledgePath() { return dataPaths(this.cachePath).knowledge; }
-  /** Which version of each document the copy holds, and where. */
-  get knowledgeStatePath() { return dataPaths(this.cachePath).knowledgeState; }
   private async knowledgeRequest(path:string,init:RequestInit,signal?:AbortSignal,acting?:Acting):Promise<unknown> {
     if(!this.token)throw new Error('Sign in to Teamwork first');
     const response=await this.request(`${this.endpoint}/api/${path}`,{...init,headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...(typeof init.body==='string'?{'Content-Type':'application/json'}:{}),...actingHeaders(acting)},signal:signal??AbortSignal.timeout(15000),redirect:'error'});
     const body=await response.json().catch(()=>({})) as {error?:string;issues?:{message:string}[]};
     if(!response.ok)throw new KnowledgeError(response.status,String(body.error??''),(body.issues??[]).map(i=>i.message).join('; '));
     return body;
-  }
-  /** What the member reads of every team's knowledge; a server without knowledge (404) holds none. */
-  async knowledgeManifest(signal?:AbortSignal):Promise<KnowledgeManifest> {
-    const epoch = this.epoch;
-    if (this.teamVerificationPending()) throw Error('Computer credential verification pending');
-    let manifest: KnowledgeManifest;
-    try { manifest = knowledgeManifestSchema.parse(await this.knowledgeRequest('knowledge',{},signal)); }
-    catch (error) { if (!(error instanceof KnowledgeError && error.status===404)) throw error; manifest={teams:[]}; }
-    if (!await this.awaitTeamVerification(signal) || epoch!==this.epoch) throw Error('Knowledge identity changed');
-    return this.localAccess ? {teams:manifest.teams.filter(t=>this.current()?.teams.some(team=>team.teamId===t.teamId))} : manifest;
   }
   /** One document's text at `version`, or at its current version when none is named. */
   async readKnowledge(teamId:string,documentId:string,version:number|undefined,signal?:AbortSignal) {
@@ -375,20 +349,6 @@ export class TeamworkClient {
   knowledgeAttachment(teamId:string,documentId:string,name:string,init:{headers:Record<string,string>;signal:AbortSignal}) {
     if(!this.token)throw new Error('Sign in to Teamwork first');
     return this.request(`${this.endpoint}/api/${this.attachmentPath(teamId,documentId)}/${encodeURIComponent(name)}`,{headers:{...init.headers,Authorization:`Bearer ${this.token}`},signal:init.signal,redirect:'error'});
-  }
-  /** One attachment's bytes, held to the manifest's `digest` and to the size limit, so a cut-off body never lands in the copy. */
-  async readKnowledgeAttachment(teamId:string,documentId:string,name:string,digest:string,signal?:AbortSignal) {
-    if(!this.token)throw new Error('Sign in to Teamwork first');
-    const epoch=this.epoch;
-    const response=await this.request(`${this.endpoint}/api/${this.attachmentPath(teamId,documentId)}/${encodeURIComponent(name)}`,{headers:{Authorization:`Bearer ${this.token}`},signal:signal??AbortSignal.timeout(60000),redirect:'error'});
-    if(!response.ok){const body=await response.json().catch(()=>({})) as {error?:string};throw new KnowledgeError(response.status,String(body.error??''),'');}
-    const reader=response.body?.getReader();if(!reader)throw new KnowledgeError(response.status,'','no body');
-    const chunks:Uint8Array[]=[];let size=0;
-    try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>MAX_ATTACHMENT)throw new KnowledgeError(response.status,'','attachment exceeds 20 MiB');chunks.push(part.value);}}finally{await reader.cancel();}
-    const bytes=Buffer.concat(chunks);
-    if(attachmentDigest(bytes)!==digest)throw new KnowledgeError(response.status,'','attachment digest mismatch');
-    if(epoch!==this.epoch)throw new Error('Account changed during download');
-    return bytes;
   }
   /**
    * Uploads `bytes` as the attachment `name` of a document the member reads. The same name with the same bytes is
@@ -428,7 +388,7 @@ export class TeamworkClient {
    */
   async teamInbox(teamId:string,signal?:AbortSignal,now=Date.now()):Promise<PanelInbox> {
     const epoch=this.epoch,team=`teams/${encodeURIComponent(teamId)}/knowledge`;
-    // A server without knowledge (404) has nothing waiting, as knowledgeManifest reads it.
+    // A server without knowledge (404) has nothing waiting, for this member.
     const none=<T>(error:unknown):T[]=>{if(error instanceof KnowledgeError&&error.status===404&&!error.code)return [];throw error;};
     const [me,mentions,proposals,changes]=await Promise.all([
       this.knowledgeRequest('profile',{},signal).then(body=>z.object({id:z.string().min(1)}).parse(body).id),
@@ -775,8 +735,8 @@ export class TeamworkClient {
   private computerLifetime = new AbortController();
   computerVerificationSignal() { return this.computerLifetime.signal; }
   stopComputerVerification() { this.computerLifetime.abort(); this.finishVerification(false); this.liveComputer=undefined; }
-  /** Only account-bound member caches or a live singleton computer snapshot can claim a knowledge copy. */
-  knowledgeOwner(): string | undefined {
+  /** Stable scope for actions performed by a verified member or a single-team computer. */
+  accountScope(): string | undefined {
     const raw=this.rawCurrent(), id=this.identity;
     if(!raw || !id) return undefined;
     const member=!this.provided && id.account.startsWith('member:');
@@ -836,14 +796,12 @@ export class TeamworkClient {
       this.token = token;
     }).finally(() => { this.tokenChanges--; });
   }
-  /** Drops the configuration and the knowledge copy, which belong to the account that synced them. */
+  /** Drops the configuration belonging to the previous account. */
   async clear() {
-    this.finishVerification(false); // Release old requests before waiting for knowledge-copy cleanup.
+    this.finishVerification(false);
     if (this.snapshot) this.localAccess?.invalidate(this.snapshot);
     this.snapshot = undefined; this.liveComputer=undefined; this.identity=undefined;
     await rm(dataPaths(this.cachePath).cache, { force: true });
-    const { clearKnowledgeCopy } = await import('./knowledge-sync.js');
-    await clearKnowledgeCopy(this.knowledgePath, this.knowledgeStatePath);
   }
   logout() { this.stopComputerVerification(); this.epoch++; const server = this.server; return this.enqueue(() => this.logoutOnce(server)); }
   /** Forgets the token here and revokes it at the server that issued it, so a copy of it opens nothing either. */

@@ -190,8 +190,6 @@ export function DocumentEditor(props: EditorProps) {
     return frontNow.current + start.parts.lead + (last.current ?? start.parts.body);
   };
   const unchanged = (text: string) => text === saved.current.stored || text === saved.current.normalised;
-  // Saving is platform-first; only after it succeeds do we refresh the read-only copy agents use.
-  const syncCopy = () => { void api.syncKnowledge().catch(() => notify(t('knowledge.failedTitle'), 'danger')); };
   const writeDraft = () => {
     const text = mine();
     if (unchanged(text)) {
@@ -237,7 +235,6 @@ export function DocumentEditor(props: EditorProps) {
         forgetDraft(team, doc.id);
         setStatus(mine() === edited ? 'saved' : 'dirty');
         onSaved();
-        syncCopy();
         return true;
       } catch (error) {
         setStatus('dirty');
@@ -360,7 +357,6 @@ export function DocumentEditor(props: EditorProps) {
           }
         }
       }
-      if (names.length) syncCopy();
     } finally {
       setUploading(n => n - files.length);
       editor.current?.redraw();

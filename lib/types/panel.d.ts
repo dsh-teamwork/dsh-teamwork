@@ -57,7 +57,6 @@ export interface PanelLocalPlugin {
 /** What signing out removes and keeps here (src/package-archives.ts); `archives` is null when the plugin list is unreadable. */
 export interface PanelSignOutPreview {
     teams: string[];
-    knowledgeDocuments: number;
     archives: {
         removed: number;
         removedBytes: number;
@@ -271,8 +270,6 @@ export interface PanelState {
         lastSuccess?: string;
         lastError?: string;
     };
-    /** The read-only knowledge copy (src/knowledge-sync.ts): its documents, its last sync, and the spaces it may hold. */
-    knowledge: KnowledgeStatus;
     /** The phone's way in through the hosted relay (`src/relay.ts`); `off` where the server runs none. */
     relay: RelayStatus;
     relayIssue?: RelayIssue;
@@ -330,27 +327,6 @@ export interface PanelState {
     }>;
     plugins: PanelPlugin[];
     skills: PanelSkill[];
-}
-/** A space the member may read: its actual folder in this computer's copy, and whether that copy holds it. */
-export interface KnowledgeSpace {
-    teamId: string;
-    id: string;
-    name: string;
-    documents: number;
-    synced: boolean; /** Absolute local path; empty until the first sync that lays out the copy. */
-    path?: string;
-}
-/** A document of the copy that matches a search: where it is, and the words around the first match. */
-export interface KnowledgeHit {
-    documentId: string;
-    version: number;
-    title: string;
-    /** The space and the folders inside it, as the copy names them. */
-    place: string[];
-    /** Up to about 160 characters of its text around the first match, or its opening when only the title matches. */
-    snippet: string;
-    /** Found by the server in a space this computer does not sync: it has no copy to cite, only the console to open. */
-    online?: true;
 }
 /**
  * Who did something, as the platform names a member: their picture's full address on this server, or null (or absent)
@@ -452,24 +428,6 @@ export interface PanelKnowledgeFiles {
     origin: string | null;
     expiresAt: string;
 }
-/** A document as the knowledge copy on this computer holds it: the version it holds and its text, front matter and all. */
-export interface PanelKnowledgeCopy {
-    version: number;
-    text: string;
-}
-/** How the copy stands, for the panel and `teamwork dsh status`: `lastError` carries no credentials. */
-export interface KnowledgeStatus {
-    recovery?: {
-        directory: string;
-        id: string;
-    };
-    documents: number;
-    lastSuccess?: string;
-    lastError?: string;
-    spaces: KnowledgeSpace[];
-}
-/** The knowledge copy's lines in `teamwork dsh status`. */
-export declare function knowledgeLines(k: KnowledgeStatus): string[];
 /** Advisory own-member availability. The gateway remains the admission authority. */
 export interface PanelQuota {
     remaining: string | null;
@@ -604,26 +562,17 @@ export interface PanelOps {
     }>;
     authorize(code: string): Promise<void>;
     sync(): Promise<void>;
-    /** Incrementally refreshes only the platform-to-local knowledge copy, not team configuration. */
-    syncKnowledge(): Promise<void>;
-    acknowledgeKnowledgeRecovery(id: string): Promise<void>;
     logout(): Promise<void>;
     /** What signing out would remove from and keep on this computer, for the confirmation. */
     signOutPreview(): Promise<PanelSignOutPreview>;
-    /** Chooses whether the knowledge copy holds a space, then syncs. */
-    chooseKnowledgeSpace(spaceId: string, synced: boolean): Promise<void>;
-    /** Searches team `teamId`'s documents in the copy on this computer. */
-    searchKnowledge(teamId: string, query: string): Promise<KnowledgeHit[]>;
     /** One page of team `teamId`'s artifacts, read from the server. */
     artifacts(teamId: string, list: PanelArtifactListName, before?: string): Promise<PanelArtifactList>;
     /** A request of the platform as the member themself, which `teamApiAllowed` (src/team-api.ts) admits: its status and JSON. */
     teamApi(method: string, path: string, query: string, body: unknown): Promise<PanelTeamApiAnswer>;
     /** Where this DSH serves a version of an artifact for the panel's frame, and until when; `parent` is the panel's origin. */
     artifactView(teamId: string, artifactId: string, version: number, parent?: string): Promise<PanelArtifactView>;
-    /** Where this DSH serves document `documentId`'s attachments, from the copy when it holds them, else the platform. */
+    /** Where this DSH serves document `documentId`'s attachments, on demand from the platform. */
     knowledgeFiles(teamId: string, documentId: string): Promise<PanelKnowledgeFiles>;
-    /** Document `documentId` as the copy on this computer holds it, or null when it holds none. */
-    knowledgeCopy(teamId: string, documentId: string): Promise<PanelKnowledgeCopy | null>;
     /** Uploads a file as an attachment of a document, as the member themself; the platform says whether they may. */
     knowledgeAttach(teamId: string, documentId: string, name: string, bytes: Uint8Array): Promise<PanelKnowledgeAttached>;
     /** Sets a team's default workspace: where DSH started, or one of DSH's workspaces (the panel picks from DSH's own menu). */

@@ -164,60 +164,26 @@ can omit that extra prompt. Host refusals stand. The plugin neither deletes reco
 
 ## Team knowledge
 
-`src/knowledge-sync.ts` (`KnowledgeSync`) keeps a read-only copy of what the member reads of
-each team's knowledge (the platform's `docs/tech/knowledge.md`). It runs at the end of
-`ConfigSync`'s flight, after a successful configuration sync, so it shares the interval and never
-overlaps itself; its failure is logged as `Teamwork knowledge sync failed: …` (a status and code,
-a file system error code, or "could not be reached", never a transport message) and never fails
-the configuration's sync. A server without `GET /api/knowledge` (404) holds no knowledge.
+Team configuration sync and knowledge access are independent. The panel requests the selected
+team’s documents and attachments from the platform as the signed-in member. Agent requests
+use the session’s team, not the panel selection, the model provider or a team inferred from a
+file path. The platform checks membership and resource access on each request. Do not use a
+local directory, terminal commands, plugin discovery or a second team as an alternative way
+to read knowledge. A network failure must not turn into a successful read of stale content.
 
-- The default copy is `dsh-teamwork/knowledge/{team}/{space}/{folder…}/{title}.md` under DSH_HOME.
-  Each segment is made safe for any file system (`segment`: no separators,
-  control or reserved characters, no leading dot, so grep and ripgrep do not skip it as hidden, no
-  trailing dot or space, no Windows device name, at most 160 bytes); names that still collide,
-  compared without case, take ` ({id})`, and a folder never ends in `.md`.
-- A file is the document's text under `knowledge: {documentId}@{version}`, then
-  `knowledge-review-by: {day}` when the manifest gives the document a `reviewBy` (platform ADR 0088),
-  first in the text's own front matter when it opens with some, else in a block of its own;
-  `stripFrontMatter` is its exact inverse. A changed `reviewBy` fetches the document again, so the
-  header follows the space's review interval. Files are written beside the tree, made 0444 and renamed into place.
-- A document's attachments (the manifest's `attachments: [{name, size, digest}]`) are beside it in
-  `{title}.files/{name}`, the folder named after the document's own path, so it takes the document's
-  ` ({id})` too. The name's part before its extension goes through `segment` and the extension is
-  kept; names that collide without case take ` ({digest's first 8})`, counted on if that is taken
-  too. A folder never ends in `.files`, and an attachment over 20 MiB is skipped. Each is fetched from
-  `GET …/knowledge/documents/{id}/attachments/{name}`, held to its digest (the first 24 bytes of its
-  SHA-256, base64url) and the 20 MiB bound, and placed read-only as a document is.
-- `<cache>.knowledge.json` is `{ documents: { [id]: { teamId, version, path, attachments: { [name]:
-  { digest, path } } } } }`. A sync fetches `GET /api/teams/{teamId}/knowledge/documents/{id}?version=n`
-  only for a new or changed version or a missing file, and an attachment only for a new or changed
-  digest or a missing file; it renames a document or attachment whose path changed (so a `.files`
-  folder moves with its document), then deletes every file the state does not name and every empty
-  folder. A document or attachment that cannot be fetched keeps what it had; the sync then fails
-  with how many of the changed ones failed, after doing everything else.
-- `TeamworkClient.clear` (sign-out, a new sign-in, a 401/403 on `configs`) removes the copy and its
-  state; a sync that finds the account changed under it removes them again when it finishes.
+`knowledgeGuide` in `src/session-team.ts` describes `teamwork_knowledge` to a bound session.
+Use `spaces` for a directory, `search` for matches and `read` for the selected document or
+version. An inventory request does not require opening every document. Cite
+`knowledge:{documentId}@{version}#{heading}` and flag a draft, outdated or overdue source.
+An unbound session gets neither the knowledge section nor the tool.
 
-A session with a team (below) gets the `teamwork:knowledge` system prompt section in its own agent scope
-(`knowledgeGuide` in `src/session-team.ts`, order 95): that it works only for that team, to find and read
-its pages with `teamwork_knowledge` rather than the local copy, to cite
-`knowledge:{documentId}@{version}#{heading}`, how a document names its attachments, links, callouts,
-mentions and embedded artifacts, and to warn beside a citation of a draft, outdated or overdue page. It
-says "documents (pages)" (platform ADR 0069). A session with no team gets no section.
-
-`src/knowledge-tool.ts` registers `teamwork_knowledge` with one action, `propose`: `documentId`,
-`baseVersion`, `note`, `content` or `path` (a file inside the session's folder, after following
-links, at most 1 MiB), and optional `attachments` (files resolved the same way, at most 20 MiB each,
-named by their base names). The team is the synced document's. The copy's `knowledge:` line is
-removed, and one naming another document or version is refused. Each attachment is uploaded first,
-`POST …/knowledge/documents/{id}/attachments` as multipart part `file`; the same name and bytes are
-already held (200), and `knowledge_name_taken` stops the tool, telling the agent to rename its file
-and name it so in the text, which the tool never rewrites. The result lists what it attached. It posts
-`POST /api/teams/{teamId}/knowledge/documents/{id}/proposals` with `{ baseVersion, text, note,
-computer, sessionId }`; the server records a plugin's change as an agent's proposal, so the tool
-cannot write a version or change access. A sent proposal's card is
-`presentationMeta.teamworkKnowledgeProposal`; `knowledge_stale` is answered with the current version
-and text, for the agent to reapply its change.
+When proposing an edit, use the document ID and base version returned by the platform. A
+`knowledge:` header must match both and is stripped before submission. New attachments
+come from the session workspace, not another team’s files. A name conflict requires renaming
+the attachment and updating its references. The service decides whether a change can be
+saved directly or must go to review; scheduled changes always require review. A stale base
+version requires checking the current text before reapplying the change. Agents cannot
+change space permissions.
 
 ## Host and browser boundary
 
