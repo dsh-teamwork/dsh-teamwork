@@ -1,9 +1,9 @@
 # Release notes
 
-## Unreleased
+## 0.35.5
 
+- Read, query and update shared page records from Teamwork tasks or the CLI. Open content, search results and shared data in the browser using the links returned with results.
 - In the panel, use **Show more** to keep searching knowledge documents or filtering artifacts by title beyond the first page.
-
 - Filter loops by `archived` in native tools, Teamwork tasks and the CLI as well as MCP. Shared page records sort ascending if direction is omitted.
 
 ## 0.35.4
