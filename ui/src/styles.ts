@@ -847,7 +847,9 @@ export const css = String.raw`
 @keyframes twui-update-slide { to { transform: translateX(150%); } }
 .twui-footer-service { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-footer-service svg { margin-inline-end: 6px; vertical-align: middle; }
-.twui-nav-team-signal { display: inline-block; margin-left: 6px; vertical-align: 2px; }
+.twui-nav-team-text > .twui-team-name { display: flex; align-items: center; gap: 6px; }
+.twui-nav-switch-signal { margin-right: -7px; }
+.twui-nav-team .twui-select-trigger > .twui-nav-switch-signal + svg { opacity: 1; }
 .twui-page-title { margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: 0; }
 .twui-team-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .twui-resource-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; justify-content: space-between; }
