@@ -107,7 +107,7 @@ export type MenuAction = { label: string; icon?: IconName; onSelect(): void; dan
  * The console's "…" menu (its `ActionMenu`): a quiet icon button that opens a short list of actions under it, shut by
  * a choice, Escape or a click elsewhere. Nothing to choose, no button.
  */
-export function ActionMenu({ label, items, icon = 'more' }: { label: string; items: MenuAction[]; icon?: IconName }) {
+export function ActionMenu({ label, items, icon = 'more', disabled }: { label: string; items: MenuAction[]; icon?: IconName; disabled?: boolean }) {
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -121,7 +121,7 @@ export function ActionMenu({ label, items, icon = 'more' }: { label: string; ite
   }, [shown]);
   if (!items.length) return null;
   return <span ref={box} className="twui-menu-anchor">
-    <Button size="sm" variant="ghost" icon={icon} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(x => !x)} />
+    <Button size="sm" variant="ghost" icon={icon} disabled={disabled} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={shown} onClick={() => setShown(x => !x)} />
     {shown && <div className="twui-menu" role="menu" aria-label={label} onKeyDown={event => {
       const choices = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
       const index = choices.indexOf(document.activeElement as HTMLButtonElement);

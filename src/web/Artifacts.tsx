@@ -1,4 +1,4 @@
-import { useResourceRefresh } from './common.js';
+import { ActionMenu, useResourceRefresh } from './common.js';
 /**
  * The browsed team's artifacts as the web console presents them: list rows or lazy page previews with a remembered
  * layout, stable lists while another tab loads, and a first-run guide with prompts and a local sample. One artifact
@@ -497,6 +497,11 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
     try { await copyText(consoleLink); notify(t('artifacts.copied')); }
     catch { notify(t('artifacts.actionFailed'), 'danger'); }
   };
+  const restore = () => api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`);
+  const archive = () => act(async () => {
+    await api.team('POST', `${base}/archive`);
+    notify(t('artifacts.deletedTab'), 'neutral', async () => { await restore(); onChanged(false); });
+  }, true);
   return <section className="twui-artifact-page" aria-label={artifact.title}>
     <header className="twui-artifact-header">
       <div className="twui-artifact-heading">
@@ -520,6 +525,12 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         {against !== null && !rail && <Button size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}>{t('artifacts.stopCompare')}</Button>}
         <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
           aria-label={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} title={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} onClick={() => setRail(!rail)} />
+        {artifact.access !== 'reader' && <ActionMenu label={t('kb.more')} disabled={acting} items={[
+          artifact.archived
+            ? { label: t('artifacts.deleted.restore'), icon: 'restore', onSelect: () => void act(restore) }
+            : { label: t('resource.archive'), icon: 'archive', onSelect: () => void archive() },
+          { label: t('artifacts.deleted.purge'), icon: 'trash', danger: true, onSelect: () => setDeleting({ revision: artifact.revision }) },
+        ]} />}
       </div>
     </header>
     <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>
@@ -569,18 +580,6 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
           <p className="twui-subtle">{t('artifacts.readersNote')}</p>
         </section>
         <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
-        {artifact.access !== 'reader' && <div className="twui-artifact-delete-row">
-          {artifact.archived
-            ? <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(() => api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`))}>{t('artifacts.deleted.restore')}</Button>
-            : <Button size="sm" variant="ghost" disabled={acting} onClick={() => void act(async () => {
-            await api.team('POST', `${base}/archive`);
-            notify(t('artifacts.deletedTab'), 'neutral', async () => {
-              await api.team('POST', `${teamPath(team)}/artifacts/deleted/${encodeURIComponent(id)}/restore`);
-              onChanged(false);
-            });
-          }, true)}>{t('resource.archive')}</Button>}
-          <Button size="sm" variant="ghost" className="twui-artifact-delete" icon="trash" disabled={acting} onClick={() => setDeleting({revision: artifact.revision})}>{t('artifacts.deleted.purge')}</Button>
-        </div>}
       </aside>}
     </div>
     {agent.start && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"

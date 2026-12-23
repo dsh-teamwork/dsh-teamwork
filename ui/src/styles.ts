@@ -958,8 +958,7 @@ export const css = String.raw`
 .twui-artifact-versions button.twui-artifact-version:hover { color: var(--twui-brand); }
 .twui-artifact-version-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .twui-artifact-version-line > .twui-subtle { font-size: 12px; overflow-wrap: anywhere; }
-.twui-artifact-delete-row { margin-top: auto; padding-top: 16px; }
-.twui-artifact-delete { color: var(--twui-danger); }
+.twui-artifact-actions { margin-inline-start: auto; }
 @container twui-shell-body (max-width: 1000px) {
   .twui-artifact-page { height: auto; min-height: 100cqh; }
   .twui-artifact-workspace, .twui-artifact-workspace[data-rail] { grid-template-columns: minmax(0, 1fr); overflow: visible; }
@@ -977,7 +976,6 @@ export const css = String.raw`
   .twui-artifact-first-steps, .twui-artifact-first-columns { grid-template-columns: minmax(0, 1fr); }
   .twui-artifact-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .twui-artifact-header { align-items: flex-start; }
-  .twui-artifact-actions { justify-content: flex-start; }
   .twui-artifact-current-version { flex-basis: 100%; }
 }
 .twui-artifact-pick { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
