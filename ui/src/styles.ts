@@ -1005,9 +1005,19 @@ export const css = String.raw`
 .twui-kb-table:empty { display: none; }
 .twui-kb-table .twui-kb-clamp { flex-basis: 100%; }
 .twui-kb-table ul { margin: 0; padding: 0; list-style: none; }
-.twui-kb-table ul > li { border-top: 0.5px solid var(--twui-border); }
-.twui-kb-table .twui-kb-folder { padding-inline-end: 10px; border-radius: 0; }
-.twui-kb-table .twui-kb-folder > .twui-kb-row { min-height: 44px; padding-inline-start: 14px; font-size: 14px; font-weight: 500; }
+.twui-document-tree { container: document-tree / inline-size; }
+.twui-document-tree .twui-kb-folder { padding-inline-end: 10px; border-radius: 0; }
+.twui-document-tree .twui-kb-folder > .twui-kb-row { min-height: 44px; padding-inline-start: calc(10px + var(--tree-indent)); gap: 8px; font-size: 14px; font-weight: 500; }
+.twui-document-tree .twui-kb-glyph:nth-child(2) { width: 24px; color: var(--twui-fg-muted); }
+.twui-document-tree .twui-artifact-row { position: relative; gap: 8px; min-height: 44px; padding: 8px 14px; padding-inline-start: calc(34px + var(--tree-indent)); }
+.twui-document-tree ul .twui-artifact-row::before { content: ''; position: absolute; inset-inline-start: calc(20px + var(--tree-indent)); inset-block: 0; border-inline-start: 1px solid var(--twui-border); }
+.twui-document-tree ul li:last-child > .twui-artifact-row::before { inset-block-end: 50%; width: 12px; border-bottom: 1px solid var(--twui-border); border-end-start-radius: 5px; }
+@container document-tree (min-width: 540px) {
+  .twui-document-tree .twui-artifact-row-main { flex-direction: row; align-items: center; gap: 16px; }
+  .twui-document-tree .twui-artifact-row-title { flex: 1; }
+  .twui-document-tree .twui-artifact-row-meta { width: min(25cqi, 180px); flex-wrap: nowrap; overflow: hidden; }
+  .twui-document-tree .twui-artifact-time { width: 80px; text-align: end; }
+}
 @media (hover: none) { .twui-kb-table .twui-kb-folder > .twui-menu-anchor { opacity: 1; } }
 .twui-kb-proposal-row { position: relative; }
 .twui-kb-proposal-row .twui-artifact-row-title > button { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
