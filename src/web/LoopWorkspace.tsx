@@ -225,7 +225,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
               <td>{t(d.actor === 'agent' ? 'draft.byAgent' : 'draft.byYou')}</td>{updated(d.updatedAt)}
             </tr>;
           }), false, true)}</section>}
-          {box !== 'waiting' ? loopTable(archived ? common('artifacts.deletedTab') : t(`box.${box}`), shownLoops ?? []) : <>{tier(t('tier.soon'), tiers.soon)}{tier(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details><summary>{laterTitle}</summary>{loopTable(laterTitle, tiers.deferred)}</details>}</>}
+          {box !== 'waiting' ? loopTable(archived ? common('artifacts.deletedTab') : t(`box.${box}`), shownLoops ?? []) : <>{tier(t('tier.soon'), tiers.soon)}{loopTable(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details><summary>{laterTitle}</summary>{loopTable(laterTitle, tiers.deferred)}</details>}</>}
         </>}
       </div>{!solo && !archived && <aside id="twlp-members" className="twlp-members" aria-label={t('members.title')}><header><h2>{t('members.title')}</h2><p className="twui-muted">{t('members.hint')}</p></header>
         <label className="twlp-members-search"><Icon name="search" size={14} /><input type="search" value={memberQuery} aria-label={t('members.search')} placeholder={t('members.search')} onChange={e => setMemberQuery(e.target.value)} /></label>
