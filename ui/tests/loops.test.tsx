@@ -245,13 +245,13 @@ test('empty home hides the table and offers three prompts in a new session witho
   await act(async () => first.click());
   expect(start).toHaveBeenCalledWith(expect.stringContaining("Read the team's recent loops"));
   expect(document.body.textContent).not.toContain('Nothing is sent until you confirm');
-  await click('New session'); expect(start).toHaveBeenLastCalledWith(undefined);
+  expect(document.body.textContent).not.toContain('New session');
 });
-test('home never offers empty-state shortcuts when a request failed and starts a session with work present', async () => {
+test('home offers no session shortcuts when a request failed', async () => {
   const original = vi.mocked(api.team).getMockImplementation()!;
   vi.mocked(api.team).mockImplementation(async (...args) => { if (args[2]?.query?.box === 'waiting') throw new Error('Unavailable'); return original(...args); });
   const start = vi.fn(); await mountHome(vi.fn(), start);
   expect(document.querySelector('[role=alert]')).toBeTruthy(); expect(document.querySelector('table')).toBeTruthy();
   expect(document.querySelector('.twlp-home-shortcuts')).toBeNull();
-  await click('New session'); expect(start).toHaveBeenCalledWith(undefined);
+  expect(start).not.toHaveBeenCalled();
 });

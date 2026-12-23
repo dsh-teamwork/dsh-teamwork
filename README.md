@@ -157,8 +157,7 @@ follow their own build-script and installation policies. See
    code instead, and paste the code the page shows.
 3. Select a team and refresh its resources. Create or join a team in the web
    console if you have no membership yet.
-4. Choose **New session** on the team's home: it opens in the team's
-   workspace, on DSH's default preset, and works for that team.
+4. Start a session in the team's workspace in DSH. It works for that team.
 
 Try asking:
 

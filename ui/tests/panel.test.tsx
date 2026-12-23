@@ -359,10 +359,7 @@ test('the home header opens the team overview after remote access, without a dup
     expect(actions).toEqual(['远程访问', '管理团队']);
     expect(document.querySelector('.twui-home-team-settings')?.textContent).not.toContain('管理团队');
     const title = document.getElementById('teamwork-home-collaboration')!;
-    const note = title.nextElementSibling!;
-    expect(note.textContent).toBe('继续推进事项，或在团队工作区开始新会话');
-    expect(note.classList.contains('twui-group-note')).toBe(true);
-    expect(note.nextElementSibling?.textContent).toContain('新会话');
+    expect(title.parentElement?.textContent).not.toContain('新会话');
     await click('管理团队');
     expect(opened).toHaveBeenCalledWith('https://example.com/teams/a/overview', '_blank', 'noopener');
   } finally {
@@ -931,15 +928,12 @@ test('words a request that never reached the host in the panel’s language', as
   expect(document.querySelector('.twui-status-notice [role="alert"]')?.textContent).toContain('Restart DSH.');
 });
 
-test('starts a new session from home in the team workspace, on DSH\'s default preset', async () => {
+test('home leaves blank session creation to DSH', async () => {
   const session = { id: 's1', model: null, started: true, produced: { artifacts: 0, proposals: 0 } };
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en', session });
   await mount(); await click('Choose');
-  const start = [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes('New session'))!;
-  expect(start.disabled).toBe(false);
-  await act(async () => start.click());
-  // Team a's default folder is a DSH workspace, so the session opens there, and works for the team (platform ADR 0108).
-  expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', {});
+  expect([...document.querySelectorAll('.twui-shell-main button')].map(b => b.textContent?.trim())).not.toContain('New session');
+  expect(host.uiWorkspace.startSession).not.toHaveBeenCalled();
   expect(api.use).not.toHaveBeenCalled();
 });
 
@@ -1123,7 +1117,7 @@ test('home replaces preset cards and publication recommendations with collaborat
   expect(section.querySelector('h2, h3')?.textContent).toBe('开始工作');
   expect(document.body.textContent).not.toContain('等你处理');
   expect([...document.querySelectorAll('button')].filter(b => b.textContent === '全部协作事项')).toHaveLength(0);
-  expect([...section.querySelectorAll('button')].some(b => b.textContent?.includes('新会话'))).toBe(true);
+  expect(section.textContent).not.toContain('新会话');
   expect(document.getElementById('teamwork-home-updates')).toBeNull();
   await act(async () => [...section.querySelectorAll('button')].find(b => b.textContent === '核对发布方案')!.click());
   expect(document.querySelector('nav button[aria-current="page"]')?.textContent).toContain('协作事项');

@@ -84,7 +84,7 @@ If the local knowledge index is missing or corrupt, Teamwork preserves the previ
 You can edit these permissions in the Teamwork panel in DSH Desktop only on a personal computer when DSH uses a loopback address (such as `127.0.0.1`) and no remote address is configured as trusted. Otherwise, use the local DSH settings in a browser on that computer, or on a server run `teamwork dsh access` (below). Opening the same DSH interface remotely through Native DSH Web does not grant permission to change them. To change access, return to the computer itself.
 
 Each synced team has a **default workspace** on this computer: the folder a
-session started for that team opens in, from **New session** in the panel,
+session started for that team opens in, from the panel,
 the phone app or the web console, unless the member picks another permitted workspace. A saved default is not a remote access grant.
 
 **A session works for the team whose workspace it starts in** (platform ADR 0112): in that folder or any
@@ -115,9 +115,8 @@ a non-zero amount below one appears as `<1`. Only team-routed usage is counted;
 historical usage without a reliable origin is listed as “DSH not recorded”, never
 assigned by guessing. The page can refresh and retry.
 
-Create or join teams in the web console. **New session** on the panel's home
-starts a session in the team's workspace on DSH's default preset; give it a
-working model and ask it to inspect real state.
+Create or join teams in the web console. Start a session in the team's workspace
+in DSH, choose a working model and ask it to inspect real state.
 
 ### Without a browser
 
@@ -156,10 +155,8 @@ remove one.
 
 ## Choose a model
 
-**New session** on the panel's home opens a session in the team's workspace, on
-DSH's default preset, so it works for that team. An unsent blank session in
-that workspace is reused rather than a new one piling up, and the session
-already open is left as it is. Choose a preset in DSH as you always do: the
+Start a session in the team's workspace in DSH to work for that team.
+Choose a preset in DSH as you always do: the
 team brings no presets of its own (platform ADR 0112).
 
 Team model routes go through your service. In any workspace, you can use
@@ -293,8 +290,7 @@ exactly the web home's personal scope: your open requests, requests waiting
 for your next step and private drafts. It never requests the admin-only team
 list. One table merges overlapping requests and their reply drafts, puts
 waiting work and drafts first, and previews ten rows. Each row opens its
-request or draft directly in the panel. **New session** opens a session in
-the team's workspace. With no open work, three
+request or draft directly in the panel. With no open work, three
 shortcuts replace the empty table: catch up on the team, review your next
 steps, or plan today. They append an unsent question without replacing an
 existing draft. No separate

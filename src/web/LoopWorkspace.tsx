@@ -40,11 +40,11 @@ function useWords() {
 }
 
 /** The web home's personal work: mine + waiting + private drafts, merged into one row per request. */
-export function HomeCollaboration({ team, server, onOpen, start }: { team: string; server: string; onOpen(view?: LoopView): void; start(prompt?: string): void }) {
+export function HomeCollaboration({ team, server, onOpen, start }: { team: string; server: string; onOpen(view?: LoopView): void; start(prompt: string): void }) {
   const t = useT();
   const quick = (key: string) => t(`home.work.quick.${key}` as PanelMessage);
   const [launchFailed, setLaunchFailed] = useState(false);
-  const launch = (prompt?: string) => { setLaunchFailed(false); try { start(prompt); } catch { setLaunchFailed(true); } };
+  const launch = (prompt: string) => { setLaunchFailed(false); try { start(prompt); } catch { setLaunchFailed(true); } };
   const base = pathFor(team);
   const [mine, reloadMine] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'mine' } }), [team]);
   const [waiting, reloadWaiting] = useRead(() => api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box: 'waiting' } }), [team]);
@@ -77,7 +77,7 @@ export function HomeCollaboration({ team, server, onOpen, start }: { team: strin
   const shown = [...rows.values()].sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.draft) - Number(a.draft) || b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10);
   return <section className="twui-stack" aria-labelledby="teamwork-home-collaboration">
     <style>{styles}</style>
-    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} note={t('home.work.note')} action={<Button size="sm" variant="ghost" className="twlp-home-new" icon="plus" onClick={() => launch()}><span className="twlp-home-new-label">{t('home.work.newSession')}</span></Button>} />
+    <SectionTitle id="teamwork-home-collaboration" title={t('home.start')} />
     {failed && <p className="twui-muted" role="alert">{t('home.collaborationFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {launchFailed && <p className="twui-muted" role="alert">{quick('failed')}</p>}
     {loaded && !failed && !shown.length ? <div className="twlp-home-quick">
@@ -448,9 +448,6 @@ function InvitationDialog({ state, team, me, close }: { state: PanelState; team:
 }
 
 const styles = `
-.twui .twui-group-more:has(.twlp-home-new){display:block}
-.twui .twui-group-more .twlp-home-new{display:inline-block;height:auto;min-height:0;line-height:20px;vertical-align:baseline}
-.twlp-home-new-label{position:relative;top:2px}
 .twlp-home-quick{display:flex;flex-direction:column;gap:12px;container-type:inline-size}
 .twlp-home-quick p{margin:0;font-size:12px;line-height:1.65;color:var(--twui-fg-muted)}
 .twlp-home-shortcuts{display:grid;gap:12px}
