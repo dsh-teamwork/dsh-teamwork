@@ -3,7 +3,7 @@
 ## 0.35.4
 
 - In DSH Web and desktop, `/teamwork` now offers a native team picker instead of selection codes. Confirm once to bind the session permanently and submit your original task. Cancel or skip to do neither.
-- Use `/teamwork` for dashboards, research reports and presentations instead of choosing separate skills. Both slash commands now have Chinese and English hints.
+- Use `/teamwork` for dashboards, research reports and presentations instead of choosing separate skills. This is the only Teamwork slash command. Use the separate Teamwork CLI in a terminal.
 - Teamwork reads its main Markdown instructions for each task and loads specialist guides as needed. For PowerPoint requests, the slides guide now calls for exporting and verifying an editable file, not just delivering a web link.
 - Shared page previews, readers and version comparisons now respect the system color preference independently of the DSH theme.
 
@@ -29,7 +29,7 @@
 - Web and phone composers can discover files, folders and sessions with `@`. A reference to a knowledge document or artifact uses the session's team. The agent can read an artifact without writing it to the computer.
 - A session's team is its workspace's, or the one you pick with `/teamwork`, once: its team's skills, connected tools and knowledge come with it.
 - Administrators manage the team from `/teamwork`: members, join requests, invitations, usage, budgets, models and the catalogue. Every change is shown exactly as it will be sent and happens only when you allow it. The team assistant's `teamwork_query`, `teamwork_manage`, `teamwork_export_usage`, `teamwork_new_session`, preset and plugin tools are gone; sharing stays in the panel and the CLI.
-- Team presets are gone, the team assistant and the starter presets with them. A session runs on DSH's own preset; **New session** on the panel's home opens one in the team's workspace, where it works for that team. The panel's **Presets** page, sharing local presets and `/teamwork-cli info` and `new` are removed; `/teamwork-cli use` takes a team model only.
+- Team presets are gone, the team assistant and the starter presets with them. A session runs on DSH's own preset; **New session** on the panel's home opens one in the team's workspace, where it works for that team. The panel no longer offers a **Presets** page or sharing local presets.
 - A session with a team now gets that team's knowledge instructions in real DSH, not only in tests.
 
 ## 0.35.0
@@ -55,7 +55,7 @@
 
 ## 0.33.0
 
-- Use `/teamwork` for an explicit team task. The previous command syntax is available under `/teamwork-cli`. Compatible Web and mobile clients show the selected team on sent messages.
+- Use `/teamwork` for an explicit team task. Compatible Web and mobile clients show the selected team on sent messages.
 - Team presets can open an isolated panel for another team without changing the session's model or tool permissions. Creating documents and publishing HTML require a separate confirmation.
 - New workspace folders use the team's filename-safe name. Only conflicts need a suffix. Existing folders stay in place.
 

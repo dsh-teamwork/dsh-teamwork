@@ -24,11 +24,11 @@ declare const input: z.ZodObject<{
     action: z.ZodEnum<{
         state: "state";
         list: "list";
+        read: "read";
         create: "create";
         update: "update";
         edit: "edit";
         open: "open";
-        read: "read";
         rename: "rename";
         restore: "restore";
         share: "share";
@@ -36,6 +36,7 @@ declare const input: z.ZodObject<{
     }>;
     document: z.ZodOptional<z.ZodString>;
     query: z.ZodOptional<z.ZodObject<{
+        before: z.ZodOptional<z.ZodString>;
         collection: z.ZodString;
         where: z.ZodOptional<z.ZodArray<z.ZodObject<{
             field: z.ZodString;
@@ -47,7 +48,7 @@ declare const input: z.ZodObject<{
                 ">": ">";
                 ">=": ">=";
             }>;
-            value: z.ZodUnknown & z.ZodType<{} | null, unknown, z.core.$ZodTypeInternals<{} | null, unknown>>;
+            value: z.ZodUnknown;
         }, z.core.$strict>>>;
         orderBy: z.ZodOptional<z.ZodArray<z.ZodObject<{
             field: z.ZodString;
@@ -62,8 +63,8 @@ declare const input: z.ZodObject<{
     rev: z.ZodOptional<z.ZodNumber>;
     sharing: z.ZodOptional<z.ZodEnum<{
         team: "team";
-        members: "members";
         private: "private";
+        members: "members";
     }>>;
     members: z.ZodOptional<z.ZodArray<z.ZodString>>;
     list: z.ZodOptional<z.ZodEnum<{

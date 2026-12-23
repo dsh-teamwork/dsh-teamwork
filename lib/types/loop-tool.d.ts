@@ -13,7 +13,7 @@ import type { TeamworkClient } from './client.js';
 declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     action: z.ZodLiteral<"list">;
     subject: z.ZodOptional<z.ZodString>;
-    box: z.ZodDefault<z.ZodEnum<{
+    box: z.ZodOptional<z.ZodEnum<{
         mine: "mine";
         done: "done";
         waiting: "waiting";

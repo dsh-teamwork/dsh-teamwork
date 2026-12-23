@@ -7,9 +7,8 @@
  *                                            or, with --paste (a browser on another machine), is pasted here;
  *                                            --read-only and --team preselect what the sign-in reaches
  *   teamwork logout                          sign out, and revoke the sign-in
- *   teamwork status                          the server, the teams and their models, what is connected
- *   teamwork members | knowledge | artifact | loop …  the team's content, as src/team-commands.ts runs it for this CLI
- *                                            and for DSH's /teamwork alike
+ *   teamwork status                          teams, grants, capabilities, models and connections
+ *   teamwork members | knowledge | artifact | loop …  the team's content (src/team-commands.ts)
  *   teamwork skill list [--team <id>]       a team's skills, or with no team those installed into OpenCode
  *   teamwork skill install <skill> --team <id> --target opencode
  *   teamwork skill uninstall <skill> --target opencode
@@ -49,7 +48,7 @@ const USAGE = `Usage: teamwork <command> [options]
                                   Sign in through the browser; --paste when it runs on another machine;
                                   --read-only and --team preselect what the sign-in may reach
   logout                          Sign out and revoke this sign-in
-  status                          The server, your teams and their models, what is connected
+  status                          Your teams, roles, access, capabilities, models and connections
   skill list [--team <id>]        A team's skills, or with no team those installed into OpenCode
   skill install <skill> --team <id> --target opencode
   skill uninstall <skill> --target opencode
@@ -71,15 +70,20 @@ async function signedIn(home: string): Promise<Account> {
   return account;
 }
 
-interface SnapshotTeam { teamId: string; teamName: string; role: string; configs: { kind: string; name: string; modelId?: string; data?: Record<string, unknown> }[] }
+interface SnapshotTeam {
+  teamId: string; teamName: string; role: string; edition: 'community' | 'premium'; access: 'read' | 'write';
+  capabilities: Record<string, boolean>;
+  configs: { kind: string; name: string; modelId?: string; data?: Record<string, unknown> }[];
+}
 
 /** A team skill as `GET /api/teams/{teamId}/configs` lists it. */
 interface SkillConfig { id: string; kind: string; name: string; version: number; data: { archiveId: string; sha256: string; name: string; description: string } }
 
-async function teams(account: Account): Promise<(opencode.Team & { url: string })[]> {
+async function teams(account: Account) {
   const snapshot = await call(account, 'GET', 'configs') as { teams: SnapshotTeam[] };
   return snapshot.teams.map((t) => ({
     id: t.teamId, name: t.teamName, url: teamUrl(account.server, t.teamId),
+    role: t.role, edition: t.edition, access: t.access, capabilities: t.capabilities,
     models: t.configs.filter((c) => c.kind === 'model' && c.modelId).map((c) => ({
       id: c.modelId!, name: c.name,
       contextWindow: typeof c.data?.contextWindow === 'number' ? c.data.contextWindow : undefined,
@@ -133,7 +137,7 @@ function target(flags: Record<string, string>) {
 function teamCalls(account: Account): TeamCalls {
   const ids = async () => (await teams(account)).map((t) => t.id);
   return {
-    name: 'teamwork', server: account.server, cwd: process.cwd(), teamIds: ids,
+    server: account.server, cwd: process.cwd(), teamIds: ids,
     call: (method, path, body) => call(account, method, path, body),
     defaultTeam: async () => { const all = await ids(); return all.length === 1 ? all[0] : undefined; },
   };
@@ -157,7 +161,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
   const home = cliHome();
   const [command, sub, arg] = words;
   if (flags.version) return out({ version: VERSION }, () => [VERSION]);
-  if (!command || flags.help) { say(command === 'artifact' && sub === 'state' ? stateHelp('teamwork') : USAGE); return undefined; }
+  if (!command || flags.help) { say(command === 'artifact' && sub === 'state' ? stateHelp() : USAGE); return undefined; }
 
   if ((TEAM_COMMANDS as readonly string[]).includes(command)) {
     const ran = await runTeamCommand(teamCalls(await signedIn(home)), words, flags);
@@ -182,7 +186,12 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       const linked = await opencode.connected({ home, dir: opencode.openCodeDir() });
       return out({ signedIn: true, server: account.server, teams: list, opencode: linked }, () => [
         `Signed in to ${account.server}.`,
-        ...list.flatMap((t) => [`${t.name} (${t.id})${linked.includes(t.id) ? ' — connected to OpenCode' : ''}  ${t.url}`, ...t.models.map((m) => `  ${m.id}  ${m.name}`)]),
+        ...list.flatMap((t) => [
+          `${t.name} (${t.id})${linked.includes(t.id) ? ' — connected to OpenCode' : ''}  ${t.url}`,
+          `  Edition: ${t.edition ?? 'unknown'} · role: ${t.role} · CLI access: ${t.access === 'write' ? 'read and write' : t.access === 'read' ? 'read only' : 'unknown'}`,
+          `  Team capabilities: ${t.capabilities ? Object.entries(t.capabilities).map(([key, on]) => `${key}: ${on ? 'yes' : 'no'}`).join(', ') : 'unknown'}`,
+          ...t.models.map((m) => `  ${m.id}  ${m.name}`),
+        ]),
       ]);
     }
     case 'skill': {

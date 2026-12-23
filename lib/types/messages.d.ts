@@ -1,8 +1,7 @@
 /**
- * The host's errors and results that the Teamwork panel can show. Everything
- * the host prints is English: `/teamwork` output, logs, the sign-in callback
- * page. Only while it answers one of the panel's requests (`speaking`) does it
- * word these in DSH's active locale, supplied by the browser for each request;
+ * The host's errors and results that the Teamwork panel can show. Logs and the
+ * sign-in callback page use English. For panel requests (`speaking`) the host
+ * uses DSH's active locale, supplied by the browser for each request;
  * the machine locale is only a fallback when no request locale is available.
  */
 import type { Snapshot } from './client.js';
@@ -38,7 +37,6 @@ declare const en: {
     'nativeWeb.workspace': string;
     'nativeWeb.noWeb': string;
     'auth.changed': string;
-    'slash.signIn': string;
     'summary.team': string;
     'summary.unavailable': string;
     'phone.notFound': string;

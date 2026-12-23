@@ -22,7 +22,8 @@ const kinds = ['ask', 'do', 'review', 'handoff'] as const;
 const boxes = ['waiting', 'mine', 'done'] as const;
 
 const input = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('list'), subject: ref.optional(), box: z.enum(boxes).default('waiting'), teamId: z.string().min(1).optional() }).strict(),
+  z.object({ action: z.literal('list'), subject: ref.optional(), box: z.enum(boxes).optional(), teamId: z.string().min(1).optional() }).strict()
+    .refine(v => !v.subject || !v.box, 'list takes subject or box, not both'),
   z.object({ action: z.literal('read'), loopId: id, teamId: z.string().min(1).optional() }).strict(),
   z.object({
     action: z.literal('open'), kind: z.enum(kinds), title: z.string().trim().min(1).max(120).regex(/^[^\r\n]*$/, 'one line'),
@@ -73,7 +74,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
       name: 'teamwork_loop',
       description:
         "The team's loops: requests that need someone's answer (a question, a task, a review or a handoff), each with its owner and the members asked. " +
-        'list shows the member\'s loops: waiting (the default: asked of them and not yet answered, or their own with new replies), mine (opened by them), done or all. ' +
+        'list shows the member\'s loops: waiting (the default: asked of them and not yet answered, or their own with new replies), mine (opened by them) or done. ' +
         'read gives one loop with everyone in it and every step in order. ' +
         'open drafts a loop asking members (to, by handle) or everyone in the team (everyone) something: kind, a one-line title, and body, the full request; subject, a document or artifact it is about (document:<id> or artifact:<id>); refs, more links; dueAt, when it is needed by (ISO 8601 with offset), only when the member said. ' +
         'reply drafts an answer to a loop the member is asked in (loopId, body; refs, links). ' +
@@ -89,16 +90,16 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
           kind: { type: 'string', enum: [...kinds], description: 'open: a question, a task, a review or a handoff' },
           title: { type: 'string', maxLength: 120, description: 'open: one line' },
           body: { type: 'string', maxLength: 20000, description: 'open: the full request; reply: the full answer' },
-          to: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'open: the members asked, by handle' },
+          to: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50, description: 'open: required member handles unless everyone is true' },
           everyone: { type: 'boolean', description: 'open: ask everyone in the team instead of named members' },
-          subject: { type: 'string', description: 'list or open: document:<id> or artifact:<id> the loop is about' },
+          subject: { type: 'string', description: 'list instead of box, or open: document:<id> or artifact:<id>. Required with version or quote.' },
           version: { type: 'integer', minimum: 1, description: 'open: version of the cited document or artifact' },
           quote: { type: 'string', description: 'open: exact quoted text from that version, not instructions' },
           anchor: { type: 'string', description: 'open: selection anchor from the source, JSON encoded; never guess offsets' },
           refs: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'open and reply: more links, document:<id> or artifact:<id>' },
           dueAt: { type: 'string', description: 'open: when it is needed by, ISO 8601 with an offset' },
           draftId: { type: 'string', description: 'open and reply: a draft you kept, to change it instead of keeping another' },
-          teamId: { type: 'string', description: "Only when asked to choose: one of the member's teams" },
+          teamId: { type: 'string', description: 'Optional; must match this session’s team' },
         },
         required: ['action'],
         additionalProperties: false,
@@ -118,8 +119,9 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         const teamId = teamFor(agent, args.teamId);
         const base = `teams/${encodeURIComponent(teamId)}/loops`;
         if (args.action === 'list') {
-          const got = await call<{ loops: Summary[] }>(agent, 'GET', base, new URLSearchParams(args.subject ? { subject: args.subject } : { box: args.box }).toString(), undefined, exec.signal);
-          return { teamId, text: loopListText(got.loops, args.box) };
+          const box = args.box ?? 'waiting';
+          const got = await call<{ loops: Summary[] }>(agent, 'GET', base, new URLSearchParams(args.subject ? { subject: args.subject } : { box }).toString(), undefined, exec.signal);
+          return { teamId, text: loopListText(got.loops.map(l => ({ ...l, url: loopUrl(client.endpoint, teamId, l.id) })), args.subject ?? box) };
         }
         if (args.action === 'read') {
           const url = loopUrl(client.endpoint, teamId, args.loopId);

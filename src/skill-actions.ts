@@ -5,8 +5,8 @@ import { z } from 'zod';
 import { artifactFiles } from './artifact-tool.js';
 import { guides, teamworkGuide } from './bundled-skills.js';
 import type { TeamworkClient } from './client.js';
-import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
-import { newDocumentText, proposalText } from './knowledge-tool.js';
+import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl, knowledgeSpaceUrl } from './console-links.js';
+import { newDocumentText, proposalText, teamStatus } from './knowledge-tool.js';
 import { loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Summary } from './loop-text.js';
 import { adminAction, adminActions, adminParameters, adminSchemas, isAdminAction, isAdminArgs } from './skill-admin.js';
 import { skillPayloadHash, type SkillReceipts, type SkillResourceRef } from './skill-receipts.js';
@@ -37,10 +37,11 @@ const refs = z.array(z.string().regex(/^(document|artifact):[A-Za-z0-9_-]{1,32}$
 export const knowledgeCreation = z.strictObject({ action: z.literal('knowledge_create'), spaceId: id, title, content: z.string().min(1).max(1 << 20),
   note, folders: z.array(title).max(32).default([]) });
 const argsSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('status') }),
   z.strictObject({ action: z.literal('guide'), guide: z.enum(guides) }),
   z.strictObject({ action: z.literal('members'), query: query.optional() }),
   z.strictObject({ action: z.literal('knowledge_spaces') }),
-  z.strictObject({ action: z.literal('knowledge_search'), query }),
+  z.strictObject({ action: z.literal('knowledge_search'), query, before: z.string().min(1).max(64).optional() }),
   z.strictObject({ action: z.literal('knowledge_read'), documentId: id, version: z.number().int().positive().safe().optional() }),
   z.strictObject({ action: z.literal('knowledge_update'), documentId: id, baseVersion: z.number().int().positive().safe(),
     content: z.string().min(1).max(1 << 20), note }),
@@ -69,32 +70,35 @@ export const skillActionParameters = (admin: boolean) => ({
     action: { type: 'string', enum: admin ? [...memberActions, ...adminActions] : memberActions,
       description: 'Read only unless explicitly asked to create, edit, publish or draft. One write per action and target per task. Knowledge writes and admin_ changes require the member\'s approval. No sharing or sending.' },
     guide: { type: 'string', enum: [...guides], description: 'For action guide: live-pages for dashboards or data updates, research for sourced reports, slides for decks. Load only the methods needed.' },
-    query: { type: 'string', maxLength: 100, description: 'Required for knowledge_search; optional member or current artifact page filter.' },
+    query: { type: 'string', minLength: 1, maxLength: 100, description: 'Required for knowledge_search; optional member or artifact title filter.' },
     documentId: { type: 'string', description: 'knowledge_read and knowledge_update' },
-    version: { type: 'integer', minimum: 1, description: 'knowledge_read: the cited version, otherwise the latest' },
     baseVersion: { type: 'integer', minimum: 1, description: 'knowledge_update: version from knowledge_read; submit complete replacement Markdown in content.' },
     spaceId: { type: 'string', description: 'knowledge_create: choose from knowledge_spaces' },
-    folders: { type: 'array', items: { type: 'string' }, description: 'knowledge_create: existing folder names, root first' },
+    folders: { type: 'array', maxItems: 32, items: { type: 'string' }, description: 'knowledge_create: existing folder names, root first' },
     title: { type: 'string', maxLength: 120, description: 'knowledge_create, artifact_publish, loop_draft' },
-    content: { type: 'string', description: 'knowledge_create: Markdown; artifact_publish: complete inline HTML or SVG (private to its author).' },
+    content: { type: 'string', minLength: 1, description: 'knowledge_create and knowledge_update: full Markdown; artifact_publish: complete inline HTML or SVG (private to its author).' },
     note: { type: 'string', maxLength: 200, description: 'Required for knowledge_create, knowledge_update and artifact_publish.' },
     list: { type: 'string', enum: ['mine', 'shared'], description: 'artifact_list defaults to mine; query shared separately.' },
-    before: { type: 'string', description: 'artifact_list: next cursor from the same list' },
+    before: { type: 'string', description: 'artifact_list and knowledge_search: repeat the same list and query with next as before until next is null.' },
     kind: { type: 'string', enum: ['html', 'svg', 'ask', 'do', 'review', 'handoff'], description: 'artifact_publish: html/svg; loop_draft: ask/do/review/handoff' },
     box: { type: 'string', enum: ['waiting', 'mine', 'done'], description: 'loop_list defaults to waiting' },
     loopId: { type: 'string', description: 'loop_read and loop_reply' },
     body: { type: 'string', maxLength: 20000, description: 'loop_draft or loop_reply: unsent draft text' },
-    to: { type: 'array', items: { type: 'string' }, description: 'loop_draft: exact handles from members' },
-    refs: { type: 'array', items: { type: 'string' }, description: 'loop_draft or loop_reply: document:<id> or artifact:<id>, does not grant access' },
+    to: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' }, description: 'loop_draft: exact handles from members' },
+    refs: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'loop_draft or loop_reply: document:<id> or artifact:<id>, does not grant access' },
     ...(admin ? adminParameters : {}),
+    version: { type: 'integer', minimum: admin ? 0 : 1, description: 'knowledge_read: cited version (1 or higher), otherwise latest.' + (admin ? ` ${adminParameters.version.description}` : '') },
   },
   required: ['action'], additionalProperties: false,
 });
 
 const memberList = z.object({ members: z.array(z.object({ userId: id, handle: z.string(), name: z.string().nullish() })) });
 const spaces = z.object({ spaces: z.array(z.object({ id, name: z.string(), description: z.string(), canManage: z.boolean(), canEdit: z.boolean() })) });
-const docs = z.object({ results: z.array(z.object({ id, title: z.string(), version: z.number(), snippet: z.string().nullish() })) });
-const document = z.object({ id, title: z.string(), version: z.number(), text: z.string() });
+const docs = z.object({ total: z.number().int().nonnegative(), next: z.string().nullable(), results: z.array(z.object({
+  id, title: z.string(), version: z.number(), snippet: z.string().nullish(), heading: z.string().nullish(), spaceId: id.optional(), updatedAt: z.string().optional(),
+})) });
+const document = z.object({ id, title: z.string(), version: z.number(), text: z.string(), currentVersion: z.number().optional(),
+  archived: z.boolean().optional(), canEdit: z.boolean().optional(), spaceId: id.optional(), updatedAt: z.string().optional() });
 const artifacts = z.object({ artifacts: z.array(z.object({ id, title: z.string(), currentVersion: z.number(),
   kind: z.string(), sharing: z.string() })), next: z.string().nullish() });
 
@@ -121,7 +125,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       new URLSearchParams(params).toString(), draft, { actor: 'agent', ...origin }, signal);
     check();
     if (res.status < 200 || res.status >= 300) {
-      const code = (res.body as { code?: unknown } | null)?.code;
+      const code = (res.body as { error?: unknown } | null)?.error;
       throw new Error(`Teamwork request refused (${res.status}${typeof code === 'string' ? ` ${code.slice(0, 64)}` : ''})`);
     }
     return res.body;
@@ -148,7 +152,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
     if (result.state === 'unknown') return 'Outcome unknown. Do not repeat the write; ask the member to check Teamwork.';
     const ref = result.ref;
     switch (ref.kind) {
-      case 'artifact': return `Created private artifact ${ref.id} (not shared): ${artifactUrl(endpoint, teamId, ref.id)}`;
+      case 'artifact': return `Created private artifact ${ref.id} (not shared), version ${ref.version}: ${artifactUrl(endpoint, teamId, ref.id)}`;
       case 'document': return `Saved document ${ref.id}, version ${ref.version}: ${knowledgeDocumentUrl(endpoint, teamId, ref.id)}`;
       case 'proposal': return `Submitted proposal ${ref.id} for review, not a confirmed document: ${knowledgeProposalUrl(endpoint, teamId, ref.id)}`;
       case 'loopDraft': return `Kept draft ${ref.id}. Nothing was sent. The member reviews and sends it: ${loopDraftUrl(endpoint, teamId, ref.id)}`;
@@ -175,6 +179,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
   }
 
   switch (args.action) {
+    case 'status': return JSON.stringify(teamStatus(client, teamId));
     case 'guide': {
       const text = teamworkGuide(args.guide);
       ctx.onGuide?.(args.guide);
@@ -186,15 +191,15 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       check();
       return JSON.stringify({ members: found.slice(0, 100).map(({ handle, name }) => ({ handle, name })), more: found.length > 100 });
     }
-    case 'knowledge_spaces': return JSON.stringify(spaces.parse(await call('/knowledge')));
+    case 'knowledge_spaces': return JSON.stringify({ teamId, spaces: spaces.parse(await call('/knowledge')).spaces.map(s => ({ ...s, url: knowledgeSpaceUrl(endpoint, teamId, s.id) })) });
     case 'knowledge_search': {
-      const found = docs.parse(await call('/knowledge/search', { q: args.query }));
-      return JSON.stringify(found.results.map(d => ({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) })));
+      const found = docs.parse(await call('/knowledge/search', { q: args.query, ...(args.before ? { before: args.before } : {}) }));
+      return JSON.stringify({ teamId, ...found, results: found.results.map(d => ({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) })) });
     }
     case 'knowledge_read': {
       const d = document.parse(await call(`/knowledge/documents/${args.documentId}`, args.version ? { version: String(args.version) } : undefined));
       if (d.id !== args.documentId || args.version && d.version !== args.version) throw new Error('Unexpected document');
-      return JSON.stringify({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) });
+      return JSON.stringify({ teamId, ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id, args.version) });
     }
     case 'knowledge_create':
     case 'knowledge_update': {
@@ -216,10 +221,15 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       } : undefined);
     }
     case 'artifact_list': {
-      const page = artifacts.parse(await call('/artifacts', { list: args.list, ...(args.before ? { before: args.before } : {}) }));
-      return JSON.stringify({ list: args.list, next: page.next ?? null, artifacts: page.artifacts
-        .filter(a => a.title.toLowerCase().includes(args.query?.toLowerCase() ?? ''))
-        .map(a => ({ ...a, url: artifactUrl(endpoint, teamId, a.id) })) });
+      const needle = args.query?.toLowerCase();
+      let before = args.before;
+      for (;;) {
+        const page = artifacts.parse(await call('/artifacts', { list: args.list, ...(before ? { before } : {}) }));
+        const matches = page.artifacts.filter(a => !needle || a.title.toLowerCase().includes(needle));
+        if (!needle || matches.length || !page.next) return JSON.stringify({ teamId, list: args.list, next: page.next ?? null,
+          artifacts: matches.map(a => ({ ...a, url: artifactUrl(endpoint, teamId, a.id) })) });
+        before = page.next;
+      }
     }
     case 'artifact_publish': {
       // Inline content only: the directory path of artifactFiles is deliberately unreachable.
@@ -232,7 +242,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
     }
     case 'loop_list': {
       const page = await call('/loops', { box: args.box }) as { loops: Summary[] };
-      return loopListText(page.loops, args.box);
+      return loopListText(page.loops.map(l => ({ ...l, url: loopUrl(endpoint, teamId, l.id) })), args.box);
     }
     case 'loop_read': {
       const loop = await call(`/loops/${args.loopId}`) as Detail;

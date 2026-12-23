@@ -16,7 +16,10 @@ chooses on the sign-in page whether the CLI reads only and which teams it reache
 teamwork login [--server <url>] [--paste] [--read-only] [--team <id>[,<id>…]]
 teamwork status
 teamwork members --team <id>
-teamwork knowledge spaces | search | read | propose | add
+teamwork knowledge spaces | read | propose | add
+teamwork knowledge search <query> [--team <id> [--before <cursor>]]
+teamwork artifact list [--team <id>] [--list mine|shared] [--before <cursor>]
+teamwork artifact read <artifact> [--team <id>]
 teamwork artifact create | update
 teamwork artifact state get <artifact> [--path <record>]
 teamwork artifact state query <artifact> --file <query.json>
@@ -28,16 +31,30 @@ teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
 
+`teamwork status --json` shows each team's server `edition`, grant `access` (`read` or `write`) and
+`capabilities`. Check the relevant capability, not the edition or server address. `cloudDsh` describes
+team availability, not whether a computer is running. `artifactState` is independent; a page's own
+rules still apply. A read-only grant cannot write even when the member is an editor.
+
 Team content commands print web links. With `--json`, use `url` on each search hit, space, document,
 loop or draft, or on the single result. `knowledge read --at` opens that version. Pending proposals
 open the review; accepted ones open the document. Shared data results link to the page, not to a
 record. Members and team skills link to the team home. Links never change access.
 
+`knowledge search` searches authorized teams. Check `failed` for partial failures. Find `total` and
+`next` on the result for one team or each entry in `teams` for multiple teams. Repeat with the same
+query, `--team <id>` and `--before <next>` until `next` is null. `knowledge read` returns both the
+requested `version` and `currentVersion`; read the latest text before proposing a change.
+
+`artifact list` defaults to your own pages. Use `--list shared` for pages others shared with you.
+Pass `--before <next>` with the same team and list to continue. `artifact read` returns metadata,
+access and version history, not files. Use `currentVersion` when publishing a new version.
+
 ## Refresh shared page data
 
 Use `artifact state` to read or change records on a server supporting shared page data. `artifact update`
 publishes page files instead. `teamwork artifact state --help` shows the examples without signing in.
-Replace `TEAM` and `PAGE` with the IDs from the page URL `/teams/TEAM/artifacts/PAGE` on your server.
+Replace `TEAM` and `PAGE` with the IDs from `artifact list` or the page URL `/teams/TEAM/artifacts/PAGE`.
 
 ```sh
 teamwork artifact state get PAGE --team TEAM --json
@@ -57,7 +74,10 @@ For a page declaring `orders/*` with a numeric `amount`, save this as `query.jso
 Run `teamwork artifact state query PAGE --team TEAM --file query.json --json`. `docs` contains only readable
 direct children, here up to ten orders with the highest matching amounts. All `where` conditions must match
 (up to eight, using `==`, `!=`, `<`, `<=`, `>` or `>=`). `orderBy` takes up to two fields with `asc` or `desc`.
-`limit` defaults to 100, maximum 500. Only `collection` is required.
+`limit` defaults to 100, maximum 500. Only `collection` is required. `total` counts matches. To continue,
+set `before` in `query.json` to the returned `next` string, leaving filters and ordering unchanged.
+Stop at `next: null`. For large integer fields use Node.js 22 or later; runtimes without exact JSON
+number support reject them instead of sending rounded values.
 
 To write, you need both a read/write grant and permission for that path. `create` allows only new records,
 `replace` only existing records and `upsert` either. Read the path just before writing. Save the complete
@@ -76,8 +96,7 @@ or record changed, stop and review both reads before deciding what to do. There 
 ## Implementation and distribution
 
 - `src/main.ts` is every command; `src/bin.ts` runs one. `knowledge`,
-  `artifact` and `loop` are `src/team-commands.ts` at the root, which DSH's
-  `/teamwork-cli` runs with the same words. `teamwork dsh` is
+  `artifact` and `loop` are `src/team-commands.ts` at the root. `teamwork dsh` is
   `src/dsh-commands.ts` at the root, which reaches the running DSH through the
   plugin's socket (`src/control-socket.ts`) and holds no account of the CLI's.
 - `src/account.ts` signs in through the plugin's flow, asking for a code for

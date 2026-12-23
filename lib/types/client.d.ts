@@ -41,6 +41,23 @@ export type TeamConnector = z.infer<typeof connectorSchema>;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
     teams: z.ZodArray<z.ZodObject<{
+        edition: z.ZodOptional<z.ZodEnum<{
+            community: "community";
+            premium: "premium";
+        }>>;
+        access: z.ZodOptional<z.ZodEnum<{
+            read: "read";
+            write: "write";
+        }>>;
+        capabilities: z.ZodOptional<z.ZodObject<{
+            knowledge: z.ZodBoolean;
+            artifacts: z.ZodBoolean;
+            artifactState: z.ZodBoolean;
+            loops: z.ZodBoolean;
+            cloudDsh: z.ZodBoolean;
+            assistant: z.ZodBoolean;
+            webSearch: z.ZodBoolean;
+        }, z.core.$strip>>;
         teamId: z.ZodString;
         teamName: z.ZodString;
         teamIcon: z.ZodOptional<z.ZodNullable<z.ZodString>>;
@@ -223,6 +240,17 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         version: number;
         updatedAt?: string | undefined;
     })[];
+    edition?: "community" | "premium" | undefined;
+    access?: "read" | "write" | undefined;
+    capabilities?: {
+        knowledge: boolean;
+        artifacts: boolean;
+        artifactState: boolean;
+        loops: boolean;
+        cloudDsh: boolean;
+        assistant: boolean;
+        webSearch: boolean;
+    } | undefined;
     teamIcon?: string | null | undefined;
 } | undefined;
 /**
@@ -257,6 +285,7 @@ export type Acting = {
 };
 /** The headers an acting request carries. A header holds printable ASCII only, so a name outside it is left to the relay's. */
 export declare function actingHeaders(acting: Acting | undefined): Record<string, string>;
+export declare function capabilitySummary(status: ReturnType<TeamworkClient['teamStatus']>): string;
 export declare class TeamworkClient {
     readonly cachePath: string;
     private request;
@@ -326,6 +355,7 @@ export declare class TeamworkClient {
         version: number;
         title: string;
         kind: "svg" | "html";
+        sharing: "team" | "private" | "members";
     }>;
     /**
      * Whether the signed-in server searches the web for its members (the hosted service does, on its own key; a
@@ -355,6 +385,11 @@ export declare class TeamworkClient {
         version: number;
         text: string;
         reviewBy: string;
+        currentVersion?: number | undefined;
+        updatedAt?: string | undefined;
+        archived?: boolean | undefined;
+        canEdit?: boolean | undefined;
+        spaceId?: string | undefined;
     }>;
     private attachmentPath;
     /** An attachment as the platform serves it to the member, its headers and all, for the panel (`KnowledgeFiles`). */
@@ -390,16 +425,20 @@ export declare class TeamworkClient {
         state: string;
         version: number;
     }>;
-    /** The server's search of team `teamId`'s documents the member reads, synced here or not (at most 30, query ≤100 characters). */
-    searchKnowledgeOnline(teamId: string, query: string, signal?: AbortSignal): Promise<{
-        id: string;
-        title: string;
-        spaceId: string;
-        version: number;
-        heading: string;
-        snippet: string;
-        updatedAt: string;
-    }[]>;
+    /** One page of the team's readable documents, synced here or not. */
+    searchKnowledgeOnline(teamId: string, query: string, signal?: AbortSignal, before?: string): Promise<{
+        results: {
+            id: string;
+            title: string;
+            spaceId: string;
+            version: number;
+            heading: string;
+            snippet: string;
+            updatedAt: string;
+        }[];
+        total: number;
+        next: string | null;
+    }>;
     /**
      * What waits for the member in team `teamId`'s knowledge: documents mentioning them, their own proposals pending or
      * decided in the last 14 days, and other members' changes; each at most 10, newest first.
@@ -432,7 +471,7 @@ export declare class TeamworkClient {
     /**
      * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
      * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
-     * A FormData body goes as multipart (an artifact's files, from `/teamwork-cli artifact`); any other as JSON.
+     * A FormData body goes as multipart; any other as JSON.
      */
     teamApi(method: TeamApiMethod, path: string, query: string, body: unknown, acting: Acting, signal?: AbortSignal): Promise<{
         status: number;
@@ -564,6 +603,17 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            edition?: "community" | "premium" | undefined;
+            access?: "read" | "write" | undefined;
+            capabilities?: {
+                knowledge: boolean;
+                artifacts: boolean;
+                artifactState: boolean;
+                loops: boolean;
+                cloudDsh: boolean;
+                assistant: boolean;
+                webSearch: boolean;
+            } | undefined;
             teamIcon?: string | null | undefined;
         }[];
     }>;
@@ -620,6 +670,17 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            edition?: "community" | "premium" | undefined;
+            access?: "read" | "write" | undefined;
+            capabilities?: {
+                knowledge: boolean;
+                artifacts: boolean;
+                artifactState: boolean;
+                loops: boolean;
+                cloudDsh: boolean;
+                assistant: boolean;
+                webSearch: boolean;
+            } | undefined;
             teamIcon?: string | null | undefined;
         }[];
     } | undefined>;
@@ -688,6 +749,17 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            edition?: "community" | "premium" | undefined;
+            access?: "read" | "write" | undefined;
+            capabilities?: {
+                knowledge: boolean;
+                artifacts: boolean;
+                artifactState: boolean;
+                loops: boolean;
+                cloudDsh: boolean;
+                assistant: boolean;
+                webSearch: boolean;
+            } | undefined;
             teamIcon?: string | null | undefined;
         }[];
     } | undefined;
@@ -742,8 +814,39 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            edition?: "community" | "premium" | undefined;
+            access?: "read" | "write" | undefined;
+            capabilities?: {
+                knowledge: boolean;
+                artifacts: boolean;
+                artifactState: boolean;
+                loops: boolean;
+                cloudDsh: boolean;
+                assistant: boolean;
+                webSearch: boolean;
+            } | undefined;
             teamIcon?: string | null | undefined;
         }[];
+    } | undefined;
+    /** Expose only the selected team; a cloud host supplies its own token through useToken. */
+    teamStatus(teamId: string): {
+        teamId: string;
+        teamName: string;
+        role: "admin" | "member";
+        edition: "community" | "premium" | undefined;
+        access: "read" | "write" | undefined;
+        capabilities: {
+            knowledge: boolean;
+            artifacts: boolean;
+            artifactState: boolean;
+            loops: boolean;
+            cloudDsh: boolean;
+            assistant: boolean;
+            webSearch: boolean;
+        } | undefined;
+        runtime: {
+            environment: "cloud" | "local";
+        };
     } | undefined;
     /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
     private provided;

@@ -52,6 +52,13 @@ test('an agent keeps drafts by handle, sends nothing, and changes a draft it kep
   await expect(tool.execute({ action: 'complete', loopId: 'l1' }, exec)).rejects.toThrow();
 });
 
+test('lists link each loop and do not silently ignore a box filter', async () => {
+  const { tool, exec, asked } = loops(() => ({ status: 200, body: { loops: [detail] } }));
+  expect((await tool.execute({ action: 'list' }, exec)).text).toContain('https://t.example/teams/a/loops/l1');
+  await expect(tool.execute({ action: 'list', box: 'mine', subject: 'artifact:p1' }, exec)).rejects.toThrow();
+  expect(asked).toHaveLength(1);
+});
+
 test('a list says what the member is in each loop and what it waits for', () => {
   expect(loopListText([], 'waiting')).toBe('Nothing waits for the member.');
   expect(loopListText([{ ...detail, role: 'responder', myState: 'in_progress', progress: { replied: 1, total: 3 } }] as never, 'waiting'))

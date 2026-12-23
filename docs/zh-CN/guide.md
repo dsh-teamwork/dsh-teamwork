@@ -153,36 +153,19 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 发布页面不等于分享给团队。看板读写共享数据需要服务器支持和相应的页面权限。手动写入数据需要本人确认，定时更新须由你明确提出。
 
-会话只记住团队，不会持续激活技能。每次新任务都要显式调用，例如 `/teamwork 帮我起草这个方案的评审请求`。普通消息不会自动启动该技能，事项草稿仍须由你本人发送。如果当前 DSH 版本不支持该技能，可使用下方命令。
+会话只记住团队，不会持续激活技能。每次新任务都要显式调用，例如 `/teamwork 帮我起草这个方案的评审请求`。普通消息不会自动启动该技能，事项草稿仍须由你本人发送。如果当前 DSH 版本不支持该技能，请使用 Teamwork 面板或网页控制台。
 
 团队管理员也可以这样管理团队，例如 `/teamwork 批准待处理的入队申请` 或 `/teamwork 把团队每月预算设为 500 点`。技能会替你查看成员、入队申请、邀请、用量、预算、模型和团队目录。每一项修改（处理入队申请、创建或撤销邀请、移除成员、预算、修改或删除模型、推荐、下架或恢复条目）都会按实际发送的内容展示给你，你允许后才会执行；权限模式为从不询问的会话无法允许。邀请链接只显示一次。服务商及其密钥、密码、网关密钥、管理员角色、团队名称和图标以及删除团队仍在网页控制台操作。
 
-### 使用原有命令语法
+### 查看团队权限
 
-在 DSH 命令输入框中，把原来的 `/teamwork` 前缀换成 `/teamwork-cli`。系统终端中的 CLI 用法不变。`members`、`knowledge`、`artifact` 和 `loop` 需要会话属于某个团队，写法和选项与 [Teamwork CLI](../../cli/README.md) 相同，以这个 DSH 会话的 agent 身份执行：对知识文档的修改以修改建议提交，只有在直接接受 agent 修改的空间里才立即生效；协作事项只保存为草稿，由你在面板中发出。省略 `--team` 时使用会话所属团队，不能用此参数切换到其他团队。相对路径的 `--file` 和 `--directory` 从会话所在文件夹读取。配置 ID 可通过 `/teamwork-cli list` 查看；`/teamwork-cli help` 列出全部命令。在还没有对话的会话中，结果显示在输入框上方。
+可直接问 `/teamwork 这个团队能用共享页面数据吗？当前会话是在云端运行吗？` 团队开通云端 DSH 不代表当前会话运行在云端。更新共享记录不需要云电脑开机，具体能否修改仍取决于你的权限和页面规则。
 
-登录、退出、同步、状态和 PIN 不再是命令：请使用 Teamwork 面板，或在这台电脑的 shell 中运行 `teamwork dsh login | authorize | status | sync | logout | pin | access`（见[没有浏览器时](#没有浏览器时)）。
-
-| 命令 | 用途 |
-| --- | --- |
-| `/teamwork-cli members` | 列出团队成员及文档中提及他们的写法，同 `teamwork members`。 |
-| `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
-| `/teamwork-cli artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
-| `/teamwork-cli artifact state get \| query \| put` | 读取字段说明、查询或更新共享数据，不发布新版本。用 `/teamwork-cli artifact state --help` 查看示例。 |
-| `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |
-| `/teamwork-cli list` | 列出你可用的模型，以及会话所属团队的插件和技能。 |
-| `/teamwork-cli use <id>` | 在这个会话中使用团队模型。 |
-| `/teamwork-cli tools` | 查看可见工具名和条件。 |
-| `/teamwork-cli plugins` | 检查团队插件在这台 DSH 上的状态。 |
-| `/teamwork-cli install <id>[@<version>]` | 预览精确版本安装，检查后追加 `confirm` 确认。 |
-| `/teamwork-cli session [check]` | 查看会话状态；`check` 额外刷新团队权限和就绪状态。 |
-| `/teamwork-cli continue <instruction>` | 检查后发送后续指令。 |
-| `/teamwork-cli cancel` | 请求原生取消，保留待处理输入与已产生的文件修改。 |
-| `/teamwork-cli retry` | 预览恢复；`retry confirm` 发送恢复指令，不重放工具调用。 |
+[Teamwork CLI](../../cli/README.md) 在系统终端中使用，不在对话中输入。`teamwork status --json` 显示该命令行账号获准访问的团队、权限和可用功能。如需查看这台电脑上 DSH 的登录状态，请使用 Teamwork 面板或 `teamwork dsh status`（见[没有浏览器时](#没有浏览器时)）。
 
 个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。只要这台 DSH 配置了任何受信任的远程地址，设备 PIN、「原生 DSH Web」、手机配对以及团队和工作区授权就只能在这台电脑的本机浏览器中，或用 `teamwork dsh` 命令修改。
 
-继续和重试不会插队；会话、模型、配置或登录身份变化会使确认失效。退出不卸载明确安装过的插件，这些插件的安装包也会保留，因为 DSH 之后重装或修复插件时还要读取它；本机会话记录也不会删除。被移除成员的下一次服务端请求将被拒绝。
+退出不卸载明确安装过的插件，这些插件的安装包也会保留，因为 DSH 之后重装或修复插件时还要读取它；本机会话记录也不会删除。被移除成员的下一次服务端请求将被拒绝。
 
 ## 配置
 

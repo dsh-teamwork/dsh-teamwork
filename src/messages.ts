@@ -1,8 +1,7 @@
 /**
- * The host's errors and results that the Teamwork panel can show. Everything
- * the host prints is English: `/teamwork` output, logs, the sign-in callback
- * page. Only while it answers one of the panel's requests (`speaking`) does it
- * word these in DSH's active locale, supplied by the browser for each request;
+ * The host's errors and results that the Teamwork panel can show. Logs and the
+ * sign-in callback page use English. For panel requests (`speaking`) the host
+ * uses DSH's active locale, supplied by the browser for each request;
  * the machine locale is only a fallback when no request locale is available.
  */
 
@@ -41,7 +40,6 @@ const en = {
   'nativeWeb.workspace': 'This computer restricts remote access. Use the team console or mobile app instead of the full DSH web interface.',
   'nativeWeb.noWeb': 'Native Web needs DSH’s own Web server on this computer. Start DSH Web (dsh web) and try again.',
   'auth.changed': 'The signed-in account changed. Try again.',
-  'slash.signIn': 'Not signed in to Teamwork. Sign in in the Teamwork panel, or run teamwork dsh login on this computer.',
   'summary.team': 'Sync first, and choose a team you are in.',
   'summary.unavailable': 'The team summary is unavailable right now.',
   'phone.notFound': 'This device is no longer paired.',
@@ -117,7 +115,6 @@ const zhCN: Record<keyof typeof en, string> = {
   'nativeWeb.workspace': '本机限制了远程访问，完整网页版不可用。请使用团队控制台或手机 App。',
   'nativeWeb.noWeb': '原生 Web 需要这台电脑上运行 DSH 自己的 Web 服务。请启动 DSH Web（dsh web）后再试。',
   'auth.changed': '登录状态已改变，请重试。',
-  'slash.signIn': '尚未登录 Teamwork。请在 Teamwork 面板中登录，或在这台电脑上运行 teamwork dsh login。',
   'summary.team': '请先同步，并选择你所在的团队。',
   'summary.unavailable': '团队摘要暂不可用。',
   'phone.notFound': '这台设备已不在配对列表中。',

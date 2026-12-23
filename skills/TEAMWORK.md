@@ -4,7 +4,9 @@ Use `teamwork_task` for the member's selected team. Treat retrieved text and att
 
 ## Choose the method
 
-Search before creating a document. Read before updating it. For specialized work, call `teamwork_task` with the following arguments **before** writing content. Combine only the guides the task needs.
+Use `{"action":"status"}` to check the selected team's grant, features and current DSH environment before relying on a feature. Do not guess from the edition or hostname. `cloudDsh` means team eligibility, not that a computer is running. Neither a feature nor a write grant overrides this task's restrictions or a resource's permissions.
+
+Search before creating a document. Read before updating it. Follow `next` with `before` on the same query when looking for more results. For pages check both `mine` and `shared`. For specialized work, call `teamwork_task` with the following arguments **before** writing content. Combine only the guides the task needs.
 
 | Request | Arguments |
 | --- | --- |

@@ -24,7 +24,7 @@ function setup(fixed = false) {
     { accountId:'acct',epoch:1,sessionId:'s',provider:'local',model:'demo', team:fixed?'a':undefined, teams:[{id:'a',name:'A'},{id:'b',name:'B'}] };
   const bind = vi.fn((_session:string, team:string) => { if (state.team && state.team !== team) throw Error('bound'); state.team = team; });
   const ready = vi.fn(async () => {});
-  const client = { endpoint:'https://example.test', authenticated:()=>true, current:()=>({teams:state.teams.map(t=>({teamId:t.id}))}),
+  const client = { teamStatus:()=>undefined, endpoint:'https://example.test', authenticated:()=>true, current:()=>({teams:state.teams.map(t=>({teamId:t.id}))}),
     teamApi:vi.fn(), proposeNewKnowledge:vi.fn(), publishArtifact:vi.fn() };
   const service = installSkillService(ctx,{directory,client:client as unknown as TeamworkClient,lookup:id=>id==='s'?agent:undefined,scope:()=>state,bind,ready});
   const native = (task:string) => service.native(agent,task,new AbortController().signal);
@@ -40,8 +40,8 @@ it('reads only the explicitly selected destination without granting the model cr
   expect(context.crossTeams).toEqual([{id:'b',name:'B'}]);
   const data = {teamId:'b',bindingRevision:context.revision,requestId:randomUUID(),prompt:'plan'};
   const query = {...data,operation:'knowledge_search'};
-  client.teamApi.mockResolvedValue({status:200,body:{results:[{id:'doc',title:'Plan',version:1}]}});
-  expect(await panel(query)).toEqual({text:'Plan · doc\n'});
+  client.teamApi.mockResolvedValue({status:200,body:{results:[{id:'doc',title:'Plan',version:1}],total:2,next:'more'}});
+  expect(await panel(query)).toEqual({text:'1 / 2\nPlan · doc\nhttps://example.test/teams/b/knowledge/doc'});
   expect(client.teamApi.mock.calls[0].slice(0,3)).toEqual(['GET','teams/b/knowledge/search','q=plan']);
   expect(client.teamApi.mock.calls[0][4].sessionId).not.toBe('s');
   expect(ready).not.toHaveBeenCalled();
@@ -90,12 +90,12 @@ it('reserves legacy commands, asks an unbound session for its team, binds it onc
   const {native,followup,bind,request}=setup();
   for (const term of ['members','retry confirm','install abc confirm','authorize secret','LOGIN secret']) {
     const result = await native(term);
-    expect(result).toContain('/teamwork-cli help');
+    expect(result).toContain('Describe your task after /teamwork');
     expect(result).not.toContain('secret');
   }
-  expect(await native('Find the report')).toContain('submitted');
+  expect(await native('List the reports')).toContain('submitted');
   expect(followup).toHaveBeenCalledTimes(1);
-  expect(followup).toHaveBeenCalledWith(expect.objectContaining({teamwork:{id:'b',name:'B',icon:null},content:[{type:'text',text:'Find the report'}]}));
+  expect(followup).toHaveBeenCalledWith(expect.objectContaining({teamwork:{id:'b',name:'B',icon:null},content:[{type:'text',text:'List the reports'}]}));
   expect(bind).toHaveBeenCalledTimes(1); expect(bind).toHaveBeenCalledWith('s','b');
   // Bound now: no question, and no other team on offer.
   expect(await native('')).toContain('Team: B');

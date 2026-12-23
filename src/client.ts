@@ -1,4 +1,5 @@
 import { dataPaths, identityCachePath } from './paths.js';
+import { parseTeamJSON } from './team-json.js';
 import type { LocalAccess } from './local-access.js';
 import { accountImage } from './team-icon.js';
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,7 +25,12 @@ const icon = z.string().regex(itemIcon).optional().catch(undefined);
 const pluginDataSchema = z.object({ packageId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/).optional(), sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(), package: z.string().regex(/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/), version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/), providesTools: z.array(z.string().min(1)).optional(), description: z.string().default(''), icon });
 // `teamIcon` is not in `GET /api/configs`: sync reads it from `GET /api/teams` (platform ADR 0086) and keeps it here,
 // so the cached snapshot draws each team as the web console does. Absent or null is the background its id picks.
-const teamSchema = z.object({ teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), configs: z.array(z.discriminatedUnion('kind', [
+const teamSchema = z.object({
+  // An existing local snapshot may not know these yet. Absence is not a denial or a grant.
+  edition: z.enum(['community', 'premium']).optional(), access: z.enum(['read', 'write']).optional(),
+  capabilities: z.object({ knowledge: z.boolean(), artifacts: z.boolean(), artifactState: z.boolean(),
+    loops: z.boolean(), cloudDsh: z.boolean(), assistant: z.boolean(), webSearch: z.boolean() }).optional(),
+  teamId: z.string().min(1), teamName: z.string(), teamIcon: z.string().nullable().optional(), role: z.enum(['admin', 'member']), configs: z.array(z.discriminatedUnion('kind', [
   // `offline`: a hosted model its service took out of service; it stays in the team and comes back with it.
   // `modelId`: what DSH calls the model and the gateway takes as `model`, unique in its team (platform ADR 0080).
   z.object({ ...common, kind: z.literal('model'), modelId: z.string().min(1), data: z.object({ ...route, vision: z.boolean().optional(), reasoningEfforts: z.array(z.enum(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])).optional(), offline: z.boolean().optional() }) }),
@@ -116,6 +122,12 @@ export function actingHeaders(acting:Acting|undefined):Record<string,string> {
   if(session&&acting.actor!=='person')headers['Teamwork-Session']=session;
   if(computer)headers['Teamwork-Computer']=computer;
   return headers;
+}
+
+export function capabilitySummary(status: ReturnType<TeamworkClient['teamStatus']>) {
+  if (!status) return '';
+  const { edition, role, access, capabilities, runtime } = status;
+  return `Selected team at last sync (not resource authorization): ${JSON.stringify({edition, role, access, capabilities, runtime})}. cloudDsh is team availability, not computer state.`;
 }
 
 export class TeamworkClient {
@@ -287,7 +299,7 @@ export class TeamworkClient {
     const response=await this.request(`${this.endpoint}/api/teams/${encodeURIComponent(teamId)}/${path}`,{method:'POST',headers:{Authorization:`Bearer ${this.token}`,Origin:new URL(this.endpoint).origin,...actingHeaders({sessionId,computer})},body:form,signal,redirect:'error'});
     const body=await response.json().catch(()=>({})) as {error?:string;issues?:{message:string}[]};
     if(!response.ok)throw new ArtifactError(response.status,String(body.error??''),(body.issues??[]).map(i=>i.message).join('; '));
-    const artifact=z.object({id:z.string().min(1),teamId:z.string(),version:z.number().int().positive(),title:z.string(),kind:z.enum(['html','svg'])}).parse(body);
+    const artifact=z.object({id:z.string().min(1),teamId:z.string(),version:z.number().int().positive(),title:z.string(),kind:z.enum(['html','svg']),sharing:z.enum(['private','members','team'])}).parse(body);
     if(epoch!==this.epoch)throw new Error('Account changed during upload');
     return artifact;
   }
@@ -341,7 +353,9 @@ export class TeamworkClient {
   /** One document's text at `version`, or at its current version when none is named. */
   async readKnowledge(teamId:string,documentId:string,version:number|undefined,signal?:AbortSignal) {
     const query=version?`?version=${version}`:'';
-    return z.object({id:z.string(),title:z.string(),version:z.number().int().positive(),text:z.string(),reviewBy:z.string().default('')})
+    return z.object({id:z.string(),title:z.string(),version:z.number().int().positive(),text:z.string(),reviewBy:z.string().default(''),
+      currentVersion:z.number().int().positive().optional(),updatedAt:z.string().optional(),archived:z.boolean().optional(),
+      canEdit:z.boolean().optional(),spaceId:z.string().optional()})
       .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}${query}`,{},signal));
   }
   private attachmentPath(teamId:string,documentId:string) { return `teams/${encodeURIComponent(teamId)}/knowledge/documents/${encodeURIComponent(documentId)}/attachments`; }
@@ -374,11 +388,12 @@ export class TeamworkClient {
     if(epoch!==this.epoch)throw new Error('Account changed during the proposal');
     return proposal;
   }
-  /** The server's search of team `teamId`'s documents the member reads, synced here or not (at most 30, query ≤100 characters). */
-  async searchKnowledgeOnline(teamId:string,query:string,signal?:AbortSignal) {
+  /** One page of the team's readable documents, synced here or not. */
+  async searchKnowledgeOnline(teamId:string,query:string,signal?:AbortSignal,before?:string) {
     const epoch=this.epoch;
-    const found=z.object({results:z.array(foundSchema)})
-      .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/search?${new URLSearchParams({q:query})}`,{},signal)).results;
+    const params = new URLSearchParams({q:query, ...(before ? {before} : {})});
+    const found=z.object({results:z.array(foundSchema), total:z.number().int().nonnegative(), next:z.string().min(1).max(64).nullable()})
+      .parse(await this.knowledgeRequest(`teams/${encodeURIComponent(teamId)}/knowledge/search?${params}`,{},signal));
     if(epoch!==this.epoch)throw new Error(say('auth.changed'));
     return found;
   }
@@ -445,7 +460,7 @@ export class TeamworkClient {
   /**
    * A request the panel makes as the member themself (src/team-api.ts says which may pass): the platform's status and
    * JSON, whatever the status, so the panel can tell a refusal's code. It throws only when the platform was not reached.
-   * A FormData body goes as multipart (an artifact's files, from `/teamwork-cli artifact`); any other as JSON.
+   * A FormData body goes as multipart; any other as JSON.
    */
   async teamApi(method:TeamApiMethod,path:string,query:string,body:unknown,acting:Acting,signal?:AbortSignal):Promise<{status:number;body:unknown}> {
     if(!this.token)throw new Error('Sign in to Teamwork first');
@@ -455,7 +470,8 @@ export class TeamworkClient {
     const text=await response.text();
     if(epoch!==this.epoch)throw new Error(say('auth.changed'));
     let parsed:unknown={};
-    try{if(text)parsed=JSON.parse(text);}catch{parsed={};}
+    try { if (text) parsed = parseTeamJSON(text); }
+    catch (error) { if (response.ok || !(error instanceof SyntaxError)) throw error; }
     return {status:response.status,body:parsed};
   }
   /** A version's view address, minted for this member (`ArtifactViews` serves it here). */
@@ -727,6 +743,14 @@ export class TeamworkClient {
   private withImage(profile: PanelProfile): PanelProfile { return { ...profile, image: accountImage(profile.image, this.endpoint) }; }
   rawCurrent() { return this.localAccess && (this.teamVerificationPending() || (this.provided && this.computerLifetime.signal.aborted) || this.tokenChanges > 0 || !this.token || this.identity?.server !== this.endpoint || this.identity.credential !== this.credentialKey()) ? undefined : this.snapshot; }
   current() { const raw = this.rawCurrent(); return raw && this.localAccess ? this.localAccess.filter(raw) : raw; }
+  /** Expose only the selected team; a cloud host supplies its own token through useToken. */
+  teamStatus(teamId: string) {
+    const team = this.current()?.teams.find(t => t.teamId === teamId);
+    if (!team) return undefined;
+    const {teamName, role, edition, access, capabilities} = team;
+    return {teamId, teamName, role, edition, access, capabilities,
+      runtime: {environment: this.provided ? 'cloud' as const : 'local' as const}};
+  }
   /** The token `useToken` last took, a computer's: sync does not ask it for what only a member may read. */
   private provided: string | undefined;
   private computerScope?: string;

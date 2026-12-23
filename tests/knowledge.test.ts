@@ -142,7 +142,7 @@ test('the tool proposes to the session\'s team without front matter, and answers
     // Someone else's change was accepted meanwhile: the answer is the current version and its text.
     s.texts.set('d1', ['# v1', '# v2']);
     const stale = await tool.execute({ action: 'propose', documentId: 'd1', baseVersion: 1, note: 'Again', content: '# mine' }, exec);
-    expect(stale).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', stale: true, version: 2, text: '# v2' });
+    expect(stale).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', stale: true, version: 2, text: '# v2', url: 'https://teamwork.example/teams/t1/knowledge/d1' });
     expect(tool.output.presentationMeta({}, stale)).toBeNull();
     expect(tool.output.render({}, stale)[0].text).toMatch(/at version 2 now[\s\S]*baseVersion 2\.\n\n# v2$/);
     await expect(tool.execute({ action: 'propose', documentId: 'nope', baseVersion: 1, note: 'x', content: '#' }, exec)).rejects.toThrow(/not one this member may read/);
@@ -269,18 +269,26 @@ test('the tool searches and reads on the server in the member’s team', async (
   const calls: unknown[][] = [];
   const client = {
     current: () => ({ teams: [{ teamId: 't1', teamName: 'One' }, { teamId: 't2', teamName: 'Two' }] }),
-    searchKnowledgeOnline: async (...args: unknown[]) => { calls.push(['search', ...args.slice(0, 2)]); return [{ id: 'd9', title: 'Pricing', spaceId: 's2', version: 4, heading: 'Tiers', snippet: 'Gold costs…', updatedAt: '' }, { id: 'd1', title: 'Another', spaceId: 's1', version: 1, heading: '', snippet: 'x', updatedAt: '' }]; },
-    readKnowledge: async (...args: unknown[]) => { calls.push(['read', ...args.slice(0, 3)]); if (args[1] === 'gone') throw new KnowledgeError(404, 'knowledge_not_found', ''); return { id: 'd9', title: 'Pricing', version: 4, text: '# Pricing' }; },
+    endpoint: 'https://team.example',
+    teamStatus: (teamId: string) => ({ teamId, runtime: { environment: 'cloud' }, access: 'write' }),
+    searchKnowledgeOnline: async (...args: unknown[]) => { calls.push(['search', ...args.slice(0, 2), args[3]]); return { total: 46, next: 'next', results: [{ id: 'd9', title: 'Pricing', spaceId: 's2', version: 4, heading: 'Tiers', snippet: 'Gold costs…', updatedAt: '' }, { id: 'd1', title: 'Another', spaceId: 's1', version: 1, heading: '', snippet: 'x', updatedAt: '' }] }; },
+    readKnowledge: async (...args: unknown[]) => { calls.push(['read', ...args.slice(0, 3)]); if (args[1] === 'gone') throw new KnowledgeError(404, 'knowledge_not_found', ''); return { id: 'd9', title: 'Pricing', version: 4, currentVersion: 5, archived: true, canEdit: false, text: '# Pricing' }; },
   };
   let tool: any;
   registerKnowledgeTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 't2' });
   const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
-  const found = await tool.execute({ action: 'search', query: 'gold' }, exec);
-  expect(calls[0]).toEqual(['search', 't2', 'gold']);
+  const status = await tool.execute({ action: 'status' }, exec);
+  expect(status.status).toMatchObject({ teamId: 't2', runtime: { environment: 'cloud' } });
+  await expect(tool.execute({ action: 'status', teamId: 't1' }, exec)).rejects.toThrow();
+  const found = await tool.execute({ action: 'search', query: 'gold', before: 'first' }, exec);
+  expect(calls[0]).toEqual(['search', 't2', 'gold', 'first']);
+  expect(found).toMatchObject({ total: 46, next: 'next' });
+  expect(tool.output.render({}, found)[0].text).toContain('https://team.example/teams/t2/knowledge/d9');
   expect(found.results).toEqual([expect.objectContaining({ documentId: 'd9' }), expect.objectContaining({ documentId: 'd1' })]);
   expect(tool.output.render({}, found)[0].text).toContain('- "Pricing" document d9, version 4 › Tiers: Gold costs…');
   expect(tool.output.presentationMeta({}, found)).toBeNull();
-  const doc = await tool.execute({ action: 'read', documentId: 'd9' }, exec);
+  const doc = await tool.execute({ action: 'read', documentId: 'd9', version: 4 }, exec);
+  expect(doc).toMatchObject({ currentVersion: 5, archived: true, canEdit: false, url: 'https://team.example/teams/t2/knowledge/d9?version=4' });
   expect(doc.text).toBe(withFrontMatter('d9', 4, '# Pricing'));
   expect(tool.output.render({}, doc)[0].text).toContain('knowledge: d9@4');
   // A session of team Two reads only team Two's documents.
@@ -379,7 +387,8 @@ describe('the agent manages a document as its member', () => {
     const space = tree.spaces[0];
     const { tool, exec, asked } = managing(() => ({ status: 200, body: { spaces: [{ ...space, documents: [{ ...space.documents[0], text: 'not needed' }] }] } }));
     const result = await tool().execute({ action: 'spaces' }, exec);
-    expect(result.spaces).toEqual(tree.spaces);
+    expect(result.spaces).toEqual([{ ...space, url: 'https://teamwork.example/teams/a/knowledge/spaces/sp',
+      documents: [{ ...space.documents[0], url: 'https://teamwork.example/teams/a/knowledge/d1' }] }]);
     expect(tool().output.render({}, result)[0].text).toContain('Runbook');
     await expect(tool().execute({ action: 'spaces', teamId: 'b' }, exec)).rejects.toThrow(/cannot access B/);
     expect(asked.map(call => call.slice(0, 2))).toEqual([['GET', 'teams/a/knowledge']]);

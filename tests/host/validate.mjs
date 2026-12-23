@@ -1,4 +1,4 @@
-import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools } from './account.mjs';
+import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools, knowledge } from './account.mjs';
 import { reportResult } from './result.mjs';
 import { readFile, mkdir, rename, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -26,7 +26,7 @@ export function apply(ctx) {
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'My team folder');
    // Desktop's proxy removes Origin and Sec-Fetch-Site and adds its local session cookie.
    // Exercise its forwarded request shape over the listener rather than calling route handlers directly.
-   const desktop = await panelClient(ctx, {desktop:true}), browser = await panelClient(ctx);
+   const desktop = await panelClient(ctx, {desktop:true}), browser = await panelClient(ctx, {headers:{'x-teamwork-locale':'en'}});
    const access = async (client, route, change = {}) => {
      const response = await client(route, change), body = await response.json();
      assert.equal(response.status, 200, JSON.stringify(body)); return body;
@@ -78,55 +78,50 @@ export function apply(ctx) {
    const id = `teamwork-host-${process.pid}`;
    await ctx.agents.create({ sessionId: id, meta: { cwd: teamDir.path } });
    const agent = ctx.agents.get(id);
-   assert(ctx.commands.list(agent).some(c => c.name === 'teamwork'));
+   assert.deepEqual(ctx.commands.list(agent).map(c => c.name).filter(name => /^teamwork(?:-|$)/.test(name)), ['teamwork']);
    const hostModel = agent.model.current();
    assert.notEqual(hostModel?.provider, 'teamwork-platform-host-smoke');
-   const execute = line => ctx.commands.execute(agent, line, [], new AbortController().signal);
-   const session = await execute('/teamwork-cli session');
-   assert.match(session.result.text, new RegExp(`^Team: ${snapshot.teamName}$`, 'm'), session.result.text);
    assertTeamTools(ctx,agent,true);
+   const run = await knowledge(ctx,agent,snapshot,'local');
    const plainId = `teamwork-plain-${process.pid}`;
    await ctx.agents.create({sessionId:plainId,meta:{cwd:sample}});
    const plain = ctx.agents.get(plainId);
    assertTeamTools(ctx,plain,false);
-   const denied = await ctx.commands.execute(plain,`/teamwork-cli knowledge read renewal --team ${snapshot.teamId}`,[],new AbortController().signal);
-   assert.equal(denied.result.kind,'error');
-   assert.match((await execute('/teamwork-cli knowledge spaces')).result.text,/Renewal guide/);
+   await assert.rejects(run({action:'read',documentId:'renewal',teamId:snapshot.teamId},plain), /no team|尚未属于任何团队/);
+   const {spaces} = await run({action:'spaces'});
+   assert.equal(spaces[0].documents[0].title,'Renewal guide');
    await assertNoKnowledgeCopy(0);
-   assert.match((await execute('/teamwork-cli knowledge read renewal')).result.text,/Online revision 1\./);
+   assert.match((await run({action:'read',documentId:'renewal'})).text,/Online revision 1\./);
    await assertNoKnowledgeCopy(1);
-   const unprompted = await execute('/teamwork-cli install fixture confirm');
-   assert.equal(unprompted.result.kind, 'error');
-   const prompt = await execute('/teamwork-cli install fixture');
-   assert.equal(prompt.result.kind, 'success'); assert.match(prompt.result.text, /confirm/);
-   assert.equal(ctx.get('teamworkFixture'), undefined, 'Unconfirmed install must not run code');
+   // The panel confirms a specific package version, never a bare configuration ID.
+   const refuse = async (route, body, expected) => {
+     const response = await browser(route, body), result = await response.json();
+     assert.equal(response.status, 400, JSON.stringify(result));
+     assert.match(result.error, expected);
+   };
+   const pin = {id:'fixture', version:snapshot.configs[0].data.version};
+   await refuse('install',{id:pin.id},/version/i);
+   assert.equal(ctx.get('teamworkFixture'), undefined, 'An unpinned install must not run code');
    snapshot.configs[0].data.version = '2.0.0';
    await syncTeams(ctx, [snapshot]);
-   const staleConfirmation = await execute('/teamwork-cli install fixture confirm');
-   assert.equal(staleConfirmation.result.kind, 'error');
+   await refuse('install',pin,/team plugin ID|version/);
+   assert.equal(ctx.get('teamworkFixture'), undefined, 'A stale pin must not run code');
    snapshot.configs[0].data.version = '1.0.0';
    await syncTeams(ctx, [snapshot]);
-   await execute('/teamwork-cli install fixture');
-   const install = await execute('/teamwork-cli install fixture confirm');
-   assert.equal(install.result.kind, 'success', install.result.text);
+   const install = await access(browser,'install',pin);
    const bundle = (await ctx.pluginManager.listBundles()).find(b => b.name === '@teamwork-test/fixture');
    assert(bundle, 'Installed bundle absent');
-   if (!install.result.text.includes('Restart')) assert.equal(ctx.get('teamworkFixture')?.version, '1.0.0');
-   await execute('/teamwork-cli install fixture');
-   const duplicate = await execute('/teamwork-cli install fixture confirm');
-   assert.equal(duplicate.result.kind, 'error', 'Existing installation must not be silently overwritten');
+   if (!install.message.includes('Restart')) assert.equal(ctx.get('teamworkFixture')?.version, '1.0.0');
+   await refuse('install',pin,/already installed/);
    const originalPlugins = await ctx.pluginManager.listPlugins();
-   await execute('/teamwork-cli install override');
-   const blocked = await execute('/teamwork-cli install override confirm');
-   assert.equal(blocked.result.kind, 'error'); assert.match(blocked.result.text, /not enabled/);
+   await refuse('install',{id:'override',version:'1.0.0'},/not enabled/);
    const disabled = (await ctx.pluginManager.listBundles()).find(b => b.name === '@teamwork-test/override');
    assert(disabled?.installed); assert.equal(disabled.enabled, false);
    assert.equal(ctx.get('teamworkOverride'), undefined, 'Override bundle code must never run');
    const afterPlugins = await ctx.pluginManager.listPlugins();
    for (const before of originalPlugins) { const after = afterPlugins.find(p => p.entryId === before.entryId); assert.equal(after?.enabled, before.enabled, `Changed local plugin ${before.entryId}`); }
-   assert.equal((await execute('/teamwork-cli use fixture')).result.kind, 'error', 'Only a team model can be used');
+   await refuse('use',{sessionId:id,id:pin.id},/team model ID/);
    assert.deepEqual(agent.model.current(), hostModel);
-   assert.equal((await execute('/teamwork-cli login')).result.kind, 'error', '/teamwork-cli no longer signs in');
    const movedPath=join(process.env.DSH_TEAMWORK_TEST_CWD,'moved team'); await rename(teamDir.path,movedPath);
    const moved=await ctx.workspaceRegistry.create(movedPath,'Moved team folder'); await syncTeams(ctx,[snapshot]);
    await assert.rejects(stat(teamDir.path),{code:'ENOENT'});
@@ -143,7 +138,7 @@ export function apply(ctx) {
    assert.equal((await fetch(`${callback}?code=not-a-code`)).status, 400, 'A wrong code must be refused by the listener');
    await teamworkRoute('logout', {});
    assert((await ctx.pluginManager.listBundles()).some(b => b.name === '@teamwork-test/fixture'), 'Logout must not uninstall a user-approved plugin');
-   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', `${ctx.profileContext.name} team switch`, `${ctx.profileContext.name} selected workspace scope`, 'loopback sign-in listener', 'team workspace session', 'session model kept', 'install confirmation', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'only team models are used', 'logout cleanup', 'installed plugin preserved after logout'] });
+   await reportResult({ passed: true, checks: ['corrupt cache startup recovery', 'real DSH load', `${ctx.profileContext.name} team switch`, `${ctx.profileContext.name} selected workspace scope`, 'loopback sign-in listener', 'single team command', 'team workspace session', 'native knowledge isolation', 'session model kept', 'exact version required', 'stale version confirmation rejected', 'package installation', 'duplicate install protection', 'configuration-overriding bundle blocked before activation', 'only team models are used', 'logout cleanup', 'installed plugin preserved after logout'] });
   } catch (error) { await reportResult({ passed: false, error: String(error), stack: error.stack }); }
  }, 3000);
  ctx.effect(() => () => clearTimeout(timer));

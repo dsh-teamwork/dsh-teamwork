@@ -1,4 +1,4 @@
-import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools } from './account.mjs';
+import { syncTeams, panelClient, assertNoKnowledgeCopy, assertTeamTools, knowledge } from './account.mjs';
 // On a cloud computer (tokenFile) a session whose model cannot be called there answers with the team's first model,
 // and the bridge route its server calls passes a computer's automation tasks to DSH's own Schedule (the server's ADR 0066).
 import { reportResult } from './result.mjs';
@@ -6,7 +6,7 @@ import { launchUrl } from './launch.mjs';
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'systemPrompt', 'tools', 'commands'];
+export const inject = ['dshTeamwork', 'agents', 'connection', 'webServer', 'systemPrompt', 'tools'];
 export function apply(ctx) {
   const timer = setTimeout(async () => {
     try {
@@ -76,8 +76,10 @@ async function automationTasks(ctx,snapshot) {
   assertTeamTools(ctx,teamAgent,true);
   await assertNoKnowledgeCopy(0);
   const readOnline=async revision=>{
-    const {result}=await ctx.commands.execute(teamAgent,'/teamwork-cli knowledge read renewal',[],new AbortController().signal);
-    assert.equal(result.kind,'success',result.text);
+    const run = await knowledge(ctx,teamAgent,snapshot,'cloud');
+    const result = await run({action:'read',documentId:'renewal'});
+    assert.equal(result.teamId,snapshot.teamId);
+    assert.equal(result.version,revision);
     assert.ok(result.text.includes(`Online revision ${revision}.`),result.text);
     await assertNoKnowledgeCopy(revision);
   };

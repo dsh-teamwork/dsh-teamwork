@@ -12,6 +12,18 @@ export function assertTeamTools(ctx, agent, expected) {
   }
 }
 
+// Call the installed handler, not a fixture client. An agent from another session must
+// still be refused by the handler, even if the caller kept this tool definition.
+export async function knowledge(ctx, agent, snapshot, environment) {
+  const tool = ctx.tools.executable?.('teamwork_knowledge', agent) ?? ctx.tools.get('teamwork_knowledge', agent);
+  const run = (args, caller = agent) => tool.execute(args, { agent: caller, signal: new AbortController().signal });
+  const { status } = await run({ action: 'status' });
+  assert.equal(status.teamId, snapshot.teamId);
+  assert.equal(status.teamName, snapshot.teamName);
+  assert.equal(status.runtime.environment, environment);
+  return run;
+}
+
 export async function assertNoKnowledgeCopy(documentFetches) {
   const response = await fetch(`${process.env.DSH_TEAMWORK_TEST_SERVER}/__test/knowledge-counts`);
   assert.deepEqual(await response.json(), {manifestFetches:0, documentFetches}, 'only explicit document reads may reach the fixture');

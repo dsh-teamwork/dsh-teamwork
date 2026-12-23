@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
+import { parseTeamJSON } from '../../src/team-json.js';
 
 export const DEFAULT_SERVER = 'https://www.dshteamwork.com';
 
@@ -35,9 +36,18 @@ import { CommandError as CliError } from '../../src/team-commands.js';
 
 /** A refusal from the server: its status and code (`cli_forbidden`, `knowledge_stale`, …). */
 export class ServerError extends CliError {
-  constructor(readonly status: number, readonly code: string, detail = '') {
+  constructor(readonly status: number, readonly code: string, detail = '', readonly current?: unknown) {
     super(`The server refused (${status}${code ? ` ${code}` : ''})${detail ? `: ${detail}` : ''}`);
   }
+}
+
+function refusal(status: number, signedIn: boolean, answer: unknown): ServerError {
+  const body = (answer ?? {}) as { error?: unknown; issues?: { message?: unknown }[]; current?: unknown };
+  const code = typeof body.error === 'string' ? body.error : '';
+  if (code === 'cli_forbidden') return new ServerError(status, code, 'This sign-in does not cover that team or action. Check teamwork status for your teams and access.');
+  if (status === 401 && signedIn) return new ServerError(status, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
+  const detail = Array.isArray(body.issues) ? body.issues.map((i) => String(i.message ?? '')).filter(Boolean).join('; ') : '';
+  return new ServerError(status, code, detail, status === 409 ? body.current : undefined);
 }
 
 export interface Account { server: string; token: string }
@@ -128,13 +138,11 @@ export async function call(account: Account, method: string, path: string, body?
   }
   const text = await response.text();
   let answer: unknown = null;
-  try { answer = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
-  if (response.status === 401 && account.token) throw new ServerError(401, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
-  if (!response.ok) {
-    const refusal = (answer ?? {}) as { error?: unknown; issues?: { message?: unknown }[] };
-    const detail = Array.isArray(refusal.issues) ? refusal.issues.map((i) => String(i.message ?? '')).filter(Boolean).join('; ') : '';
-    throw new ServerError(response.status, typeof refusal.error === 'string' ? refusal.error : '', detail);
+  try { if (text) answer = parseTeamJSON(text); } catch (error) {
+    if (error instanceof RangeError) throw new CliError(error.message);
+    if (response.ok) throw new CliError('The server returned invalid JSON. Check the result before repeating a write.');
   }
+  if (!response.ok) throw refusal(response.status, !!account.token, answer);
   return answer;
 }
 
@@ -146,10 +154,6 @@ export async function download(account: Account, path: string): Promise<Buffer> 
   } catch (error) {
     throw new CliError(`Could not reach ${account.server}: ${(error as Error).message}`);
   }
-  if (response.status === 401) throw new ServerError(401, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
-  if (!response.ok) {
-    const refusal = await response.json().catch(() => ({})) as { error?: unknown };
-    throw new ServerError(response.status, typeof refusal.error === 'string' ? refusal.error : '', '');
-  }
+  if (!response.ok) throw refusal(response.status, !!account.token, await response.json().catch(() => ({})));
   return Buffer.from(await response.arrayBuffer());
 }

@@ -432,8 +432,7 @@ Publishing a page does not share it with the team. Dashboard data requires serve
 
 The session remembers the team, not the activation. Start each new skill task explicitly,
 for example `/teamwork Draft a review request for this design`. Ordinary messages do not
-activate this skill. You still send Loop drafts yourself. If the skill is unavailable on
-your DSH version, use the commands below.
+activate this skill. You still send Loop drafts yourself. Use the Teamwork panel or the web console if your DSH does not support the skill.
 
 A team's administrator can manage it the same way, for example `/teamwork Approve the
 pending join requests` or `/teamwork Set the team's monthly budget to 500 points`. The
@@ -446,45 +445,16 @@ allow one. An invitation's link is shown once. Providers and their keys, passwor
 gateway keys, admin roles, the team's name and icon, and deleting the team stay in
 the web console.
 
-### Use the previous command syntax
+### Check team access
 
-In DSH's command input, use `/teamwork-cli` instead of the old `/teamwork` prefix.
-The shell CLI is unchanged. The `members`, `knowledge`, `artifact` and `loop` commands
-need a session that works for a team and take the same words and
-options as the [Teamwork CLI](../../cli/README.md)'s, and act as an agent of this
-DSH session: a knowledge change is proposed, landing at once only in a space that
-takes an agent's changes directly, and a loop is
-only drafted for you to send from the panel. Omit `--team` to use the session's team;
-it cannot select another team. A relative `--file`
-or `--directory` is read from the session's folder. Configuration IDs come from
-`/teamwork-cli list`; `/teamwork-cli help` prints every command. In a session that has
-no turn yet, the result shows above the input.
+Ask `/teamwork Can this team use shared page data, and is this session running in Cloud DSH?`
+The team’s capabilities, your role and the session’s location are separate. A team can have Cloud DSH without this session running there. Updating shared records does not require a running cloud computer. Check access to the specific page or document before changing it.
 
-Signing in and out, sync, status and the PIN are not commands: use the Teamwork
-panel, or `teamwork dsh login | authorize | status | sync | logout | pin | access` from a
-shell on this computer ([Without a browser](#without-a-browser)).
-
-| Command | Purpose |
-| --- | --- |
-| `/teamwork-cli members` | List the team's members with the mention a document names each by, as `teamwork members`. |
-| `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
-| `/teamwork-cli artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
-| `/teamwork-cli artifact state get \| query \| put` | Inspect, query or update shared records without publishing. See `/teamwork-cli artifact state --help` for examples. |
-| `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
-| `/teamwork-cli list` | List the models you may use, and the session's team's plugins and skills. |
-| `/teamwork-cli use <id>` | Use a team model in this session. |
-| `/teamwork-cli tools` | Inspect visible tool names and conditions. |
-| `/teamwork-cli plugins` | Check how the team's plugins stand on this DSH. |
-| `/teamwork-cli install <id>[@<version>]` | Preview an exact plugin installation; repeat with `confirm` after inspection. |
-| `/teamwork-cli session [check]` | Inspect session state; `check` refreshes team access/readiness. |
-| `/teamwork-cli continue <instruction>` | Send follow-up input after readiness checks. |
-| `/teamwork-cli cancel` | Request native cancellation; keep the inbox and existing file changes. |
-| `/teamwork-cli retry` | Preview recovery; `retry confirm` sends a recovery instruction, not tool replay. |
+Use the [Teamwork CLI](../../cli/README.md) in a terminal, not in the conversation. `teamwork status --json` reports the teams, permissions and capabilities of that CLI sign-in. For this computer’s DSH sign-in, use the Teamwork panel or `teamwork dsh status` ([Without a browser](#without-a-browser)).
 
 Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel. On a DSH that has any trusted remote address configured, the PIN, Native DSH Web, phone pairings and team and workspace access can be changed only in a browser on that computer or with the `teamwork dsh` commands.
 
-Continue and retry do not jump ahead of queued input. A confirmation expires
-when its session, model, configuration or login binding changes. Logout leaves
+Logout leaves
 explicitly installed plugins in place, with their archives, which the host
 reads again on a later install or repair; local session history stays too. Removed members are refused by the
 server on their next request.

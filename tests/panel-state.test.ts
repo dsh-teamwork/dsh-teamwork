@@ -212,6 +212,8 @@ test('a team model without its context window is shown as not ready and stops a 
     connection: { fetch: { register: (route: FetchRoute) => { routes.set(route.path, route); return async () => {}; } } },
     inject: (names: string[], fn: (ctx: unknown) => void) => { if (names.length === 1 && names[0] === 'connection') fn(ctx); },
   };
+  // Model limits need no relay. Do not start an asynchronous host identity write during fixture teardown.
+  const relay = vi.spyOn(RelayLink.prototype, 'refresh').mockImplementation(() => {});
   try {
     await apply(ctx, { apiEndpoint: 'http://localhost:3800', cachePath, autoSync: false });
     const response = await routes.get('/api/teamwork/state')!.fetch(new Request('http://localhost/api/teamwork/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
@@ -231,7 +233,7 @@ test('a team model without its context window is shown as not ready and stops a 
     chosen = { id: 'chosen', status: 'idle', model: { current: () => ({ provider: 'kimi', model: 'k2' }), select }, session: { header: {} } };
     listeners.get('agent/created')!({ agent: chosen, source: 'new' });
     expect(select).not.toHaveBeenCalled();
-  } finally { await rm(dir, { recursive: true, force: true }); }
+  } finally { relay.mockRestore(); await rm(dir, { recursive: true, force: true }); }
 });
 
 test('native Web is off by default, refused while it cannot work, kept across a restart and turned off by signing out', async () => {

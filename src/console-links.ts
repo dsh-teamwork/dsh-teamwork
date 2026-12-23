@@ -15,8 +15,8 @@ export function knowledgeSpaceUrl(server: string, teamId: string, spaceId: strin
   return `${teamUrl(server, teamId, 'knowledge')}/spaces/${encodeURIComponent(spaceId)}`;
 }
 
-export function knowledgeDocumentUrl(server: string, teamId: string, documentId: string) {
-  return `${teamUrl(server, teamId, 'knowledge')}/${encodeURIComponent(documentId)}`;
+export function knowledgeDocumentUrl(server: string, teamId: string, documentId: string, version?: number) {
+  return `${teamUrl(server, teamId, 'knowledge')}/${encodeURIComponent(documentId)}${version === undefined ? '' : `?version=${version}`}`;
 }
 
 /** A proposal, which its author and the space's editors read. */

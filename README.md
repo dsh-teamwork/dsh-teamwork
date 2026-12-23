@@ -26,8 +26,8 @@ and a team publishes its configuration once for every member's DSH to sync.
 
 The plugin panel and the web console speak English and Simplified Chinese:
 the panel follows DSH's language. In DSH Web or desktop, enter `/teamwork` to bind an unassigned session to a team once. If you include a task, it runs as soon as you confirm your choice. In a terminal or a client without a picker, start in the team's workspace.
-The previous commands now use `/teamwork-cli` and print in English; model replies follow the
-conversation. Screenshots use a local demonstration team.
+Describe your task in plain language after `/teamwork`. For shell commands outside DSH, use the
+[standalone Teamwork CLI](cli/README.md). Screenshots use a local demonstration team.
 
 ## On your own
 

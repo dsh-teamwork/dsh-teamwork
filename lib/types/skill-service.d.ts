@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
-import type { TeamworkClient } from './client.js';
+import { type TeamworkClient } from './client.js';
 import { type SkillScope } from './skill-binding.js';
 interface Options {
     directory: string;

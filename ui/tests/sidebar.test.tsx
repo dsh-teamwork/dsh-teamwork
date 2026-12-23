@@ -97,7 +97,7 @@ test('shows /teamwork\'s result as the input\'s notice where the session has no 
   host.emit('command/executed', 'started', 'teamwork', { kind: 'success', text: 'twice' });
   host.emit('command/executed', 'started', 'teamwork-cli', { kind: 'success', text: 'twice' });
   host.emit('command/executed', 'fresh', 'compact', { kind: 'success', text: 'not ours' });
-  expect(notices).toEqual([['fresh', 'info', 'Team: Demo'], ['fresh', 'info', 's1  Handbook'], ['fresh', 'error', 'Not signed in']]);
+  expect(notices).toEqual([['fresh', 'info', 'Team: Demo'], ['fresh', 'error', 'Not signed in']]);
 });
 test('registers custom global entry, team identities and corresponding team-targeted panels', async () => {
   const custom = await registered({ sidebar: { mode: 'single', name: 'custom', customName: '工作台', logo: '' } });

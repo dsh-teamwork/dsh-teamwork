@@ -25,9 +25,10 @@ function display(action: string, text: string): string {
   const data = JSON.parse(text);
   switch (action) {
     case 'members': return data.members.map((m: {name?: string; handle: string}) => [m.name, '@' + m.handle].filter(Boolean).join(' · ')).join('\n') + (data.more ? '\n…' : '') || '0';
-    case 'knowledge_spaces': return data.spaces.map((s: {id: string; name: string}) => `${s.name} · ${s.id}`).join('\n') || '0';
-    case 'knowledge_read': return `${data.title} · ${data.id} · v${data.version}\n\n${data.text}`;
-    default: return data.map((d: {title: string; id: string; snippet?: string}) => `${d.title} · ${d.id}\n${d.snippet ?? ''}`).join('\n\n') || '0';
+    case 'knowledge_spaces': return data.spaces.map((s: {id: string; name: string; url: string}) => `${s.name} · ${s.id}\n${s.url}`).join('\n') || '0';
+    case 'knowledge_read': return `${data.title} · ${data.id} · v${data.version}\n${data.url}\n\n${data.text}`;
+    default: return (data.next ? `${data.results.length} / ${data.total}\n` : '') + data.results.map((d: {title: string; id: string; snippet?: string; url: string}) =>
+      `${d.title} · ${d.id}\n${d.url}${d.snippet ? `\n${d.snippet}` : ''}`).join('\n\n') || '0';
   }
 }
 

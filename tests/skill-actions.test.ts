@@ -15,6 +15,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 function fixture(root: string) {
   const client = {
     endpoint: 'https://team.example', authenticated: () => true, current: () => ({ teams: [{ teamId: 'team1' }] }),
+    teamStatus: (teamId: string) => ({ teamId, access: 'read', capabilities: { cloudDsh: false, artifactState: true }, runtime: { environment: 'local' } }),
     teamApi: vi.fn(async (..._args: unknown[]) => ok({ members: [member] })),
     proposeKnowledge: vi.fn(async () => ({ state: 'accepted', id: 'p1', documentId: 'doc1', version: 4 })),
     proposeNewKnowledge: vi.fn(async () => ({ state: 'pending', id: 'p2', documentId: '', version: 0 })),
@@ -42,24 +43,37 @@ describe('explicit Teamwork action facade', () => {
       expect.objectContaining({ actor: 'agent', sessionId: 's1' }), expect.any(AbortSignal));
   });
 
+  it('reports the bound team only and distinguishes page data from cloud admission', async () => {
+    const { call } = fixture(root);
+    expect(JSON.parse(await call({ action: 'status' }))).toMatchObject({ teamId: 'team1', access: 'read', capabilities: { cloudDsh: false, artifactState: true } });
+    await expect(call({ action: 'status', teamId: 'other' })).rejects.toThrow();
+    expect(skillActionParameters(true).properties.version.description).toMatch(/knowledge_read.*admin_recommend/);
+  });
+
   it('lists spaces and searches and reads only online knowledge for this team', async () => {
     const { client, call } = fixture(root);
     client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, canManage: false, description: 'Systems', documents: [doc] }] }))
-      .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }] })).mockResolvedValueOnce(ok(doc));
+      .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }], total: 15, next: 'cursor' }))
+      .mockResolvedValueOnce(ok({ ...doc, currentVersion: 5, archived: true, canEdit: false }));
     expect(await call({ action: 'knowledge_spaces' })).not.toContain('documents');
-    const found = await call({ action: 'knowledge_search', query: 'x&team=2' });
+    const found = await call({ action: 'knowledge_search', query: 'x&team=2', before: 'a+b' });
+    expect(JSON.parse(found)).toMatchObject({ total: 15, next: 'cursor', teamId: 'team1' });
     expect(found).toContain('match');
     expect(found).not.toContain('old');
-    expect(client.teamApi.mock.calls[1]?.[2]).toBe('q=x%26team%3D2');
-    expect(JSON.parse(await call({ action: 'knowledge_read', documentId: doc.id }))).toMatchObject(doc);
+    expect(client.teamApi.mock.calls[1]?.[2]).toBe('q=x%26team%3D2&before=a%2Bb');
+    expect(JSON.parse(await call({ action: 'knowledge_read', documentId: doc.id, version: 3 }))).toMatchObject({
+      ...doc, currentVersion: 5, archived: true, canEdit: false, url: 'https://team.example/teams/team1/knowledge/doc1?version=3',
+    });
   });
 
-  it('allows only visible artifact lists, filters the current page and preserves the cursor', async () => {
+  it('skips filtered pages with no matches and preserves the cursor of the matching page', async () => {
     const { client, call } = fixture(root);
-    client.teamApi.mockResolvedValueOnce(ok({ artifacts: [{ id: 'a', title: 'One', kind: 'svg', currentVersion: 1, sharing: 'team' }], next: 'next' }));
+    client.teamApi.mockResolvedValueOnce(ok({ artifacts: [{ id: 'a', title: 'One', kind: 'svg', currentVersion: 1, sharing: 'team' }], next: 'next' }))
+      .mockResolvedValueOnce(ok({ artifacts: [{ id: 'b', title: 'Two', kind: 'svg', currentVersion: 1, sharing: 'team' }], next: 'end' }));
     expect(JSON.parse(await call({ action: 'artifact_list', query: 'Two', list: 'shared', before: '1' })))
-      .toEqual({ artifacts: [], next: 'next', list: 'shared' });
+      .toMatchObject({ artifacts: [{ id: 'b', url: 'https://team.example/teams/team1/artifacts/b' }], next: 'end', list: 'shared', teamId: 'team1' });
     expect(client.teamApi.mock.calls[0]?.[2]).toBe('list=shared&before=1');
+    expect(client.teamApi.mock.calls[1]?.[2]).toBe('list=shared&before=next');
   });
 
   it('never accepts alternate bindings, raw paths, arbitrary writes or personal actions', async () => {
@@ -224,7 +238,7 @@ describe('explicit Teamwork action facade', () => {
       client.teamApi.mockResolvedValueOnce({ status: 409, body: { code: 'budget_revision_conflict' } });
       const budget = { action: 'admin_set_budget', scope: 'team', period: 'month', timezone: 'UTC', revision: 1, enabled: true, notify: 'admins', points: '100' };
       expect(await call(budget)).toContain('unknown');
-      client.teamApi.mockResolvedValueOnce({ status: 403, body: { code: 'forbidden' } });
+      client.teamApi.mockResolvedValueOnce({ status: 403, body: { error: 'forbidden' } });
       await expect(call({ action: 'admin_usage' })).rejects.toThrow('403 forbidden');
     });
   });

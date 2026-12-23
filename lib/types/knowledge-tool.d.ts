@@ -12,6 +12,25 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type TeamworkClient } from './client.js';
 /** The server's limit on a document's text, checked here so a text too large is not read or sent at all. */
 export declare const MAX_TEXT: number;
+export declare function teamStatus(client: TeamworkClient, teamId: string): {
+    teamId: string;
+    teamName: string;
+    role: "admin" | "member";
+    edition: "community" | "premium" | undefined;
+    access: "read" | "write" | undefined;
+    capabilities: {
+        knowledge: boolean;
+        artifacts: boolean;
+        artifactState: boolean;
+        loops: boolean;
+        cloudDsh: boolean;
+        assistant: boolean;
+        webSearch: boolean;
+    } | undefined;
+    runtime: {
+        environment: "cloud" | "local";
+    };
+};
 /** Archiving a document always requires approval. Content changes have a separate foreground review. */
 export declare function knowledgeNeedsApproval(raw: unknown): {
     action: 'delete';

@@ -33,6 +33,11 @@ export declare const isTeamAdmin: (client: TeamworkClient, teamId: string) => bo
 export declare const skillActionParameters: (admin: boolean) => {
     type: "object";
     properties: {
+        version: {
+            type: string;
+            minimum: number;
+            description: string;
+        };
         userId?: {
             readonly type: "string";
             readonly description: "admin_member_activity, admin_remove_member, admin_usage: a member's userId from admin_members";
@@ -143,22 +148,13 @@ export declare const skillActionParameters: (admin: boolean) => {
             };
             readonly description: "admin_update_model";
         } | undefined;
-        version: {
-            readonly type: "integer";
-            readonly minimum: 0;
-            readonly description: "admin_recommend: the version to recommend; 0 clears the recommendation";
-        } | {
-            type: string;
-            minimum: number;
-            description: string;
-        };
         historyId?: {
             readonly type: "string";
             readonly description: "admin_restore: a history entry id from admin_history";
         } | undefined;
         action: {
             type: string;
-            enum: ("members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_create" | "guide" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
+            enum: ("status" | "members" | "admin_members" | "admin_member_activity" | "admin_join_requests" | "admin_invites" | "admin_usage" | "admin_budgets" | "admin_models" | "admin_catalogue" | "admin_history" | "admin_decide_join" | "admin_create_invite" | "admin_revoke_invite" | "admin_remove_member" | "admin_set_budget" | "admin_update_model" | "admin_delete_config" | "admin_recommend" | "admin_restore" | "knowledge_create" | "guide" | "knowledge_spaces" | "knowledge_search" | "knowledge_read" | "knowledge_update" | "artifact_list" | "artifact_publish" | "loop_list" | "loop_read" | "loop_draft" | "loop_reply")[];
             description: string;
         };
         guide: {
@@ -168,6 +164,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         query: {
             type: string;
+            minLength: number;
             maxLength: number;
             description: string;
         };
@@ -181,6 +178,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         folders: {
             type: string;
+            maxItems: number;
             items: {
                 type: string;
             };
@@ -193,6 +191,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         content: {
             type: string;
+            minLength: number;
             description: string;
         };
         note: {
@@ -230,6 +229,8 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         to: {
             type: string;
+            minItems: number;
+            maxItems: number;
             items: {
                 type: string;
             };
@@ -237,6 +238,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         refs: {
             type: string;
+            maxItems: number;
             items: {
                 type: string;
             };

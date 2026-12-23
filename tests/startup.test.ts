@@ -47,7 +47,7 @@ test('startup restores a saved non-default server without signing out its kept t
   }
 });
 
-test('a vanished folder stops scheduler replay and manual recovery before any message enters the inbox', async () => {
+test('only the task command is registered and a vanished folder stops scheduler replay', async () => {
   const { dir, cachePath, cleanup, services, ctx } = await fixture();
   const header = { cwd: join(dir, 'workspaces', 'missing') };
   const agent = { id: 'session-id', session: { header, seq: 1 }, model: { current: () => undefined },
@@ -55,20 +55,15 @@ test('a vanished folder stops scheduler replay and manual recovery before any me
   const activate = vi.fn(async () => agent);
   services.sessionPersistence = { stat: async () => ({ header }) };
   ctx.on = (name: string, listener: unknown) => { services[name] = listener; return () => {}; };
-  ctx.commands = { register(command: { name: string; handler: unknown }) { services[command.name] = command.handler; return () => {}; } };
+  const commands: string[] = [];
+  ctx.commands = { register(command: { name: string; handler: unknown }) { commands.push(command.name); return () => {}; } };
   ctx.sessionProjections.register = async () => ({ stateOf: () => ({ outcome: 'error' }), dispose() {} });
   ctx.inject = (names: string[], fn: (ctx: unknown) => void) => { if (names[0] === 'commands') fn(ctx); };
   try {
     await apply(ctx, { apiEndpoint: 'https://www.dshteamwork.com', cachePath, autoSync: false });
     await expect(services['schedule/resolve-agent'](agent.id, activate)).rejects.toThrow('workspace is unavailable');
     expect(activate).not.toHaveBeenCalled();
-    ctx.agents.get = () => agent;
-    const run = (rawInput: string) => services['teamwork-cli']({ agent, rawInput });
-    const refused = { kind: 'error', text: expect.stringContaining('workspace is unavailable') };
-    expect(await run('continue proceed')).toMatchObject(refused);
-    expect(await run('retry')).toMatchObject({ kind: 'success' });
-    expect(await run('retry confirm')).toMatchObject(refused);
-    expect(agent.followup).not.toHaveBeenCalled();
+    expect(commands).toEqual(['teamwork']);
   } finally {
     for (const dispose of cleanup.reverse()) await dispose();
     await rm(dir, { recursive: true, force: true });
