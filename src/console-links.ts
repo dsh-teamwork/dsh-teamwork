@@ -3,15 +3,23 @@
  * who may read the thing can open it. It imports nothing, so the CLI bundles it as the plugin does.
  */
 
+export function teamUrl(server: string, teamId: string, page: 'home' | 'knowledge' | 'loops' | 'artifacts' = 'home') {
+  return `${server}/teams/${encodeURIComponent(teamId)}/${page}`;
+}
+
 export function artifactUrl(server: string, teamId: string, artifactId: string) {
-  return `${server}/teams/${encodeURIComponent(teamId)}/artifacts/${encodeURIComponent(artifactId)}`;
+  return `${teamUrl(server, teamId, 'artifacts')}/${encodeURIComponent(artifactId)}`;
+}
+
+export function knowledgeSpaceUrl(server: string, teamId: string, spaceId: string) {
+  return `${teamUrl(server, teamId, 'knowledge')}/spaces/${encodeURIComponent(spaceId)}`;
 }
 
 export function knowledgeDocumentUrl(server: string, teamId: string, documentId: string) {
-  return `${server}/teams/${encodeURIComponent(teamId)}/knowledge/${encodeURIComponent(documentId)}`;
+  return `${teamUrl(server, teamId, 'knowledge')}/${encodeURIComponent(documentId)}`;
 }
 
 /** A proposal, which its author and the space's editors read. */
 export function knowledgeProposalUrl(server: string, teamId: string, proposalId: string) {
-  return `${server}/teams/${encodeURIComponent(teamId)}/knowledge/proposals/${encodeURIComponent(proposalId)}`;
+  return `${teamUrl(server, teamId, 'knowledge')}/proposals/${encodeURIComponent(proposalId)}`;
 }

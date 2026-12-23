@@ -42,7 +42,10 @@ describe('the team commands, for the CLI and /teamwork-cli alike', () => {
     await writeFile(join(cwd, 'record.json'), JSON.stringify(data));
     const { api, sent } = calls(cwd, { name, defaultTeam: async () => 'TEAM' });
     for (const line of help.split('\n').map(s => s.trim()).filter(s => s.startsWith(`${name} `))) {
-      await run(api, line.slice(name.length).replace('VERSION', '2').replace('REV', '1'));
+      const got = await run(api, line.slice(name.length).replace('VERSION', '2').replace('REV', '1'));
+      const url = 'https://teamwork.example/teams/TEAM/artifacts/PAGE';
+      expect(got.result).toMatchObject({ url });
+      expect(got.lines.join('')).toContain(url);
     }
     expect(sent.map(r => r.method)).toEqual(['GET', 'GET', 'POST', 'PUT']);
     expect(sent[2]?.body).toEqual(query);
@@ -90,7 +93,7 @@ describe('the team commands, for the CLI and /teamwork-cli alike', () => {
       'GET teams/t1/knowledge': { spaces: [{ id: 's1', folders: [{ id: 'f1', parentId: '', name: 'Ops' }, { id: 'f2', parentId: 'f1', name: 'On call' }] }] },
       'POST teams/t1/knowledge/proposals': { id: 'p1', state: 'pending', documentId: '', documentTitle: 'Runbook' },
     });
-    expect((await run(api, 'members --team t1')).lines).toEqual(['@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
+    expect((await run(api, 'members --team t1')).lines).toEqual(['https://teamwork.example/teams/t1/home', '@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
     const added = await run(api, 'knowledge add --team t1 --space s1 --folder f2 --title Runbook --file new.md --note Why');
     expect(sent.at(-1)!.body).toEqual({ spaceId: 's1', folders: ['Ops', 'On call'], title: 'Runbook', text: 'Body', note: 'Why' });
     expect(added.lines).toEqual(['Proposed Runbook (pending); an editor of the space decides. Proposal p1: https://teamwork.example/teams/t1/knowledge/proposals/p1']);
@@ -100,9 +103,11 @@ describe('the team commands, for the CLI and /teamwork-cli alike', () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
     const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review', folders: [], documents: [{ id: 'd', title: 'Guide', folderId: '', currentVersion: 2, text: 'not for the directory' }] }] }, 'GET teams/other/knowledge': { spaces: [] } });
     const directory = await run(one.api, 'knowledge spaces');
-    expect(directory.lines).toEqual(['s1  Handbook  (your change lands directly)', '  d  "Guide"  v2']);
+    const url = 'https://teamwork.example/teams/bound/knowledge';
+    expect(directory.result).toMatchObject({ url, spaces: [{ url: `${url}/spaces/s1`, documents: [{ url: `${url}/d` }] }] });
+    expect(directory.lines).toEqual([`s1  Handbook  (your change lands directly)  ${url}/spaces/s1`, `  d  "Guide"  v2  ${url}/d`]);
     expect(JSON.stringify(directory)).not.toContain('not for the directory');
-    expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.']);
+    expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.', 'https://teamwork.example/teams/other/knowledge']);
     expect(one.sent.map((r) => r.path)).toEqual(['teams/bound/knowledge', 'teams/other/knowledge']);
     await expect(run(calls(dir).api, 'knowledge read d1')).rejects.toThrow(/--team is required/);
   });
@@ -116,9 +121,38 @@ describe('the team commands, for the CLI and /teamwork-cli alike', () => {
         return { results: [{ id: 'd1', title: 'Refunds', version: 3, heading: 'Window', snippet: '30 days' }] };
       },
     });
-    const { lines } = await run(api, 'knowledge search refund window');
+    const { result, lines } = await run(api, 'knowledge search refund window');
+    const url = 'https://teamwork.example/teams/t1/knowledge/d1';
+    expect(result).toMatchObject({ results: [{ url }] });
     expect(sent.map((r) => r.path)).toEqual(['teams/t1/knowledge/search?q=refund+window', 'teams/t2/knowledge/search?q=refund+window']);
-    expect(lines).toEqual(['Refunds  (document d1, team t1, version 3)', '  Window: 30 days', 'Could not search team t2: The server refused (404 not_found)']);
+    expect(lines).toEqual([`Refunds  (document d1, team t1, version 3)  ${url}`, '  Window: 30 days', 'Could not search team t2: The server refused (404 not_found)']);
+  });
+
+  it('links a requested historical version and keeps record data separate from the page link', async () => {
+    const data = { url: 'https://source.example/' };
+    const { api } = calls('/tmp', { defaultTeam: async () => 'team/a' }, {
+      'GET teams/team%2Fa/knowledge/documents/a%3Fb?version=2': { id: 'a?b', version: 2, title: 'History', text: 'Body' },
+      'GET teams/team%2Fa/artifacts/a/state/orders/1': { data, rev: 2 },
+    });
+    const doc = await run(api, 'knowledge read a?b --at 2');
+    const url = 'https://teamwork.example/teams/team%2Fa/knowledge/a%3Fb?version=2';
+    expect(doc.result).toMatchObject({ url, text: 'Body' });
+    expect(doc.lines.join('')).toContain(url);
+    expect((await run(api, 'artifact state get a --path orders/1')).result).toEqual({ data, rev: 2, url: 'https://teamwork.example/teams/team%2Fa/artifacts/a' });
+  });
+
+  it('links each loop and draft in both output formats', async () => {
+    const { api } = calls('/tmp', { defaultTeam: async () => 't' }, {
+      'GET teams/t/loops?box=waiting': { loops: [{ id: 'l', owner: { handle: 'a' }, progress: { replied: 0, total: 1 } }] },
+      'GET teams/t/loop-drafts': { drafts: [{ id: 'd', everyone: true, title: 'Draft' }] },
+    });
+    const loops = await run(api, 'loop list --team t');
+    const drafts = await run(api, 'loop drafts');
+    const url = 'https://teamwork.example/teams/t/loops';
+    expect(loops.result).toMatchObject({ teams: [{ url, loops: [{ url: `${url}/l` }] }] });
+    expect(drafts.result).toMatchObject({ url, drafts: [{ url: `${url}/drafts/d` }] });
+    expect(loops.lines.join('')).toContain(`${url}/l`);
+    expect(drafts.lines.join('')).toContain(`${url}/drafts/d`);
   });
 
   it('reads --file and --directory from the caller\'s folder, and sends an artifact as multipart', async () => {

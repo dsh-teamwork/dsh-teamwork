@@ -33,6 +33,7 @@ import {
 } from './account.js';
 import * as opencode from './opencode.js';
 import { exportSkill } from './skill.js';
+import { teamUrl } from '../../src/console-links.js';
 import { packSkill } from '../../src/skill-archive.js';
 import { dshHome, run as runDsh, socketIn } from '../../src/dsh-commands.js';
 import { need, parse, path, runTeamCommand, stateHelp, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from '../../src/team-commands.js';
@@ -59,6 +60,7 @@ const USAGE = `Usage: teamwork <command> [options]
 ${TEAM_USAGE}
 
 Every command above takes --json, and uses this CLI's own sign-in, for an agent other than DSH.
+Content results include a web link (url in JSON). Links do not grant access.
 
   dsh <command>                   The DSH running on this machine, as its Teamwork panel would: its own
                                   sign-in, sync, device PIN, native Web and paired devices. teamwork dsh help`;
@@ -74,10 +76,10 @@ interface SnapshotTeam { teamId: string; teamName: string; role: string; configs
 /** A team skill as `GET /api/teams/{teamId}/configs` lists it. */
 interface SkillConfig { id: string; kind: string; name: string; version: number; data: { archiveId: string; sha256: string; name: string; description: string } }
 
-async function teams(account: Account): Promise<opencode.Team[]> {
+async function teams(account: Account): Promise<(opencode.Team & { url: string })[]> {
   const snapshot = await call(account, 'GET', 'configs') as { teams: SnapshotTeam[] };
   return snapshot.teams.map((t) => ({
-    id: t.teamId, name: t.teamName,
+    id: t.teamId, name: t.teamName, url: teamUrl(account.server, t.teamId),
     models: t.configs.filter((c) => c.kind === 'model' && c.modelId).map((c) => ({
       id: c.modelId!, name: c.name,
       contextWindow: typeof c.data?.contextWindow === 'number' ? c.data.contextWindow : undefined,
@@ -180,7 +182,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       const linked = await opencode.connected({ home, dir: opencode.openCodeDir() });
       return out({ signedIn: true, server: account.server, teams: list, opencode: linked }, () => [
         `Signed in to ${account.server}.`,
-        ...list.flatMap((t) => [`${t.name} (${t.id})${linked.includes(t.id) ? ' — connected to OpenCode' : ''}`, ...t.models.map((m) => `  ${m.id}  ${m.name}`)]),
+        ...list.flatMap((t) => [`${t.name} (${t.id})${linked.includes(t.id) ? ' — connected to OpenCode' : ''}  ${t.url}`, ...t.models.map((m) => `  ${m.id}  ${m.name}`)]),
       ]);
     }
     case 'skill': {
@@ -201,11 +203,12 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       }
       const account = await signedIn(home);
       const team = need(flags, 'team');
+      const url = teamUrl(account.server, team);
       const skills = (await call(account, 'GET', `teams/${path(team)}/configs`) as SkillConfig[]).filter((c) => c.kind === 'skill');
       if (sub === 'list') {
         const installed = await opencode.installedSkills({ home, dir: opencode.openCodeDir() });
-        const rows = skills.map((c) => ({ id: c.id, name: c.name, skill: c.data.name, version: c.version, description: c.data.description, installed: installed.find((s) => s.configId === c.id)?.version ?? null }));
-        return out({ skills: rows }, () => rows.length ? rows.map((r) => `${r.id}  ${r.skill}  v${r.version}${r.installed ? ` (installed v${r.installed})` : ''}  ${r.description}`) : ['The team has no skills yet.']);
+        const rows = skills.map((c) => ({ id: c.id, name: c.name, skill: c.data.name, version: c.version, description: c.data.description, installed: installed.find((s) => s.configId === c.id)?.version ?? null, url }));
+        return out({ skills: rows, url }, () => [url, ...(rows.length ? rows.map((r) => `${r.id}  ${r.skill}  v${r.version}${r.installed ? ` (installed v${r.installed})` : ''}  ${r.description}`) : ['The team has no skills yet.'])]);
       }
       if (sub === 'install') {
         if (!arg) throw new CliError('Say which skill to install: its id or its name.');
@@ -216,7 +219,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         if (!skill) throw new CliError(`Team ${team} has no skill ${arg}.`);
         const archive = await download(account, `teams/${path(team)}/skill-archives/${path(skill.data.archiveId)}/download`);
         const change = await opencode.installSkill(p, { configId: skill.id, teamId: team, name: skill.data.name, version: skill.version }, archive, skill.data.sha256);
-        return out({ change }, () => [`Installed ${skill.data.name}, version ${skill.version}, at ${change.path}. OpenCode lists it in its next session.`]);
+        return out({ change, url }, () => [`Installed ${skill.data.name}, version ${skill.version}, at ${change.path}. OpenCode lists it in its next session.`, url]);
       }
       if (sub === 'publish') {
         if (!arg) throw new CliError('Say which folder to publish: it holds the skill\'s SKILL.md.');
@@ -229,7 +232,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
         const saved = update
           ? await call(account, 'PATCH', `teams/${path(team)}/configs/${path(update.id)}`, { kind: 'skill', name: flags.name ?? update.name, data, version: update.version }) as SkillConfig
           : await call(account, 'POST', `teams/${path(team)}/configs`, { kind: 'skill', name: flags.name ?? uploaded.name, data }) as SkillConfig;
-        return out(saved, () => [`Published ${saved.name} (skill ${saved.id}, version ${saved.version}); your team installs it from the catalogue.`]);
+        return out({ ...saved, url }, () => [`Published ${saved.name} (skill ${saved.id}, version ${saved.version}); your team installs it from the catalogue.`, url]);
       }
       throw new CliError('teamwork skill list | install | uninstall | publish | export');
     }
@@ -242,7 +245,8 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       if (chosen.length === 0) throw new CliError(flags.team ? `You are not in team ${flags.team}.` : 'You are in no team yet.');
       const apply = flags.yes === 'true';
       const changes = await opencode.connect(p, account.server, chosen, apply);
-      return out({ applied: apply, opencode: version, changes, teams: chosen.map((t) => ({ id: t.id, keyVariable: opencode.keyVariable(t.id), provider: opencode.providerKey(t.id) })) }, () => [
+      return out({ applied: apply, opencode: version, changes, teams: chosen.map((t) => ({ id: t.id, url: t.url, keyVariable: opencode.keyVariable(t.id), provider: opencode.providerKey(t.id) })) }, () => [
+        ...chosen.map(t => `${t.name}  ${t.url}`),
         ...(changes.length === 0 ? ['OpenCode is already connected; nothing to change.'] : [apply ? 'Changed:' : 'This will change:', ...changes.map((c) => `  ${c.action} ${c.path} (${c.what})`)]),
         ...(apply || changes.length === 0 ? ['', ...chosen.flatMap((t) => opencode.nextSteps(account.server, t))] : ['', 'Run again with --yes to make these changes.']),
       ]);

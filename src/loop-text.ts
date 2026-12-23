@@ -41,11 +41,11 @@ export function loopDraftText(d: Draft, url: string) {
 }
 
 /** A list as the agent reads it: one line a loop, with what the member is in it and what it waits for. */
-export function loopListText(loops: Summary[], box: string) {
+export function loopListText(loops: (Summary & { url?: string })[], box: string) {
   if (!loops.length) return box === 'waiting' ? 'Nothing waits for the member.' : 'No loops.';
   return loops.map(l => `- loop ${l.id}: ${l.kind} "${l.title}" from ${who(l.owner)}, ${l.state}` +
     `${l.role ? `; the member is its ${l.role}${l.myState && l.role !== 'owner' ? ` (${l.myState})` : ''}` : ''}; ${l.progress.replied} of ${l.progress.total} replied` +
-    `${l.dueAt ? `; due ${l.dueAt}` : ''}`).join('\n');
+    `${l.dueAt ? `; due ${l.dueAt}` : ''}${l.url ? `  ${l.url}` : ''}`).join('\n');
 }
 
 /** A loop as the agent reads it: who is in it, and every step in order with its full text. */

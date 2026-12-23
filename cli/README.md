@@ -28,6 +28,11 @@ teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
 
+Team content commands print web links. With `--json`, use `url` on each search hit, space, document,
+loop or draft, or on the single result. `knowledge read --at` opens that version. Pending proposals
+open the review; accepted ones open the document. Shared data results link to the page, not to a
+record. Members and team skills link to the team home. Links never change access.
+
 ## Refresh shared page data
 
 Use `artifact state` to read or change records on a server supporting shared page data. `artifact update`

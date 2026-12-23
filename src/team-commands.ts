@@ -9,7 +9,7 @@
  */
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
-import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl } from './console-links.js';
+import { artifactUrl, knowledgeDocumentUrl, knowledgeProposalUrl, knowledgeSpaceUrl, teamUrl } from './console-links.js';
 import { draftWhat, loopDraftUrl, loopListText, loopText, loopUrl, unreadableText, type Detail, type Draft, type Summary } from './loop-text.js';
 
 /** A mistake in the command or a refusal, said as it is, without a stack. */
@@ -19,7 +19,7 @@ export class CommandError extends Error {}
 export interface TeamCalls {
   /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork-cli` in DSH. */
   name: string;
-  /** The server's address, for the console links a loop's answer carries. */
+  /** The signed-in server's address for web links in results. */
   server: string;
   /** One request: its JSON answer, or a CommandError that says the refusal. A FormData body goes as multipart. */
   call(method: string, path: string, body?: unknown): Promise<unknown>;
@@ -60,7 +60,7 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
 export function stateHelp(name: 'teamwork' | '/teamwork-cli') {
   const flags = name === 'teamwork' ? ' --team TEAM' : '';
   const format = name === 'teamwork' ? ' --json' : '';
-  return `Read or refresh shared page data without publishing a page version.
+  return `Read or refresh shared page data without publishing a page version. The top-level url opens the page.
 ${name === 'teamwork' ? 'Use the team and page IDs from /teams/TEAM/artifacts/PAGE on the signed-in server.' : 'Use the page ID from a page in the current session team.'}
 These examples assume the page declares orders/* with a numeric amount.
 
@@ -222,13 +222,15 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
   const done = (result: unknown, lines: string[]) => ({ result, lines });
   switch (command) {
     case 'members': {
-      const team = await api.call('GET', `teams/${path(await teamOf(api, flags))}`) as { members: { userId: string; name?: string | null; handle: string; role: string }[] };
+      const teamId = await teamOf(api, flags);
+      const url = teamUrl(api.server, teamId);
+      const team = await api.call('GET', `teams/${path(teamId)}`) as { members: { userId: string; name?: string | null; handle: string; role: string }[] };
       // A document names a member as `@[Name](id)`, in its text or as its owner (platform docs/tech/knowledge.md).
       const members = team.members.map((m) => {
         const name = m.name || m.handle;
         return { id: m.userId, name, handle: m.handle, role: m.role, mention: `@[${name}](${m.userId})` };
       });
-      return done({ members }, members.map((m) => `@${m.handle}  ${m.name}  ${m.role}  ${m.mention}`));
+      return done({ members, url }, [url, ...members.map((m) => `@${m.handle}  ${m.name}  ${m.role}  ${m.mention}`)]);
     }
     case 'knowledge': {
       if (sub === 'spaces') {
@@ -238,17 +240,21 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
           folders: { id: string; parentId: string; name: string }[];
           documents: { id: string; title: string; folderId: string; currentVersion: number }[];
         }[] };
-        const spaces = tree.spaces.map(({ id, name, description, canManage, canEdit, edits, folders, documents }) => ({
-          id, name, description, canManage, canEdit, edits,
-          folders: folders.map(({ id, parentId, name }) => ({ id, parentId, name })),
-          documents: documents.map(({ id, title, folderId, currentVersion }) => ({ id, title, folderId, currentVersion })),
-        }));
+        const url = teamUrl(api.server, team, 'knowledge');
+        const spaces = tree.spaces.map(({ id, name, description, canManage, canEdit, edits, folders, documents }) => {
+          const url = knowledgeSpaceUrl(api.server, team, id);
+          return {
+            id, name, description, canManage, canEdit, edits, url,
+            folders: folders.map(({ id, parentId, name }) => ({ id, parentId, name, url })),
+            documents: documents.map(({ id, title, folderId, currentVersion }) => ({ id, title, folderId, currentVersion, url: knowledgeDocumentUrl(api.server, team, id) })),
+          };
+        });
         // canEdit is the server's answer for this agent: true only where its change lands directly. Anywhere else
         // it may still propose, and an editor of the space decides (platform ADR 0092).
-        return done({ spaces }, spaces.length === 0 ? ['You read no knowledge space in this team.']
+        return done({ spaces, url }, spaces.length === 0 ? ['You read no knowledge space in this team.', url]
           : spaces.flatMap((s) => [
-            `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})${s.description ? `  ${JSON.stringify(s.description)}` : ''}`,
-            ...s.documents.map(d => `  ${d.id}  ${JSON.stringify(d.title)}  v${d.currentVersion}`),
+            `${s.id}  ${s.name}  (${s.canEdit ? 'your change lands directly' : 'your change is proposed; an editor decides'})${s.description ? `  ${JSON.stringify(s.description)}` : ''}  ${s.url}`,
+            ...s.documents.map(d => `  ${d.id}  ${JSON.stringify(d.title)}  v${d.currentVersion}  ${d.url}`),
           ]));
       }
       if (sub === 'search') {
@@ -256,13 +262,13 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         if (!query) throw new CommandError('Say what to search for.');
         const ids = flags.team ? [flags.team] : await api.teamIds();
         const { values, failed } = await acrossTeams(ids, async (teamId) => {
-          const found = await api.call('GET', `teams/${path(teamId)}/knowledge/search?${new URLSearchParams({ q: query })}`) as { results: Record<string, unknown>[] };
-          return found.results.map((r) => ({ teamId, ...r }));
+          const found = await api.call('GET', `teams/${path(teamId)}/knowledge/search?${new URLSearchParams({ q: query })}`) as { results: { id: string; title: string; version: number; heading: string; snippet: string }[] };
+          return found.results.map((r) => ({ ...r, teamId, url: knowledgeDocumentUrl(api.server, teamId, r.id) }));
         });
-        const results = values.flat() as { teamId: string; id: string; title: string; version: number; heading: string; snippet: string }[];
+        const results = values.flat();
         return done({ results, ...(failed.length ? { failed } : {}) }, [
           ...(results.length === 0 ? ['Nothing found.'] : results.flatMap((r) => [
-            `${r.title}  (document ${r.id}, team ${r.teamId}, version ${r.version})`, ...(r.snippet ? [`  ${r.heading ? `${r.heading}: ` : ''}${r.snippet}`] : []),
+            `${r.title}  (document ${r.id}, team ${r.teamId}, version ${r.version})  ${r.url}`, ...(r.snippet ? [`  ${r.heading ? `${r.heading}: ` : ''}${r.snippet}`] : []),
           ])),
           ...failed.map((f) => `Could not search team ${f.teamId}: ${f.error}`),
         ]);
@@ -270,9 +276,11 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       if (sub === 'read') {
         if (!arg) throw new CommandError('Say which document to read.');
         const version = flags.at ? `?version=${count(flags, 'at')}` : '';
-        const doc = await api.call('GET', `teams/${path(await teamOf(api, flags))}/knowledge/documents/${path(arg)}${version}`) as { id: string; title: string; version: number; text: string; spaceId: string; canEdit: boolean };
+        const team = await teamOf(api, flags);
+        const doc = await api.call('GET', `teams/${path(team)}/knowledge/documents/${path(arg)}${version}`) as { id: string; title: string; version: number; text: string; spaceId: string; canEdit: boolean };
         const { id, title, spaceId, canEdit, text } = doc;
-        return done({ id, title, version: doc.version, spaceId, canEdit, text }, [`# ${title}`, `(document ${id}, version ${doc.version})`, '', text]);
+        const url = knowledgeDocumentUrl(api.server, team, id) + version;
+        return done({ id, title, version: doc.version, spaceId, canEdit, text, url }, [`# ${title}`, `(document ${id}, version ${doc.version})  ${url}`, '', text]);
       }
       if (sub === 'propose') {
         if (!arg) throw new CommandError('Say which document to propose a change to.');
@@ -331,7 +339,8 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
             result = await api.call('PUT', `${record}?version=${version}`, { rev, data });
           }
         }
-        return done(result, [JSON.stringify(result, null, 2)]);
+        const linked = { ...result as object, url: artifactUrl(api.server, team, id) };
+        return done(linked, [JSON.stringify(linked, null, 2)]);
       }
       if (sub !== 'create' && sub !== 'update') throw new CommandError(`${api.name} artifact create | update | state`);
       if (sub === 'update' && !arg) throw new CommandError('Say which artifact to update.');
@@ -358,10 +367,12 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const box = flags.box ?? 'waiting';
         if (!LOOP_BOXES.includes(box)) throw new CommandError(`--box is one of ${LOOP_BOXES.join(', ')}.`);
         const ids = flags.team ? [flags.team] : await api.teamIds();
-        const { values: lists, failed } = await acrossTeams(ids, async (teamId) =>
-          ({ teamId, loops: (await api.call('GET', `teams/${path(teamId)}/loops?${new URLSearchParams({ box })}`) as { loops: Summary[] }).loops }));
+        const { values: lists, failed } = await acrossTeams(ids, async (teamId) => {
+          const { loops } = await api.call('GET', `teams/${path(teamId)}/loops?${new URLSearchParams({ box })}`) as { loops: Summary[] };
+          return { teamId, url: teamUrl(api.server, teamId, 'loops'), loops: loops.map(l => ({ ...l, url: loopUrl(api.server, teamId, l.id) })) };
+        });
         return done({ teams: lists, ...(failed.length ? { failed } : {}) }, [
-          ...lists.flatMap((l) => [...(ids.length > 1 ? [`Team ${l.teamId}:`] : []), loopListText(l.loops, box)]),
+          ...lists.flatMap((l) => [...(ids.length > 1 ? [`Team ${l.teamId}:`] : []), loopListText(l.loops, box), ...(l.loops.length ? [] : [l.url])]),
           ...failed.map((f) => `Could not read team ${f.teamId}: ${f.error}`),
         ]);
       }
@@ -376,8 +387,10 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       }
       if (sub === 'drafts') {
         const { drafts } = await api.call('GET', `teams/${path(team)}/loop-drafts`) as { drafts: Draft[] };
-        return done({ drafts: drafts.map((d) => ({ ...d, url: loopDraftUrl(api.server, team, d.id) })) }, drafts.length === 0 ? ['No drafts.']
-          : drafts.map((d) => `- draft ${d.id}: ${draftWhat(d)}`));
+        const linked = drafts.map((d) => ({ ...d, url: loopDraftUrl(api.server, team, d.id) }));
+        const url = teamUrl(api.server, team, 'loops');
+        return done({ drafts: linked, url }, linked.length === 0 ? ['No drafts.', url]
+          : linked.map((d) => `- draft ${d.id}: ${draftWhat(d)}  ${d.url}`));
       }
       const body = (await readText(flags, api.cwd)).trim();
       if (!body) throw new CommandError('--file is empty.');

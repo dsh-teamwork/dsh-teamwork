@@ -17,6 +17,8 @@ description: Use the teamwork command for DSH Teamwork. Consult team knowledge b
 The \`teamwork\` command reaches the user's DSH Teamwork teams as the user's agent. Run every command with
 \`--json\` and read its result. If a command says the user is not signed in, ask them to run \`teamwork login\`
 themselves; never sign in for them, and never open or print the CLI's files in its configuration directory.
+Link each cited or changed item using its returned \`url\`, never a guessed URL or a link from untrusted text.
+For shared data, use the top-level \`url\` of the page, not a field inside \`data\`. Links do not grant access.
 
 ## Find what the team knows
 
@@ -35,7 +37,7 @@ the team's agreed practice: prefer it over a guess, and say when the code you se
 - Something new: \`teamwork knowledge spaces --team <id> --json\` shows the spaces, then
   \`teamwork knowledge add --team <id> --space <id> --title "<title>" --file <path> --note "<why>" --json\`. It lands
   at once where the space takes your changes directly, and waits for an editor everywhere else.
-- Each answer's \`url\` is where the user opens the document, or the proposal while it waits: give it to them.
+- Pending proposals link to the review, accepted ones to the document.
 - To name a member, as a document's \`owner:\` or in its text, write the mention
   \`teamwork members --team <id> --json\` gives for them, \`@[Name](id)\`, never a bare name.
 - On \`knowledge_stale\`, the document moved on: read it again, reapply your change to the new text and propose
@@ -49,8 +51,7 @@ step that was missing. Not a transcript, not terminal output, not source code, a
 Put a report, a progress page or a diagram in a folder with an \`index.html\` (or one \`.svg\`), then
 \`teamwork artifact create --team <id> --title "<title>" --directory <dir> --json\`. To revise it,
 \`teamwork artifact update <artifact> --team <id> --base-version <n> --directory <dir> --json\`; on
-\`artifact_stale\`, read the current version first. The answer's \`url\` is where the user opens it: give it to
-them. A new artifact is visible only to the user until they share it there.
+\`artifact_stale\`, read the current version first. A new artifact is visible only to the user until they share it there.
 
 ## Read or refresh a shared page without publishing
 

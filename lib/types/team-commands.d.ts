@@ -5,7 +5,7 @@ export declare class CommandError extends Error {
 export interface TeamCalls {
     /** The command's own name in what it prints: `teamwork` in a shell, `/teamwork-cli` in DSH. */
     name: string;
-    /** The server's address, for the console links a loop's answer carries. */
+    /** The signed-in server's address for web links in results. */
     server: string;
     /** One request: its JSON answer, or a CommandError that says the refusal. A FormData body goes as multipart. */
     call(method: string, path: string, body?: unknown): Promise<unknown>;

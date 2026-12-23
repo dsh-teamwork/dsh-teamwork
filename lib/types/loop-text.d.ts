@@ -73,7 +73,9 @@ export declare function draftWhat(d: Draft): string;
 /** What the agent is told once a draft is kept: that nothing was sent, and where the member sends it. */
 export declare function loopDraftText(d: Draft, url: string): string;
 /** A list as the agent reads it: one line a loop, with what the member is in it and what it waits for. */
-export declare function loopListText(loops: Summary[], box: string): string;
+export declare function loopListText(loops: (Summary & {
+    url?: string;
+})[], box: string): string;
 /** A loop as the agent reads it: who is in it, and every step in order with its full text. */
 export declare function loopText(l: Detail, url: string): string;
 export declare function unreadableText(list: Draft['unreadable'] | null): string;
