@@ -17,7 +17,7 @@ import { useResourceRefresh } from './common.js';
 
 import { RowsSkeleton, DocumentSkeleton } from './Loading.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, Portal, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Portal, SectionTitle, SegmentedTabs, Skeleton, type IconName } from '@dsh-teamwork/ui';
 import {
   findDocument, folderPaths, headingSlug, isAttachmentName, isImageName, nestSpace, readableLine, resolveWikiLink, splitFrontMatter, splitLeadingTitle,
   type FolderNode, type KnowledgeDocumentSummary, type KnowledgeSpace, type KnowledgeTree,
@@ -260,25 +260,21 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const documentRow = (d: KnowledgeDocumentSummary, depth: number) => <li key={d.id}>
-    <button type="button" className="twui-kb-row twui-kb-document-row" style={{ paddingInlineStart: 8 + depth * 14 }} onClick={() => ctx.go({ kind: 'document', id: d.id })}>
-      <span className="twui-kb-glyph" aria-hidden="true"><KnowledgeGlyph icon={d.icon} /></span>
-      <span className="twui-kb-document-copy">
-        <span className="twui-kb-document-title"><span className="twui-kb-label">{d.title}</span>
-          <DocumentDot level={ctx.dots.get(d.id)} /></span>
-        <span className="twui-kb-document-meta">
-          <span className="twui-kb-document-author"><PersonAvatar id={d.updatedBy.id} name={d.updatedBy.name} image={ctx.person(d.updatedBy).image} size={16} />
-            <span>{personName(ctx.person(d.updatedBy)) ?? t('inbox.someone')}</span></span>
-          <span>{t('kb.versionN', { n: d.currentVersion })}{paths.get(d.folderId) ? ` · ${paths.get(d.folderId)}` : ''}</span></span>
-      </span>
-      <span className="twui-kb-document-time">{ago(t, d.updatedAt)}</span>
-    </button>
-  </li>;
+  const indent = (depth: number) => `min(${depth * 14}px, 20%)`;
+  const documentRow = (d: KnowledgeDocumentSummary, depth: number) => {
+    const author = ctx.person(d.updatedBy);
+    return <li key={d.id} style={{ paddingInlineStart: indent(depth) }}>
+      <EntityRow media={<KnowledgeGlyph icon={d.icon} />} tooltip={d.title} title={<><DocumentDot level={ctx.dots.get(d.id)} />{d.title}</>}
+        onActivate={() => ctx.go({ kind: 'document', id: d.id })}
+        meta={<Byline person={author}>{[personName(author) ?? t('inbox.someone'), t('kb.versionN', { n: d.currentVersion }), paths.get(d.folderId)].filter(Boolean).join(' · ')}</Byline>}
+        time={ago(t, d.updatedAt)} />
+    </li>;
+  };
   const folderRows = (node: FolderNode, depth: number): ReactNode => {
     const shut = folded.has(node.folder.id);
     const { id, name } = node.folder;
     return <li key={id}>
-      <div className="twui-kb-folder" style={{ paddingInlineStart: 4 + depth * 14 }}>
+      <div className="twui-kb-folder" style={{ paddingInlineStart: indent(depth) }}>
         <button type="button" className="twui-kb-row" aria-expanded={!shut} onClick={() => toggle(id)}>
           <span className="twui-kb-glyph" aria-hidden="true"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
           <span className="twui-kb-glyph" aria-hidden="true"><Icon name="folder" size={14} /></span>
@@ -305,7 +301,7 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
         ...(space.canEdit ? [{ label: t('kb.deleted'), checked: false, onSelect: () => ctx.go({ kind: 'deleted', spaceId: space.id }) }] : []),
       ]} />
     </div>
-    <ul>{node.folders.map(f => folderRows(f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>
+    <ul className="twui-home-table twui-kb-table">{node.folders.map(f => folderRows(f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>
     {dialog?.kind === 'new' && <NewInSpace base={ctx.base} space={dialog.space} spaces={ctx.tree.spaces} kind={dialog.what} folderId={dialog.folderId} notify={ctx.notify}
       onClose={() => setDialog(null)} onMade={made => {
         const document = dialog.what === 'document';
@@ -420,7 +416,7 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
   const nothing = !toDecide.length && !told.length && !acted.length && !named.length;
   const icon = (icon: IconName, label: string, to: View) =>
     <button type="button" className="twui-kb-column-button" aria-label={label} title={label} onClick={() => ctx.go(to)}><Icon name={icon} size={16} /></button>;
-  return <section className="twui-kb-card" aria-label={t('kb.waiting')}>
+  return <section className="twui-stack" aria-label={t('kb.waiting')}>
     <div className="twui-kb-card-head">
       <h3 className="twui-kb-h3">{!!toDecide.length && <span className="twui-kb-dot-inline" aria-hidden="true" />}{t('kb.waiting')}</h3>
       {!spaceId && <>
@@ -430,38 +426,30 @@ function Waiting({ ctx, pending, changes, activity, deleted, onChanged, spaceId 
       </>}
     </div>
     {nothing && ctx.mentionsReady && <p className="twui-muted twui-kb-card-note">{t('kb.nothingWaiting')}</p>}
-    <ul className="twui-kb-card-list">
-      {toDecide.slice(0, 5).map(p => <li key={p.id}><button type="button" onClick={() => ctx.go({ kind: 'proposals', id: p.id })}>
-        <Icon name="pullRequest" size={14} />
-        <span><span>{t(p.actor === 'agent' ? 'kb.suggestedByAgent' : 'kb.suggestedBy', { name: name(p.author), title: p.documentTitle })}</span>
-          <span className="twui-subtle">{ago(t, p.createdAt)}</span></span>
-      </button></li>)}
-      {told.slice(0, 5).map(c => <li key={`${c.documentId}-${c.number}`}><div>
-        <span className="twui-kb-brand"><Icon name="bot" size={14} /></span>
-        <span><span>{t('kb.savedByAgent', { name: name(c.author), title: c.title })}</span>
-          <span className="twui-subtle">{[t('kb.versionN', { n: c.number }), ago(t, c.createdAt)].join(' · ')}</span>
+    {!nothing && <ul className="twui-home-table twui-kb-table twui-kb-waiting">
+      {toDecide.slice(0, 5).map(p => <li key={p.id}><EntityRow icon="pullRequest" onActivate={() => ctx.go({ kind: 'proposals', id: p.id })}
+        title={t(p.actor === 'agent' ? 'kb.suggestedByAgent' : 'kb.suggestedBy', { name: name(p.author), title: p.documentTitle })}
+        time={ago(t, p.createdAt)} /></li>)}
+      {told.slice(0, 5).map(c => <li key={`${c.documentId}-${c.number}`}><EntityRow icon="bot" time={ago(t, c.createdAt)}
+        title={t('kb.savedByAgent', { name: name(c.author), title: c.title })}
+        meta={<>{t('kb.versionN', { n: c.number })}
           <span className="twui-kb-card-actions">
             <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'document', id: c.documentId, tab: 'history', compare: c.number })}>{t('kb.seeChange')}</button>
             {current(c) && <button type="button" className="twui-link" disabled={!!busy} onClick={() => setUndoing(c)}>{t('kb.undo')}</button>}
-          </span></span>
-      </div></li>)}
-      {acted.slice(0, 5).map(a => <li key={a.id}><div>
-        <span className="twui-kb-brand"><Icon name="bot" size={14} /></span>
-        <span><span>{t('kb.actedByAgent', { name: name(a.by), title: a.title })}</span>
-          <span className="twui-subtle">{[activityLine(t, a), ago(t, a.createdAt)].join(' · ')}</span>
+          </span></>} /></li>)}
+      {acted.slice(0, 5).map(a => <li key={a.id}><EntityRow icon="bot" time={ago(t, a.createdAt)}
+        title={t('kb.actedByAgent', { name: name(a.by), title: a.title })}
+        meta={<>{activityLine(t, a)}
           <span className="twui-kb-card-actions">
             {a.subject === 'document' && live.has(a.subjectId) && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'document', id: a.subjectId })}>{t('kb.seeChange')}</button>}
             {a.subject === 'document' && a.action === 'deleted' && restorable.has(a.subjectId) && <button type="button" className="twui-link" disabled={!!busy}
               onClick={() => void act(a.id, () => api.team('POST', `${ctx.base}/deleted/${encodeURIComponent(a.subjectId)}/restore`).then(onChanged),
                 t('kb.manage.restored', { title: a.title }))}>{t('kb.manage.restore')}</button>}
-          </span></span>
-      </div></li>)}
-      {named.map(d => <li key={`m:${d.id}`}><button type="button" onClick={() => ctx.go({ kind: 'document', id: d.id, anchor: d.heading ? headingSlug(d.heading) : undefined })}>
-        <Icon name="fileText" size={14} />
-        <span><span>{t('kb.mentioned', { title: d.title })}</span>
-          {d.snippet && !/^owner\s*:/.test(d.snippet) && <span className="twui-subtle twui-kb-clamp">{mentionLine(t, ctx, d.snippet)}</span>}</span>
-      </button></li>)}
-    </ul>
+          </span></>} /></li>)}
+      {named.map(d => <li key={`m:${d.id}`}><EntityRow icon="fileText" onActivate={() => ctx.go({ kind: 'document', id: d.id, anchor: d.heading ? headingSlug(d.heading) : undefined })}
+        title={t('kb.mentioned', { title: d.title })}
+        meta={d.snippet && !/^owner\s*:/.test(d.snippet) ? <span className="twui-kb-clamp">{mentionLine(t, ctx, d.snippet)}</span> : undefined} /></li>)}
+    </ul>}
     {!spaceId && (toDecide.length > 5 || ctx.mentions.length > 3) && <div className="twui-kb-card-foot">
       {toDecide.length > 5 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'proposals' })}>{t('kb.allSuggested')}</button>}
       {ctx.mentions.length > 3 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.allMentions')}</button>}
@@ -515,13 +503,13 @@ function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; 
   if (found.results === null) return <p className="twui-muted" role="status">{t('knowledge.searchFailed')}</p>;
   const results = found.results.filter(f => !spaceId || f.spaceId === spaceId);
   if (!results.length) return <p className="twui-muted" role="status">{t('knowledge.noHits')}</p>;
-  return <div className="twui-resource-list" aria-label={t('knowledge.hits', { count: results.length })}>
-    {results.map(f => <Item key={f.id} media={<KnowledgeGlyph icon={icons.get(f.id) ?? ''} />} title={f.title}
+  return <ul className="twui-home-table twui-kb-table" aria-label={t('knowledge.hits', { count: results.length })}>
+    {results.map(f => <li key={f.id}><EntityRow media={<KnowledgeGlyph icon={icons.get(f.id) ?? ''} />} title={f.title}
       onActivate={() => ctx.go({ kind: 'document', id: f.id, anchor: f.heading ? headingSlug(f.heading) : undefined })}
-      tags={<span className="twui-subtle">{[spaceName.get(f.spaceId), f.heading, t('kb.versionN', { n: f.version })].filter(Boolean).join(' · ')}</span>}
-      actions={<span className="twui-subtle">{ago(t, f.updatedAt)}</span>}
-      description={f.snippet ? readableLine(f.snippet, nameOf(ctx)) : undefined} />)}
-  </div>;
+      meta={<><span>{[spaceName.get(f.spaceId), f.heading, t('kb.versionN', { n: f.version })].filter(Boolean).join(' · ')}</span>
+        {f.snippet && <span className="twui-kb-clamp">{readableLine(f.snippet, nameOf(ctx))}</span>}</>}
+      time={ago(t, f.updatedAt)} /></li>)}
+  </ul>;
 }
 
 /** A space's own page: who reads it, how it is edited, and its documents, the most recently changed first. */
@@ -924,12 +912,13 @@ function ProposalList({ ctx }: { ctx: Ctx }) {
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {data && !data.proposals.length && <p className="twui-muted">{t(list === 'pending' ? 'kb.noPending' : 'kb.noProposals')}</p>}
-    {data && !!data.proposals.length && <div className="twui-resource-list">
-      {data.proposals.map(p => <Item key={p.id} icon="pullRequest" title={p.documentTitle} onActivate={() => ctx.go({ kind: 'proposals', id: p.id })}
-        subtitle={<ByOrigin person={ctx.person(p.author)} origin={p}> · {t('kb.onVersion', { n: p.baseVersion })} · {ago(t, p.createdAt)}</ByOrigin>}
-        description={p.note || undefined}
-        tags={<ProposalBadges p={p} />} />)}
-    </div>}
+    {data && !!data.proposals.length && <ul className="twui-home-table twui-kb-table">
+      {data.proposals.map(p => <li key={p.id} className="twui-kb-proposal-row"><EntityRow icon="pullRequest"
+        title={<button type="button" onClick={() => ctx.go({ kind: 'proposals', id: p.id })}>{p.documentTitle}</button>}
+        meta={<><ByOrigin person={ctx.person(p.author)} origin={p}> · {t('kb.onVersion', { n: p.baseVersion })}</ByOrigin>
+          <ProposalBadges p={p} />{p.note && <span className="twui-kb-clamp">{p.note}</span>}</>}
+        time={ago(t, p.createdAt)} /></li>)}
+    </ul>}
   </section>;
 }
 
@@ -1025,12 +1014,12 @@ function Mentions({ ctx }: { ctx: Ctx }) {
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <Failed retry={reload} />}
     {data && !data.documents.length && <p className="twui-muted">{t('kb.noMentions')}</p>}
-    {data && !!data.documents.length && <div className="twui-resource-list">
-      {data.documents.map(d => <Item key={d.id} icon="atSign" title={isUnread(d) ? <><strong>{d.title}</strong><DocumentDot level="info" /></> : d.title}
+    {data && !!data.documents.length && <ul className="twui-home-table twui-kb-table">
+      {data.documents.map(d => <li key={d.id}><EntityRow icon="atSign" title={isUnread(d) ? <><DocumentDot level="info" /><strong>{d.title}</strong></> : d.title}
         onActivate={() => ctx.go({ kind: 'document', id: d.id, anchor: d.heading ? headingSlug(d.heading) : undefined })}
-        subtitle={<span className="twui-subtle">{[spaceName.get(d.spaceId), d.mentionedAt && ago(t, d.mentionedAt)].filter(Boolean).join(' · ')}</span>}
-        description={mentionLine(t, ctx, d.snippet)} />)}
-    </div>}
+        meta={<>{spaceName.get(d.spaceId)}<span className="twui-kb-clamp">{mentionLine(t, ctx, d.snippet)}</span></>}
+        time={d.mentionedAt && ago(t, d.mentionedAt)} /></li>)}
+    </ul>}
   </section>;
 }
 
@@ -1055,20 +1044,20 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
     {data === null && <Failed retry={reload} />}
     <div className="twui-archive-toolbar"><Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} /></div>
     {documents && !documents.length && <p className="twui-muted">{t(query.trim() ? 'empty.noMatch' : 'kb.noDeleted')}</p>}
-    {documents && !!documents.length && <div className="twui-archive-list">
+    {documents && !!documents.length && <ul className="twui-home-table twui-kb-table twui-archive-list">
       {documents.map(d => {
         const by = ctx.person(d.deletedBy);
         const space = spaces.get(d.spaceId);
         const missing = !!d.folderId && !space?.folders.some(folder => folder.id === d.folderId);
-        return <div key={d.id} id={`twui-deleted-${d.id}`}><Item icon="fileText" title={d.title}
-          subtitle={<Byline person={by}>{[
+        return <li key={d.id} id={`twui-deleted-${d.id}`}><EntityRow icon="fileText" title={d.title}
+          meta={<Byline person={by}>{[
             t('kb.deletedBy', { name: personName(by) ?? t('inbox.someone'), when: ago(t, d.deletedAt) }),
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
           ].filter(Boolean).join(' · ')}</Byline>}
-          actions={<>
+          trailing={<span className="twui-archive-actions">
             <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy || missing && destinations[d.id] === undefined} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
-          </>}>
+          </span>} />
           {missing && <div className="twui-archive-destination">
             <label htmlFor={`twui-restore-folder-${d.id}`}>{t('resource.destination')}</label>
             <select id={`twui-restore-folder-${d.id}`} aria-describedby={`twui-restore-access-${d.id}`}
@@ -1078,9 +1067,9 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
             </select>
             <small id={`twui-restore-access-${d.id}`}>{t(space?.reading === 'team' ? 'resource.teamAccess' : 'resource.memberAccess')}</small>
           </div>}
-        </Item></div>;
+        </li>;
       })}
-    </div>}
+    </ul>}
     {purging && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}
       confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
       onConfirm={() => void purge(purging).then(() => setPurging(null))} onCancel={() => setPurging(null)} />}

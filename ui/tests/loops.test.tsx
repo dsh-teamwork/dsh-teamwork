@@ -57,6 +57,29 @@ test('uses full tab counts including zero and shows the searchable people rail',
   await click('Opened by me0');
   expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/loops', { query: { box: 'mine' } });
 });
+test('uses compact tables for drafts and all loop tabs, with one contextual menu per actionable row', async () => {
+  const original = vi.mocked(api.team).getMockImplementation()!;
+  vi.mocked(api.team).mockImplementation(async (...args) => args[1] === 'teams/a/loop-drafts'
+    ? { drafts: [{ id: 'draft1', title: 'Outline', body: 'First pass', actor: 'agent', updatedAt: summary.updatedAt }] }
+    : original(...args));
+  await mount();
+  const tables = () => [...document.querySelectorAll('.twlp-main table')];
+  expect(tables()).toHaveLength(2);
+  expect(tables()[0]?.textContent).toContain('Drafted by your agent');
+  expect(tables()[0]?.querySelector('button')?.textContent).toContain('First pass');
+  expect(tables()[1]?.querySelectorAll('[aria-haspopup="menu"]')).toHaveLength(1);
+  await click('More');
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain('In an hour');
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain('Archive');
+  for (const tab of ['Opened by me0', 'Closed0', 'Archived']) {
+    await click(tab);
+    expect(tables()).toHaveLength(1);
+    expect(tables()[0]?.querySelector('tbody button')?.textContent).toContain(summary.title);
+    expect(tables()[0]?.querySelector('time')?.dateTime).toBe(summary.updatedAt);
+  }
+  await click('More');
+  expect(document.querySelector('[role="menu"]')?.textContent).toContain('Restore');
+});
 test('invitation puts its label above a full-width link and adjacent copy action', async () => {
   const original = vi.mocked(api.team).getMockImplementation()!;
   vi.mocked(api.team).mockImplementation(async (...args) => {

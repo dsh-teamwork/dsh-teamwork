@@ -86,7 +86,7 @@ async function press(label: string) {
 test('list rows name the last editor and grid cards lazily draw the current version', async () => {
   await renderArtifacts();
   expect(document.body.textContent).not.toContain('在控制台打开');
-  const row = document.querySelector('.twui-artifact-row')!;
+  const row = document.querySelector('.twui-home-table > li > .twui-artifact-row')!;
   expect(row.textContent).toContain('Q4 report');
   const meta = row.querySelector('.twui-artifact-row-meta')!.textContent!;
   expect(meta.indexOf('Kim')).toBeLessThan(meta.indexOf('版本 4'));

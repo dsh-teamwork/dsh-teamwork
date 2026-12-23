@@ -151,34 +151,53 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
   const steps = <ol className="twlp-steps">{(['ask', 'work', 'close'] as const).map((step, i) => <li key={step}><span className="twui-muted">0{i + 1}</span><h3>{t(`guide.steps.${step}.title`)}</h3><p className="twui-muted">{t(`guide.steps.${step}.body`)}</p></li>)}</ol>;
   const [memberQuery, setMemberQuery] = useState('');
   const shownMembers = others.filter(m => `${m.name ?? ''} ${m.handle}`.toLocaleLowerCase().includes(memberQuery.trim().replace(/^@/, '').toLocaleLowerCase()));
-  const row = (l: Summary) => <li className="twlp-row" key={l.id}>
-    <button className="twlp-row-main" aria-label={l.title} onClick={() => openLoop(l.id)}>{avatar(l.owner)}<span className="twlp-row-copy">
-      <span className="twui-muted">{t(l.owner.id === me ? 'workspace.yours' : 'workspace.from', { name: personName(l.owner) ?? '' })}</span><strong>{l.title}</strong>
-      <span className="twui-muted">{t(l.state === 'done' ? 'workspace.closed' : l.state === 'declined' ? 'workspace.declined' : l.owner.id === me ? l.state === 'awaiting' ? 'workspace.reviewReply' : 'workspace.waitingReply' : answering(l, me ?? '') ? 'workspace.replyNeeded' : 'workspace.following')}</span>
-    </span></button>
-    {l.audience === 'everyone' && <span className="twui-muted">{t('progress', l.progress)}</span>}
-    {box !== 'waiting' ? <><Badge outline>{t(`state.${l.state}`)}</Badge><span className="twui-muted">{ago(common, l.updatedAt)}</span></> : <>
-      <Button size="sm" disabled={busy} onClick={() => answering(l, me ?? '') && agent.startDraft ? void handle(l) : openLoop(l.id)}>{t(answering(l, me ?? '') ? 'handle' : 'readReplies')}</Button>
+  const canManage = (l: Summary) => l.owner.id === me || state.teams.find(x => x.id === team)?.role === 'admin';
+  const table = (label: string, body: ReactNode, actions: boolean, draft = false) => <div className="twlp-home-table-wrap twlp-list-wrap">
+    <table className="twlp-home-table twlp-list-table" aria-label={label}>
+      <thead><tr><th scope="col">{common('home.work.title')}</th><th scope="col">{common(draft ? 'home.work.category' : 'home.work.status')}</th><th scope="col">{common('home.work.updated')}</th>{actions && <th scope="col">{common('phones.columnActions')}</th>}</tr></thead>
+      <tbody>{body}</tbody>
+    </table>
+  </div>;
+  const updated = (date: string) => <td><time dateTime={date} title={new Date(date).toLocaleString(common.locale)}>{ago(common, date)}</time></td>;
+  const row = (l: Summary, actions: boolean) => <tr key={l.id}>
+    <td><button className="twlp-home-title" aria-label={l.title} title={l.title} onClick={() => openLoop(l.id)}>{avatar(l.owner)}<span className="twlp-row-copy">
+      <strong>{l.title}</strong><span>{t(l.owner.id === me ? 'workspace.yours' : 'workspace.from', { name: personName(l.owner) ?? '' })}</span>
+    </span></button></td>
+    <td><div className="twlp-state">
+      <span title={t(l.state === 'done' ? 'workspace.closed' : l.state === 'declined' ? 'workspace.declined' : l.owner.id === me ? l.state === 'awaiting' ? 'workspace.reviewReply' : 'workspace.waitingReply' : answering(l, me ?? '') ? 'workspace.replyNeeded' : 'workspace.following')}>{t(`state.${l.state}`)}</span>
+      {l.audience === 'everyone' && <span>{t('progress', l.progress)}</span>}
+      {l.dueAt && isOpen(l) && <Badge outline tone={Date.parse(l.dueAt) < Date.now() ? 'warning' : 'neutral'}>{dueLabel(common, l.dueAt)}</Badge>}
+    </div></td>
+    {updated(l.updatedAt)}
+    {actions && <td><div className="twlp-actions">
+      {box === 'waiting' && <Button size="sm" disabled={busy} onClick={() => answering(l, me ?? '') && agent.startDraft ? void handle(l) : openLoop(l.id)}>{t(answering(l, me ?? '') ? 'handle' : 'readReplies')}</Button>}
       <ActionMenu label={t('more')} items={[
-        ...(l.snoozedUntil ? [{ label: t('snooze.wake'), onSelect: () => void act(l, 'snooze', { until: null }) }] : []),
-        { label: t('snooze.hour'), onSelect: () => void act(l, 'snooze', { until: later().hour.toISOString() }) },
-        { label: t('snooze.tomorrow'), onSelect: () => void act(l, 'snooze', { until: later().tomorrow.toISOString() }) },
+        ...(box === 'waiting' ? [
+          ...(l.snoozedUntil ? [{ label: t('snooze.wake'), onSelect: () => void act(l, 'snooze', { until: null }) }] : []),
+          { label: t('snooze.hour'), onSelect: () => void act(l, 'snooze', { until: later().hour.toISOString() }) },
+          { label: t('snooze.tomorrow'), onSelect: () => void act(l, 'snooze', { until: later().tomorrow.toISOString() }) },
+        ] : []),
+        ...(canManage(l) ? [
+          { label: common(box === 'archived' ? 'artifacts.deleted.restore' : 'resource.archive'), onSelect: () => void run(async () => {
+            const path = `${base}/loops/${encoded(l.id)}`;
+            await api.team('POST', `${path}/${box === 'archived' ? 'restore' : 'archive'}`);
+            if (box !== 'archived') notify(common('artifacts.deletedTab'), 'neutral', async () => {
+              await api.team('POST', `${path}/restore`); refresh(); void refreshAttention();
+            });
+          }) },
+          { label: common('artifacts.deleted.purge'), danger: true, onSelect: () => setDeleting(l) },
+        ] : []),
       ]} />
-    </>}
-    {(l.owner.id === me || state.teams.find(x => x.id === team)?.role === 'admin') && <ActionMenu label={t('more')} items={[
-      { label: common(box === 'archived' ? 'artifacts.deleted.restore' : 'resource.archive'), onSelect: () => void run(async () => {
-        const path = `${base}/loops/${encoded(l.id)}`;
-        await api.team('POST', `${path}/${box === 'archived' ? 'restore' : 'archive'}`);
-        if (box !== 'archived') notify(common('artifacts.deletedTab'), 'neutral', async () => {
-          await api.team('POST', `${path}/restore`); refresh(); void refreshAttention();
-        });
-      }) },
-      { label: common('artifacts.deleted.purge'), danger: true, onSelect: () => setDeleting(l) },
-    ]} />}
-    {l.dueAt && isOpen(l) && <Badge outline tone={Date.parse(l.dueAt) < Date.now() ? 'warning' : 'neutral'}>{dueLabel(common, l.dueAt)}</Badge>}
-  </li>;
+    </div></td>}
+  </tr>;
+  const loopTable = (title: string, rows: Summary[]) => {
+    const actions = box === 'waiting' || rows.some(canManage);
+    return rows.length > 0 && table(title, rows.map(l => row(l, actions)), actions);
+  };
   const tiers = loopTiers(list?.loops ?? []);
-  const tier = (title: string, rows: Summary[]) => rows.length > 0 && <section className="twlp-tier"><h2>{title}</h2><ul>{rows.map(row)}</ul></section>;
+  const tier = (title: string, rows: Summary[]) => rows.length > 0 && <section className="twlp-tier"><h2>{title}</h2>{loopTable(title, rows)}</section>;
+  const draftTitle = t('tier.drafts', { count: drafts?.length ?? 0 });
+  const laterTitle = t('tier.later', { count: tiers.deferred.length });
   const solo = !!members && others.length === 0;
   const draft = view.kind === 'draft' ? drafts?.find(d => d.id === view.id) : undefined;
   const archived = box === 'archived';
@@ -199,8 +218,14 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
         {!archived && list && drafts && list.loops.length === 0 && (box !== 'waiting' || drafts.length === 0) && <section className="twlp-guide" aria-label={t('guide.label')}><h2>{t(`empty.${box}`)}</h2><p className="twui-muted">{t('guide.lead')}</p>{steps}<h3>{t('guide.try')}</h3><div className="twlp-examples">{kinds.map(kind => <button key={kind} className="twlp-example" onClick={() => setView({ kind: 'new', example: kind })}><strong>{t(`guide.examples.${kind}.title`)}</strong><span className="twui-muted">{t(`guide.examples.${kind}.hint`)}</span></button>)}</div><p className="twui-muted">{t('guide.unsent')}</p></section>}
         {list && (list.loops.length > 0 || (box === 'waiting' && !!drafts?.length)) && <>
           {box === 'waiting' && <header><h2>{t(tiers.soon.length + tiers.rest.length + (drafts?.length ?? 0) ? 'workspace.needsYou' : 'workspace.caughtUp')}</h2><p className="twui-muted">{t(tiers.soon.length + tiers.rest.length ? 'workspace.next' : 'workspace.laterHint')}</p></header>}
-          {box === 'waiting' && !!drafts?.length && <section className="twlp-tier"><h2>{t('tier.drafts', { count: drafts.length })}</h2><ul>{drafts.map(d => <li key={d.id}><button className="twlp-draft" onClick={() => setView({ kind: 'draft', id: d.id })}><Badge outline>{t(d.actor === 'agent' ? 'draft.byAgent' : 'draft.byYou')}</Badge><span className="twlp-row-copy"><strong>{d.loop ? t('draft.replyTo', { title: d.loop.title }) : d.title}</strong><span className="twui-muted">{d.body}</span></span><span className="twui-muted">{ago(common, d.updatedAt)}</span></button></li>)}</ul></section>}
-          {box !== 'waiting' ? <ul className={archived ? 'twui-archive-loop-list' : undefined}>{shownLoops?.map(row)}</ul> : <>{tier(t('tier.soon'), tiers.soon)}{tier(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details><summary>{t('tier.later', { count: tiers.deferred.length })}</summary><ul>{tiers.deferred.map(row)}</ul></details>}</>}
+          {box === 'waiting' && !!drafts?.length && <section className="twlp-tier"><h2>{draftTitle}</h2>{table(draftTitle, drafts.map(d => {
+            const title = d.loop ? t('draft.replyTo', { title: d.loop.title }) : d.title;
+            return <tr key={d.id}>
+              <td><button className="twlp-home-title" title={title} onClick={() => setView({ kind: 'draft', id: d.id })}><span className="twlp-row-copy"><strong>{title}</strong><span>{d.body}</span></span></button></td>
+              <td>{t(d.actor === 'agent' ? 'draft.byAgent' : 'draft.byYou')}</td>{updated(d.updatedAt)}
+            </tr>;
+          }), false, true)}</section>}
+          {box !== 'waiting' ? loopTable(archived ? common('artifacts.deletedTab') : t(`box.${box}`), shownLoops ?? []) : <>{tier(t('tier.soon'), tiers.soon)}{tier(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details><summary>{laterTitle}</summary>{loopTable(laterTitle, tiers.deferred)}</details>}</>}
         </>}
       </div>{!solo && !archived && <aside id="twlp-members" className="twlp-members" aria-label={t('members.title')}><header><h2>{t('members.title')}</h2><p className="twui-muted">{t('members.hint')}</p></header>
         <label className="twlp-members-search"><Icon name="search" size={14} /><input type="search" value={memberQuery} aria-label={t('members.search')} placeholder={t('members.search')} onChange={e => setMemberQuery(e.target.value)} /></label>
@@ -519,13 +544,31 @@ const styles = `
 .twlp-person>span{display:flex;flex:1;min-width:0;flex-direction:column}
 .twlp-person strong{font-weight:500}
 .twlp button.twlp-person:hover,.twlp-example:hover{background:var(--twui-hover)}
-.twlp-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:20px 0;border-bottom:1px solid var(--twui-border)}
-.twlp-row-main,.twlp-draft{display:flex;align-items:flex-start;gap:12px;min-width:0;flex:1;text-align:left;background:transparent;border:0;padding:0;color:inherit;cursor:pointer}
-.twlp-row-main:hover{opacity:.8}
-.twlp-row-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
-.twlp-row-copy strong{font-weight:500;overflow-wrap:anywhere}
-.twlp-row-copy>.twui-muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.twlp-draft{width:100%;align-items:center;padding:16px 0;border-bottom:1px solid var(--twui-border)}
+.twlp-main{container:loop-list / inline-size}
+.twlp-list-wrap{overflow:visible}
+.twlp-list-table{min-width:0}
+.twlp-list-table :is(td,th){padding:9px 12px;white-space:nowrap}
+.twlp-list-table th:first-child{border-top-left-radius:8px}
+.twlp-list-table th:last-child{border-top-right-radius:8px}
+.twlp-row-copy{display:grid;flex:1;min-width:0;gap:1px}
+.twlp-row-copy>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.twlp-row-copy strong{font-weight:500}
+.twlp-row-copy>span{font-size:12px;color:var(--twui-fg-muted)}
+.twlp-home-title:hover .twlp-row-copy strong{text-decoration:underline}
+.twlp-state{display:flex;align-items:flex-start;flex-direction:column;gap:2px;white-space:normal;max-width:15em;overflow-wrap:anywhere}
+@container loop-list (min-width:601px){.twlp-state{width:max-content;min-width:8em}}
+.twlp-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+@container loop-list (max-width:600px){
+.twlp-list-table,.twlp-list-table tbody{display:block}
+.twlp-list-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.twlp-list-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:10px 12px;gap:6px 8px}
+.twlp-list-table tbody td:first-child:not([colspan]){max-width:none;grid-column:1/-1}
+.twlp-list-table tbody td{padding:0;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.twlp-list-table tbody td:nth-child(3){text-align:right}
+.twlp-list-table tbody td:nth-child(4){grid-column:1/-1}
+.twlp-list-table tbody td:nth-child(4):has(.twlp-actions:empty){display:none}
+.twlp-state{max-width:none;flex-direction:row;flex-wrap:wrap;gap:4px 8px}
+}
 .twlp-tier{display:flex;flex-direction:column;gap:8px}
 .twlp-tier>h2{font-size:14px;color:var(--twui-fg-muted);font-weight:500}
 .twlp-steps{display:grid;gap:20px}
@@ -575,9 +618,7 @@ const styles = `
 .twlp-members{position:sticky;top:24px;border-top:0;border-left:1px solid var(--twui-border);padding:0 0 0 24px}
 }
 
-@container(max-width:559px){.twlp-row-main{flex-basis:100%}
-.twlp-draft{flex-wrap:wrap}
-.twlp-draft .twlp-row-copy{flex-basis:60%}
+@container(max-width:559px){
 .twlp-editor{padding:16px}
 }
 

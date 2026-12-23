@@ -581,7 +581,7 @@ test('an empty first space still leads to a proposal to create its first documen
   await mount(); await pick(); await navTo('知识文档');
   expect(document.querySelector('nav [aria-label="知识文档"] .twui-signal-dot')).not.toBeNull();
   await click('1 项待审批');
-  expect(document.querySelector('.twui-resource-list')?.textContent).toContain(proposal.documentTitle);
+  expect(document.querySelector('.twui-kb-table')?.textContent).toContain(proposal.documentTitle);
 });
 
 test('a new login in the same team takes its own mention mark on the first Knowledge render', async () => {
@@ -633,7 +633,7 @@ test('only a visible, loaded current version clears its own mention, preserving 
   const spaces = () => [...document.querySelectorAll('.twui-nav-sub:has(.twui-info-dot)')].map(node => node.textContent);
   expect(spaces()).toEqual(['Handbook', 'Sales']);
   expect(document.querySelector('.twui-kb-space-documents .twui-info-dot')).not.toBeNull();
-  const read = async () => act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click());
+  const read = async () => act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-space-documents button.twui-artifact-row')!.click());
   await read();
   expect(posts).toEqual([]);
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click());
@@ -693,8 +693,8 @@ test('opening a space keeps mentions fresh; their list keeps marking only new me
   expect(acknowledged).toEqual([]);
   await click('全部空间中有 1 条新提及');
   expect(acknowledged).toEqual([{ area: 'knowledgeMentions', through }]);
-  expect(document.querySelectorAll('.twui-resource-list .twui-info-dot')).toHaveLength(1);
-  expect(document.querySelector('.twui-resource-list strong')?.textContent).toBe('Page 1');
+  expect(document.querySelectorAll('.twui-kb-table .twui-info-dot')).toHaveLength(1);
+  expect(document.querySelector('.twui-kb-table .twui-artifact-row-title strong')?.textContent).toBe('Page 1');
 });
 
 test('returns from a session to the last Teamwork page and knowledge location', async () => {
@@ -1388,10 +1388,10 @@ test('knowledge opens its first space and hands the current document to a sessio
     expect(writes[1]?.[2]).toEqual({ body: { name: 'Handbook 2' } });
     await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-head .twui-btn')!.click(); });
     expect(document.querySelector('input[aria-label="搜索Handbook中的文档"]')).not.toBeNull();
-    expect(document.querySelector('.twui-kb-card')?.textContent).toContain('待我处理');
+    expect(document.querySelector('.twui-kb-card-head')?.textContent).toContain('待我处理');
     expect(document.querySelector('input[aria-label="问知识文档"]')).toBeNull();
     expect(document.body.textContent).not.toContain('让智能体处理');
-    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents .twui-kb-row')!.click(); });
+    await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents button.twui-artifact-row')!.click(); });
     expect(document.body.textContent).toContain('这篇文档提到了你');
     expect(document.body.textContent).toContain('确认修改');
     // The test host has no editor chunk; an editable document still has no Edit/Done escape to a separate reading mode.
@@ -1423,9 +1423,10 @@ test('space home holds the document tree and recently-deleted filter in one colu
   await mount(); await pick(); await navTo('知识文档');
   expect(document.querySelector('.twui-kb-tree')).toBeNull();
   expect(document.querySelector('.twui-kb-space-documents')?.textContent).toContain('Runbook');
-  expect(document.querySelector('.twui-kb-document-meta')?.textContent).toContain('版本');
-  expect(document.querySelector('.twui-kb-document-meta')?.textContent).not.toContain('Handbook');
-  expect(document.querySelector('.twui-kb-document-author .twui-person-avatar')).not.toBeNull();
+  const meta = document.querySelector('.twui-kb-space-documents .twui-home-table .twui-artifact-row-meta');
+  expect(meta?.textContent).toContain('版本');
+  expect(meta?.textContent).not.toContain('Handbook');
+  expect(meta?.querySelector('.twui-person-avatar')).not.toBeNull();
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click(); });
   const choices = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
   expect(choices().map(b => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['文档', 'true'], ['已归档', 'false']]);

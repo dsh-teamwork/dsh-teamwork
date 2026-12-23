@@ -8,7 +8,7 @@ import { useResourceRefresh } from './common.js';
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Confirm, EntityRow, Icon, Input, Item, Portal, SectionTitle, Tabs } from '@dsh-teamwork/ui';
+import { Badge, Button, Confirm, EntityRow, Icon, Input, Portal, SectionTitle, Tabs } from '@dsh-teamwork/ui';
 import { RowsSkeleton, DocumentSkeleton, CardsSkeleton } from './Loading.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { accountImage } from '../team-icon.js';
@@ -152,9 +152,9 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
   const fresh = useAttention().get(team)?.fresh.artifactShares;
   const shared = tab === 'shared' && !listed.stale && !!listed.items && !listed.error;
   const summary = useSeenSummary(team, 'artifactShares', shared && !words, tab === 'shared');
-  const title = (a: Summary) => <span className="twui-artifact-row-title">
+  const title = (a: Summary) => <>
     {shared && isNew(a.sharedAt, summary.seen) && <span className="twui-info-dot" role="img" aria-label={t('artifacts.newShare')} />}{a.title}
-  </span>;
+  </>;
   const count = (n: number | null | undefined) => (n === undefined || n === null ? {} : { count: n });
   const openArtifact = (a: Summary) => setView({ kind: 'artifact', id: a.id, from: list });
   const via = (a: Summary) => <Byline person={a.owner}>{personName(a.owner) ?? t('inbox.someone')} · {t(a.via === 'team' ? 'artifacts.viaTeam' : 'artifacts.viaYou')}</Byline>;
@@ -190,16 +190,10 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
         ? <FirstArtifact openSample={() => setView({ kind: 'sample', from: list })} notify={notify} />
         : <p className="twui-muted">{t(list === 'shared' ? 'artifacts.noneShared' : 'artifacts.noneAll')}</p>)}
       {!!items.length && !matching.length && <p className="twui-muted">{t('artifacts.noMatch')}</p>}
-      {!!matching.length && layout === 'list' && <ul className="twui-artifact-list" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
+      {!!matching.length && layout === 'list' && <ul className="twui-home-table twui-artifact-list" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
         {matching.map(a => <li key={a.id}>
-          <button type="button" className="twui-artifact-row" onClick={() => openArtifact(a)}>
-            <span className="twui-tile"><Icon name="shapes" size={18} /></span>
-            <span className="twui-artifact-row-main">
-              {title(a)}
-              <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}</span>
-            </span>
-            <span className="twui-artifact-time">{ago(t, a.updatedAt)}</span>
-          </button>
+          <EntityRow icon="shapes" title={title(a)} tooltip={a.title} onActivate={() => openArtifact(a)}
+            meta={<>{updated(a)}{origin(a)}</>} time={ago(t, a.updatedAt)} />
         </li>)}
       </ul>}
       {!!matching.length && layout === 'grid' && <ul className="twui-artifact-grid" aria-busy={listed.stale} data-stale={listed.stale || undefined}>
@@ -207,7 +201,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
           <button type="button" className="twui-artifact-card" onClick={() => openArtifact(a)}>
             <Preview team={team} artifact={a} />
             <span className="twui-artifact-card-copy">
-              {title(a)}
+              <span className="twui-artifact-row-title">{title(a)}</span>
               <span className="twui-artifact-row-meta">{updated(a)}{origin(a)}<span className="twui-artifact-time">{ago(t, a.updatedAt)}</span></span>
             </span>
           </button>
@@ -377,21 +371,21 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {data && !matches.length && <p className="twui-muted">{t(query.trim() ? 'empty.noMatch' : 'artifacts.deleted.none')}</p>}
-    {data && !!matches.length && <div className="twui-archive-list">
+    {data && !!matches.length && <ul className="twui-home-table twui-archive-list">
       {matches.map(p => {
         const by = person(p.deletedBy);
-        return <Item key={p.id} icon="shapes" title={p.title}
-          subtitle={<Byline person={by}>{[
+        return <li key={p.id}><EntityRow icon="shapes" title={p.title} tooltip={p.title}
+          meta={<Byline person={by}>{[
             personName(by) ?? t('inbox.someone'),
             p.owner.id !== p.deletedBy.id && t('artifacts.deleted.owner', { name: personName(person(p.owner)) ?? '' }),
             ago(t, p.deletedAt),
           ].filter(Boolean).join(' · ')}</Byline>}
-          actions={<>
+          trailing={<span className="twui-archive-actions">
             <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
             <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
-          </>} />;
+          </span>} /></li>;
       })}
-    </div>}
+    </ul>}
     {purging && <Confirm tone="warning" confirmDanger title={t('artifacts.deleted.purgeTitle', { title: purging.title })} description={t('artifacts.deleted.purgeConfirm')}
       confirmLabel={t('artifacts.deleted.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
       onConfirm={() => void act(purging, true)} onCancel={() => setPurging(undefined)} />}
