@@ -206,7 +206,7 @@ export function LoopWorkspace({ state, team, me, notify, actionsTarget, initialV
     <style>{styles}</style>
     {deleting && <Confirm confirmDanger title={common('artifacts.deleted.purgeTitle', {title: deleting.title})} confirmLabel={common('artifacts.deleted.purge')} cancelLabel={common('common.cancel')} busy={busy} onCancel={() => setDeleting(undefined)} onConfirm={() => void run(async () => { await api.team('DELETE', `${base}/loops/${encoded(deleting.id)}`, {query:{revision:deleting.revision ?? ''}}); setDeleting(undefined); })} />}
     {view.kind === 'list' ? <>
-      {!solo && <Portal into={actionsTarget}><Button variant="primary" icon="plus" onClick={() => setView({ kind: 'new' })}>{t('new')}</Button></Portal>}
+      {!solo && <Portal into={actionsTarget}><Button variant="secondary" icon="plus" onClick={() => setView({ kind: 'new' })}>{t('new')}</Button></Portal>}
       {members === null && error}
       {solo && !archived && <section className="twlp-guide twlp-solo"><h2>{t('solo.title')}</h2><p className="twui-muted">{t('solo.lead')}</p>{steps}<div className="twlp-note"><h3>{t('solo.start')}</h3><p>{t('solo.invite')}</p>{invite}</div></section>}
       {(!solo || archived || !!list?.loops.length || !!drafts?.length) && <div className="twlp-grid" data-solo={solo || archived || undefined}><div className="twlp-main">
