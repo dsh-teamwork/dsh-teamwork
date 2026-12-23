@@ -447,6 +447,8 @@ and opening a session in another app stay on the desktop.
 
 Composer references (platform `docs/tech/composer-references.md`) call `fileReferences/list` and
 `sessionReferenceResolver/candidates` with `{args:{agentId,query}}` after `session/state` admits that same session.
+The two reads and `teamwork/skillContext` share only an in-flight admission for the same relay connection and
+session. Each caller retains its own cancellation and workspace checks. Cloud HTTP callers never share admission.
 Neither discovery request reads contents. DSH resolves session mentions at prompt time. Where remote workspaces
 are restricted, the bridge filters candidates and checks pasted session URIs in prompts and queue edits with
 DSH's parser. A missing discovery method affects only its group. `teamwork-knowledge:` and `teamwork-artifact:`

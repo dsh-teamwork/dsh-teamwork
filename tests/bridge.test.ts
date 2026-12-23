@@ -54,6 +54,33 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
 }
 
 describe('the phone bridge', () => {
+  it('shares only concurrent picker admission per connection and session, not cancellation or results', async () => {
+    const { b, asked } = bridge({ session: { skillRequest: async () => 'context' } as unknown as PhoneSessionOps });
+    const states = () => asked.filter(item => item.url.endsWith('/session/state')).length;
+    const files = (pair: string, agentId: string, signal?: AbortSignal) => b.answer(pair, 'f', 'fileReferences/list', { args: { agentId, query: '' } }, signal);
+    const cancel = new AbortController();
+    const first = files('p', 's', cancel.signal);
+    const others = [b.answer('p', 'r', 'sessionReferenceResolver/candidates', { args: { agentId: 's', query: '' } }),
+      b.answer('p', 'c', 'teamwork/skillContext', { args: { request: { sessionId: 's' } } }), files('q', 's'), files('p', 't')];
+    cancel.abort();
+    expect((await first).status).toBe(499);
+    expect((await Promise.all(others)).map(result => result.status)).toEqual([200, 200, 200, 200]);
+    expect(states()).toBe(3);
+    await files('p', 's');
+    expect(states()).toBe(4);
+    await Promise.all([files('cloud', 's'), files('cloud', 's')]);
+    expect(states()).toBe(6);
+    await Promise.all([files('p', 's'), b.answer('p', 'r2', 'sessionReferenceResolver/candidates', { args: { agentId: 's', query: 'next' } }),
+      b.answer('p', 'c2', 'teamwork/skillContext', { args: { request: { sessionId: 's' } } })]);
+    expect(states()).toBe(7);
+  });
+  it('does not continue any picker branch on a shared denial', async () => {
+    const { b, asked } = bridge({ denied: true });
+    const results = await Promise.all(['fileReferences/list', 'sessionReferenceResolver/candidates'].map(method =>
+      b.answer('p', method, method, { args: { agentId: 's', query: '' } })));
+    for (const result of results) expect(result.body).toMatchObject({ result: { ok: false } });
+    expect(asked).toHaveLength(2);
+  });
   it.each(['fileReferences/list', 'sessionReferenceResolver/candidates'])('admits %s by agentId, not a second session or an arbitrary folder', async method => {
     const body = { args: { agentId: 's1', query: '' } };
     const { b, asked } = bridge();

@@ -179,6 +179,7 @@ interface Link {
   queued: string[];
   /** Streams this pairing opened and DSH has not ended. */
   streams: Set<string>;
+  admissions: Map<string, { controller: AbortController; result: Promise<{ status: number; body: unknown } | undefined>; readers: number }>;
 }
 
 export class Bridge {
@@ -204,7 +205,7 @@ export class Bridge {
 
   private link(pairingId: string) {
     let link = this.links.get(pairingId);
-    if (!link) this.links.set(pairingId, link = { queued: [], streams: new Set() });
+    if (!link) this.links.set(pairingId, link = { queued: [], streams: new Set(), admissions: new Map() });
     return link;
   }
 
@@ -217,6 +218,7 @@ export class Bridge {
     const link = this.links.get(pairingId);
     if (!link) return;
     this.links.delete(pairingId);
+    for (const admission of link.admissions.values()) admission.controller.abort();
     this.uploads.drop(pairingId);
     link.mux?.close(1000, 'phone left');
   }
@@ -255,7 +257,7 @@ export class Bridge {
     const origin = this.origin();
     if (!origin) return answer(503, { error: 'no_web_server' });
     const link = this.link(frame.pairingId);
-    const send = async (method: string, body: unknown) => {
+    const send = async (method: string, body: unknown, signal?: AbortSignal) => {
       const cookie = await this.cookie(link, origin);
       signal?.throwIfAborted();
       if (this.links.get(frame.pairingId)!==link) throw new PhoneSessionError('not_found');
@@ -265,16 +267,51 @@ export class Bridge {
       body: JSON.stringify({ type: 'client-request', rpcId: frame.id, method, payload: body }),
       redirect: 'manual',
     });};
-    const post = async (method = frame.method, body = frame.body) => {
+    const post = async (method = frame.method, body = frame.body, requestSignal = signal) => {
       // DSH 0.2.3-alpha.4 moved this parameterless read to models/catalog. Keep the paired client contract.
-      let response = await send(method, body);
+      let response = await send(method, body, requestSignal);
       if (method === 'session/modelCatalog' && response.status === 404) {
         method = 'models/catalog';
-        response = await send(method, body);
+        response = await send(method, body, requestSignal);
       }
       // Admission checks and forwarded calls renew a stale identity once.
-      if (response.status === 401) { link.cookie = undefined; response = await send(method, body); }
+      if (response.status === 401) { link.cookie = undefined; response = await send(method, body, requestSignal); }
       return response;
+    };
+    const admit = async (sessionId: string) => {
+      const read = async (requestSignal?: AbortSignal) => {
+        const response = await post('session/state', { args: { request: { sessionId } } }, requestSignal);
+        const body = await response.json() as { result?: { ok?: boolean } };
+        return response.ok && body.result?.ok ? undefined : { status: response.status, body };
+      };
+      // Cloud HTTP callers share a synthetic pairing, not a connection identity.
+      if (frame.pairingId === CLOUD_PAIRING || !(REFERENCE_CALLS.has(frame.method) || frame.method === 'teamwork/skillContext')) return read(signal);
+      signal?.throwIfAborted();
+      const key = JSON.stringify([origin, sessionId]);
+      let pending = link.admissions.get(key);
+      if (!pending) {
+        const controller = new AbortController();
+        const result = read(controller.signal).finally(() => {
+          if (link.admissions.get(key)?.controller === controller) link.admissions.delete(key);
+        });
+        link.admissions.set(key, pending = { controller, result, readers: 0 });
+      }
+      pending.readers++;
+      let cancel: (() => void) | undefined;
+      try {
+        if (!signal) return await pending.result;
+        const stopped = new Promise<never>((_, reject) => {
+          cancel = () => reject(signal.reason);
+          signal.addEventListener('abort', cancel, { once: true });
+        });
+        return await Promise.race([pending.result, stopped]);
+      } finally {
+        if (cancel) signal?.removeEventListener('abort', cancel);
+        if (--pending.readers === 0 && link.admissions.get(key) === pending) {
+          link.admissions.delete(key);
+          pending.controller.abort();
+        }
+      }
     };
     try {
       const operations = this.options.session;
@@ -283,9 +320,8 @@ export class Bridge {
         const query = referenceQuery.safeParse(frame.body);
         if (!query.success) throw new PhoneSessionError('invalid_request');
         const { agentId } = query.data.args;
-        const admission = await post('session/state', { args: { request: { sessionId: agentId } } });
-        const body = await admission.json() as { result?: { ok?: boolean } };
-        if (!admission.ok || !body.result?.ok) return answer(admission.status, body);
+        const denied = await admit(agentId);
+        if (denied) return answer(denied.status, denied.body);
         if (!this.composerAllowed(agentId)) return answer(403, { error: 'workspace_not_allowed' });
         const response = await post(frame.method, query.data);
         if (response.status === 404) return answer(503, { error: 'configuration_unsupported' });
@@ -358,9 +394,8 @@ export class Bridge {
         if (!input.success) throw new PhoneSessionError('invalid_request');
         await this.cookie(link, origin);
         if (input.data.sessionId) {
-          const admission = await post('session/state', { args: { request: { sessionId: input.data.sessionId } } });
-          const body = await admission.json() as { result?: { ok?: boolean } };
-          if (!admission.ok || !body.result?.ok) return answer(admission.status, body);
+          const denied = await admit(input.data.sessionId);
+          if (denied) return answer(denied.status, denied.body);
         }
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
         if (COMPOSER_CALLS.includes(frame.method)) {
