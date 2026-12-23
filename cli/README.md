@@ -28,12 +28,47 @@ teamwork loop list | read | drafts | open | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
 
-On servers with shared page data, `state get` without a path returns the page version and field definitions.
-Use `--path metrics/today` to read a record and its revision. A query file contains `collection` and optionally
-`where`, an `orderBy` array of `{field, dir}` objects and `limit`, for example `{"collection":"metrics","limit":10}`.
-With write permission, `put` takes the complete record as a JSON object, the dictionary's page version and
-the current revision (`0` for a new record). It does not publish a page version. Stop on conflict and review the latest data.
-All three commands accept `--team <id>` and `--json`.
+## Refresh shared page data
+
+Use `artifact state` to read or change records on a server supporting shared page data. `artifact update`
+publishes page files instead. `teamwork artifact state --help` shows the examples without signing in.
+Replace `TEAM` and `PAGE` with the IDs from the page URL `/teams/TEAM/artifacts/PAGE` on your server.
+
+```sh
+teamwork artifact state get PAGE --team TEAM --json
+teamwork artifact state get PAGE --team TEAM --path orders/1 --json
+```
+
+The first result gives the page `version` and dictionary `rules`. Check path, field types, units and update
+mode before writing. If `legacy` is true or a matching rule is missing, stop rather than guessing. The
+second command reads one record's `data` and `rev`. A missing record has `data: null` and `rev: 0`.
+
+For a page declaring `orders/*` with a numeric `amount`, save this as `query.json`:
+
+```json
+{"collection":"orders","where":[{"field":"amount","op":">=","value":10}],"orderBy":[{"field":"amount","dir":"desc"}],"limit":10}
+```
+
+Run `teamwork artifact state query PAGE --team TEAM --file query.json --json`. `docs` contains only readable
+direct children, here up to ten orders with the highest matching amounts. All `where` conditions must match
+(up to eight, using `==`, `!=`, `<`, `<=`, `>` or `>=`). `orderBy` takes up to two fields with `asc` or `desc`.
+`limit` defaults to 100, maximum 500. Only `collection` is required.
+
+To write, you need both a read/write grant and permission for that path. `create` allows only new records,
+`replace` only existing records and `upsert` either. Read the path just before writing. Save the complete
+data object in `record.json` (up to 64 KiB), e.g. `{"amount":20}` if there are no other fields. Preserve all
+unrelated fields. Do not wrap the object in `data` or include revision metadata.
+
+```sh
+teamwork artifact state put PAGE --team TEAM --path orders/1 --base-version VERSION --rev REV --file record.json --json
+teamwork artifact state get PAGE --team TEAM --path orders/1 --json
+```
+
+Replace `VERSION` with the dictionary version and `REV` with the record revision (0 only for creation).
+The change is visible to readers without republishing. Verify the saved values and new `rev`. If the page
+or record changed, stop and review both reads before deciding what to do. There is no delete command.
+
+## Implementation and distribution
 
 - `src/main.ts` is every command; `src/bin.ts` runs one. `knowledge`,
   `artifact` and `loop` are `src/team-commands.ts` at the root, which DSH's

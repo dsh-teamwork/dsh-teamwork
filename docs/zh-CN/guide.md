@@ -168,6 +168,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 | `/teamwork-cli members` | 列出团队成员及文档中提及他们的写法，同 `teamwork members`。 |
 | `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | 查找、阅读知识文档并提交修改建议，同 `teamwork knowledge`。 |
 | `/teamwork-cli artifact create \| update` | 把文件夹发布为共享页面，同 `teamwork artifact`。 |
+| `/teamwork-cli artifact state get \| query \| put` | 读取字段说明、查询或更新共享数据，不发布新版本。用 `/teamwork-cli artifact state --help` 查看示例。 |
 | `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | 阅读协作事项，起草新事项或回复；发送仍在面板中完成。 |
 | `/teamwork-cli list` | 列出你可用的模型，以及会话所属团队的插件和技能。 |
 | `/teamwork-cli use <id>` | 在这个会话中使用团队模型。 |

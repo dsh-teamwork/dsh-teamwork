@@ -469,6 +469,7 @@ shell on this computer ([Without a browser](#without-a-browser)).
 | `/teamwork-cli members` | List the team's members with the mention a document names each by, as `teamwork members`. |
 | `/teamwork-cli knowledge spaces \| search <query> \| read <id> \| propose \| add` | Find, read and propose changes to the team's knowledge, as `teamwork knowledge`. |
 | `/teamwork-cli artifact create \| update` | Publish a folder as a shared page, as `teamwork artifact`. |
+| `/teamwork-cli artifact state get \| query \| put` | Inspect, query or update shared records without publishing. See `/teamwork-cli artifact state --help` for examples. |
 | `/teamwork-cli loop list \| read <id> \| drafts \| open \| reply` | Read loops and draft a new one or a reply; sending stays in the panel. |
 | `/teamwork-cli list` | List the models you may use, and the session's team's plugins and skills. |
 | `/teamwork-cli use <id>` | Use a team model in this session. |

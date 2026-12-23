@@ -41,9 +41,13 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
   knowledge add [--team <id>] --space <id> --title <title> --file <path> --note <why> [--folder <id>]
   artifact create [--team <id>] --title <title> --directory <dir> [--kind html|svg] [--note <text>]
   artifact update <artifact> [--team <id>] --base-version <n> --directory <dir> [--note <text>]
-  artifact state get <artifact> [--team <id>] [--path <record>]   Omit --path for the data dictionary
+  artifact state get <artifact> [--team <id>] [--path <record>]
+            Read the page version and field rules, or one record and its rev with --path orders/1.
   artifact state query <artifact> [--team <id>] --file <query.json>
+            Filter readable records. Example file: {"collection":"orders","limit":10}
   artifact state put <artifact> [--team <id>] --path <record> --base-version <n> --rev <n> --file <record.json>
+            Save a complete JSON object without publishing. Use the page version and latest record rev (0 to create).
+            Add --help to artifact state for examples of reads, filters and writes.
   loop list [--team <id>] [--box waiting|mine|done]
   loop read <loop> [--team <id>]
   loop drafts [--team <id>]       Your drafts, which you send in the console or DSH's Teamwork panel
@@ -52,6 +56,28 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
   loop reply <loop> [--team <id>] --file <path> [--refs <ref,…>] [--draft <id>]
 
 --team may be left out when you are in one team, or in DSH when the session works for a team.`;
+
+export function stateHelp(name: 'teamwork' | '/teamwork-cli') {
+  const flags = name === 'teamwork' ? ' --team TEAM' : '';
+  const format = name === 'teamwork' ? ' --json' : '';
+  return `Read or refresh shared page data without publishing a page version.
+${name === 'teamwork' ? 'Use the team and page IDs from /teams/TEAM/artifacts/PAGE on the signed-in server.' : 'Use the page ID from a page in the current session team.'}
+These examples assume the page declares orders/* with a numeric amount.
+
+  ${name} artifact state get PAGE${flags}${format}
+    Read version and rules first. Stop if legacy is true or the matching rule is missing.
+  ${name} artifact state get PAGE${flags} --path orders/1${format}
+    Read data and rev. A missing record has data: null and rev: 0.
+  ${name} artifact state query PAGE${flags} --file query.json${format}
+    query.json: {"collection":"orders","where":[{"field":"amount","op":">=","value":10}],"orderBy":[{"field":"amount","dir":"desc"}],"limit":10}
+    Returns docs directly under the collection. Optional: up to 8 conditions (== != < <= > >=),
+    2 sort fields (asc or desc), limit 1-500 (default 100).
+  ${name} artifact state put PAGE${flags} --path orders/1 --base-version VERSION --rev REV --file record.json${format}
+    Requires write access and page permission. VERSION is the dictionary version, REV the record rev.
+    Use 0 only to create. Respect create, replace or upsert. record.json is the full data object,
+    e.g. {"amount":20}, not a patch or a {data,rev} wrapper. Keep unrelated fields.
+    Stop on conflict; review the current rules and record before writing again. Verify with get.`;
+}
 
 /** Arguments: the words, and every --flag with its value (a flag with no value is "true"). */
 export function parse(argv: string[]) {

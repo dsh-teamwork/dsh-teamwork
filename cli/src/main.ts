@@ -35,7 +35,7 @@ import * as opencode from './opencode.js';
 import { exportSkill } from './skill.js';
 import { packSkill } from '../../src/skill-archive.js';
 import { dshHome, run as runDsh, socketIn } from '../../src/dsh-commands.js';
-import { need, parse, path, runTeamCommand, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from '../../src/team-commands.js';
+import { need, parse, path, runTeamCommand, stateHelp, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from '../../src/team-commands.js';
 
 declare const CLI_VERSION: string | undefined;
 export { parse };
@@ -155,7 +155,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
   const home = cliHome();
   const [command, sub, arg] = words;
   if (flags.version) return out({ version: VERSION }, () => [VERSION]);
-  if (!command || flags.help) { say(USAGE); return undefined; }
+  if (!command || flags.help) { say(command === 'artifact' && sub === 'state' ? stateHelp('teamwork') : USAGE); return undefined; }
 
   if ((TEAM_COMMANDS as readonly string[]).includes(command)) {
     const ran = await runTeamCommand(teamCalls(await signedIn(home)), words, flags);

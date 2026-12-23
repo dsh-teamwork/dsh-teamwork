@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CommandError, parse, runTeamCommand, splitWords, type TeamCalls } from '../src/team-commands.js';
+import { CommandError, parse, runTeamCommand, splitWords, stateHelp, type TeamCalls } from '../src/team-commands.js';
 
 /** A caller that records each request and answers from `answers`, by method and path. */
 function calls(cwd: string, over: Partial<TeamCalls> = {}, answers: Record<string, unknown> = {}) {
@@ -32,6 +32,23 @@ describe('a /teamwork-cli line, split as a shell would', () => {
 });
 
 describe('the team commands, for the CLI and /teamwork-cli alike', () => {
+  it.each(['teamwork', '/teamwork-cli'] as const)('executes the shared page examples shown by %s', async (name) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'page-help-'));
+    const help = stateHelp(name);
+    if (name === '/teamwork-cli') expect(help).not.toMatch(/--json|--team/);
+    const query = JSON.parse(help.match(/query\.json: (\{.*\})/)![1]!);
+    const data = JSON.parse(help.match(/e\.g\. (\{[^}]*\})/)![1]!);
+    await writeFile(join(cwd, 'query.json'), JSON.stringify(query));
+    await writeFile(join(cwd, 'record.json'), JSON.stringify(data));
+    const { api, sent } = calls(cwd, { name, defaultTeam: async () => 'TEAM' });
+    for (const line of help.split('\n').map(s => s.trim()).filter(s => s.startsWith(`${name} `))) {
+      await run(api, line.slice(name.length).replace('VERSION', '2').replace('REV', '1'));
+    }
+    expect(sent.map(r => r.method)).toEqual(['GET', 'GET', 'POST', 'PUT']);
+    expect(sent[2]?.body).toEqual(query);
+    expect(sent[3]).toMatchObject({ path: 'teams/TEAM/artifacts/PAGE/state/orders/1?version=2', body: { rev: 1, data } });
+  });
+
   it('reads and updates page records without publishing a version', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'page-data-'));
     const query = { collection: 'metrics', where: [], orderBy: [{ field: 'amount', dir: 'asc' }], limit: 10 };

@@ -65,7 +65,7 @@ import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
 import { selfUpdater } from './self-update.js';
 import { panelLocale, say, speaking, teamMismatch } from './messages.js';
-import { CommandError, parse, runTeamCommand, splitWords, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
+import { CommandError, parse, runTeamCommand, splitWords, stateHelp, TEAM_COMMANDS, TEAM_USAGE, type TeamCalls } from './team-commands.js';
 import { controlSocketPath, serveControlSocket } from './control-socket.js';
 export const name = 'dsh-teamwork';
 export const inject = ['agentPresets', 'agents', 'llm', 'sessionProjections'];
@@ -1387,6 +1387,7 @@ export async function apply(ctx: Context, config: Config) {
           if (!action || action === 'help') return { kind: 'success', text: SLASH_USAGE };
           if ((TEAM_COMMANDS as readonly string[]).includes(action)) {
             const { words, flags } = parse(splitWords(rawInput));
+            if (flags.help) return { kind: 'success', text: action === 'artifact' && words[1] === 'state' ? stateHelp('/teamwork-cli') : SLASH_USAGE };
             if (flags.json) throw new Error('/teamwork-cli prints text; --json is the Teamwork CLI\'s.');
             if (!client.authenticated()) throw new Error(say('slash.signIn'));
             const ran = await runTeamCommand(slashCalls(agent), words, flags);
