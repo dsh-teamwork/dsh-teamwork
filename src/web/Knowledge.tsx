@@ -715,7 +715,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const folders = place(space, doc?.folderId ?? summary?.document.folderId ?? '').slice(1);
   const reading = tab === 'read' && !editingNow;
   const waiting = ctx.pending.filter(p => p.documentId === view.id);
-  const mention = ctx.mentions.find(d => d.id === view.id);
   const toDecide = waiting.filter(p => p.canDecide).length;
   const rename = (next: string) => void act('rename', () => api.team('PATCH', path, { body: { title: next } }).then(() => { reload(); ctx.reloadTree(); }));
   const coverImage = (name: string) => (files && known.has(name) && isImageName(name) ? `${files}${encodeURIComponent(name)}` : null);
@@ -799,11 +798,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       <Icon name="pullRequest" size={14} />
       <span>{toDecide ? t('kb.pendingToDecide', { n: toDecide }) : t('kb.pendingMine', { n: waiting.length })}</span>
       <Button size="sm" variant="ghost" onClick={() => ctx.go({ kind: 'proposals', id: waiting.length === 1 ? waiting[0]!.id : undefined })}>{t(toDecide ? 'kb.reviewChanges' : 'kb.pendingOpen')}</Button>
-    </div>}
-    {latestShown && mention && <div className="twui-kb-notice" role="status">
-      <Icon name="atSign" size={14} />
-      <span>{t('kb.mentionNotice')}</span>
-      {mention.heading && <Button size="sm" variant="ghost" onClick={() => scrollToAnchor(headingSlug(mention.heading))}>{t('kb.mentionOpen')}</Button>}
     </div>}
     <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
     <div className="twui-kb-content">

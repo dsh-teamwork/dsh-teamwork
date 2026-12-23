@@ -1386,7 +1386,8 @@ test('knowledge opens its first space and hands the current document to a sessio
     expect(document.querySelector('input[aria-label="问知识文档"]')).toBeNull();
     expect(document.body.textContent).not.toContain('让智能体处理');
     await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-space-documents button.twui-artifact-row')!.click(); });
-    expect(document.body.textContent).toContain('这篇文档提到了你');
+    expect(document.body.textContent).not.toContain('这篇文档提到了你');
+    expect(document.querySelector('.twui-kb-doc')?.textContent).not.toContain('查看提及');
     expect(document.body.textContent).toContain('确认修改');
     // The test host has no editor chunk; an editable document still has no Edit/Done escape to a separate reading mode.
     expect([...document.querySelectorAll('button')].some(button => button.textContent === '编辑')).toBe(false);
