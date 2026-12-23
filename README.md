@@ -25,7 +25,7 @@ and a team publishes its configuration once for every member's DSH to sync.
 ![Members on desktop, terminal, phone and web reach Teamwork, and Teamwork reaches the model providers](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.en.gif)
 
 The plugin panel and the web console speak English and Simplified Chinese:
-the panel follows DSH's language. In DSH, enter `/teamwork` to choose a team for a skill task.
+the panel follows DSH's language. In DSH Web or desktop, enter `/teamwork` to bind an unassigned session to a team once. If you include a task, it runs as soon as you confirm your choice. In a terminal or a client without a picker, start in the team's workspace.
 The previous commands now use `/teamwork-cli` and print in English; model replies follow the
 conversation. Screenshots use a local demonstration team.
 

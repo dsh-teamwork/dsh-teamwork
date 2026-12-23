@@ -440,6 +440,7 @@ export async function apply(ctx: Context, config: Config) {
         const team = sessionTeams.get(String(agent.id));
         return {accountId, epoch:client.sessionRevision(), sessionId:String(agent.id), ...(team ? {team} : {}),
           provider:model.provider, model:model.model,
+          ...(isTeamProvider(model.provider) ? {modelTeamId:teamIdOf(model.provider)} : {}),
           teams:(client.current()?.teams ?? []).map(t => ({id:t.teamId,name:t.teamName,icon:teamIconAddress(t.teamIcon,client.endpoint)}))};
       },
     });

@@ -413,12 +413,14 @@ the team's knowledge and pages for a task too.
 
 ### Ask the Teamwork skill
 
-Signed in, enter `/teamwork` and your task in DSH. In a session that works for a team (above),
-it goes straight to that team. In one that works for none, it shows the current model, which will
-process the team's data, and your teams: copy the chosen team's one-use code and add your task,
-for example `/teamwork @a1b2c3d4e5 Find the login design`. That choice binds the session to the
-team for good. Use the code **shown in your session**, not this example. It expires after five
-minutes; enter `/teamwork` again for a fresh list.
+After signing in to DSH Web or desktop, enter a task such as `/teamwork Find the login design`.
+A session bound to a team runs the task directly. Otherwise DSH shows the model that will process
+the team's data and asks you to pick a team. Confirming permanently binds the session to that team
+and submits the original task without retyping. Canceling or skipping does neither.
+
+To bind a session without starting a model task, enter `/teamwork` alone and confirm a team.
+The old selection codes are no longer supported. In a terminal or a client without a team picker,
+start a new session in the team's workspace.
 
 The session remembers the team, not the activation. Start each new skill task explicitly,
 for example `/teamwork Draft a review request for this design`. Ordinary messages do not

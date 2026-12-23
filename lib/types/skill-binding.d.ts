@@ -9,6 +9,7 @@ export interface SkillScope {
         name: string;
         icon?: string | null;
     }[];
+    modelTeamId?: string;
     provider: string;
     model: string;
 }

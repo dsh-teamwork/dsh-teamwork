@@ -14,7 +14,9 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 function setup(fixed = false) {
   const directory = mkdtempSync(join(tmpdir(), 'tw-entry-'));
   cleanup.push(() => rmSync(directory, {recursive:true,force:true}));
-  const ctx = {on:vi.fn(), effect:(setup:()=>()=>void) => cleanup.push(setup()),
+  const ask = vi.fn(async ({questions}: {questions:{id:string;question:string;options:{label:string}[]}[]}) =>
+    ({answers:[{id:questions[0]!.id,selected:['B']}]}));
+  const ctx = {get:(name:string)=>name==='userQuestions'?{ask}:undefined,on:vi.fn(), effect:(setup:()=>()=>void) => cleanup.push(setup()),
     tools:{ include:() => () => {} }} as unknown as Context;
   const followup = vi.fn();
   const agent = {id:'s',session:{header:{id:'s'}},status:'idle',inbox:{nextStep:[],nextTurn:[]},followup} as unknown as Agent;
@@ -28,7 +30,7 @@ function setup(fixed = false) {
   const native = (task:string) => service.native(agent,task,new AbortController().signal);
   const request = (method:string, body:object={}, check=()=>true) => service.request('teamwork/'+method,{sessionId:'s',...body},check);
   const panel = (data:object,pairing='phone') => service.request('teamwork/crossTeamTask',{sessionId:'s',...data},()=>true,pairing);
-  return {request,native,ready,state,followup,panel,client,agent,bind};
+  return {ask,request,native,ready,state,followup,panel,client,agent,bind};
 }
 
 it('reads only the explicitly selected destination without granting the model cross-team access', async () => {
@@ -91,13 +93,7 @@ it('reserves legacy commands, asks an unbound session for its team, binds it onc
     expect(result).toContain('/teamwork-cli help');
     expect(result).not.toContain('secret');
   }
-  const choice = await native('Find the report');
-  expect(choice).toContain('local/demo');
-  const code = choice.match(/B: \/teamwork (@[a-f0-9]+)/)![1];
-  expect(await native(`${code} authorize secret`)).toContain('/teamwork-cli help');
-  expect(followup).not.toHaveBeenCalled();
-  expect(await native(`${code} Find the report`)).toContain('submitted');
-  expect(await native(`${code} Find the report`)).toContain('expired');
+  expect(await native('Find the report')).toContain('submitted');
   expect(followup).toHaveBeenCalledTimes(1);
   expect(followup).toHaveBeenCalledWith(expect.objectContaining({teamwork:{id:'b',name:'B',icon:null},content:[{type:'text',text:'Find the report'}]}));
   expect(bind).toHaveBeenCalledTimes(1); expect(bind).toHaveBeenCalledWith('s','b');
@@ -113,9 +109,9 @@ it('reserves legacy commands, asks an unbound session for its team, binds it onc
 
 it('will not reinterpret a selection after the teams on offer change',async()=>{
   const {native,state,followup}=setup();
-  const code = (await native('')).match(/A: \/teamwork (@[a-f0-9]+)/)![1];
+  const result = native('find notes');
   state.teams = [{id:'a',name:'Renamed'},{id:'b',name:'B'}];
-  await expect(native(`${code} find notes`)).rejects.toThrow('preset_changed');
+  await expect(result).rejects.toThrow('preset_changed');
   expect(followup).not.toHaveBeenCalled();
 });
 
@@ -144,5 +140,50 @@ it('re-checks the pairing and membership after async readiness',async()=>{
   await expect(request('invokeSkill',data,()=>admitted)).rejects.toThrow('not_found');
   ready.mockImplementationOnce(async () => { state.teams = []; });
   await expect(request('invokeSkill',data)).rejects.toThrow('preset_unavailable');
+  expect(followup).not.toHaveBeenCalled();
+});
+
+
+it('shows the mentioned team first but honors the actual selection, including a bare command',async()=>{
+  const {ask,native,state,bind,followup}=setup();
+  state.teams = [{id:'a',name:'Demo'},{id:'b',name:'MAGA'}];
+  Object.assign(state,{provider:'teamwork-platform-a',modelTeamId:'a'});
+  ask.mockImplementationOnce(async ({questions})=>({answers:[{id:questions[0]!.id,selected:[]}]}));
+  await native('MAGA有哪些权限');
+  expect(ask.mock.calls[0]![0].questions[0]).toMatchObject({question:expect.stringContaining('Demo 提供的 demo'),options:[{label:'MAGA'},{label:'Demo'}]});
+  expect(bind).not.toHaveBeenCalled();
+  ask.mockImplementationOnce(async ({questions})=>({answers:[{id:questions[0]!.id,selected:['Demo']}]}));
+  await native('');
+  expect(bind).toHaveBeenCalledWith('s','a');
+  expect(followup).not.toHaveBeenCalled();
+});
+
+it('rejects stale, custom, ambiguous or cancelled answers and old selection codes',async()=>{
+  const {ask,native,bind,followup}=setup();
+  await native('@0123456789 find notes');
+  expect(ask).not.toHaveBeenCalled();
+  for (const code of ['ASK_CANCELLED','ASK_ABORTED']) {
+    ask.mockRejectedValueOnce(Object.assign(new Error(),{code}));
+    expect(await native('MAGA有哪些权限')).toContain('已取消');
+  }
+  ask.mockRejectedValueOnce({code:'NO_PROVIDER'});
+  expect(await native('MAGA有哪些权限')).toContain('无法显示');
+  for (const change of [{id:'stale'},{custom:'A'},{selected:['A','B']},{selected:[]}]) {
+    ask.mockImplementationOnce(async ({questions})=>({answers:[{id:questions[0]!.id,selected:['B'],...change}]}));
+    await native('find notes');
+  }
+  expect(bind).not.toHaveBeenCalled();
+  expect(followup).not.toHaveBeenCalled();
+});
+
+it('does not bind if the model changes while a choice is pending or answer a second picker',async()=>{
+  const {native,state,bind,followup,ask}=setup();
+  const pending = native('find notes');
+  const second = native('find more');
+  state.model = 'another';
+  await expect(second).rejects.toThrow('busy');
+  await expect(pending).rejects.toThrow('preset_changed');
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(bind).not.toHaveBeenCalled();
   expect(followup).not.toHaveBeenCalled();
 });

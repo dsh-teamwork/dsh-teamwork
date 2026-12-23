@@ -13,6 +13,7 @@ export interface SkillScope {
   /** The session's team, when it has one. */
   team?: string;
   teams: {id: string; name: string; icon?: string | null}[];
+  modelTeamId?: string;
   provider: string;
   model: string;
 }

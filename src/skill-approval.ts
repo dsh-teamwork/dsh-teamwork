@@ -24,7 +24,7 @@ const answer = z.strictObject({ answers: z.tuple([z.strictObject({
 // The plugin also loads on Hosts without the optional user-questions package.
 // Do not import it at runtime or fall back to a model question, a timed reply
 // (answerable after the original call), or the auto-reviewable approval channel.
-interface Questions { ask(request: {agent: Agent; questions: object[]; signal: AbortSignal}): Promise<unknown> }
+export interface Questions { ask(request: {agent: Agent; questions: object[]; signal: AbortSignal}): Promise<unknown> }
 
 /** Whether `teamwork_task` asks before running these arguments. */
 export const needsApproval = (input: unknown) => {

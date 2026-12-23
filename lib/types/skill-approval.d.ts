@@ -1,5 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
+export interface Questions {
+    ask(request: {
+        agent: Agent;
+        questions: object[];
+        signal: AbortSignal;
+    }): Promise<unknown>;
+}
 /** Whether `teamwork_task` asks before running these arguments. */
 export declare const needsApproval: (input: unknown) => boolean;
 declare function preview(teamId: string, input: unknown): Promise<{
