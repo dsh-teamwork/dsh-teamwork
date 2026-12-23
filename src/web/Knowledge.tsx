@@ -33,13 +33,15 @@ import { setKnowledgeServer, useKnowledge } from './knowledge/load.js';
 import {
   DeleteFolder, DocumentEditor, draftMode, MoveDocument, NameEditor, NewInSpace, RenameFolder, SpaceSettings, useAct, type Notify,
 } from './KnowledgeEdit.js';
-import { useT, type PanelMessage, type Translate } from './messages.js';
+import { catalogs, useT, type PanelMessage, type Translate } from './messages.js';
 import { PersonAvatar } from './PersonAvatar.js';
 
 type Person = { id: string; name: string | null; handle: string; image: string | null };
 type Actor = 'person' | 'agent';
 type Origin = { actor: Actor; client: string; computer: string; sessionId: string };
 type Version = Origin & { number: number; author: Person; note: string; createdAt: string };
+const automaticNotes = new Set(Object.values(catalogs).map(messages => messages['kb.edit.autoNote']));
+const visibleNote = (note: string) => note && !automaticNotes.has(note);
 type Doc = KnowledgeDocumentSummary & {
   archived?: boolean; revision?: string; canRestore?: boolean;
   spaceId: string; canEdit: boolean; version: number; text: string; updatedBy: Person;
@@ -243,7 +245,7 @@ export function HomeKnowledge({ state, team, open: go }: { state: PanelState; te
           onActivate={() => go({ kind: 'document', id: change.documentId })}
           meta={<Byline person={author}>{[
             change.actor === 'agent' ? `${name} · ${t('kb.agent')}` : name,
-            t('kb.versionN', { n: change.number }), document?.space, change.note,
+            t('kb.versionN', { n: change.number }), document?.space, visibleNote(change.note) && change.note,
           ].filter(Boolean).join(' · ')}</Byline>}
           time={ago(t, change.createdAt)} /></li>;
       })}
@@ -838,7 +840,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
           {current && <section>
             <h3>{t('kb.lastChange')}</h3>
             <ByOrigin person={ctx.person(current.author)} origin={current}> · {ago(t, current.createdAt)}</ByOrigin>
-            {current.note && <p className="twui-artifact-note">{current.note}</p>}
+             {visibleNote(current.note) && <p className="twui-artifact-note">{current.note}</p>}
           </section>}
           {doc && <section>
             <h3>{t('kb.history')}</h3>
@@ -893,7 +895,7 @@ function History({ ctx, doc, path, compare, editing, onView, onCompare, onRestor
               <span className="twui-subtle"> · {ago(t, v.createdAt)}</span></span>
           </button>
           <ByOrigin person={ctx.person(v.author)} origin={v} />
-          {v.note && <div className="twui-subtle">{v.note}</div>}
+          {visibleNote(v.note) && <div className="twui-subtle">{v.note}</div>}
           <div className="twui-kb-editbar-actions">
             {v.number > 1 && <Button size="sm" variant="ghost" icon="columns" aria-pressed={v.number === compare} onClick={() => onCompare(v.number)}>{t('kb.whatChanged')}</Button>}
             {!editing && doc.canEdit && v.number !== doc.currentVersion && <Button size="sm" variant="ghost" icon="restore" busy={busy === String(v.number)} disabled={!!busy}
