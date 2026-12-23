@@ -134,6 +134,8 @@ test('the detail stage reuses its view, opens the source session and folds the i
   await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
   await flush();
   expect(document.querySelector('.twui-artifact-page')).not.toBeNull();
+  expect(document.querySelector('.twui-artifact-rail')).toBeNull();
+  await press('显示来历');
   expect(document.querySelector('.twui-artifact-workspace[data-rail]')).not.toBeNull();
   expect(document.querySelector('.twui-artifact-rail')).not.toBeNull();
   expect(api.artifactView).toHaveBeenCalledTimes(1);
@@ -193,6 +195,8 @@ test('the first-run guide copies prompts, starts a local session and opens its u
   expect(agent.start).toHaveBeenCalledWith();
   await press('打开示例');
   expect(document.querySelector('.twui-artifact-page')?.textContent).toContain('增长周报');
+  expect(document.querySelector('.twui-artifact-rail')).toBeNull();
+  await press('显示来历');
   expect(document.querySelector('.twui-artifact-rail')?.textContent).toContain('不会被保存');
   await press('共享页面');
   expect(document.querySelector('.twui-artifact-first')).not.toBeNull();
@@ -202,7 +206,7 @@ test('archiving a page offers undo and never calls permanent deletion', async ()
   await renderArtifacts();
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click());
   expect(document.querySelector('.twui-artifact-header [aria-label="更多"]')).not.toBeNull();
-  expect(document.querySelector('.twui-artifact-rail')?.textContent).not.toContain('永久删除');
+  expect(document.querySelector('.twui-artifact-page')?.textContent).not.toContain('永久删除');
   await press('更多');
   expect(document.querySelectorAll('[role="menuitem"] svg')).toHaveLength(3);
   await press('归档');

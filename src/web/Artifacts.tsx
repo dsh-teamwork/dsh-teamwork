@@ -302,8 +302,16 @@ function FirstArtifact({ openSample, notify }: { openSample(): void; notify: Not
   </div>;
 }
 
+function RailButton({ rail, setRail }: { rail: boolean; setRail(open: boolean): void }) {
+  const t = useT();
+  const label = t(rail ? 'artifacts.hideRail' : 'artifacts.showRail');
+  return <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
+    aria-label={label} title={label} onClick={() => setRail(!rail)} />;
+}
+
 /** The sample has the same stage as a real page, but no server state, sharing or version actions. */
 function SampleStage({ back }: { back(): void }) {
+  const [rail, setRail] = useState(false);
   const t = useT();
   const agent = useAgent();
   return <section className="twui-artifact-page" aria-label={t('artifacts.first.sample.title')}>
@@ -314,14 +322,17 @@ function SampleStage({ back }: { back(): void }) {
         <h2 className="twui-artifact-title">{t('artifacts.first.sample.title')}</h2>
         <Badge>{t('artifacts.first.sampleBadge')}</Badge>
       </div>
-      {agent.start && <div className="twui-artifact-actions"><Button size="sm" icon="messageSquare" onClick={() => agent.start!()}>{t('artifacts.first.newSession')}</Button></div>}
+      <div className="twui-artifact-actions">
+        {agent.start && <Button size="sm" icon="messageSquare" onClick={() => agent.start!()}>{t('artifacts.first.newSession')}</Button>}
+        <RailButton rail={rail} setRail={setRail} />
+      </div>
     </header>
-    <div className="twui-artifact-workspace" data-rail="">
+    <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>
       <div className="twui-artifact-stage"><iframe title={t('artifacts.first.sample.title')} sandbox="" srcDoc={sampleArtifact(t)} className="twui-artifact-frame" /></div>
-      <aside className="twui-artifact-rail" aria-label={t('artifacts.first.sampleTitle')}>
+      {rail && <aside className="twui-artifact-rail" aria-label={t('artifacts.first.sampleTitle')}>
         <section><h3>{t('artifacts.first.sampleTitle')}</h3><p className="twui-muted">{t('artifacts.first.sampleNote')}</p></section>
         <section><h3>{t('artifacts.first.title')}</h3><p className="twui-muted">{t('artifacts.first.how')}</p></section>
-      </aside>
+      </aside>}
     </div>
   </section>;
 }
@@ -456,7 +467,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
   useResourceRefresh(reload);
   const [chosen, setChosen] = useState<number>();
   const [against, setAgainst] = useState<number | null>(null);
-  const [rail, setRail] = useState(true);
+  const [rail, setRail] = useState(false);
   const [acting, setActing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState<{revision?: string}>();
@@ -530,8 +541,7 @@ function ArtifactStage({ team, id, consoleUrl, person, notify, back, onChanged }
         <Button size="sm" variant="secondary" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
           onClick={() => { if (typeof view === 'string') open(view); }} />
         {against !== null && !rail && <Button size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}>{t('artifacts.stopCompare')}</Button>}
-        <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
-          aria-label={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} title={t(rail ? 'artifacts.hideRail' : 'artifacts.showRail')} onClick={() => setRail(!rail)} />
+        <RailButton rail={rail} setRail={setRail} />
         <ActionMenu label={t('kb.more')} disabled={acting} items={more} />
       </div>
     </header>

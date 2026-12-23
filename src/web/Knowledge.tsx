@@ -644,7 +644,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [compact, setCompact] = useState(false);
-  const [details, setDetails] = useState<boolean>();
+  const [details, setDetails] = useState(false);
   useEffect(() => {
     if (!panel || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
@@ -653,7 +653,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     observer.observe(panel);
     return () => observer.disconnect();
   }, [panel]);
-  useEffect(() => setDetails(undefined), [compact]);
+  useEffect(() => setDetails(false), [compact, view.id]);
   const tab = view.tab ?? 'read';
   // As in the console, an editor reads the current version already open to change (it saves a minute after they stop,
   // and on leaving it); a reader's change, kept from before, opens again as a suggestion.
@@ -740,7 +740,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     ] : []),
   ];
   const hasDetails = editingNow !== 'propose' && !!(doc || (files && known.size));
-  const rail = hasDetails && (details ?? !compact);
+  const rail = hasDetails && details;
   const outline = !rail && !compact && tab === 'read' && editingNow !== 'propose' && kui?.hasOutline(body);
   const selectVersion = (version?: number, compare?: number) => {
     if (compact) setDetails(false);
@@ -799,7 +799,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     </header>
     {agent.start && doc && latestShown && tab === 'read' && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"
       onClick={() => agent.start!(`${t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })}\n\n${t('agent.document.askTemplate')}`)}>{t('agent.askSend')}</Button>}
-    <div className="twui-kb-workspace" data-rail={rail ? '' : undefined} data-outline={outline ? '' : undefined}>
+    <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
     <div className="twui-kb-content" ref={setScroller}>
     {latestShown && !!waiting.length && <div className="twui-kb-notice" role="status">
       <Icon name="pullRequest" size={14} />
@@ -813,6 +813,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       {editingNow ? <div ref={setTopSlot} /> : kui ? <kui.Top locale={locale} text={text} coverImage={coverImage} members={ctx.members}>{heading}</kui.Top> : heading}
     </div>
     <div className="twui-kb-doc-body">
+      {outline && kui && scroller && <div className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={scroller} /></div>}
       <div className="twui-kb-main" ref={readRef}>
         {kui === undefined && <DocumentSkeleton />}
         {kui === null && <pre className="twui-kb-plain">{body}</pre>}
@@ -832,7 +833,6 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
       </div>
     </div></>}
     </div>
-    {outline && kui && scroller && <aside className="twui-kb-outline"><kui.Outline key={shownVersion} locale={locale} body={body} scroller={scroller} /></aside>}
     {rail && <aside className="twui-artifact-rail twui-kb-rail" aria-label={t('kb.history')}>
 
           {current && <section>

@@ -1079,15 +1079,15 @@ export const css = String.raw`
 .twui-kb-doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-inline-start: auto; }
 /* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
 .twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; height: 40px; padding-inline: 16px; border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
-.twui-kb-doc-body { display: grid; gap: 24px; align-items: start; }
-.twui-kb-workspace[data-outline] { grid-template-columns: minmax(0, 1fr) 220px; }
+.twui-kb-doc-body { display: flow-root; }
+.twui-kb-doc-body:has(> .twui-kb-outline) .twui-kb-main { margin-inline-end: calc(clamp(144px, 16cqi, 204px) + 24px); }
 .twui-kb-content { container-type: inline-size; min-width: 0; overflow: hidden auto; }
 .twui-kb-main { display: grid; gap: 16px; min-width: 0; }
 .twui-kb-title { margin: 0; font-size: 30px; font-weight: 700; line-height: 36px; letter-spacing: -0.01em; color: inherit; overflow-wrap: anywhere; }
 .twui-kb-title .twui-kb-title-link, .twui-kb-title .twui-kb-title-link:hover { color: inherit; }
 .twui-kb-title .twui-kb-title-link { font-weight: inherit; }
 .twui-kb-rail { overflow-wrap: anywhere; }
-.twui-kb-outline { overflow: auto; padding: 24px 16px; }
+.twui-kb-outline { position: sticky; top: 20px; float: inline-end; width: clamp(144px, 16cqi, 204px); max-height: min(60cqh, 480px); overflow: auto; }
 @container kb-document (max-width: 760px) {
   .twui-kb-workspace[data-rail] { grid-template-columns: minmax(0, 1fr); }
   .twui-kb-workspace[data-rail] .twui-kb-content, .twui-kb-doc-ask:has(~ .twui-kb-workspace[data-rail]) { display: none; }
