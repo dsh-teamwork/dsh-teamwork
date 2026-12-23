@@ -123,8 +123,9 @@ function ByOrigin({ person, origin, children }: { person: PanelPerson; origin: P
  * The team's knowledge in the panel. The page shown is the panel's (`view`, `onView`), so the side navigation opens a
  * space; `onPlace` hears which space is open and whether the member may make one, for that navigation to show.
  */
-export function TeamKnowledgeBrowser({ openLoops, state, team, tree, reloadTree, notify, view: shownView, onView, onPlace, headerActionsTarget, onNewSpace }: {
+export function TeamKnowledgeBrowser({ loopBack, openLoops, state, team, tree, reloadTree, notify, view: shownView, onView, onPlace, headerActionsTarget, onNewSpace }: {
   state: PanelState; team: string; tree: KnowledgeTree | null | undefined; reloadTree(): void; notify: Notify;
+  loopBack?: ReactNode;
   openLoops?: Ctx['openLoops'];
   view?: View; onView?(view: View): void; onPlace?(place: KnowledgePlace | undefined): void;
   headerActionsTarget: Element | null;
@@ -159,12 +160,12 @@ export function TeamKnowledgeBrowser({ openLoops, state, team, tree, reloadTree,
   useEffect(() => { onPlace?.({ team, server: state.server, spaceId, loading, spacePage }); }, [onPlace, team, state.server, spaceId, loading, spacePage]);
   useEffect(() => () => onPlace?.(undefined), [onPlace]);
 
-  if (tree === undefined) return <div className="twui-stack">
+  if (tree === undefined) return <div className="twui-stack">{loopBack}
     {view.kind === 'home' || view.kind === 'space' ? <SpaceSkeleton />
       : <div className="twui-loading-space"><Skeleton width="35%" height={24} /><Skeleton width="60%" height={14} /><RowsSkeleton count={4} /></div>}
   </div>;
   if (tree === null) {
-    return <div className="twui-stack">
+    return <div className="twui-stack">{loopBack}
       <p className="twui-muted" role="alert">{t('kb.failed')} <Button size="sm" variant="ghost" onClick={reloadTree}>{t('common.retry')}</Button></p>
     </div>;
   }
@@ -175,7 +176,7 @@ export function TeamKnowledgeBrowser({ openLoops, state, team, tree, reloadTree,
     ? <Home ctx={ctx} />
     : currentView.kind === 'space' ? <SpacePage key={currentView.id} ctx={ctx} id={currentView.id} headerActionsTarget={headerActionsTarget} />
     : currentView.kind === 'spaceSettings' ? <SpaceSettingsPage key={currentView.id} ctx={ctx} id={currentView.id} />
-    : currentView.kind === 'document' ? <DocumentPage key={currentView.id} ctx={ctx} view={currentView} />
+    : currentView.kind === 'document' ? <DocumentPage loopBack={loopBack} key={currentView.id} ctx={ctx} view={currentView} />
     : currentView.kind === 'proposals' ? <Proposals key={currentView.id ?? ''} ctx={ctx} id={currentView.id} />
     : currentView.kind === 'mentions' ? <Mentions ctx={ctx} />
     : <DeletedList ctx={ctx} spaceId={currentView.kind === 'deleted' ? currentView.spaceId : undefined} />;
@@ -601,7 +602,7 @@ function size(bytes: number) {
  * from the one before it, and for an editor, any one restored as the next. An editor edits it (./KnowledgeEdit.tsx)
  * and renames, moves or deletes it; a reader suggests a change; passages link to their version.
  */
-function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'document' }> }) {
+function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx; view: Extract<View, { kind: 'document' }> }) {
   const t = useT();
   const kui = useKnowledge();
   const agent = useAgent();
@@ -712,8 +713,8 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
     if (!consoleLink) return;
     void navigator.clipboard.writeText(`${consoleLink}#${encodeURIComponent(id)}`).then(() => ctx.notify(t('kb.sectionCopied')), () => {});
   };
-  if (online === 'gone') return <section className="twui-stack"><p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
-  if (!doc) return online === null ? <Failed retry={reload} /> : <DocumentSkeleton />;
+  if (online === 'gone') return <section className="twui-stack">{loopBack}<p className="twui-muted" role="alert">{t('kb.unavailable')}</p></section>;
+  if (!doc) return <>{loopBack}{online === null ? <Failed retry={reload} /> : <DocumentSkeleton />}</>;
   const { text, canEdit: canChange } = doc;
   const locale = t.locale === 'zh-CN' ? 'zh-CN' : 'en';
   const body = readableBody(text, title);
@@ -771,7 +772,7 @@ function DocumentPage({ ctx, view }: { ctx: Ctx; view: Extract<View, { kind: 'do
   return <section ref={setPanel} className="twui-kb-doc" aria-label={title}>
     {/* As the console's: back to the space, where the document is, which version and when, then what to do with it. */}
     <header className="twui-kb-doc-head">
-      {space && <><button type="button" className="twui-kb-back" onClick={() => ctx.go({ kind: 'space', id: space.id })}>
+      {loopBack ? <>{loopBack}<span className="twui-kb-sep" aria-hidden="true" /></> : space && <><button type="button" className="twui-kb-back" onClick={() => ctx.go({ kind: 'space', id: space.id })}>
         <Icon name="arrowLeft" size={14} /><span>{space.name}</span></button><span className="twui-kb-sep" aria-hidden="true" /></>}
       <div className="twui-kb-crumb">
         {folders.map((name, i) => <span key={i} className="twui-subtle">{name}<Icon name="chevronRight" size={12} /></span>)}

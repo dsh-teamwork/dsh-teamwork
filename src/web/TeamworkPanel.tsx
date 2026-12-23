@@ -403,6 +403,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
     setLoopEntry({ team, view }); navigate('loops');
   };
   const inspectingSource = referenceTeam === team && (shown === 'knowledge' || shown === 'artifacts');
+  const loopBack = inspectingSource ? <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => navigate('loops')}>{t('loopPage.backToLoop')}</Button> : undefined;
   const here = attention.get(team);
   const updatedSpaces = new Set(knowledgeUpdates(here?.fresh).map(d => d.spaceId));
   const title: Record<Page, string> = {
@@ -456,8 +457,6 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
             {t('sync.failedBody')}
           </Banner>
         )}
-        {inspectingSource &&
-          <div><Button variant="ghost" icon="arrowLeft" onClick={() => navigate('loops')}>{t('loopPage.backToLoop')}</Button></div>}
         {/* Keep the composer mounted while inspecting a source so returning never discards an unsent reply. */}
         {(shown === 'loops' || inspectingSource) &&
           <div style={{ display: shown === 'loops' ? 'contents' : 'none' }}><Agent.Provider value={agent}>
@@ -480,9 +479,9 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           </>)
           : !state.teams.length ? noTeam
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
-          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
+          : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser loopBack={loopBack} openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} tree={tree} reloadTree={reloadTree} onNewSpace={() => setCreatingSpace({ team, server: state.server })} /></Agent.Provider>
-          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
+          : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts loopBack={loopBack} key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
           : shown === 'loops' ? null
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">

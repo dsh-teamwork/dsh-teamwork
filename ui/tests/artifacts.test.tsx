@@ -228,3 +228,17 @@ test('permanent deletion sends a destructive request only after confirmation', a
   await act(async () => confirm!.click());
   expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/artifacts/permanent/art_1', { query: { revision: '' } });
 });
+
+
+test('a loop reference replaces the ordinary artifact back action in the page header', async () => {
+  const back = vi.fn();
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root.render(<Words.Provider value={words('zh-CN')}><Agent.Provider value={agent}>
+    <TeamArtifacts state={state} team="a" notify={notify} view={{ kind: 'artifact', id: 'art_1', from: 'shared' }} onView={vi.fn()}
+      loopBack={<button onClick={back}>返回协作事项</button>} />
+  </Agent.Provider></Words.Provider>));
+  const buttons = [...document.querySelectorAll('button')].map(button => button.textContent?.trim());
+  expect(buttons.filter(text => text === '返回协作事项' || text === '共享页面')).toEqual(['返回协作事项']);
+  await press('返回协作事项');
+  expect(back).toHaveBeenCalledOnce();
+});

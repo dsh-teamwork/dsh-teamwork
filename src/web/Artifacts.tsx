@@ -41,7 +41,7 @@ const artifactPath = (team: string, id: string) => `${teamPath(team)}/artifacts/
 const copyText = (text: string) => navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('Clipboard unavailable'));
 
 /** The team owns the browsing location so DSH can restore this detail after showing a conversation. */
-export function TeamArtifacts({ state, team, notify, view, onView, query = '', layoutTarget }: { state: PanelState; team: string; notify: Notify; view: ArtifactView; onView(view: ArtifactView): void; query?: string; layoutTarget?: Element | null }) {
+export function TeamArtifacts({ loopBack, state, team, notify, view, onView, query = '', layoutTarget }: { loopBack?: React.ReactNode; state: PanelState; team: string; notify: Notify; view: ArtifactView; onView(view: ArtifactView): void; query?: string; layoutTarget?: Element | null }) {
   const setView = onView;
   /** Bumped by a change a list would show, so it reads again when it is next shown. */
   const [changes, setChanges] = useState(0);
@@ -50,7 +50,7 @@ export function TeamArtifacts({ state, team, notify, view, onView, query = '', l
   const person = (p: Person): PanelPerson => ({ ...p, image: accountImage(p.image, state.server) });
   if (view.kind === 'artifact') {
     const back = () => setView({ kind: 'list', list: view.from });
-    return <ArtifactStage key={`${view.id}:${view.version}`} initialVersion={view.version} team={team} id={view.id} consoleUrl={consoleUrl} person={person} notify={notify} back={back}
+    return <ArtifactStage loopBack={loopBack} key={`${view.id}:${view.version}`} initialVersion={view.version} team={team} id={view.id} consoleUrl={consoleUrl} person={person} notify={notify} back={back}
       onChanged={deleted => { changed(); if (deleted) back(); }} />;
   }
   if (view.kind === 'sample') return <SampleStage back={() => setView({ kind: 'list', list: view.from })} />;
@@ -447,8 +447,8 @@ function AgainstStage({ team, id, title, n }: { team: string; id: string; title:
   return <Stage title={title} url={useArtifactFrame(team, id, n)} />;
 }
 
-function ArtifactStage({ initialVersion, team, id, consoleUrl, person, notify, back, onChanged }: {
-  initialVersion?: number; team: string; id: string; consoleUrl?: string; person(p: Person): PanelPerson; notify: Notify; back(): void; onChanged(deleted: boolean): void;
+function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person, notify, back, onChanged }: {
+  loopBack?: React.ReactNode; initialVersion?: number; team: string; id: string; consoleUrl?: string; person(p: Person): PanelPerson; notify: Notify; back(): void; onChanged(deleted: boolean): void;
 }) {
   const t = useT();
   const agent = useAgent();
@@ -490,7 +490,7 @@ function ArtifactStage({ initialVersion, team, id, consoleUrl, person, notify, b
     }
   };
 
-  const backButton = <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>;
+  const backButton = loopBack ?? <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>;
   if (artifact === undefined) return <section className="twui-artifact-page twui-artifact-page-message">{backButton}<DocumentSkeleton /></section>;
   if (artifact === null || artifact === 'gone') {
     return <section className="twui-artifact-page twui-artifact-page-message">{backButton}
