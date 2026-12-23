@@ -2,6 +2,10 @@
 
 ## 0.35.3
 
+- Knowledge documents and attachments now require a connection to Teamwork. The plugin no longer keeps offline copies. On upgrade it removes verified synced files and their index, leaving personal edits and unrecognized files in place. Existing conversation history is unchanged.
+- Restored sessions pick up their team's tools when access becomes available. Cross-team requests now explain which workspace to use. The knowledge directory lists readable documents and versions without loading every document.
+- Collaboration references show the title, version and quoted passage. Open the cited document or shared page inside the plugin and return to the same request without losing an unsent reply.
+- Team home and document lists are easier to scan. Document and shared page details start collapsed, with version history and sharing actions available from the reader.
 - Remote access reconnects after a stalled connection or interrupted startup. Devices and remote access now explains when to check the network, sign in again or wait for another DSH to exit.
 - Starting multiple copies of DSH no longer creates competing device identities. An unreadable device record is preserved instead of being replaced.
 - The team header shows a dot only for work in the current team. Open the team list to see which other teams need you.
