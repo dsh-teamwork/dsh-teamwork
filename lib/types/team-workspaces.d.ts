@@ -75,4 +75,41 @@ export declare class TeamWorkspaceProvisioner {
     } | undefined) | undefined);
     provision(teams: readonly TeamWorkspaceTeam[], registry: TeamWorkspaceCreator | undefined): Promise<void>;
 }
+type HostWorkspace = {
+    id: string;
+    path?: string;
+    defaultEnvironmentId?: string;
+};
+export interface HostRegistry {
+    list(): (HostWorkspace & {
+        title: string;
+        sessionIds: readonly string[];
+        setTitle?(title: string): Promise<unknown>;
+    })[];
+    create(path: string, title?: string): Promise<HostWorkspace>;
+    insertBefore(id: string, beforeId?: string): Promise<unknown>;
+    readonly pinnedSessionIds: readonly string[];
+    readonly archivedSessionIds: readonly string[];
+    readonly environments?: {
+        mainDirectory(id: string): string;
+    };
+}
+/** DSH 0.4 resolves the default environment on each read. Never substitute a session's cwd. */
+export declare function workspaceRegistry(host: HostRegistry): {
+    list: () => {
+        id: string;
+        title: string;
+        sessionIds: readonly string[];
+        path: string;
+        setTitle: ((title: string) => Promise<unknown>) | undefined;
+    }[];
+    create(path: string, title?: string): Promise<{
+        id: string;
+        path: string;
+    }>;
+    insertBefore: (id: string, beforeId?: string) => Promise<unknown>;
+    readonly pinnedSessionIds: readonly string[];
+    readonly archivedSessionIds: readonly string[];
+};
+export {};
 //# sourceMappingURL=team-workspaces.d.ts.map
