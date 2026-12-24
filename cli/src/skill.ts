@@ -39,6 +39,9 @@ the team's agreed practice: prefer it over a guess, and say when the code you se
 
 ## Give back what you learned
 
+- To rename an existing document, use \`teamwork knowledge rename <document> --team <id> --title "<title>" --json\`.
+  This changes the title immediately and requires direct editing permission. It leaves the Markdown unchanged.
+- Set the document icon with \`icon: "📰"\` in the opening YAML front matter. Preserve other properties when editing.
 - A correction or a lesson for an existing document: write the whole new text to a file, then
   \`teamwork knowledge propose <document> --team <id> --base-version <n> --file <path> --note "<why>" --json\`,
    where \`<n>\` is the latest version you read. Check the returned \`state\` before claiming a change is live.

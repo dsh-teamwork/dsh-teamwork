@@ -29,6 +29,7 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
   knowledge search <query> [--team <id> [--before <cursor>]]
             Search all authorized teams by default. Follow next with the same query and team.
   knowledge read <document> [--team <id>] [--at <version>]
+  knowledge rename <document> [--team <id>] --title <title>
   knowledge propose <document> [--team <id>] --base-version <n> --file <path> --note <why>
   knowledge add [--team <id>] --space <id> --title <title> --file <path> --note <why> [--folder <id>]
   artifact list [--team <id>] [--list mine|shared] [--before <cursor>]
@@ -275,6 +276,15 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const current = doc.currentVersion !== doc.version ? `, latest ${doc.currentVersion}` : '';
         return done({ ...doc, teamId: team, url }, [`# ${doc.title}`, `(document ${doc.id}, version ${doc.version}${current}${doc.archived ? ', archived' : ''})  ${url}`, '', doc.text]);
       }
+      if (sub === 'rename') {
+        if (!arg || words.length !== 3) throw new CommandError('Specify one document to rename.');
+        const title = need(flags, 'title').trim();
+        if (!title) throw new CommandError('Provide a non-empty --title.');
+        const team = await teamOf(api, flags);
+        const doc = await api.call('PATCH', `teams/${path(team)}/knowledge/documents/${path(arg)}`, { title }) as { id: string; title: string };
+        const url = knowledgeDocumentUrl(api.server, team, doc.id);
+        return done({ id: doc.id, title: doc.title, teamId: team, url }, [`Renamed ${doc.id} to ${doc.title}: ${url}`]);
+      }
       if (sub === 'propose') {
         if (!arg) throw new CommandError('Say which document to propose a change to.');
         const team = await teamOf(api, flags);
@@ -300,7 +310,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
           ? `Added ${proposal.documentTitle} (document ${proposal.documentId}, version ${proposal.version}): ${url}`
           : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}: ${url}`]);
       }
-      throw new CommandError('teamwork knowledge spaces | search | read | propose | add');
+      throw new CommandError('teamwork knowledge spaces | search | read | rename | propose | add');
     }
     case 'artifact': {
       if (sub === 'list') {

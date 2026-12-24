@@ -22,6 +22,15 @@ const run = async (api: TeamCalls, line: string | string[]) => {
 };
 
 describe('the team commands', () => {
+  it('renames only the title and returns a link without echoing the document body', async () => {
+    const path = 'teams/t1/knowledge/documents/d1';
+    const { api, sent } = calls('.', {}, { [`PATCH ${path}`]: { id: 'd1', title: 'Daily notes', text: 'body' } });
+    await expect(run(api, 'knowledge rename d1 --team t1')).rejects.toThrow(/--title/);
+    const { result } = await run(api, ['knowledge', 'rename', 'd1', '--team', 't1', '--title', 'Daily notes']);
+    expect(sent).toEqual([{ method: 'PATCH', path, body: { title: 'Daily notes' } }]);
+    expect(result).toEqual({ id: 'd1', title: 'Daily notes', teamId: 't1', url: 'https://teamwork.example/teams/t1/knowledge/d1' });
+  });
+
   it('executes the shared page examples shown in CLI help', async () => {
     const name = 'teamwork';
     const cwd = await mkdtemp(join(tmpdir(), 'page-help-'));
