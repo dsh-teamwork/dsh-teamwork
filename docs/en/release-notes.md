@@ -1,7 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.36.0
 
+- **Breaking change.** Update scripts and saved prompts before upgrading. CLI commands, task actions and native tools no longer accept retired names. For cross-team browsing, member lookup and artifact creation, use matching web or mobile and plugin versions.
 - Teamwork commands now follow resource order. Use `teamwork team list`, `teamwork knowledge tree`, `teamwork knowledge create`, `teamwork knowledge update` and `teamwork loop draft request`. Run `teamwork --help` for the complete command list and export the updated skill again.
 - Native sessions use `teamwork_team` for status. State actions require an explicit operation. Task administrators can set and clear recommendations separately. Review and approval rules are unchanged.
 
