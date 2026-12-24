@@ -13,4 +13,5 @@ export declare function stripFrontMatter(text: string): {
     documentId?: string;
     version?: number;
 };
+export declare function knowledgeEvidence(text: string): string;
 //# sourceMappingURL=knowledge-text.d.ts.map
