@@ -16,7 +16,7 @@ Follow its reload/restart prompts. On the CLI, update with
 `--latest`, a new minor version (0.11 after 0.10) is not picked up.
 
 - **Version rejected:** check the installed plugin and DSH versions. The declared
-  range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`;
+  range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0 || 0.4.0-alpha.1 || 0.4.x`;
   CI covers 0.3.0-rc.4, DSH's latest release and its alpha line. Install a
   compatible published version. A range is a declaration, not a test of every
   future release.
