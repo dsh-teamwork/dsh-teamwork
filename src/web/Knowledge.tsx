@@ -388,7 +388,7 @@ function SpaceSkeleton() {
 export function SpaceHeaderMeta({ space }: { space: KnowledgeSpace }) {
   const t = useT();
   return <span className="twui-kb-space-meta">
-    <span className="twui-kb-reading"><Icon name={space.reading === 'members' ? 'lock' : 'users'} size={12} />
+    <span className="twui-kb-reading" title={t(space.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}><Icon name={space.reading === 'members' ? 'lock' : 'users'} size={12} />
       {t(space.reading === 'members' ? 'kb.readMembers' : 'kb.readTeam')}</span>
     <span>{t('kb.holds', { documents: space.documents.length, folders: space.folders.length })}</span>
     {space.edits === 'review' && <Badge outline title={t('kb.reviewsHint')}>{t('kb.reviews')}</Badge>}
@@ -573,9 +573,9 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
     </div>}
     {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
-      <Button size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}>{t('kb.manage.newDocument')}</Button>
-      <Button size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}>{t('kb.manage.newFolder')}</Button>
-      {space.canManage && <Button size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}>{t('kb.manage.settings')}</Button>}
+      <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
+      <Button title={t('kb.manage.newFolder')} aria-label={t('kb.manage.newFolder')} size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}><span className="twui-action-label">{t('kb.manage.newFolder')}</span></Button>
+      {space.canManage && <Button title={t('kb.manage.settings')} aria-label={t('kb.manage.settings')} size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}><span className="twui-action-label">{t('kb.manage.settings')}</span></Button>}
     </Portal>}
     {!!recent.length && <Input type="search" icon="search" value={query} onChange={event => setQuery(event.target.value)}
       placeholder={t('kb.searchSpace', { space: space.name })} aria-label={t('kb.searchSpace', { space: space.name })} />}
@@ -785,25 +785,21 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
   return <section ref={setPanel} className="twui-kb-doc" aria-label={title}>
     {/* As the console's: back to the space, where the document is, which version and when, then what to do with it. */}
     <header className="twui-kb-doc-head">
-      {loopBack ? <>{loopBack}<span className="twui-kb-sep" aria-hidden="true" /></> : space && <><button type="button" className="twui-kb-back" onClick={() => ctx.go({ kind: 'space', id: space.id })}>
+      {loopBack ? <>{loopBack}<span className="twui-kb-sep" aria-hidden="true" /></> : space && <><button type="button" className="twui-kb-back" title={space.name} aria-label={space.name} onClick={() => ctx.go({ kind: 'space', id: space.id })}>
         <Icon name="arrowLeft" size={14} /><span>{space.name}</span></button><span className="twui-kb-sep" aria-hidden="true" /></>}
       <div className="twui-kb-crumb">
-        {folders.map((name, i) => <span key={i} className="twui-subtle">{name}<Icon name="chevronRight" size={12} /></span>)}
-        <strong>{title}</strong>
+        {!!folders.length && <span className="twui-subtle" title={folders.join(" / ")}><span>{folders.join(" / ")}</span><Icon name="chevronRight" size={12} /></span>}
+        <strong title={title}>{title}</strong>
       </div>
-      <span className="twui-kb-version twui-subtle">
-        {t('kb.versionN', { n: view.version ?? shownVersion ?? '' })}
-        {current && <> · {ago(t, current.createdAt)}</>}
-        {current?.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
-      </span>
+      {view.version && <span className="twui-kb-version twui-subtle">{t('kb.versionN', { n: view.version })}</span>}
       {doc?.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
       {doc && !doc.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}
       <div className="twui-kb-doc-actions">
         {editingNow === 'edit' && <span ref={setSlot} className="twui-kb-slot" />}
-        {view.version && <Button size="sm" variant="ghost" onClick={() => set({ version: undefined })}>{t('kb.backToLatest')}</Button>}
+        {view.version && <Button title={t('kb.backToLatest')} aria-label={t('kb.backToLatest')} size="sm" variant="ghost" icon="arrowLeft" onClick={() => set({ version: undefined })}><span className="twui-action-label">{t('kb.backToLatest')}</span></Button>}
         {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&
-          <Button size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}>{t('kb.edit.suggest')}</Button>}
-        {tab === 'history' && <Button size="sm" variant="ghost" icon="columns" onClick={() => selectVersion()}>{t('artifacts.stopCompare')}</Button>}
+          <Button title={t('kb.edit.suggest')} aria-label={t('kb.edit.suggest')} size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}><span className="twui-action-label">{t('kb.edit.suggest')}</span></Button>}
+        {tab === 'history' && <Button title={t('artifacts.stopCompare')} aria-label={t('artifacts.stopCompare')} size="sm" variant="ghost" icon="columns" onClick={() => selectVersion()}><span className="twui-action-label">{t('artifacts.stopCompare')}</span></Button>}
         {hasDetails && <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
           aria-label={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} title={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} onClick={() => setDetails(!rail)} />}
         <ActionMenu label={t('kb.more')} items={more} />

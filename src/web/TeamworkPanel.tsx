@@ -403,7 +403,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
     setLoopEntry({ team, view }); navigate('loops');
   };
   const inspectingSource = referenceTeam === team && (shown === 'knowledge' || shown === 'artifacts');
-  const loopBack = inspectingSource ? <Button size="sm" variant="ghost" icon="arrowLeft" onClick={() => navigate('loops')}>{t('loopPage.backToLoop')}</Button> : undefined;
+  const loopBack = inspectingSource ? <Button size="sm" variant="ghost" icon="arrowLeft" title={t('loopPage.backToLoop')} aria-label={t('loopPage.backToLoop')} onClick={() => navigate('loops')}><span className="twui-action-label">{t('loopPage.backToLoop')}</span></Button> : undefined;
   const here = attention.get(team);
   const updatedSpaces = new Set(knowledgeUpdates(here?.fresh).map(d => d.spaceId));
   const title: Record<Page, string> = {
