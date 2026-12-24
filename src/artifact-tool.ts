@@ -77,7 +77,7 @@ const input = z
         : v.data === undefined && v.rev === undefined)
     : v.op === undefined && v.document === undefined && v.query === undefined && v.data === undefined && v.rev === undefined,
     'state needs op and artifactId for the dictionary; add its version and query or document for records, data and rev to write')
-  .refine(v => !v.version || ['state', 'open', 'restore_version'].includes(v.action), 'version is only for state, open and restore')
+  .refine(v => !v.version || ['state', 'open', 'restore_version'].includes(v.action), 'version is only for state, open and restore_version')
   .refine(v => !v.baseVersion || ['update', 'edit'].includes(v.action), 'baseVersion is only for update and edit')
   .refine(v => v.title === undefined || ['create', 'rename'].includes(v.action), 'title is only for create and rename')
   .refine(v => !v.kind || ['create', 'update'].includes(v.action), 'kind is only for create and update')
@@ -86,11 +86,11 @@ const input = z
   .refine((v) => v.action !== 'edit' || (!!v.artifactId && v.baseVersion !== undefined && v.kind === undefined && v.content === undefined && v.directory === undefined && v.title === undefined),
     'edit takes artifactId, baseVersion, edits, and optionally path and note')
   .refine((v) => !managing(v.action) || (!!v.artifactId && v.kind === undefined && v.content === undefined && v.directory === undefined && v.list === undefined && v.before === undefined),
-    'rename, restore, share and delete take artifactId and their own fields')
+    'rename, restore_version, set_sharing and archive take artifactId and their own fields')
   .refine((v) => v.action !== 'rename' || !!v.title, 'rename needs a title')
-  .refine((v) => v.action !== 'restore_version' || !!v.version, 'restore needs the version to restore')
+  .refine((v) => v.action !== 'restore_version' || !!v.version, 'restore_version needs the version to restore')
   .refine((v) => v.action === 'set_sharing' ? !!v.sharing && (v.sharing === 'members') === !!v.members?.length : v.sharing === undefined && v.members === undefined,
-    'share needs sharing, and members exactly when sharing is members')
+    'set_sharing needs sharing, and members exactly when sharing is members')
   .refine((v) => (v.action === 'list' ? v.content === undefined && v.directory === undefined && v.artifactId === undefined : v.list === undefined && v.before === undefined), 'list takes only list, before and teamId')
   .refine((v) => managing(v.action) || v.action === 'list' || v.action === 'edit' || v.action === 'read' || v.action === 'state' || (v.action === 'open' ? !!v.artifactId && !!v.version && !!v.directory && v.content === undefined : !!v.kind && (v.content === undefined) !== (v.directory === undefined)), 'create and update take a kind and either content or directory; open takes artifactId, version and directory')
   .refine((v) => v.action !== 'create' || (!!v.title && !v.artifactId), 'create needs a title')

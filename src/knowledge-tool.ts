@@ -116,7 +116,7 @@ const input = z
     attachments: z.array(z.string().min(1)).max(20).optional(),
   })
   .strict()
-  .refine((v) => (v.content === undefined) !== (v.path === undefined), 'propose takes either content or path');
+  .refine((v) => (v.content === undefined) !== (v.path === undefined), 'update takes either content or path');
 
 /**
  * The text of a new document: `content`, or the file at `path` inside the session's folder. A text carrying another
@@ -401,7 +401,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
         'tree lists readable documents and folders. Search by keyword; read the cited version, not a similarly titled document. ' +
         'Only on request, use update for the complete replacement using the documentId and baseVersion from read, or create in an existing space and folder. ' +
         'DSH asks before publication; scheduled document creations and edits are proposals only. Report whether saved or awaiting an editor. ' +
-        'Use restore_version for a previous version, archive to archive, unarchive to bring back, proposal_decide to accept or decline. For folder, set op to create, rename or delete. Editors manage documents and proposals. Only the owner or a team administrator can change space access in person.',
+        'Use restore_version for a previous version, archive to hide a document, unarchive to bring it back, proposal_decide to accept or decline. For folder, set op to create, rename or delete. Editors manage documents and proposals. Only the owner or a team administrator can change space access in person.',
       parameters: {
         type: 'object',
         properties: {

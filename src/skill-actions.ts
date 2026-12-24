@@ -88,7 +88,7 @@ export const skillActionParameters = (admin: boolean) => ({
     to: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string' }, description: 'loop_draft_request: exact handles from team_members' },
     refs: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'loop_draft_request or loop_draft_reply: document:<id> or artifact:<id>, does not grant access' },
     ...(admin ? adminParameters : {}),
-    version: { type: 'integer', minimum: admin ? 0 : 1, description: 'knowledge_read: cited version (1 or higher), otherwise latest.' + (admin ? ` ${adminParameters.version.description}` : '') },
+    version: { type: 'integer', minimum: 1, description: 'knowledge_read: cited version (1 or higher), otherwise latest.' + (admin ? ` ${adminParameters.version.description}` : '') },
   },
   required: ['action'], additionalProperties: false,
 });
@@ -169,7 +169,10 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
       // One change per action and target per task: a second, different change to the same target is refused.
       async once(target, change, preflight) {
         let text: string | undefined;
-        const result = await claim(`${args.action}:${target}`, async () => {
+        // Both recommendation directions occupy the same per-task approval slot.
+        const slot = args.action === 'admin_recommendation_clear' || args.action === 'admin_recommendation_set'
+          ? 'admin.recommendation' : args.action;
+        const result = await claim(`${slot}:${target}`, async () => {
           text = await change();
           return { kind: 'admin', id: 'done' };
         }, preflight);

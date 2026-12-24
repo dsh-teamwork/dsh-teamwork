@@ -362,7 +362,7 @@ export declare const adminParameters: {
     };
     readonly version: {
         readonly type: "integer";
-        readonly minimum: 0;
+        readonly minimum: 1;
         readonly description: "admin_recommendation_set: the version to recommend; use admin_recommendation_clear to clear";
     };
     readonly historyId: {

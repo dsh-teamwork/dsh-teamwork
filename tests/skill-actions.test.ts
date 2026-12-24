@@ -202,6 +202,21 @@ describe('explicit Teamwork action facade', () => {
       expect(client.teamApi).not.toHaveBeenCalled();
     });
 
+    it('separates recommendation actions without granting a second change to the same target', async () => {
+      const { client, ctx, call } = fixture(root);
+      asAdmin(client);
+      ctx.approved = true;
+      const set = { action: 'admin_recommendation_set', configId: 'c1' };
+      const clear = { action: 'admin_recommendation_clear', configId: 'c1' };
+      await expect(call({ ...set, version: 0 })).rejects.toThrow();
+      await expect(call({ ...clear, version: 1 })).rejects.toThrow();
+      expect(client.teamApi).not.toHaveBeenCalled();
+      await call({ ...set, version: 3 });
+      await expect(call(clear)).rejects.toThrow('request_conflict');
+      await call({ ...clear, configId: 'c2' });
+      expect(client.teamApi.mock.calls.map(args => args[3])).toEqual([{ version: 3 }, { version: 0 }]);
+    });
+
     it('show an invitation link once and never repeat an approved change in the same task', async () => {
       const { client, ctx, call } = fixture(root);
       asAdmin(client);
