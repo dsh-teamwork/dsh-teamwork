@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.35.6
+
+- Rename knowledge documents from the CLI. The built-in guidance now explains how to set page icons in YAML.
+- Panel titles and actions stay on one line in narrow panes.
+
 ## 0.35.5
 
 - Read, query and update shared page records from Teamwork tasks or the CLI. Open content, search results and shared data in the browser using the links returned with results.
