@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.40.0
+
+- Ask questions in your local team workspace. When a knowledge page is pinned to a version, answers use that version. You can still request a cited reply through Loop separately.
+- Team folders now work with default environments in DeepSeek Harness 0.4 and continue to work with earlier supported workspaces.
+
 ## 0.36.0
 
 - **Breaking change.** Update scripts and saved prompts before upgrading. CLI commands, task actions and native tools no longer accept retired names. For cross-team browsing, member lookup and artifact creation, use matching web or mobile and plugin versions.
