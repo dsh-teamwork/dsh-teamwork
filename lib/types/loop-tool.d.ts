@@ -25,7 +25,7 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     loopId: z.ZodString;
     teamId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>, z.ZodObject<{
-    action: z.ZodLiteral<"open">;
+    action: z.ZodLiteral<"draft_request">;
     kind: z.ZodEnum<{
         ask: "ask";
         do: "do";
@@ -45,7 +45,7 @@ declare const input: z.ZodDiscriminatedUnion<[z.ZodObject<{
     draftId: z.ZodOptional<z.ZodString>;
     teamId: z.ZodOptional<z.ZodString>;
 }, z.core.$strict>, z.ZodObject<{
-    action: z.ZodLiteral<"reply">;
+    action: z.ZodLiteral<"draft_reply">;
     loopId: z.ZodString;
     body: z.ZodString;
     refs: z.ZodOptional<z.ZodArray<z.ZodString>>;

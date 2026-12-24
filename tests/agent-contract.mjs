@@ -10,7 +10,7 @@ import ts from 'typescript';
 import { checkPanel } from './panel-contract.mjs';
 import { agentPolicy } from '../lib/agent-policy.js';
 import { registerArtifactTool } from '../lib/artifact-tool.js';
-import { registerKnowledgeTool } from '../lib/knowledge-tool.js';
+import { registerTeamTool, registerKnowledgeTool } from '../lib/knowledge-tool.js';
 import { registerLoopTool } from '../lib/loop-tool.js';
 import { skillActionParameters } from '../lib/skill-actions.js';
 import { allowsPageAction } from '../lib/skill-service.js';
@@ -42,7 +42,7 @@ const ctx = { on() {}, effect: start => start(), tools: { register(tool) {
   native[name] = inputs(name, tool.parameters, actions);
   nativeActions.push(...actions.map(action => `${name}.${action}`));
 } } };
-const registrars = [registerArtifactTool, registerKnowledgeTool, registerLoopTool];
+const registrars = [registerTeamTool, registerArtifactTool, registerKnowledgeTool, registerLoopTool];
 for (const register of registrars) register(ctx, { client: {} });
 const registrations = [];
 walk(source('src/index.ts'), n => {
@@ -141,11 +141,11 @@ for (const path of ['src/team-commands.ts', 'cli/src/main.ts']) {
       if (!subs.size) dispatched.push(command);
       for (const sub of subs) {
         const name = `${command} ${sub}`;
-        if (name === 'artifact state') {
+        if (name === 'artifact state' || name === 'loop draft') {
           for (const verb of choices(branch, 'arg')) dispatched.push(`${name} ${verb}`);
         } else if (!local.has(name)) dispatched.push(name);
       }
-      const offered = Object.entries(cli).filter(([key]) => key.split(' ')[0] === command)
+      const offered = Object.entries(cli).filter(([key]) => key.split(' ')[0] === command && (!subs.size || subs.has(key.split(' ')[1])))
         .flatMap(([, syntax]) => options(syntax));
       compare(`CLI ${command} options vs help`, sorted(flagsUsed(branch, helpers)), sorted(offered));
       for (const flag of sorted(offered)) {
@@ -176,6 +176,32 @@ compare('CLI commands', sorted(dispatched), exposed('cli'));
 compare('pluginInputs', { native, task, admin, cli }, pluginInputs);
 
 // Updating one snapshot must not legitimize conflicting constraints on shared inputs.
+const uniqueNames = new Map();
+for (const [id, op] of Object.entries(operations)) {
+  const flat = id.replaceAll('.', '_');
+  assert(!uniqueNames.has(flat), `Ambiguous operation: ${id} and ${uniqueNames.get(flat)}`);
+  uniqueNames.set(flat, id);
+  const [domain, ...parts] = id.split('.');
+  const action = op.op ? parts[0] : parts.join('_');
+  const binding = `${domain}.${action}`;
+  const names = {
+    web: id, panel: id, cli: id.replaceAll('.', ' '), mcp: flat, native: binding,
+    task: op.task.includes('.') ? binding : id === 'task.guide' ? 'guide' : flat,
+    mobile: flat.replace(/_(.)/g, (_, letter) => letter.toUpperCase()),
+  };
+  for (const [key, expected] of Object.entries(names)) {
+    if (!op[key].startsWith('-')) compare(`${id} ${key}`, op[key], expected);
+  }
+  if (op.op) {
+    compare(`${id} selector`, op.op, parts.at(-1));
+    assert(native[domain].op.enum.includes(op.op));
+  }
+}
+for (const [domain, action] of [['knowledge','folder'], ['artifact','state']]) {
+  const selected = Object.values(operations).filter(op => op.native === `${domain}.${action}`);
+  compare(`${domain} selectors`, sorted(selected.map(op => op.op)), sorted(native[domain].op.enum));
+}
+
 const fieldsOf = id => mcpInputs[operations[id].mcp].properties;
 for (const field of ['query', 'before']) {
   compare(`knowledge.search ${field}`, native.knowledge[field], fieldsOf('knowledge.search')[field]);
@@ -190,7 +216,7 @@ for (const [id, group, field] of [['loop.list','loop','box'], ['artifact.list','
   compare(`${id} task choices`, task[field].enum, choices);
   assert(cli[operations[id].cli].includes(`--${field} ${choices.join('|')}`), `Align CLI choices for ${id}`);
 }
-const { teamId, artifactId, ...queryFields } = fieldsOf('state.query');
+const { teamId, artifactId, ...queryFields } = fieldsOf('artifact.state.query');
 compare('shared data query', native.artifact.query.properties, queryFields);
 
 // A guide may delegate only the named native operations; state needs the live guide.
@@ -222,7 +248,7 @@ compare('commands in exported CLI skill', sorted(documented), exposed('cli'));
 const taskSkill = inline(readFileSync(new URL('skills/TEAMWORK.md', root), 'utf8'));
 const examples = taskSkill.filter(code => code.startsWith('{')).map(code => JSON.parse(code));
 compare('skills/TEAMWORK.md guide examples', sorted(examples.filter(e => e.action === 'guide').map(e => e.guide)), sorted(task.guide.enum));
-for (const action of [...memberActions, 'admin_']) {
+for (const action of taskActions) {
   assert(taskSkill.includes(action) || examples.some(e => e.action === action), `Document ${action} in skills/TEAMWORK.md`);
 }
 console.log(`Agent contract OK: ${nativeActions.length} native actions, ${taskActions.length} task actions, ${dispatched.length} CLI commands.`);

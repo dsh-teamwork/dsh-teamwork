@@ -116,9 +116,9 @@ test('an agent renames, restores, shares and deletes an artifact as its member, 
   const { tool, exec, asked } = managed((method, path) => method === 'GET' && path === 'teams/a' ? { status: 200, body: { members } }
     : path.endsWith('/restore') ? { status: 201, body: { id: 'p', version: 4, title: 'Q4' } } : { status: 204, body: {} });
   expect(await tool.execute({ action: 'rename', artifactId: 'p', title: 'Q4 final' }, exec)).toMatchObject({ done: 'renamed', title: 'Q4 final' });
-  expect(await tool.execute({ action: 'restore', artifactId: 'p', version: 2 }, exec)).toMatchObject({ done: 'restored', version: 4 });
-  expect(await tool.execute({ action: 'share', artifactId: 'p', sharing: 'members', members: ['@ada', 'BO'] }, exec)).toMatchObject({ done: 'shared', sharing: 'members' });
-  const deleted = await tool.execute({ action: 'delete', artifactId: 'p' }, exec);
+  expect(await tool.execute({ action: 'restore_version', artifactId: 'p', version: 2 }, exec)).toMatchObject({ done: 'restored', version: 4 });
+  expect(await tool.execute({ action: 'set_sharing', artifactId: 'p', sharing: 'members', members: ['@ada', 'BO'] }, exec)).toMatchObject({ done: 'shared', sharing: 'members' });
+  const deleted = await tool.execute({ action: 'archive', artifactId: 'p' }, exec);
   expect(deleted).toEqual({ teamId: 'a', artifactId: 'p', done: 'deleted' });
   expect(tool.output.presentationMeta({}, deleted)).toBeNull();
   expect(asked.map(a => a.slice(0, 3))).toEqual([
@@ -129,33 +129,33 @@ test('an agent renames, restores, shares and deletes an artifact as its member, 
     ['DELETE', 'teams/a/artifacts/p', undefined],
   ]);
   expect(asked[0][3]).toMatchObject({ actor: 'agent', sessionId: 's1' });
-  await expect(tool.execute({ action: 'share', artifactId: 'p', sharing: 'members', members: ['cy'] }, exec)).rejects.toThrow(/No one teammate is cy; name them by handle: @ada \(Ada\), @bo/);
-  await expect(tool.execute({ action: 'share', artifactId: 'p', sharing: 'members' }, exec)).rejects.toThrow();
+  await expect(tool.execute({ action: 'set_sharing', artifactId: 'p', sharing: 'members', members: ['cy'] }, exec)).rejects.toThrow(/No one teammate is cy; name them by handle: @ada \(Ada\), @bo/);
+  await expect(tool.execute({ action: 'set_sharing', artifactId: 'p', sharing: 'members' }, exec)).rejects.toThrow();
   await expect(tool.execute({ action: 'rename', artifactId: 'p' }, exec)).rejects.toThrow();
-  await expect(tool.execute({ action: 'delete', artifactId: 'p', content: '<p>' }, exec)).rejects.toThrow();
+  await expect(tool.execute({ action: 'archive', artifactId: 'p', content: '<p>' }, exec)).rejects.toThrow();
 });
 
 test('a refused change is told in words the agent can act on', async () => {
   const { tool, exec } = managed((method) => method === 'PUT' ? { status: 409, body: { error: 'artifact_sharing_widened' } } : { status: 404, body: { error: 'artifact_not_found' } });
-  await expect(tool.execute({ action: 'share', artifactId: 'p', sharing: 'team' }, exec)).rejects.toThrow(/only narrow/);
-  await expect(tool.execute({ action: 'delete', artifactId: 'p' }, exec)).rejects.toThrow(/not one this member may read/);
+  await expect(tool.execute({ action: 'set_sharing', artifactId: 'p', sharing: 'team' }, exec)).rejects.toThrow(/only narrow/);
+  await expect(tool.execute({ action: 'archive', artifactId: 'p' }, exec)).rejects.toThrow(/not one this member may read/);
 });
 
 test('sharing with anyone and deleting wait for the member; making it private and the rest do not', async () => {
-  expect(artifactNeedsApproval({ action: 'delete', artifactId: 'p' })).toEqual({ action: 'delete', artifactId: 'p' });
-  expect(artifactNeedsApproval({ action: 'share', artifactId: 'p', sharing: 'team' })).toMatchObject({ action: 'share', sharing: 'team' });
-  expect(artifactNeedsApproval({ action: 'share', artifactId: 'p', sharing: 'private' })).toBeNull();
+  expect(artifactNeedsApproval({ action: 'archive', artifactId: 'p' })).toEqual({ action: 'archive', artifactId: 'p' });
+  expect(artifactNeedsApproval({ action: 'set_sharing', artifactId: 'p', sharing: 'team' })).toMatchObject({ action: 'set_sharing', sharing: 'team' });
+  expect(artifactNeedsApproval({ action: 'set_sharing', artifactId: 'p', sharing: 'private' })).toBeNull();
   expect(artifactNeedsApproval({ action: 'rename', artifactId: 'p', title: 'x' })).toBeNull();
   expect(artifactNeedsApproval({ action: 'list' })).toBeNull();
-  expect(approvalText({ action: 'share', artifactId: 'p', sharing: 'members', members: ['@ada', '@bo'] }, 'Q4').zh).toContain('@ada、@bo');
+  expect(approvalText({ action: 'set_sharing', artifactId: 'p', sharing: 'members', members: ['@ada', '@bo'] }, 'Q4').zh).toContain('@ada、@bo');
 
   const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Q4 report' } }));
   const allow = async () => ({ kind: 'allow' });
-  const asked = await gate({ name: 'teamwork_artifact', arguments: { action: 'delete', artifactId: 'p' }, ...exec }, allow);
+  const asked = await gate({ name: 'teamwork_artifact', arguments: { action: 'archive', artifactId: 'p' }, ...exec }, allow);
   expect(asked.kind).toBe('ask');
   expect(asked.displayReason.en).toContain('"Q4 report"');
-  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'share', artifactId: 'p', sharing: 'private' }, ...exec }, allow)).toEqual({ kind: 'allow' });
-  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'delete', artifactId: 'p' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
+  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'set_sharing', artifactId: 'p', sharing: 'private' }, ...exec }, allow)).toEqual({ kind: 'allow' });
+  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'archive', artifactId: 'p' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
   expect(await gate({ name: 'other', arguments: {}, ...exec }, allow)).toEqual({ kind: 'allow' });
   expect(doneText({ done: 'deleted', artifactId: 'p', title: 'Q4' })).toMatch(/Archived/);
 });
@@ -165,10 +165,10 @@ test('personal sessions never handle discussions or delete shared records, inclu
   let tool: any;
   registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
-  const actions = ['create', 'update', 'edit', 'open', 'read', 'list', 'rename', 'restore', 'share', 'delete', 'state'];
+  const actions = ['create', 'update', 'edit', 'open', 'read', 'list', 'rename', 'restore_version', 'set_sharing', 'archive', 'state'];
   expect(tool.parameters.properties.action.enum).toEqual(actions);
   for (const args of [{ action: 'comments' }, { action: 'reply', threadId: 'th', body: 'test' },
-    { action: 'resolve', threadId: 'th' }, { action: 'delete', document: 'votes/summary' }, { action: 'open', threadId: 'th' }]) {
+    { action: 'resolve', threadId: 'th' }, { action: 'archive', document: 'votes/summary' }, { action: 'open', threadId: 'th' }]) {
     await expect(tool.execute({ artifactId: 'p', ...args }, exec)).rejects.toMatchObject({ name: 'ZodError' });
   }
 });
@@ -178,13 +178,15 @@ test('page data uses the session team and agent identity, not a version publicat
   const record = { path: document, data, rev: 1 };
   const { tool, exec, asked } = managed(method => ({ status: 200, body: method === 'POST' ? { docs: [record], total: 11, next: 'more' } : method === 'GET' ? { path: document, data: null, rev: 0 } : record }));
   const state = { action: 'state', version: 1, artifactId: 'p' };
-  const read = await tool.execute({ ...state, document }, exec);
+  await expect(tool.execute({ ...state, document }, exec)).rejects.toThrow();
+  await expect(tool.execute({ ...state, op: 'get', document, data, rev: 0 }, exec)).rejects.toThrow();
+  const read = await tool.execute({ ...state, op: 'get', document }, exec);
   expect(read.docs[0]).toMatchObject({ data: null, rev: 0 });
-  const write = await tool.execute({ ...state, document, data, rev: read.docs[0].rev }, exec);
+  const write = await tool.execute({ ...state, op: 'put', document, data, rev: read.docs[0].rev }, exec);
   expect(write.docs).toEqual([record]);
   expect(write).toMatchObject({ saved: true, version: 1, url: expect.stringContaining('/teams/a/artifacts/p') });
   const query = { collection: 'daily', before: 'cursor', where: [{ field: 'revenue', op: '>', value: 10 }], orderBy: [{ field: 'revenue', dir: 'desc' }], limit: 5 };
-  const list = await tool.execute({ ...state, query }, exec);
+  const list = await tool.execute({ ...state, op: 'query', query }, exec);
   expect(list.docs).toEqual([record]);
   expect(list).toMatchObject({ total: 11, next: 'more' });
   expect(tool.output.render({}, list)[0].text).toContain('"next":"more"');
@@ -195,11 +197,11 @@ test('page data uses the session team and agent identity, not a version publicat
   for (const args of [{ document, data }, { document, rev: 1 }, { document, data: null, rev: 0 }, { document, data, rev: -1 },
     { document, query }, { query, data, rev: 0 }, { query: { collection: '../x' } }, { document: 'a/../b' }, { document: '%2F' },
     { document, teamId: 'other' }, { document, delete: true }, { document, version: undefined }, { query: { ...query, limit: 501 } }]) {
-    await expect(tool.execute({ ...state, ...args }, exec)).rejects.toThrow();
+    await expect(tool.execute({ ...state, op: 'query' in args ? 'query' : 'data' in args ? 'put' : 'get', ...args }, exec)).rejects.toThrow();
   }
   for (const args of [{ document, data: { ids: [9007199254740992] }, rev: 0 },
     { query: { ...query, where: [{ field: 'revenue', op: '==', value: 9007199254740992 }] } }]) {
-    await expect(tool.execute({ ...state, ...args }, exec)).rejects.toThrow(/represented safely/);
+    await expect(tool.execute({ ...state, op: 'query' in args ? 'query' : 'data' in args ? 'put' : 'get', ...args }, exec)).rejects.toThrow(/represented safely/);
   }
   expect(asked).toHaveLength(3);
 });
@@ -207,7 +209,7 @@ test('page data uses the session team and agent identity, not a version publicat
 test('writes keep DSH decisions; only the current scheduled prompt can waive extra confirmation', async () => {
   const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Daily' } }));
   const id = 'ABCdef0123456789_-XYZ';
-  const args = { action: 'state', version: 1, artifactId: id, document: 'daily/today', data: false, rev: 3 };
+  const args = { action: 'state', op: 'put', version: 1, artifactId: id, document: 'daily/today', data: false, rev: 3 };
   const run = (events: unknown[], kind = 'allow') => gate({ ...exec, name: 'teamwork_artifact', arguments: args,
     agent: { session: { ...exec.agent.session, readEvents: async () => [{ type: 'turn/start' }, ...events] } } }, async () => ({ kind }));
   const msg = (kind: string, text: string) => ({ type: 'user/message', data: { source: { kind }, content: [{ type: 'text', text }] } });
@@ -227,11 +229,11 @@ test('writes keep DSH decisions; only the current scheduled prompt can waive ext
 
 test('state conflicts and access refusals never trigger an unconditional retry', async () => {
   const conflict = managed(() => ({ status: 409, body: { current: { path: 'daily/today', rev: 8, data: 17 } } }));
-  await expect(conflict.tool.execute({ action: 'state', version: 1, artifactId: 'p', document: 'daily/today', data: 0, rev: 2 }, conflict.exec)).rejects.toThrow(/Not saved.*"rev":8/);
+  await expect(conflict.tool.execute({ action: 'state', op: 'put', version: 1, artifactId: 'p', document: 'daily/today', data: 0, rev: 2 }, conflict.exec)).rejects.toThrow(/Not saved.*"rev":8/);
   expect(conflict.asked).toHaveLength(1);
   for (const status of [403, 404, 409]) {
     const { tool, exec, asked } = managed(() => ({ status, body: { error: 'denied' } }));
-    await expect(tool.execute({ action: 'state', version: 1, artifactId: 'p', document: 'daily/today', data: 0, rev: 2 }, exec)).rejects.toThrow(status === 409 ? /reconcile/ : /not permitted/);
+    await expect(tool.execute({ action: 'state', op: 'put', version: 1, artifactId: 'p', document: 'daily/today', data: 0, rev: 2 }, exec)).rejects.toThrow(status === 409 ? /reconcile/ : /not permitted/);
     expect(asked).toHaveLength(1);
   }
 });
@@ -303,9 +305,9 @@ test('a referenced artifact reads only the current entry as bounded untrusted da
 test('state reads a version-matched dictionary before choosing a record', async () => {
   const dictionary = { version: 3, legacy: false, rules: [{ path: 'orders/*' }] };
   const { tool, exec, asked } = managed(() => ({ status: 200, body: dictionary }));
-  const args = { action: 'state', artifactId: 'p', version: 3 };
+  const args = { action: 'state', op: 'dictionary', artifactId: 'p', version: 3 };
   expect(await tool.execute(args, exec)).toMatchObject({ dictionary });
-  expect(await tool.execute({ action: 'state', artifactId: 'p' }, exec)).toMatchObject({ dictionary, version: 3 });
+  expect(await tool.execute({ action: 'state', op: 'dictionary', artifactId: 'p' }, exec)).toMatchObject({ dictionary, version: 3 });
   expect(asked[0]?.[1]).toBe('teams/a/artifacts/p/state:dictionary');
   await expect(tool.execute({ ...args, version: 2 }, exec)).rejects.toThrow();
 });

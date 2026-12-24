@@ -44,10 +44,10 @@ test('the external CLI shows grants and team capabilities, never claims a DSH ru
   await saveAccount(home, account);
   vi.stubGlobal('fetch', async () => Response.json({teams:[team]}));
   const lines: string[] = [];
-  await run(['status','--json'], line => lines.push(line));
+  await run(['team','status','--json'], line => lines.push(line));
   expect(JSON.parse(lines.join('')).teams[0]).toMatchObject({id:'one', role:'member', edition:'premium',access:'read',capabilities:team.capabilities});
   expect(lines.join('')).not.toMatch(/runtime|private/);
-  await run(['status'], line => lines.push(line));
+  await run(['team','status'], line => lines.push(line));
   expect(lines.join('\n')).toContain('read only');
 });
 

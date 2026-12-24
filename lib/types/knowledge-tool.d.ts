@@ -1,5 +1,5 @@
 /**
- * `teamwork_knowledge`: the platform authorizes each operation in the session's team. The `spaces` action
+ * `teamwork_knowledge`: the platform authorizes each operation in the session's team. The `tree` action
  * lists readable documents without fetching their bodies. In a space that takes an editor's agent's changes
  * directly, and for a member who edits it, the server saves it as the next version at once and tells the space's
  * owner (platform ADR 0081); otherwise it is a proposal an editor accepts or declines. Nothing here changes access.
@@ -33,7 +33,7 @@ export declare function teamStatus(client: TeamworkClient, teamId: string): {
 };
 /** Archiving a document always requires approval. Content changes have a separate foreground review. */
 export declare function knowledgeNeedsApproval(raw: unknown): {
-    action: 'delete';
+    action: 'archive';
     documentId: string;
 } | null;
 /** The words of the approval DSH shows the member, in English and Chinese, keyed as approvalText's (artifact-tool.ts). */
@@ -72,4 +72,6 @@ export interface KnowledgeToolOptions {
     team?: (agent: Agent) => string | undefined;
 }
 export declare function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOptions): void;
+/** The same bound session as knowledge, with no team enumeration. */
+export declare function registerTeamTool(ctx: Context, { client, team }: KnowledgeToolOptions): void;
 //# sourceMappingURL=knowledge-tool.d.ts.map

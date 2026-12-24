@@ -451,7 +451,7 @@ the web console.
 Ask `/teamwork Can this team use shared page data, and is this session running in Cloud DSH?`
 The team’s capabilities, your role and the session’s location are separate. A team can have Cloud DSH without this session running there. Updating shared records does not require a running cloud computer. Check access to the specific page or document before changing it.
 
-Use the [Teamwork CLI](../../cli/README.md) in a terminal, not in the conversation. `teamwork status --json` reports the teams, permissions and capabilities of that CLI sign-in. For this computer’s DSH sign-in, use the Teamwork panel or `teamwork dsh status` ([Without a browser](#without-a-browser)).
+Use the [Teamwork CLI](../../cli/README.md) in a terminal, not in the conversation. `teamwork team status --json` reports the teams, permissions and capabilities of that CLI sign-in. For this computer’s DSH sign-in, use the Teamwork panel or `teamwork dsh status` ([Without a browser](#without-a-browser)).
 
 Personal DSH hosts default to PIN protection off. On a headless server, run `teamwork dsh pin set` and enter four digits at the hidden prompt. Run `teamwork dsh pin clear` to disable PIN protection. Paired phones and remote web clients only verify the PIN. In the device pairing panel on the computer, set a four-digit PIN to enable it, change it, or turn it off. The PIN and any lockout belong to this host and persist when the signed-in account changes. The new owner can change or disable the PIN locally in the pairing panel. On a DSH that has any trusted remote address configured, the PIN, Native DSH Web, phone pairings and team and workspace access can be changed only in a browser on that computer or with the `teamwork dsh` commands.
 

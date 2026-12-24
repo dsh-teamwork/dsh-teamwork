@@ -7,8 +7,8 @@
  *                                            or, with --paste (a browser on another machine), is pasted here;
  *                                            --read-only and --team preselect what the sign-in reaches
  *   teamwork logout                          sign out, and revoke the sign-in
- *   teamwork status                          teams, grants, capabilities, models and connections
- *   teamwork members | knowledge | artifact | loop …  the team's content (src/team-commands.ts)
+ *   teamwork team status                          teams, grants, capabilities, models and connections
+ *   teamwork team members | knowledge | artifact | loop …  the team's content (src/team-commands.ts)
  *   teamwork skill list [--team <id>]       a team's skills, or with no team those installed into OpenCode
  *   teamwork skill install <skill> --team <id> --target opencode
  *   teamwork skill uninstall <skill> --target opencode
@@ -48,7 +48,8 @@ const USAGE = `Usage: teamwork <command> [options]
                                   Sign in through the browser; --paste when it runs on another machine;
                                   --read-only and --team preselect what the sign-in may reach
   logout                          Sign out and revoke this sign-in
-  status                          Your teams, roles, access, capabilities, models and connections
+  team list                       List accessible teams
+  team status                     Your teams, roles, access, capabilities, models and connections
   skill list [--team <id>]        A team's skills, or with no team those installed into OpenCode
   skill install <skill> --team <id> --target opencode
   skill uninstall <skill> --target opencode
@@ -163,7 +164,7 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
   if (flags.version) return out({ version: VERSION }, () => [VERSION]);
   if (!command || flags.help) { say(command === 'artifact' && sub === 'state' ? stateHelp() : USAGE); return undefined; }
 
-  if ((TEAM_COMMANDS as readonly string[]).includes(command)) {
+  if ((command !== 'team' || sub === 'members') && (TEAM_COMMANDS as readonly string[]).includes(command)) {
     const ran = await runTeamCommand(teamCalls(await signedIn(home)), words, flags);
     return out(ran.result, () => ran.lines);
   }
@@ -179,10 +180,12 @@ export async function run(argv: string[], say: (line: string) => void = (l) => p
       await forgetAccount(home);
       return out({ signedIn: false }, () => ['Signed out.']);
     }
-    case 'status': {
+    case 'team': {
+      if (sub !== 'status' && sub !== 'list') throw new CliError('teamwork team list | status | members');
       const account = await readAccount(home);
       if (!account) return out({ signedIn: false }, () => ['Not signed in. Run: teamwork login']);
       const list = await teams(account);
+      if (sub === 'list') return out({ teams: list }, () => list.map(t => `${t.id}  ${t.name}  ${t.url}`));
       const linked = await opencode.connected({ home, dir: opencode.openCodeDir() });
       return out({ signedIn: true, server: account.server, teams: list, opencode: linked }, () => [
         `Signed in to ${account.server}.`,

@@ -41,10 +41,10 @@ update mode. If legacy data has no dictionary, do not guess its meaning. Use the
 every record call, taken from that dictionary. Examples, replacing the ID, version and sample values:
 
 ```json
-{"action":"state","artifactId":"PAGE_ID"}
-{"action":"state","artifactId":"PAGE_ID","version":3,"query":{"collection":"daily","orderBy":[{"field":"day","dir":"desc"}],"limit":30}}
-{"action":"state","artifactId":"PAGE_ID","version":3,"document":"daily/2026-12-01"}
-{"action":"state","artifactId":"PAGE_ID","version":3,"document":"daily/2026-12-01","data":{"day":"2026-12-01","orders":42},"rev":0}
+{"action":"state","op":"dictionary","artifactId":"PAGE_ID"}
+{"action":"state","op":"query","artifactId":"PAGE_ID","version":3,"query":{"collection":"daily","orderBy":[{"field":"day","dir":"desc"}],"limit":30}}
+{"action":"state","op":"get","artifactId":"PAGE_ID","version":3,"document":"daily/2026-12-01"}
+{"action":"state","op":"put","artifactId":"PAGE_ID","version":3,"document":"daily/2026-12-01","data":{"day":"2026-12-01","orders":42},"rev":0}
 ```
 
 Read before writing. Use the returned `docs[0].rev` (0 only for an absent record). Supply the complete

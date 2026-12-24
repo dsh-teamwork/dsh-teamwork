@@ -38,7 +38,7 @@ import { desktopWindowRequest, panelRoutes, type FetchRoute, type PanelSignOutPr
 import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { removeLegacyKnowledge } from './legacy-knowledge.js';
-import { registerKnowledgeTool } from './knowledge-tool.js';
+import { registerKnowledgeTool, registerTeamTool } from './knowledge-tool.js';
 import { registerLoopTool } from './loop-tool.js';
 import { parseSkill } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
@@ -562,6 +562,7 @@ export async function apply(ctx: Context, config: Config) {
   ctx.inject(['tools'], child => registerArtifactTool(child, {
     client, team: (agent, action) => skillService?.restricted(agent) ? skillService.pageTeam(agent, action) : sessionTeam(agent),
   }));
+  ctx.inject(['tools'], child => registerTeamTool(child, { client, team: ordinaryTeam }));
   ctx.inject(['tools'], child => registerKnowledgeTool(child, { client, team: ordinaryTeam }));
   ctx.inject(['tools'], child => registerLoopTool(child, { client, team: ordinaryTeam }));
   // What an agent does through a team connector waits for the member unless the server marks it read-only.

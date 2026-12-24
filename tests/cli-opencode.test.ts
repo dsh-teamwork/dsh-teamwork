@@ -153,7 +153,7 @@ describe('loops from the CLI', () => {
     const file = join(root, 'body.md');
     await writeFile(file, 'Is the refund window 30 days?\n');
     const lines: string[] = [];
-    const got = await run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'Refunds', '--file', file, '--to', '@bea', '--refs', 'document:k1', '--due', '2026-12-20T18:00:00+08:00'], (l) => lines.push(l)) as { sent: boolean; url: string };
+    const got = await run(['loop', 'draft', 'request', '--team', 't1', '--kind', 'ask', '--title', 'Refunds', '--file', file, '--to', '@bea', '--refs', 'document:k1', '--due', '2026-12-20T18:00:00+08:00'], (l) => lines.push(l)) as { sent: boolean; url: string };
     expect(sent.map((r) => `${r.method} ${r.url}`)).toEqual(['GET /api/teams/t1', 'POST /api/teams/t1/loop-drafts']);
     expect(sent[1].body).toEqual({ kind: 'ask', title: 'Refunds', body: 'Is the refund window 30 days?', to: ['u-b'], everyone: false, refs: ['document:k1'], dueAt: '2026-12-20T10:00:00.000Z' });
     expect(got.sent).toBe(false);
@@ -161,7 +161,7 @@ describe('loops from the CLI', () => {
     expect(lines.join('\n')).toContain('Nothing was sent');
 
     sent = [];
-    await run(['loop', 'reply', 'L1', '--team', 't1', '--file', file, '--draft', 'd1', '--json'], () => {});
+    await run(['loop', 'draft', 'reply', 'L1', '--team', 't1', '--file', file, '--draft', 'd1', '--json'], () => {});
     expect(sent).toEqual([{ method: 'PUT', url: '/api/teams/t1/loop-drafts/d1', body: { loopId: 'L1', body: 'Is the refund window 30 days?', refs: [] } }]);
   });
 
@@ -169,7 +169,7 @@ describe('loops from the CLI', () => {
     const { run } = await import('../cli/src/main.js');
     const file = join(root, 'body.md');
     await writeFile(file, 'x');
-    const open = (...more: string[]) => run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'T', '--file', file, ...more], () => {});
+    const open = (...more: string[]) => run(['loop', 'draft', 'request', '--team', 't1', '--kind', 'ask', '--title', 'T', '--file', file, ...more], () => {});
     await expect(open('--to', '@bea', '--everyone')).rejects.toThrow(/not both/);
     await expect(open()).rejects.toThrow(/not both/);
     await expect(open('--to', '@nobody')).rejects.toThrow(/No member @nobody/);
@@ -184,7 +184,7 @@ describe('loops from the CLI', () => {
     const { run } = await import('../cli/src/main.js');
     const file = join(root, 'body.md');
     await writeFile(file, 'x');
-    const open = (...more: string[]) => run(['loop', 'open', '--team', 't1', '--kind', 'ask', '--title', 'T', '--everyone', ...more], () => {});
+    const open = (...more: string[]) => run(['loop', 'draft', 'request', '--team', 't1', '--kind', 'ask', '--title', 'T', '--everyone', ...more], () => {});
     await expect(open('--file', file, '--due', '2026-12-20T18:00')).rejects.toThrow(/--due/);
     await expect(open('--file', file, '--due', 'Dec 20 2026')).rejects.toThrow(/--due/);
     await expect(open('--file', file, '--subject', 'document:a,artifact:b')).rejects.toThrow(/--subject is one/);

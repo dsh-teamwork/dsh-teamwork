@@ -99,7 +99,7 @@ it.skipIf(!runtime)('loads specialist methods on demand and scopes the page tool
   const {installSkillService} = await import('../src/skill-service.js');
   const guide = (guide:string) => ({name:'teamwork_task',arguments:JSON.stringify({action:'guide',guide})});
   const page = (args:object) => ({name:'teamwork_artifact',arguments:JSON.stringify(args)});
-  const state = {action:'state',artifactId:'dash',version:1};
+  const state = {action:'state',op:'dictionary',artifactId:'dash',version:1};
   const {ctx,handle,agent,requests,errors} = await offlineHost({
     1:guide('research'), 2:page(state), 3:guide('slides'), 4:page({action:'rename',artifactId:'dash',title:'new'}),
     5:guide('live-pages'), 6:page({...state,teamId:'other'}), 7:page(state),
@@ -137,7 +137,7 @@ it.skipIf(!runtime)('loads specialist methods on demand and scopes the page tool
 
 it.skipIf(!runtime)('runs members through the real service but denies the same model call in a later ordinary turn', async () => {
   const { installSkillService } = await import('../src/skill-service.js');
-  const members = { name: 'teamwork_task', arguments: JSON.stringify({ action: 'members' }) };
+  const members = { name: 'teamwork_task', arguments: JSON.stringify({ action: 'team_members' }) };
   const { ctx, handle, agent, requests, errors, plain } = await offlineHost({ 1: members, 3: members });
   const directory = mkdtempSync(join(tmpdir(), 'teamwork-offline-'));
   try {

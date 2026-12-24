@@ -161,7 +161,7 @@ agent 用 `teamwork_knowledge` 工具修改文档（正文引用的新图片或�
 
 可直接问 `/teamwork 这个团队能用共享页面数据吗？当前会话是在云端运行吗？` 团队开通云端 DSH 不代表当前会话运行在云端。更新共享记录不需要云电脑开机，具体能否修改仍取决于你的权限和页面规则。
 
-[Teamwork CLI](../../cli/README.md) 在系统终端中使用，不在对话中输入。`teamwork status --json` 显示该命令行账号获准访问的团队、权限和可用功能。如需查看这台电脑上 DSH 的登录状态，请使用 Teamwork 面板或 `teamwork dsh status`（见[没有浏览器时](#没有浏览器时)）。
+[Teamwork CLI](../../cli/README.md) 在系统终端中使用，不在对话中输入。`teamwork team status --json` 显示该命令行账号获准访问的团队、权限和可用功能。如需查看这台电脑上 DSH 的登录状态，请使用 Teamwork 面板或 `teamwork dsh status`（见[没有浏览器时](#没有浏览器时)）。
 
 个人 DSH 默认关闭设备连接 PIN。服务器终端可用 `teamwork dsh pin set` 设置或更改四位 PIN（输入不回显），用 `teamwork dsh pin clear` 关闭保护。手机和远程 Web 仅验证 PIN。可在本机的设备配对面板中设置四位 PIN、修改或关闭保护。PIN 和锁定状态保存在主机上，切换账号后继续生效。新机主可在本机配对面板修改或关闭 PIN。只要这台 DSH 配置了任何受信任的远程地址，设备 PIN、「原生 DSH Web」、手机配对以及团队和工作区授权就只能在这台电脑的本机浏览器中，或用 `teamwork dsh` 命令修改。
 

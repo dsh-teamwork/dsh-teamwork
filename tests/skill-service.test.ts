@@ -48,7 +48,7 @@ it('reads only the explicitly selected destination without granting the model cr
   await expect(request('invokeSkill',data)).rejects.toThrow('preset_changed');
   await expect(request('selectSkillTeam',{teamId:'b',expectedRevision:context.revision})).rejects.toThrow('invalid_request');
   await expect(panel({...query,teamId:'a'})).rejects.toThrow('preset_changed');
-  await expect(panel({...query,operation:'loop_reply'})).rejects.toThrow('invalid_request');
+  await expect(panel({...query,operation:'loop_draft_reply'})).rejects.toThrow('invalid_request');
   agent.inbox.nextTurn.push({} as never);
   await expect(panel(query)).rejects.toThrow('busy');
   agent.inbox.nextTurn.pop();
@@ -58,7 +58,7 @@ it('reads only the explicitly selected destination without granting the model cr
   expect(client.teamApi).toHaveBeenCalledTimes(1);
 });
 
-it.each(['knowledge_create','artifact_publish'])('binds %s approval to the exact payload, pairing and live session team', async operation => {
+it.each(['knowledge_create','artifact_create'])('binds %s approval to the exact payload, pairing and live session team', async operation => {
   const {request,panel,client,state,followup} = setup(true);
   const context = await request('skillContext');
   if (!('revision' in context)) throw Error();

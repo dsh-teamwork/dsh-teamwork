@@ -22,22 +22,23 @@ export interface TeamCalls {
   cwd: string;
 }
 
-export const TEAM_COMMANDS = ['members', 'knowledge', 'artifact', 'loop'] as const;
+export const TEAM_COMMANDS = ['team', 'knowledge', 'artifact', 'loop'] as const;
 
-export const TEAM_USAGE = `  members [--team <id>]           The team's members, and how a document mentions each
-  knowledge spaces [--team <id>]  List readable spaces and documents without fetching their contents
+export const TEAM_USAGE = `  team members [--team <id>]           The team's members, and how a document mentions each
+  knowledge tree [--team <id>]  List readable spaces and documents without fetching their contents
   knowledge search <query> [--team <id> [--before <cursor>]]
             Search all authorized teams by default. Follow next with the same query and team.
   knowledge read <document> [--team <id>] [--at <version>]
   knowledge rename <document> [--team <id>] --title <title>
-  knowledge propose <document> [--team <id>] --base-version <n> --file <path> --note <why>
-  knowledge add [--team <id>] --space <id> --title <title> --file <path> --note <why> [--folder <id>]
+  knowledge update <document> [--team <id>] --base-version <n> --file <path> --note <why>
+  knowledge create [--team <id>] --space <id> --title <title> --file <path> --note <why> [--folder <id>]
   artifact list [--team <id>] [--list mine|shared] [--before <cursor>]
             Defaults to mine. Repeat with --list shared for pages others shared with you.
   artifact read <artifact> [--team <id>]  Page details, access and version history (not files)
   artifact create [--team <id>] --title <title> --directory <dir> [--kind html|svg] [--note <text>]
   artifact update <artifact> [--team <id>] --base-version <n> --directory <dir> [--title <title>] [--note <text>]
-  artifact state get <artifact> [--team <id>] [--path <record>]
+  artifact state dictionary <artifact> [--team <id>]
+  artifact state get <artifact> [--team <id>] --path <record>
             Read the page version and field rules, or one record and its rev with --path orders/1.
   artifact state query <artifact> [--team <id>] --file <query.json>
             Filter readable records. Example file: {"collection":"orders","limit":10}
@@ -46,10 +47,10 @@ export const TEAM_USAGE = `  members [--team <id>]           The team's members,
             Add --help to artifact state for examples of reads, filters and writes.
   loop list [--team <id>] [--box ${loopBoxes.join('|')}]
   loop read <loop> [--team <id>]
-  loop drafts [--team <id>]       Your drafts, which you send in the console or DSH's Teamwork panel
-  loop open [--team <id>] --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
+  loop draft list [--team <id>]       Your drafts, which you send in the console or DSH's Teamwork panel
+  loop draft request [--team <id>] --kind ask|do|review|handoff --title <title> --file <path> (--to <@handle,…> | --everyone)
             [--subject document:<id>|artifact:<id>] [--refs <ref,…>] [--due <ISO 8601 with offset>] [--draft <id>]
-  loop reply <loop> [--team <id>] --file <path> [--refs <ref,…>] [--draft <id>]
+  loop draft reply <loop> [--team <id>] --file <path> [--refs <ref,…>] [--draft <id>]
 
 --team may be left out when the CLI has access to one team.`;
 
@@ -58,7 +59,7 @@ export function stateHelp() {
 Use IDs from /teams/TEAM/artifacts/PAGE or artifact list (--list shared for others' pages).
 These examples assume the page declares orders/* with a numeric amount.
 
-  teamwork artifact state get PAGE --team TEAM --json
+  teamwork artifact state dictionary PAGE --team TEAM --json
     Read version and rules first. Stop if legacy is true or the matching rule is missing.
   teamwork artifact state get PAGE --team TEAM --path orders/1 --json
     Read data and rev. A missing record has data: null and rev: 0.
@@ -196,7 +197,8 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
   if (flags.list !== undefined && !(command === 'artifact' && sub === 'list')) throw new CommandError('--list is for artifact list.');
   const done = (result: unknown, lines: string[]) => ({ result, lines });
   switch (command) {
-    case 'members': {
+    case 'team': {
+      if (sub !== 'members') throw new CommandError('teamwork team members');
       const teamId = await teamOf(api, flags);
       const url = teamUrl(api.server, teamId);
       const team = await api.call('GET', `teams/${path(teamId)}`) as { members: { userId: string; name?: string | null; handle: string; role: string }[] };
@@ -208,7 +210,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       return done({ teamId, members, url }, [url, ...members.map((m) => `@${m.handle}  ${m.name}  ${m.role}  ${m.mention}`)]);
     }
     case 'knowledge': {
-      if (sub === 'spaces') {
+      if (sub === 'tree') {
         const team = await teamOf(api, flags);
         const tree = await api.call('GET', `teams/${path(team)}/knowledge`) as { spaces: {
           id: string; name: string; description: string; canManage: boolean; canEdit: boolean; edits: string;
@@ -285,7 +287,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const url = knowledgeDocumentUrl(api.server, team, doc.id);
         return done({ id: doc.id, title: doc.title, teamId: team, url }, [`Renamed ${doc.id} to ${doc.title}: ${url}`]);
       }
-      if (sub === 'propose') {
+      if (sub === 'update') {
         if (!arg) throw new CommandError('Say which document to propose a change to.');
         const team = await teamOf(api, flags);
         const text = await readText(flags, api.cwd);
@@ -296,7 +298,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
           ? `Saved to document ${arg}, version ${proposal.version}: ${url}`
           : `Proposed (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}: ${url}`]);
       }
-      if (sub === 'add') {
+      if (sub === 'create') {
         const team = await teamOf(api, flags);
         const spaceId = need(flags, 'space');
         const text = await readText(flags, api.cwd);
@@ -310,7 +312,7 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
           ? `Added ${proposal.documentTitle} (document ${proposal.documentId}, version ${proposal.version}): ${url}`
           : `Proposed ${proposal.documentTitle} (${proposal.state}); an editor of the space decides. Proposal ${proposal.id}: ${url}`]);
       }
-      throw new CommandError('teamwork knowledge spaces | search | read | rename | propose | add');
+      throw new CommandError('teamwork knowledge tree | search | read | rename | update | create');
     }
     case 'artifact': {
       if (sub === 'list') {
@@ -347,8 +349,8 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       }
       if (sub === 'state') {
         const id = words[3];
-        if (!id || words.length !== 4 || !arg || !['get', 'query', 'put'].includes(arg)) {
-          throw new CommandError('teamwork artifact state get | query | put <artifact>');
+        if (!id || words.length !== 4 || !arg || !['dictionary', 'get', 'query', 'put'].includes(arg)) {
+          throw new CommandError('teamwork artifact state dictionary | get | query | put <artifact>');
         }
         const team = await teamOf(api, flags);
         const parts = flags.path === undefined ? [] : flags.path.split('/');
@@ -356,7 +358,8 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
         const base = `teams/${path(team)}/artifacts/${path(id)}/state`;
         const record = `${base}/${path(...parts)}`;
         let result: unknown;
-        if (arg === 'get') {
+        if (arg === 'get' || arg === 'dictionary') {
+          if ((arg === 'get') !== (flags.path !== undefined)) throw new CommandError('Only get requires --path for reads.');
           result = await api.call('GET', parts.length ? record : `${base}:dictionary`);
         } else {
           const text = await readText(flags, api.cwd);
@@ -413,16 +416,16 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
           ...failed.map((f) => `Could not read team ${f.teamId}: ${f.error}`),
         ]);
       }
-      if (!['read', 'drafts', 'open', 'reply'].includes(sub ?? '')) throw new CommandError('teamwork loop list | read | drafts | open | reply');
+      if (sub !== 'read' && !(sub === 'draft' && ['list', 'request', 'reply'].includes(arg ?? ''))) throw new CommandError('teamwork loop list | read | draft list | draft request | draft reply');
       if (sub === 'read' && !arg) throw new CommandError('Say which loop to read.');
-      if (sub === 'reply' && !arg) throw new CommandError('Say which loop to reply to.');
+      if (sub === 'draft' && arg === 'reply' && !words[3]) throw new CommandError('Say which loop to reply to.');
       const team = await teamOf(api, flags);
       if (sub === 'read') {
         const loop = await api.call('GET', `teams/${path(team)}/loops/${path(arg!)}`) as Detail;
         const url = loopUrl(api.server, team, loop.id);
         return done({ ...loop, teamId: team, url }, [loopText(loop, url) + unreadableText(loop.unreadable)]);
       }
-      if (sub === 'drafts') {
+      if (sub === 'draft' && arg === 'list') {
         const { drafts } = await api.call('GET', `teams/${path(team)}/loop-drafts`) as { drafts: Draft[] };
         const linked = drafts.map((d) => ({ ...d, teamId: team, url: loopDraftUrl(api.server, team, d.id) }));
         const url = teamUrl(api.server, team, 'loops');
@@ -432,8 +435,8 @@ export async function runTeamCommand(api: TeamCalls, words: string[], flags: Rec
       const body = (await readText(flags, api.cwd)).trim();
       if (!body) throw new CommandError('--file is empty.');
       let input: Record<string, unknown>;
-      if (sub === 'reply') {
-        input = { loopId: arg, body, refs: loopRefs(flags.refs) };
+      if (arg === 'reply') {
+        input = { loopId: words[3], body, refs: loopRefs(flags.refs) };
       } else {
         const kind = need(flags, 'kind');
         if (!LOOP_KINDS.includes(kind)) throw new CommandError(`--kind is one of ${LOOP_KINDS.join(', ')}.`);
