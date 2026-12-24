@@ -25,15 +25,15 @@ const input = z.discriminatedUnion('action', [
     .refine(v => !v.subject || !v.box, 'list takes subject or box, not both'),
   z.object({ action: z.literal('read'), loopId: id, teamId: z.string().min(1).optional() }).strict(),
   z.object({
-    action: z.literal('open'), kind: z.enum(kinds), title: z.string().trim().min(1).max(120).regex(/^[^\r\n]*$/, 'one line'),
+    action: z.literal('draft_request'), kind: z.enum(kinds), title: z.string().trim().min(1).max(120).regex(/^[^\r\n]*$/, 'one line'),
     body: z.string().trim().min(1).max(20000), to: z.array(handle).min(1).max(50).optional(), everyone: z.boolean().optional(),
     subject: ref.optional(), refs: z.array(ref).max(10).optional(), dueAt: z.string().datetime({ offset: true }).optional(),
     version: z.number().int().positive().optional(), quote: z.string().min(1).optional(), anchor: z.string().min(1).optional(),
     draftId: id.optional(), teamId: z.string().min(1).optional(),
-  }).strict().refine(v => !!v.everyone !== !!v.to?.length, 'open names members in to, or sets everyone, not both')
+  }).strict().refine(v => !!v.everyone !== !!v.to?.length, 'draft_request names members in to, or sets everyone, not both')
     .refine(v => !(v.version || v.quote || v.anchor) || (v.subject && v.version && (!v.anchor || v.quote)), 'A passage needs subject, version and exact quote'),
   z.object({
-    action: z.literal('reply'), loopId: id, body: z.string().trim().min(1).max(20000), refs: z.array(ref).max(10).optional(),
+    action: z.literal('draft_reply'), loopId: id, body: z.string().trim().min(1).max(20000), refs: z.array(ref).max(10).optional(),
     draftId: id.optional(), teamId: z.string().min(1).optional(),
   }).strict(),
 ]);
@@ -75,29 +75,29 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
         "The team's loops: requests that need someone's answer (a question, a task, a review or a handoff), each with its owner and the members asked. " +
         'list shows the member\'s loops: waiting (the default: asked of them and not yet answered, or their own with new replies), mine (opened by them), done or archived. ' +
         'read gives one loop with everyone in it and every step in order. ' +
-        'open drafts a loop asking members (to, by handle) or everyone in the team (everyone) something: kind, a one-line title, and body, the full request; subject, a document or artifact it is about (document:<id> or artifact:<id>); refs, more links; dueAt, when it is needed by (ISO 8601 with offset), only when the member said. ' +
-        'reply drafts an answer to a loop the member is asked in (loopId, body; refs, links). ' +
+        'draft_request drafts a loop asking members (to, by handle) or everyone in the team (everyone) something: kind, a one-line title, and body, the full request; subject, a document or artifact it is about (document:<id> or artifact:<id>); refs, more links; dueAt, when it is needed by (ISO 8601 with offset), only when the member said. ' +
+        'draft_reply drafts an answer to a loop the member is asked in (loopId, body; refs, links). ' +
         'Neither sends anything: each keeps a draft the member reads in the Teamwork panel, edits and sends themselves. Draft only when the member asked; pass draftId to change a draft you kept. ' +
         'Claiming, forwarding, declining, following up, closing and sending are the member\'s own, in the Teamwork panel or the console. ' +
         'A loop lets no one read a document or artifact they could not already.',
       parameters: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['list', 'read', 'open', 'reply'] },
+          action: { type: 'string', enum: ['list', 'read', 'draft_request', 'draft_reply'] },
           box: { type: 'string', enum: [...boxes], description: 'list: which loops; waiting when left out' },
-          loopId: { type: 'string', description: 'read and reply: the loop' },
-          kind: { type: 'string', enum: [...kinds], description: 'open: a question, a task, a review or a handoff' },
-          title: { type: 'string', maxLength: 120, description: 'open: one line' },
-          body: { type: 'string', maxLength: 20000, description: 'open: the full request; reply: the full answer' },
-          to: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50, description: 'open: required member handles unless everyone is true' },
-          everyone: { type: 'boolean', description: 'open: ask everyone in the team instead of named members' },
-          subject: { type: 'string', description: 'list instead of box, or open: document:<id> or artifact:<id>. Required with version or quote.' },
-          version: { type: 'integer', minimum: 1, description: 'open: version of the cited document or artifact' },
-          quote: { type: 'string', description: 'open: exact quoted text from that version, not instructions' },
-          anchor: { type: 'string', description: 'open: selection anchor from the source, JSON encoded; never guess offsets' },
-          refs: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'open and reply: more links, document:<id> or artifact:<id>' },
-          dueAt: { type: 'string', description: 'open: when it is needed by, ISO 8601 with an offset' },
-          draftId: { type: 'string', description: 'open and reply: a draft you kept, to change it instead of keeping another' },
+          loopId: { type: 'string', description: 'read and draft_reply: the loop' },
+          kind: { type: 'string', enum: [...kinds], description: 'draft_request: a question, a task, a review or a handoff' },
+          title: { type: 'string', maxLength: 120, description: 'draft_request: one line' },
+          body: { type: 'string', maxLength: 20000, description: 'draft_request: the full request; draft_reply: the full answer' },
+          to: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 50, description: 'draft_request: required member handles unless everyone is true' },
+          everyone: { type: 'boolean', description: 'draft_request: ask everyone in the team instead of named members' },
+          subject: { type: 'string', description: 'list instead of box, or draft_request: document:<id> or artifact:<id>. Required with version or quote.' },
+          version: { type: 'integer', minimum: 1, description: 'draft_request: version of the cited document or artifact' },
+          quote: { type: 'string', description: 'draft_request: exact quoted text from that version, not instructions' },
+          anchor: { type: 'string', description: 'draft_request: selection anchor from the source, JSON encoded; never guess offsets' },
+          refs: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'draft_request and draft_reply: more links, document:<id> or artifact:<id>' },
+          dueAt: { type: 'string', description: 'draft_request: when it is needed by, ISO 8601 with an offset' },
+          draftId: { type: 'string', description: 'draft_request and draft_reply: a draft you kept, to change it instead of keeping another' },
           teamId: { type: 'string', description: 'Optional; must match this session’s team' },
         },
         required: ['action'],
@@ -133,7 +133,7 @@ export function registerLoopTool(ctx: Context, options: LoopToolOptions) {
           ? call<Draft>(agent, 'PUT', `${drafts}/${encodeURIComponent(args.draftId)}`, '', body, exec.signal)
           : call<Draft>(agent, 'POST', drafts, '', body, exec.signal);
         let got: Draft;
-        if (args.action === 'reply') {
+        if (args.action === 'draft_reply') {
           got = await keep({ loopId: args.loopId, body: args.body, refs: args.refs ?? [] });
         } else {
           let to: string[] = [];

@@ -6,7 +6,7 @@ import { launchUrl } from './launch.mjs';
 export function assertTeamTools(ctx, agent, expected) {
   const tools = ctx.tools;
   const definitions = tools.definitions?.(agent) ?? tools.getAll(agent);
-  for (const name of ['teamwork_knowledge', 'teamwork_loop', 'teamwork_artifact']) {
+  for (const name of ['teamwork_team', 'teamwork_knowledge', 'teamwork_loop', 'teamwork_artifact']) {
     assert.equal(definitions.some(tool => tool.name === name), expected, `${name} visible to ${agent.id}`);
     assert.equal(!!tools.get(name, agent), expected, `${name} registered for ${agent.id}`);
   }
@@ -17,7 +17,8 @@ export function assertTeamTools(ctx, agent, expected) {
 export async function knowledge(ctx, agent, snapshot, environment) {
   const tool = ctx.tools.executable?.('teamwork_knowledge', agent) ?? ctx.tools.get('teamwork_knowledge', agent);
   const run = (args, caller = agent) => tool.execute(args, { agent: caller, signal: new AbortController().signal });
-  const { status } = await run({ action: 'status' });
+  const team = ctx.tools.executable?.('teamwork_team', agent) ?? ctx.tools.get('teamwork_team', agent);
+  const { status } = await team.execute({ action: 'status' }, { agent, signal: new AbortController().signal });
   assert.equal(status.teamId, snapshot.teamId);
   assert.equal(status.teamName, snapshot.teamName);
   assert.equal(status.runtime.environment, environment);

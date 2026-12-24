@@ -30,10 +30,16 @@ declare const input: z.ZodObject<{
         edit: "edit";
         open: "open";
         rename: "rename";
-        restore: "restore";
-        share: "share";
-        delete: "delete";
+        restore_version: "restore_version";
+        set_sharing: "set_sharing";
+        archive: "archive";
     }>;
+    op: z.ZodOptional<z.ZodEnum<{
+        get: "get";
+        query: "query";
+        dictionary: "dictionary";
+        put: "put";
+    }>>;
     document: z.ZodOptional<z.ZodString>;
     query: z.ZodOptional<z.ZodObject<{
         before: z.ZodOptional<z.ZodString>;
@@ -96,7 +102,7 @@ export type ArtifactInput = z.infer<typeof input>;
  * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
  */
 export declare function artifactNeedsApproval(raw: unknown): {
-    action: 'share' | 'delete' | 'state';
+    action: 'set_sharing' | 'archive' | 'state';
     artifactId: string;
     sharing?: string;
     members?: string[];

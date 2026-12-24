@@ -58,7 +58,9 @@ describe('the team commands', () => {
     await writeFile(join(cwd, 'record.json'), '{"amount":42}');
     const { api, sent } = calls(cwd);
     const base = 'teams/t/artifacts/a/state';
-    await run(api, 'artifact state get a --team t');
+    await expect(run(api, 'artifact state get a --team t')).rejects.toThrow('--path');
+    await expect(run(api, 'artifact state dictionary a --team t --path metrics/today')).rejects.toThrow('--path');
+    await run(api, 'artifact state dictionary a --team t');
     await run(api, 'artifact state get a --team t --path metrics/today');
     await run(api, 'artifact state query a --team t --file query.json');
     const put = 'artifact state put a --team t --file record.json --base-version 3 --path metrics/today --rev';
@@ -133,7 +135,7 @@ describe('the team commands', () => {
 
   it('rejects collaboration commands before contacting the server', async () => {
     const { api, sent } = calls('/tmp');
-    await expect(run(api, 'artifact state delete p --team t1')).rejects.toThrow('artifact state get | query | put');
+    await expect(run(api, 'artifact state delete p --team t1')).rejects.toThrow('artifact state dictionary | get | query | put');
     for (const action of ['comments', 'reply', 'resolve', 'listen', 'claim']) {
       await expect(run(api, `artifact ${action} p --team t1`)).rejects.toThrow('artifact list | read | create | update');
     }
@@ -148,8 +150,8 @@ describe('the team commands', () => {
       'GET teams/t1/knowledge': { spaces: [{ id: 's1', folders: [{ id: 'f1', parentId: '', name: 'Ops' }, { id: 'f2', parentId: 'f1', name: 'On call' }] }] },
       'POST teams/t1/knowledge/proposals': { id: 'p1', state: 'pending', documentId: '', documentTitle: 'Runbook' },
     });
-    expect((await run(api, 'members --team t1')).lines).toEqual(['https://teamwork.example/teams/t1/home', '@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
-    const added = await run(api, 'knowledge add --team t1 --space s1 --folder f2 --title Runbook --file new.md --note Why');
+    expect((await run(api, 'team members --team t1')).lines).toEqual(['https://teamwork.example/teams/t1/home', '@ada  Ada  admin  @[Ada](u1)', '@bo  bo  member  @[bo](u2)']);
+    const added = await run(api, 'knowledge create --team t1 --space s1 --folder f2 --title Runbook --file new.md --note Why');
     expect(sent.at(-1)!.body).toEqual({ spaceId: 's1', folders: ['Ops', 'On call'], title: 'Runbook', text: 'Body', note: 'Why' });
     expect(added.lines).toEqual(['Proposed Runbook (pending); an editor of the space decides. Proposal p1: https://teamwork.example/teams/t1/knowledge/proposals/p1']);
   });
@@ -157,12 +159,12 @@ describe('the team commands', () => {
   it('takes the team the caller means when --team is left out, and asks for it when none is plain', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'team-commands-'));
     const one = calls(dir, { defaultTeam: async () => 'bound' }, { 'GET teams/bound/knowledge': { spaces: [{ id: 's1', name: 'Handbook', canEdit: true, edits: 'review', folders: [], documents: [{ id: 'd', title: 'Guide', folderId: '', currentVersion: 2, text: 'not for the directory' }] }] }, 'GET teams/other/knowledge': { spaces: [] } });
-    const directory = await run(one.api, 'knowledge spaces');
+    const directory = await run(one.api, 'knowledge tree');
     const url = 'https://teamwork.example/teams/bound/knowledge';
     expect(directory.result).toMatchObject({ url, spaces: [{ url: `${url}/spaces/s1`, documents: [{ url: `${url}/d` }] }] });
     expect(directory.lines).toEqual([`s1  Handbook  (your change lands directly)  ${url}/spaces/s1`, `  d  "Guide"  v2  ${url}/d`]);
     expect(JSON.stringify(directory)).not.toContain('not for the directory');
-    expect((await run(one.api, 'knowledge spaces --team other')).lines).toEqual(['You read no knowledge space in this team.', 'https://teamwork.example/teams/other/knowledge']);
+    expect((await run(one.api, 'knowledge tree --team other')).lines).toEqual(['You read no knowledge space in this team.', 'https://teamwork.example/teams/other/knowledge']);
     expect(one.sent.map((r) => r.path)).toEqual(['teams/bound/knowledge', 'teams/other/knowledge']);
     await expect(run(calls(dir).api, 'knowledge read d1')).rejects.toThrow(/--team is required/);
   });
@@ -218,7 +220,7 @@ describe('the team commands', () => {
       'GET teams/t/loop-drafts': { drafts: [{ id: 'd', everyone: true, title: 'Draft' }] },
     });
     const loops = await run(api, 'loop list --team t');
-    const drafts = await run(api, 'loop drafts');
+    const drafts = await run(api, 'loop draft list');
     const url = 'https://teamwork.example/teams/t/loops';
     expect(loops.result).toMatchObject({ teams: [{ url, loops: [{ url: `${url}/l` }] }] });
     expect(drafts.result).toMatchObject({ url, drafts: [{ url: `${url}/drafts/d` }] });
@@ -235,7 +237,7 @@ describe('the team commands', () => {
       'POST teams/t1/knowledge/documents/d1/proposals': { id: 'p1', state: 'pending' },
       'POST teams/t1/artifacts': { id: 'a1', version: 1, title: 'Deck' },
     });
-    expect((await run(api, ['knowledge', 'propose', 'd1', '--base-version', '3', '--file', 'change.md', '--note', 'Longer window'])).lines)
+    expect((await run(api, ['knowledge', 'update', 'd1', '--base-version', '3', '--file', 'change.md', '--note', 'Longer window'])).lines)
       .toEqual(['Proposed (pending); an editor of the space decides. Proposal p1: https://teamwork.example/teams/t1/knowledge/proposals/p1']);
     expect(sent[0]!.body).toEqual({ baseVersion: 3, text: '# Refunds\n\n45 days.\n', note: 'Longer window' });
     // Each answer carries where the member opens what was made, for the agent to hand on.
@@ -246,7 +248,7 @@ describe('the team commands', () => {
     expect(form).toBeInstanceOf(FormData);
     expect(JSON.parse(String(form.get('meta')))).toEqual({ title: 'Deck', kind: 'html', note: '' });
     expect(await (form.get('index.html') as Blob).text()).toBe('<!doctype html><title>Deck</title>');
-    await expect(run(api, 'knowledge add --space s1 --title T --file missing.md --note n')).rejects.toThrow(/Cannot read --file missing\.md: no such file/);
+    await expect(run(api, 'knowledge create --space s1 --title T --file missing.md --note n')).rejects.toThrow(/Cannot read --file missing\.md: no such file/);
   });
 
   it('only keeps a loop\'s draft, and names the command it was run as in its usage', async () => {
@@ -254,10 +256,10 @@ describe('the team commands', () => {
     await writeFile(join(dir, 'ask.md'), 'Is it 30 days?');
     const draft = { id: 'd9', loop: null, title: 'Refunds', to: [], everyone: true, unreadable: [] };
     const { api, sent } = calls(dir, { defaultTeam: async () => 't1' }, { 'POST teams/t1/loop-drafts': draft });
-    const { lines } = await run(api, 'loop open --kind ask --title Refunds --file ask.md --everyone');
+    const { lines } = await run(api, 'loop draft request --kind ask --title Refunds --file ask.md --everyone');
     expect(sent.map((r) => `${r.method} ${r.path}`)).toEqual(['POST teams/t1/loop-drafts']);
     expect(lines[0]).toContain('Nothing was sent');
     expect(lines[1]).toContain('https://teamwork.example/teams/t1/loops/drafts/d9');
-    await expect(run(api, 'loop close L1')).rejects.toThrow('teamwork loop list | read | drafts | open | reply');
+    await expect(run(api, 'loop close L1')).rejects.toThrow('teamwork loop list | read | draft list | draft request | draft reply');
   });
 });

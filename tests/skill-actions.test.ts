@@ -6,8 +6,8 @@ import { skillAction, skillActionParameters, type SkillActionContext } from '../
 import { SkillReceipts } from '../src/skill-receipts.js';
 
 const update = { action: 'knowledge_update', documentId: 'doc1', baseVersion: 3, content: 'new text', note: 'edit' };
-const publish = { action: 'artifact_publish', title: 'Report', content: '<svg/>', kind: 'svg', note: 'report' };
-const draft = { action: 'loop_draft', title: 'Check', kind: 'review', body: 'Please review', to: ['@Alice'] };
+const publish = { action: 'artifact_create', title: 'Report', content: '<svg/>', kind: 'svg', note: 'report' };
+const draft = { action: 'loop_draft_request', title: 'Check', kind: 'review', body: 'Please review', to: ['@Alice'] };
 const member = { name: 'A', handle: 'alice', userId: 'u1', email: 'private@example.com' };
 const doc = { id: 'doc1', title: 'Doc', text: 'old', version: 3 };
 const ok = (body: unknown) => ({ status: 200, body });
@@ -36,7 +36,7 @@ describe('explicit Teamwork action facade', () => {
   it('filters the member list, shows ambiguous names, omits profile details and uses the Agent origin', async () => {
     const { client, call } = fixture(root);
     client.teamApi.mockResolvedValueOnce(ok({ members: [member, { ...member, handle: 'alex', userId: 'u2' }] }));
-    expect(JSON.parse(await call({ action: 'members', query: 'A' })).members).toEqual([
+    expect(JSON.parse(await call({ action: 'team_members', query: 'A' })).members).toEqual([
       { name: 'A', handle: 'alice' }, { name: 'A', handle: 'alex' },
     ]);
     expect(client.teamApi).toHaveBeenCalledWith('GET', 'teams/team1', '', undefined,
@@ -45,9 +45,9 @@ describe('explicit Teamwork action facade', () => {
 
   it('reports the bound team only and distinguishes page data from cloud admission', async () => {
     const { call } = fixture(root);
-    expect(JSON.parse(await call({ action: 'status' }))).toMatchObject({ teamId: 'team1', access: 'read', capabilities: { cloudDsh: false, artifactState: true } });
-    await expect(call({ action: 'status', teamId: 'other' })).rejects.toThrow();
-    expect(skillActionParameters(true).properties.version.description).toMatch(/knowledge_read.*admin_recommend/);
+    expect(JSON.parse(await call({ action: 'team_status' }))).toMatchObject({ teamId: 'team1', access: 'read', capabilities: { cloudDsh: false, artifactState: true } });
+    await expect(call({ action: 'team_status', teamId: 'other' })).rejects.toThrow();
+    expect(skillActionParameters(true).properties.version.description).toMatch(/knowledge_read.*admin_recommendation_set/);
   });
 
   it('lists spaces and searches and reads only online knowledge for this team', async () => {
@@ -55,7 +55,7 @@ describe('explicit Teamwork action facade', () => {
     client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, canManage: false, description: 'Systems', documents: [doc] }] }))
       .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }], total: 15, next: 'cursor' }))
       .mockResolvedValueOnce(ok({ ...doc, currentVersion: 5, archived: true, canEdit: false }));
-    expect(await call({ action: 'knowledge_spaces' })).not.toContain('documents');
+    expect(await call({ action: 'knowledge_tree' })).not.toContain('documents');
     const found = await call({ action: 'knowledge_search', query: 'x&team=2', before: 'a+b' });
     expect(JSON.parse(found)).toMatchObject({ total: 15, next: 'cursor', teamId: 'team1' });
     expect(found).toContain('match');
@@ -79,7 +79,7 @@ describe('explicit Teamwork action facade', () => {
   it('never accepts alternate bindings, raw paths, arbitrary writes or personal actions', async () => {
     const { client, call } = fixture(root);
     expect(skillActionParameters(false).properties.action.enum).not.toContain('loop_send');
-    for (const input of [{ action: 'members', teamId: 'other' }, { action: 'artifact_list', list: 'all' },
+    for (const input of [{ action: 'team_members', teamId: 'other' }, { action: 'artifact_list', list: 'all' },
       { action: 'knowledge_read', documentId: '..' }, { action: 'knowledge_delete' }, { action: 'loop_send' },
       { ...draft, everyone: true }, { ...publish, directory: '.' }, { ...publish, stepId: 'retry' },
       { ...update, approved: true }, { ...update, attachments: [] }, { ...update, baseVersion: 1.2 }]) {
@@ -134,7 +134,7 @@ describe('explicit Teamwork action facade', () => {
     await expect(call({ ...draft, to: ['unknown'] })).rejects.toThrow('unambiguous');
     client.teamApi.mockResolvedValueOnce(ok({ members: [member] })).mockResolvedValueOnce(ok({ id: 'd1' })).mockResolvedValueOnce(ok({ id: 'd2' }));
     expect(await call(draft)).toContain('Nothing was sent');
-    expect(await call({ action: 'loop_reply', loopId: 'l1', body: 'ok' })).toContain('d2');
+    expect(await call({ action: 'loop_draft_reply', loopId: 'l1', body: 'ok' })).toContain('d2');
     const posts = client.teamApi.mock.calls.filter(([method]) => method === 'POST');
     expect(posts.map(post => post[1])).toEqual(['teams/team1/loop-drafts', 'teams/team1/loop-drafts']);
     expect(posts[0]?.[3]).toMatchObject({ to: ['u1'], everyone: false });
@@ -170,10 +170,10 @@ describe('explicit Teamwork action facade', () => {
       const { client, call } = fixture(root);
       expect(skillActionParameters(false).properties.action.enum.some((a: string) => a.startsWith('admin_'))).toBe(false);
       expect(skillActionParameters(false).properties).not.toHaveProperty('scope');
-      expect(skillActionParameters(true).properties.action.enum).toEqual(expect.arrayContaining(['admin_members', 'admin_set_budget', 'admin_restore']));
+      expect(skillActionParameters(true).properties.action.enum).toEqual(expect.arrayContaining(['admin_member_list', 'admin_budget_set', 'admin_history_restore']));
       asAdmin(client, 'member');
-      await expect(call({ action: 'admin_members' })).rejects.toThrow('administrator');
-      await expect(call({ action: 'admin_remove_member', userId: 'u1' })).rejects.toThrow('administrator');
+      await expect(call({ action: 'admin_member_list' })).rejects.toThrow('administrator');
+      await expect(call({ action: 'admin_member_remove', userId: 'u1' })).rejects.toThrow('administrator');
       expect(client.teamApi).not.toHaveBeenCalled();
     });
 
@@ -181,12 +181,12 @@ describe('explicit Teamwork action facade', () => {
       const { client, call } = fixture(root);
       asAdmin(client);
       client.teamApi.mockResolvedValueOnce(ok({ role: 'admin', members: [{ ...member, role: 'member' }] }));
-      const roster = await call({ action: 'admin_members' });
+      const roster = await call({ action: 'admin_member_list' });
       expect(JSON.parse(roster)).toEqual({ role: 'admin', members: [{ userId: 'u1', handle: 'alice', name: 'A', role: 'member' }] });
       expect(roster).not.toContain('private@example.com');
       client.teamApi.mockResolvedValueOnce(ok([model, { ...model, id: 'p1', kind: 'preset' }]))
         .mockResolvedValueOnce(ok([{ id: 'pr', name: 'p', baseUrl: 'https://api.example', updatedAt: 'now', key: 'sk-secret' }]));
-      const models = await call({ action: 'admin_models' });
+      const models = await call({ action: 'admin_model_list' });
       expect(JSON.parse(models).models.map((m: { id: string }) => m.id)).toEqual(['m1']);
       expect(models).not.toContain('sk-secret');
     });
@@ -194,12 +194,27 @@ describe('explicit Teamwork action facade', () => {
     it('change nothing without the member\'s approval of these exact arguments', async () => {
       const { client, call } = fixture(root);
       asAdmin(client);
-      for (const input of [{ action: 'admin_remove_member', userId: 'u1' }, { action: 'admin_create_invite' },
-        { action: 'admin_decide_join', requestId: 'j1', decision: 'approve' }, { action: 'admin_recommend', configId: 'c1', version: 0 },
-        { action: 'admin_remove_member', userId: 'u1', approved: true }]) {
+      for (const input of [{ action: 'admin_member_remove', userId: 'u1' }, { action: 'admin_invite_create' },
+        { action: 'admin_join_request_decide', requestId: 'j1', decision: 'approve' }, { action: 'admin_recommendation_clear', configId: 'c1' },
+        { action: 'admin_member_remove', userId: 'u1', approved: true }]) {
         await expect(call(input)).rejects.toThrow();
       }
       expect(client.teamApi).not.toHaveBeenCalled();
+    });
+
+    it('separates recommendation actions without granting a second change to the same target', async () => {
+      const { client, ctx, call } = fixture(root);
+      asAdmin(client);
+      ctx.approved = true;
+      const set = { action: 'admin_recommendation_set', configId: 'c1' };
+      const clear = { action: 'admin_recommendation_clear', configId: 'c1' };
+      await expect(call({ ...set, version: 0 })).rejects.toThrow();
+      await expect(call({ ...clear, version: 1 })).rejects.toThrow();
+      expect(client.teamApi).not.toHaveBeenCalled();
+      await call({ ...set, version: 3 });
+      await expect(call(clear)).rejects.toThrow('request_conflict');
+      await call({ ...clear, configId: 'c2' });
+      expect(client.teamApi.mock.calls.map(args => args[3])).toEqual([{ version: 3 }, { version: 0 }]);
     });
 
     it('show an invitation link once and never repeat an approved change in the same task', async () => {
@@ -207,14 +222,14 @@ describe('explicit Teamwork action facade', () => {
       asAdmin(client);
       ctx.approved = true;
       client.teamApi.mockResolvedValueOnce({ status: 201, body: { id: 'i1', inviterId: 'u0', expiresAt: '2026-12-19T00:00:00Z', usedAt: null, token: 'tok' } });
-      expect(await call({ action: 'admin_create_invite' })).toContain('https://team.example/teams?invite=tok');
-      const again = await call({ action: 'admin_create_invite' });
+      expect(await call({ action: 'admin_invite_create' })).toContain('https://team.example/teams?invite=tok');
+      const again = await call({ action: 'admin_invite_create' });
       expect(again).toContain('not repeated');
       expect(again).not.toContain('tok');
       client.teamApi.mockResolvedValueOnce({ status: 204, body: {} }).mockResolvedValueOnce({ status: 204, body: {} });
-      await call({ action: 'admin_decide_join', requestId: 'j1', decision: 'approve' });
-      await call({ action: 'admin_decide_join', requestId: 'j2', decision: 'reject' });
-      await expect(call({ action: 'admin_decide_join', requestId: 'j1', decision: 'reject' })).rejects.toThrow('request_conflict');
+      await call({ action: 'admin_join_request_decide', requestId: 'j1', decision: 'approve' });
+      await call({ action: 'admin_join_request_decide', requestId: 'j2', decision: 'reject' });
+      await expect(call({ action: 'admin_join_request_decide', requestId: 'j1', decision: 'reject' })).rejects.toThrow('request_conflict');
       expect(client.teamApi.mock.calls.map(([method, path]) => `${method} ${path}`)).toEqual([
         'POST teams/team1/invites', 'POST teams/team1/join-requests/j1/approve', 'POST teams/team1/join-requests/j2/reject']);
     });
@@ -224,9 +239,9 @@ describe('explicit Teamwork action facade', () => {
       asAdmin(client);
       ctx.approved = true;
       client.teamApi.mockResolvedValueOnce(ok([model]));
-      await expect(call({ action: 'admin_update_model', configId: 'm1', baseVersion: 1, maxTokens: 500 })).rejects.toThrow('version_conflict');
+      await expect(call({ action: 'admin_model_update', configId: 'm1', baseVersion: 1, maxTokens: 500 })).rejects.toThrow('version_conflict');
       client.teamApi.mockResolvedValueOnce(ok([model])).mockResolvedValueOnce(ok({ ...model, version: 3 }));
-      expect(await call({ action: 'admin_update_model', configId: 'm1', baseVersion: 2, maxTokens: 500 })).toContain('version 3');
+      expect(await call({ action: 'admin_model_update', configId: 'm1', baseVersion: 2, maxTokens: 500 })).toContain('version 3');
       expect(client.teamApi.mock.calls.at(-1)?.slice(0, 4)).toEqual(['PATCH', 'teams/team1/configs/m1', '',
         { kind: 'model', name: 'Fast', data: { provider: 'p', model: 'x', contextWindow: 1000, maxTokens: 500 }, version: 2 }]);
     });
@@ -236,10 +251,10 @@ describe('explicit Teamwork action facade', () => {
       asAdmin(client);
       ctx.approved = true;
       client.teamApi.mockResolvedValueOnce({ status: 409, body: { code: 'budget_revision_conflict' } });
-      const budget = { action: 'admin_set_budget', scope: 'team', period: 'month', timezone: 'UTC', revision: 1, enabled: true, notify: 'admins', points: '100' };
+      const budget = { action: 'admin_budget_set', scope: 'team', period: 'month', timezone: 'UTC', revision: 1, enabled: true, notify: 'admins', points: '100' };
       expect(await call(budget)).toContain('unknown');
       client.teamApi.mockResolvedValueOnce({ status: 403, body: { error: 'forbidden' } });
-      await expect(call({ action: 'admin_usage' })).rejects.toThrow('403 forbidden');
+      await expect(call({ action: 'admin_usage_read' })).rejects.toThrow('403 forbidden');
     });
   });
 });

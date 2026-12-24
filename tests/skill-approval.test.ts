@@ -85,15 +85,15 @@ describe('Teamwork document approval', () => {
   it('shows an administrator\'s change exactly as it will be sent, and asks for nothing it does not change', async () => {
     const {ask,services,agent,controller} = setup();
     const ctx = {get:(key:string)=>services[key],agents:{get:()=>agent}} as unknown as Context;
-    const removal = {action:'admin_remove_member',userId:'u1'};
+    const removal = {action:'admin_member_remove',userId:'u1'};
     expect(needsApproval(removal)).toBe(true);
-    expect(needsApproval({action:'admin_members'})).toBe(false);
+    expect(needsApproval({action:'admin_member_list'})).toBe(false);
     expect(await askSkillApproval(ctx,agent,'team-1',removal,controller.signal)).toBe(true);
     const [q] = ask.mock.calls[0]![0].questions;
     expect(q.question).toContain('u1');
     expect(q.question).toContain('team-1');
     expect(JSON.parse(q.detail)).toEqual(removal);
-    for (const input of [{action:'admin_members'},{...removal,userId:'../x'},{...removal,extra:true}]) {
+    for (const input of [{action:'admin_member_list'},{...removal,userId:'../x'},{...removal,extra:true}]) {
       expect(await askSkillApproval(ctx,agent,'team-1',input,controller.signal)).toBe(false);
     }
     expect(ask).toHaveBeenCalledTimes(1);

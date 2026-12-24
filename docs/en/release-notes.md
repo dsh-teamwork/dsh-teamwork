@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- Teamwork commands now follow resource order. Use `teamwork team list`, `teamwork knowledge tree`, `teamwork knowledge create`, `teamwork knowledge update` and `teamwork loop draft request`. Run `teamwork --help` for the complete command list and export the updated skill again.
+- Native sessions use `teamwork_team` for status. State actions require an explicit operation. Task administrators can set and clear recommendations separately. Review and approval rules are unchanged.
+
 ## 0.35.6
 
 - Rename knowledge documents from the CLI. The built-in guidance now explains how to set page icons in YAML.

@@ -14,24 +14,27 @@ chooses on the sign-in page whether the CLI reads only and which teams it reache
 
 ```
 teamwork login [--server <url>] [--paste] [--read-only] [--team <id>[,<id>…]]
-teamwork status
-teamwork members --team <id>
-teamwork knowledge spaces | read | propose | add
+teamwork team list
+teamwork team status
+teamwork team members --team <id>
+teamwork knowledge tree | read | rename | update | create
 teamwork knowledge search <query> [--team <id> [--before <cursor>]]
 teamwork artifact list [--team <id>] [--list mine|shared] [--before <cursor>]
 teamwork artifact read <artifact> [--team <id>]
 teamwork artifact create | update
-teamwork artifact state get <artifact> [--path <record>]
+teamwork artifact state dictionary <artifact>
+teamwork artifact state get <artifact> --path <record>
 teamwork artifact state query <artifact> --file <query.json>
 teamwork artifact state put <artifact> --path <record> --base-version <n> --rev <n> --file <record.json>
 teamwork connect --target opencode [--team <id>] [--yes]
 teamwork disconnect --target opencode [--team <id>] [--yes]
 teamwork skill list | install | uninstall | publish | export
-teamwork loop list | read | drafts | open | reply
+teamwork loop list | read
+teamwork loop draft list | request | reply
 teamwork dsh server | login | authorize | status | sync | logout | pin | web | access | device
 ```
 
-`teamwork status --json` shows each team's server `edition`, grant `access` (`read` or `write`) and
+`teamwork team status --json` shows each team's server `edition`, grant `access` (`read` or `write`) and
 `capabilities`. Check the relevant capability, not the edition or server address. `cloudDsh` describes
 team availability, not whether a computer is running. `artifactState` is independent; a page's own
 rules still apply. A read-only grant cannot write even when the member is an editor.
@@ -57,7 +60,7 @@ publishes page files instead. `teamwork artifact state --help` shows the example
 Replace `TEAM` and `PAGE` with the IDs from `artifact list` or the page URL `/teams/TEAM/artifacts/PAGE`.
 
 ```sh
-teamwork artifact state get PAGE --team TEAM --json
+teamwork artifact state dictionary PAGE --team TEAM --json
 teamwork artifact state get PAGE --team TEAM --path orders/1 --json
 ```
 

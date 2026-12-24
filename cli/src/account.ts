@@ -44,7 +44,7 @@ export class ServerError extends CliError {
 function refusal(status: number, signedIn: boolean, answer: unknown): ServerError {
   const body = (answer ?? {}) as { error?: unknown; issues?: { message?: unknown }[]; current?: unknown };
   const code = typeof body.error === 'string' ? body.error : '';
-  if (code === 'cli_forbidden') return new ServerError(status, code, 'This sign-in does not cover that team or action. Check teamwork status for your teams and access.');
+  if (code === 'cli_forbidden') return new ServerError(status, code, 'This sign-in does not cover that team or action. Check teamwork team status for your teams and access.');
   if (status === 401 && signedIn) return new ServerError(status, 'signed_out', 'this sign-in was revoked or has lapsed; run teamwork login');
   const detail = Array.isArray(body.issues) ? body.issues.map((i) => String(i.message ?? '')).filter(Boolean).join('; ') : '';
   return new ServerError(status, code, detail, status === 409 ? body.current : undefined);

@@ -112,17 +112,17 @@ export function checkPanel(operations, contract) {
   // Files and local installs use a dedicated host endpoint rather than team-api.
   // Every other route must occur in the actual TSX requests, in both directions.
   const dedicated = {
-    'team.list': 'state', 'team.status': 'state', 'admin.usage': 'teamUsage', 'admin.catalogue': 'catalog',
-    'artifact.list': 'artifacts', 'artifact.view': 'artifactView', 'knowledge.attach': 'attachKnowledge',
+    'team.list': 'state', 'team.status': 'state', 'admin.usage.read': 'teamUsage', 'admin.catalogue.read': 'catalog',
+    'artifact.list': 'artifacts', 'artifact.view_url': 'artifactView', 'knowledge.attach': 'attachKnowledge',
     'skill.install': 'track', 'skill.uninstall': 'uninstall', 'skill.publish': 'shareSkill',
-    'skill.track_install': 'track', 'skill.track_uninstall': 'uninstall',
+    'skill.installation.record': 'track', 'skill.installation.clear': 'uninstall',
   };
   const host = panelRoutes({}, {}).map(r => r.path.split('/').at(-1));
   for (const name of ['team-api','state','team-usage','catalog','team-artifacts','artifact-view','knowledge-attach','here','share-skill','knowledge-files']) {
     assert(host.includes(name), `Register the panel host endpoint ${name}`);
   }
   for (const name of ['knowledgeFiles','patch.folderId','patch.title','searchKnowledge']) assert(calls.has(name), `Restore the panel call ${name}`);
-  for (const id of ['admin.members', 'team.members', 'knowledge.move', 'knowledge.rename']) {
+  for (const id of ['admin.member.list', 'team.members', 'knowledge.move', 'knowledge.rename']) {
     assert.equal(operations[id]?.panel, id, `Declare panel ${id} even when another action shares its route`);
   }
   const expected = new Set();

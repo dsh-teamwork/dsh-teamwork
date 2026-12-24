@@ -28,7 +28,7 @@ test('an agent keeps drafts by handle, sends nothing, and changes a draft it kep
     : method === 'POST' && path === 'teams/a/loop-drafts' ? { status: 201, body: { ...draft, unreadable: [{ ref: 'artifact:p1', people: draft.to }] } }
     : method === 'PUT' && path === 'teams/a/loop-drafts/d1' ? { status: 200, body: { ...draft, loop: detail } }
     : { status: 404, body: { error: 'loop_not_found' } });
-  const kept = await tool.execute({ action: 'open', kind: 'review', title: 'Check the Q4 deck', body: 'Is slide 3 right?', to: ['@BO'], subject: 'artifact:p1', dueAt: '2026-12-11T18:00:00+08:00' }, exec);
+  const kept = await tool.execute({ action: 'draft_request', kind: 'review', title: 'Check the Q4 deck', body: 'Is slide 3 right?', to: ['@BO'], subject: 'artifact:p1', dueAt: '2026-12-11T18:00:00+08:00' }, exec);
   expect(asked[1].slice(0, 4)).toEqual(['POST', 'teams/a/loop-drafts', '', {
     kind: 'review', title: 'Check the Q4 deck', body: 'Is slide 3 right?', to: ['u_bo'], everyone: false, refs: [], dueAt: '2026-12-11T18:00:00+08:00', subject: { type: 'artifact', id: 'p1' },
   }]);
@@ -37,13 +37,13 @@ test('an agent keeps drafts by handle, sends nothing, and changes a draft it kep
   expect(kept.text).toContain('Nothing was sent');
   expect(kept.text).toContain('artifact:p1 (@bo)');
   const passage = { version: 2, quote: 'abc', anchor: '{"start":5,"end":8}' };
-  const args = { action: 'open', kind: 'ask', title: 'Check', body: 'Correct?', to: ['bo'], subject: 'document:d', ...passage };
+  const args = { action: 'draft_request', kind: 'ask', title: 'Check', body: 'Correct?', to: ['bo'], subject: 'document:d', ...passage };
   await tool.execute(args, exec);
   expect(asked.at(-1)![3]).toMatchObject({ body: 'Correct?', subject: { type: 'document', id: 'd', ...passage } });
   await expect(tool.execute({ ...args, version: undefined }, exec)).rejects.toThrow();
-  await expect(tool.execute({ action: 'open', kind: 'ask', title: 't', body: 'b', to: ['nobody'] }, exec)).rejects.toThrow(/No member @nobody/);
-  await expect(tool.execute({ action: 'open', kind: 'ask', title: 't', body: 'b', to: ['bo'], everyone: true }, exec)).rejects.toThrow();
-  const reply = await tool.execute({ action: 'reply', loopId: 'l1', body: 'Yes.', draftId: 'd1' }, exec);
+  await expect(tool.execute({ action: 'draft_request', kind: 'ask', title: 't', body: 'b', to: ['nobody'] }, exec)).rejects.toThrow(/No member @nobody/);
+  await expect(tool.execute({ action: 'draft_request', kind: 'ask', title: 't', body: 'b', to: ['bo'], everyone: true }, exec)).rejects.toThrow();
+  const reply = await tool.execute({ action: 'draft_reply', loopId: 'l1', body: 'Yes.', draftId: 'd1' }, exec);
   expect(asked.at(-1)!.slice(0, 4)).toEqual(['PUT', 'teams/a/loop-drafts/d1', '', { loopId: 'l1', body: 'Yes.', refs: [] }]);
   expect(reply).toMatchObject({ loopId: 'l1', draftId: 'd1' });
   expect(reply.text).toContain('a reply to loop l1');

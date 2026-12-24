@@ -88,7 +88,7 @@ export function apply(ctx) {
    const plain = ctx.agents.get(plainId);
    assertTeamTools(ctx,plain,false);
    await assert.rejects(run({action:'read',documentId:'renewal',teamId:snapshot.teamId},plain), /no team|尚未属于任何团队/);
-   const {spaces} = await run({action:'spaces'});
+   const {spaces} = await run({action:'tree'});
    assert.equal(spaces[0].documents[0].title,'Renewal guide');
    await assertNoKnowledgeCopy(0);
    assert.match((await run({action:'read',documentId:'renewal'})).text,/Online revision 1\./);

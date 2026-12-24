@@ -14,7 +14,7 @@ export interface TeamCalls {
     /** Where `--file` and `--directory` start when they are relative. */
     cwd: string;
 }
-export declare const TEAM_COMMANDS: readonly ["members", "knowledge", "artifact", "loop"];
+export declare const TEAM_COMMANDS: readonly ["team", "knowledge", "artifact", "loop"];
 export declare const TEAM_USAGE: string;
 export declare function stateHelp(): string;
 /** Arguments: the words, and every --flag with its value (a flag with no value is "true"). */
