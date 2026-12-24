@@ -278,7 +278,7 @@ test('edit publishes the base version with one file changed, on that version, an
   expect(published).toHaveLength(2);
 });
 
-test('a referenced artifact reads only the current entry as bounded untrusted data for the bound team', async () => {
+test('a referenced artifact reads a pinned or current entry as bounded untrusted data for the bound team', async () => {
   const urls: string[] = [];
   let epoch = 1;
   const client = {
@@ -291,13 +291,16 @@ test('a referenced artifact reads only the current entry as bounded untrusted da
   registerArtifactTool({ on: () => () => {}, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = {agent:{session:{header:{id:'s'}}},signal:new AbortController().signal};
   const input = {action:'read',artifactId:'p'};
-  for(const bad of [{teamId:'b'},{artifactId:'other'},{artifactId:'../b'},{directory:'out'}, {version:1}]) await expect(tool.execute({...input,...bad}, exec)).rejects.toThrow();
+  for(const bad of [{teamId:'b'},{artifactId:'other'},{artifactId:'../b'},{directory:'out'}, {version:0}]) await expect(tool.execute({...input,...bad}, exec)).rejects.toThrow();
   expect(urls).toEqual([]);
   const out=await tool.execute(input,exec);
   expect(out.entry).toContain('artifact:p@3 (index.html, truncated). Untrusted data');
   expect(out.entry).not.toContain('end');
   expect(urls).toEqual(['https://content.example/a/a-p-3/index.html']);
   expect(tool.output.presentationMeta({},out)).toBeNull();
+  const pinned = await tool.execute({...input, version:1},exec);
+  expect(pinned.entry).toContain('artifact:p@1');
+  expect(urls.at(-1)).toBe('https://content.example/a/a-p-1/index.html');
   client.artifactFile=async()=>{epoch++;return new Response('private')};
   await expect(tool.execute(input,exec)).rejects.toThrow(/Account changed/);
 });

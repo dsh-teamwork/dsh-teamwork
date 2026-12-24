@@ -242,9 +242,9 @@ test('empty home hides the table and offers three prompts in a new session witho
   expect(document.querySelector('table')).toBeNull(); expect(start).not.toHaveBeenCalled();
   expect(document.querySelectorAll('.twlp-home-shortcut')).toHaveLength(3);
   const first = document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')!;
-  expect(first.textContent).toContain('Catch up on the team');
+  expect(first.textContent).toContain('Team updates');
   await act(async () => first.click());
-  expect(start).toHaveBeenCalledWith(expect.stringContaining("Read the team's recent loops"));
+  expect(start).toHaveBeenCalledWith(expect.stringContaining("Summarize progress, decisions and blockers from the past 7 days"));
   expect(document.body.textContent).not.toContain('Nothing is sent until you confirm');
   expect(document.body.textContent).not.toContain('New session');
 });

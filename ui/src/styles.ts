@@ -1082,7 +1082,7 @@ export const css = String.raw`
 .twui-kb-version { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .twui-kb-doc-actions { display: flex; flex: none; align-items: center; gap: 2px; margin-inline-start: auto; }
 /* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
-.twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; height: 40px; padding-inline: 16px; border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
+.twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; max-width: calc(100vw - 48px); padding: 5px; background: var(--twui-bg); border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
 .twui-kb-doc-body { display: flow-root; }
 .twui-kb-doc-body:has(> .twui-kb-outline) .twui-kb-main { margin-inline-end: calc(clamp(144px, 16cqi, 204px) + 24px); }
 .twui-kb-content { container-type: inline-size; min-width: 0; overflow: hidden auto; }

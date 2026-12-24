@@ -9,7 +9,7 @@ import type { PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPerson
 import { api, setRequestLocale } from './api.js';
 import { describe } from './request-error.js';
 import { knowledgeUpdates, navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
-import { currentSessionTracker, PANEL_ID, workspaceAt, type Host } from './host.js';
+import { currentSessionTracker, PANEL_ID, workspaceAt, openTeamDraft, type Host } from './host.js';
 import { TeamDirectoryPicker } from './TeamDirectoryPicker.js';
 import { LocalDirectoryPath } from './LocalDirectoryPath.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
@@ -348,7 +348,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const summary = useSummary(browsed?.id, `${state?.server}:${state?.authRevision}`);
   // Local updates never light the team switcher. Only a visible, loaded summary acknowledges them.
   const attention = useAttention();
-  const agent = useAgentEntry(dsh, state, team, t);
+  const agent = useAgentEntry(dsh, state, team, t, notify);
 
   // A connector whose sign-in lapsed, or that a team connector's name holds out, keeps its tools from this team's
   // sessions until the member acts on the service: a local warning, not an action badge.
@@ -486,13 +486,13 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           : shown === 'usage' && browsed ? <TeamUsage key={`usage:${team}`} team={browsed} locale={locale} revision={usageRevision} />
           : <div className="twui-columns">
               <div>
-                <Agent.Provider value={agent}><HomeCollaboration server={state.server} start={prompt => startSession(dsh, state, team, prompt, 'append')} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
+                <Agent.Provider value={agent}><HomeCollaboration server={state.server} start={prompt => agent.start?.(prompt)} key={`home-collaboration:${team}`} team={team} onOpen={openLoops} /></Agent.Provider>
                 <HomeModels key={`home-models:${team}`} state={state} team={team} dsh={dsh} run={run} />
                 <HomeKnowledge key={`home-knowledge:${team}`} state={state} team={team} tree={tree} open={openKnowledge} />
                 <HomeArtifacts key={`home-artifacts:${team}`} state={state} team={team} onView={view => { setArtifactView(view); navigate('artifacts'); }} />
               </div>
               <div>
-                {browsed?.workspace && <TeamHomeSettings saveWorkspace={saveWorkspace} dsh={dsh} key={team} team={browsed} run={run} />}
+                {browsed && <TeamHomeSettings saveWorkspace={saveWorkspace} dsh={dsh} key={team} team={browsed} run={run} />}
                 <section className="twui-stack" aria-labelledby="teamwork-home-mobile">
                   <SectionTitle id="teamwork-home-mobile" title={t('home.mobileTitle')} />
                   <Card><div className="twui-stack">
@@ -777,7 +777,7 @@ function TeamHomeSettings({ team, dsh, saveWorkspace, run }: {
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
     <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
-      {team.workspace && <TeamWorkspace saveWorkspace={saveWorkspace} team={team} path={team.workspace} dsh={dsh} run={run} />}
+      <TeamWorkspace saveWorkspace={saveWorkspace} team={team} path={team.workspace ?? ''} dsh={dsh} run={run} />
     </div></Card>
   </section>;
 }
@@ -797,7 +797,7 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
   const t = useT(); const [open,setOpen] = useState(false);
   const [review,setReview] = useState<string>(), [busy,setBusy] = useState(false);
   const pick = async (selected:string) => {
-    if (selected !== path) setReview(selected);
+    if (selected !== path || !workspaceAt(dsh, path)) setReview(selected);
     return true;
   };
   return (
@@ -805,8 +805,8 @@ function TeamWorkspace({ team, path, dsh, saveWorkspace, run }: { saveWorkspace:
     <div className="twui-stack" style={{ gap: 8 }}>
       <div className="twui-home-workspace-line">
         <div className="twui-home-space-name"><span title={team.name}>{team.name}</span></div>
-        <LocalDirectoryPath path={path} />
-        <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} />
+        {path ? <><LocalDirectoryPath path={path} />
+        <LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} /></> : <span>{t('teams.workspaceUnset')}</span>}
         <Button size="sm" variant="secondary" className="twui-workspace-change" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('teams.workspaceChange')}</Button>
       </div>
       <p className="twui-muted">{t(team.localOnly ? 'teams.workspaceLocal' : 'teams.workspaceHint')}</p>
@@ -1246,31 +1246,26 @@ function Budget({ budget, spent }: { budget: PanelSummary['budget']; spent: stri
  * anything typed there before, or after it with `append`. DSH closes this panel itself once the session opens; closing it here first would abort
  * that pending navigation (`layout.selectPanel` supersedes it) and leave the previous session on screen.
  */
-function startSession(dsh: Host, state: PanelState, team: string, prompt?: string, whenDraftExists: 'replace' | 'append' = 'replace') {
-  const workspace = workspaceAt(dsh, state.teams.find(entry => entry.id === team)?.workspace);
-  dsh.uiWorkspace.startSession(workspace?.workspaceId, prompt === undefined ? {} : { prompt, whenDraftExists });
-}
-
 /**
  * The browsed team's agent, as the home, knowledge and artifact pages reach it: a session in the team's workspace; a
  * session of this DSH is found by the id the platform recorded on a change.
  */
-function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t: Translate): AgentEntry {
+function useAgentEntry(dsh: Host, state: PanelState | undefined, team: string, t: Translate, notify: (message: string, tone: 'danger') => void): AgentEntry {
   // The sessions' ids and titles as one string, so a list read again unchanged is the same snapshot.
   const listed = useSyncExternalStore(dsh.sessions.list.subscribe, () =>
     JSON.stringify(Object.values(dsh.sessions.list.getSnapshot().byId).map(x => [x.id, x.title || x.displayTitle || x.id])));
   const sessions = useMemo(() => new Map(JSON.parse(listed) as [string, string][]), [listed]);
+  const start = useCallback((prompt?: string) => {
+    const entry = state?.teams.find(item => item.id === team);
+    if (!entry || !openTeamDraft(dsh, entry.workspace, prompt)) notify(t('questions.workspace'), 'danger');
+  }, [dsh, state, team, t, notify]);
   return useMemo<AgentEntry>(() => ({
-    start: state && team ? (prompt?: string) => startSession(dsh, state, team, prompt) : undefined,
-    startDraft: state && team ? (prompt) => {
-      const name = state.teams.find(entry => entry.id === team)?.name ?? team;
-      startSession(dsh, state, team, `${t('loopPage.handoff.team', { name, id: team })}\n\n${prompt}`);
-    } : undefined,
+    start: state && team ? start : undefined,
     session(id) {
       const title = id ? sessions.get(id) : undefined;
       return title === undefined ? undefined : { title, open: () => dsh.uiWorkspace.openSession(id) };
     },
-  }), [dsh, state, team, sessions, t]);
+  }), [dsh, state, team, sessions, start]);
 }
 
 /** Every model the team provides, each row opening a session with it selected. */
@@ -1311,10 +1306,8 @@ function homeModelTokens(value: number | undefined) {
  * is the team's default folder when DSH has it, else the open session's, else DSH's first.
  */
 async function startModelSession(t: Translate, dsh: Host, model: PanelState['models'][number], state: PanelState) {
-  const workspaces = dsh.workspaces.list.getSnapshot().items, current = dsh.currentSession?.();
-  const workspace = workspaceAt(dsh, state.teams.find(team => team.id === model.teamId)?.workspace)
-    ?? workspaces.find(item => current !== undefined && item.sessionIds?.includes(current)) ?? workspaces[0];
-  if (!workspace) throw new Error(t('model.noWorkspace'));
+  const workspace = workspaceAt(dsh, state.teams.find(team => team.id === model.teamId)?.workspace);
+  if (!workspace?.workspaceId) throw new Error(t('questions.workspace'));
   const sessionId = await dsh.uiWorkspace.connectWorkspace(workspace.workspaceId);
   await api.use(sessionId, model.id);
   dsh.uiWorkspace.openSession(sessionId);

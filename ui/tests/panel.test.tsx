@@ -1123,7 +1123,7 @@ test('home quick starts open a session in the team workspace and append an unsen
   const shortcut = document.querySelector<HTMLButtonElement>('.twlp-home-shortcut')!;
   expect(shortcut.textContent).toContain('了解团队近况');
   await act(async () => shortcut.click());
-  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { prompt: expect.stringContaining('团队近期的协作事项'), whenDraftExists: 'append' });
+  expect(host.uiWorkspace.startSession).toHaveBeenCalledWith('ws-work', { prompt: expect.stringContaining('总结团队近 7 天的进展'), whenDraftExists: 'append' });
 });
 
 test('the navigation leads back home from any settings section', async () => {
@@ -1358,13 +1358,16 @@ test('knowledge opens its first space and hands the current document to a sessio
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="显示文档详情"]')!.click());
     expect(document.querySelector('.twui-kb-rail')?.textContent).toContain('历史版本');
     // One click hands a useful, editable template to the session composer; there is no second composer here.
-    const ask = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '问智能体')!;
-    expect(ask.classList.contains('twui-kb-doc-ask')).toBe(true);
+    const ask = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '问 DSH')!;
+    expect(ask.closest('.twui-kb-doc-ask')).not.toBeNull();
     expect(document.querySelector('.twui-kb-doc-head')!.contains(ask)).toBe(false);
-    await click('问智能体');
+    await act(async () => ask.click());
     expect(host.uiWorkspace.startSession).toHaveBeenCalledTimes(1);
     expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', {
-      prompt: '团队知识文档《Runbook》（knowledge:d1@3）。\n\n请根据这篇文档回答，并注明依据的章节。\n\n我的问题：【在这里替换为你的问题】\n\n例如：\n- 这篇文档的核心要点是什么？\n- 按文档完成【具体任务】时，有哪些步骤和注意事项？\n- 哪些内容不清楚、前后矛盾或可能已经过时？', whenDraftExists: 'replace' });
+      prompt: '《Runbook》（knowledge:d1@3）\n\n', whenDraftExists: 'append' });
+    await click('总结文档');
+    expect(host.uiWorkspace.startSession).toHaveBeenLastCalledWith('ws-work', {
+      prompt: '《Runbook》（knowledge:d1@3）\n\n总结这篇文档的要点，标明对应章节。', whenDraftExists: 'append' });
     expect(document.querySelector('.twui-kb-agent')).toBeNull();
     expect(document.querySelector('input[aria-label="就这篇文档提问"]')).toBeNull();
     await act(async () => { document.querySelector<HTMLButtonElement>('.twui-kb-back')!.click(); });

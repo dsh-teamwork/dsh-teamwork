@@ -66,3 +66,11 @@ export function currentSessionTracker(list: Host['sessions']['list']) {
     return last;
   };
 }
+
+/** A team question never inherits the current or most recent workspace. */
+export function openTeamDraft(dsh: Pick<Host, 'workspaces' | 'uiWorkspace'>, path?: string | null, prompt?: string) {
+  const workspace = workspaceAt(dsh, path);
+  if (!workspace?.workspaceId) return false;
+  dsh.uiWorkspace.startSession(workspace.workspaceId, prompt ? { prompt, whenDraftExists: 'append' } : {});
+  return true;
+}

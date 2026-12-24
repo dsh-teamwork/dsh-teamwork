@@ -79,8 +79,6 @@ export interface AgentEntry {
    * prompt is typed but left unsent. Absent before the panel's state has loaded.
    */
   start?(prompt?: string): void;
-  /** Replaces the new-session draft in the team's workspace with an unsent handoff. */
-  startDraft?(prompt: string): void;
   /** The session of this DSH by its id, as the platform recorded it on a change; none for another computer's. */
   session(id: string): { title: string; open(): void } | undefined;
 }
@@ -140,4 +138,22 @@ export function ActionMenu({ label, items, icon = 'more', disabled }: { label: s
       </div>)}
     </div>}
   </span>;
+}
+
+/** DSH accepts a text draft. Keep the reference on one line, separate from the editable question. */
+export function referenceTitle(title: string) {
+  return title.replace(/[\r\n]+/g, ' ').replaceAll('@', '\\u0040');
+}
+
+export function AskActions({ reference, actions }: {
+  reference: string; actions: readonly ('summary' | 'steps' | 'overview' | 'changes' | 'find' | 'status')[];
+}) {
+  const t = useT();
+  const agent = useAgent();
+  if (!agent.start) return null;
+  return <div className="twui-row twui-kb-doc-ask">
+    <Button size="sm" variant="primary" icon="bot" onClick={() => agent.start?.(reference + '\n\n')}>{t('questions.local')}</Button>
+    {actions.map(action => <Button key={action} size="sm" onClick={() => agent.start?.(reference + '\n\n' + t(`questions.${action}Prompt`))}>
+      {t(`questions.${action}Label`)}</Button>)}
+  </div>;
 }

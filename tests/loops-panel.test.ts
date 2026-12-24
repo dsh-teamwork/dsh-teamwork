@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { dueLabel, later, prepareLoopHandoff } from '../src/web/Loops.js';
-import { api } from '../src/web/api.js';
+import { dueLabel, later, loopQuestion } from '../src/web/Loops.js';
+import { openTeamDraft } from '../src/web/host.js';
 import { words } from '../src/web/messages.js';
 
 const t = words('en');
@@ -21,24 +21,22 @@ test('a loop is put off for an hour, or until nine tomorrow in local time', () =
 });
 
 
-test('a DSH handoff keeps the loop context and only includes current cited advice', async () => {
-  const owner = { id: 'owner', name: 'A', handle: 'a', image: null };
-  const detail = {
-    id: 'l1', audience: 'members', kind: 'ask', state: 'pending', title: 'Refunds', owner, role: 'responder', myState: 'pending',
-    progress: { replied: 0, total: 1 }, updatedAt: '', snoozedUntil: null, dueAt: null, assist: true,
-    events: [{ id: 'opening', type: 'opened', by: owner, body: 'Is it 30 days?', refs: ['document:k1'] }],
-  } as const;
-  const loop = { ...detail, events: [...detail.events].map(e => ({ ...e, refs: [...e.refs] })) };
-  const guidance = vi.spyOn(api, 'team').mockResolvedValueOnce({ basedOn: 'opening', action: { text: 'Confirm the window.', evidence: [{ eventId: 'opening', quote: 'Is it 30 days?' }] } }).mockRejectedValueOnce(new Error('offline'));
-  try {
-    const path = 'teams/t1/loops/l1';
-    const draft = await prepareLoopHandoff(t, loop, path, 'https://example.test');
-    expect(draft).toContain('loopId l1');
-    expect(draft).toContain('document:k1');
-    expect(draft).toContain('Confirm the window.');
-    expect(draft).toContain(`${path}#loop-event-opening`);
-    const fallback = await prepareLoopHandoff(t, loop, path, 'https://example.test');
-    expect(fallback).toContain('Is it 30 days?');
-    expect(fallback).not.toContain('Confirm the window.');
-  } finally { guidance.mockRestore(); }
+test('a local request carries only its reference and localized editable task', () => {
+  const loop = { title: 'Refunds', id: 'l1' };
+  for (const locale of ['zh-CN', 'en'] as const) {
+    const t = words(locale);
+    expect(loopQuestion(t, loop, 'ask')).toBe('Refunds (loop:l1)\n\n' + t('questions.askPrompt'));
+    expect(loopQuestion(t, loop)).toBe('Refunds (loop:l1)\n\n');
+  }
+});
+
+test('a team draft only opens the matching local workspace and preserves existing text', () => {
+  const startSession = vi.fn();
+  const items = [{ workspaceId: 'other', path: '/other' }, { workspaceId: 'right', path: '/team' }];
+  const dsh = { workspaces: { list: { getSnapshot: () => ({ items }) } }, uiWorkspace: { startSession } } as unknown as Parameters<typeof openTeamDraft>[0];
+  expect(openTeamDraft(dsh, undefined, 'private')).toBe(false);
+  expect(openTeamDraft(dsh, '/missing', 'private')).toBe(false);
+  expect(startSession).not.toHaveBeenCalled();
+  expect(openTeamDraft(dsh, '/team', 'private')).toBe(true);
+  expect(startSession).toHaveBeenCalledWith('right', { prompt: 'private', whenDraftExists: 'append' });
 });
