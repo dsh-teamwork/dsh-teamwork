@@ -1,3 +1,4 @@
+import { AskActions, referenceTitle } from './common.js';
 /**
  * The browsed team's knowledge in the panel, laid out as the web console's Knowledge screen (platform
  * apps/web/src/pages/team/knowledge): with a space, landing directly on the first one's search, recent documents and
@@ -571,6 +572,7 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
       {mentions > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.newMentions', { count: mentions })}</button>}
       {!!edits.count && <span ref={edits.ref}>{t('kb.newEdits', { count: edits.count })}</span>}
     </div>}
+    <AskActions reference={t('agent.space', { name: referenceTitle(space.name), id })} actions={['find']} />
     {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
       <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
@@ -761,16 +763,17 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
     set({ version, compare, tab: compare ? 'history' : 'read' });
   };
   const passageActions = (select: () => Quote | null) => {
-    const open = (loop: boolean) => {
+    const open = (loop: boolean, action?: 'explain' | 'example') => {
       const q = select();
       if (!q || !shownVersion) return;
       const subject = { type: 'document' as const, id: view.id, version: shownVersion, quote: q.quote, anchor: q.anchor };
       setPicked(null);
       window.getSelection()?.removeAllRanges();
       if (loop) ctx.openLoops?.({ kind: 'new', subject });
-      else agent.start?.(`${t('agent.document', { title, citation: `knowledge:${view.id}@${shownVersion}` })}\n${t('kb.passage', { quote: JSON.stringify(q.quote) })}\n\n${t('agent.document.askTemplate')}`);
+      else agent.start?.(`${t('agent.document', { title: referenceTitle(title), citation: `knowledge:${view.id}@${shownVersion}` })}\n${t('kb.passage', { quote: JSON.stringify(q.quote).replaceAll('@', '\\u0040') })}\n\n${action ? t(`questions.${action}Prompt`) : ''}`);
     };
-    return <>{agent.start && <Button size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(false)}>{t('agent.askSend')}</Button>}
+    return <>{agent.start && <Button size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(false)}>{t('questions.local')}</Button>}
+      {agent.start && (['explain', 'example'] as const).map(action => <Button key={action} size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(false, action)}>{t(`questions.${action}Label`)}</Button>)}
       {ctx.openLoops && <Button size="sm" onMouseDown={e => e.preventDefault()} onClick={() => open(true)}>{t('kb.loop')}</Button>}</>;
   };
   // A heading read, as the console's: a link to it to copy, beside it while the pointer is over it.
@@ -805,8 +808,7 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
         <ActionMenu label={t('kb.more')} items={more} />
       </div>
     </header>
-    {agent.start && doc && latestShown && tab === 'read' && <Button className="twui-kb-doc-ask" variant="primary" icon="bot"
-      onClick={() => agent.start!(`${t('agent.document', { title, citation: `knowledge:${view.id}@${doc.version}` })}\n\n${t('agent.document.askTemplate')}`)}>{t('agent.askSend')}</Button>}
+    {doc && shownVersion && tab === 'read' && <AskActions reference={t('agent.document', { title: referenceTitle(title), citation: `knowledge:${view.id}@${shownVersion}` })} actions={['summary', 'steps']} />}
     <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
     <div className="twui-kb-content" ref={setScroller}>
     {latestShown && !!waiting.length && <div className="twui-kb-notice" role="status">

@@ -132,7 +132,7 @@ Replace `web` with your custom profile name where appropriate.
 
 | Requirement | Support |
 | --- | --- |
-| Declared DSH range | `>=0.2.2-rc.3 <0.3.0-0 \|\| 0.3.0-alpha.1 \|\| >=0.3.0-rc.1 <0.4.0-0` |
+| Declared DSH range | `>=0.2.2-rc.3 <0.3.0-0 \|\| 0.3.0-alpha.1 \|\| >=0.3.0-rc.1 <0.4.0-0 \|\| 0.4.0-alpha.1 \|\| 0.4.x` |
 | CI host versions | `0.3.0-rc.4` as the primary host, plus DSH's `latest` and `alpha` releases; `alpha` also runs weekly to warn early |
 | Node.js | Follow your DSH runtime's requirement; DSH 0.3 requires Node.js 24.22.3+ (or 26.13.1+). Desktop supplies its runtime. |
 

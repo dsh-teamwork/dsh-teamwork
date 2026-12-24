@@ -16,7 +16,7 @@ Follow its reload/restart prompts. On the CLI, update with
 `--latest`, a new minor version (0.11 after 0.10) is not picked up.
 
 - **Version rejected:** check the installed plugin and DSH versions. The declared
-  range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0`;
+  range is `>=0.2.2-rc.3 <0.3.0-0 || 0.3.0-alpha.1 || >=0.3.0-rc.1 <0.4.0-0 || 0.4.0-alpha.1 || 0.4.x`;
   CI covers 0.3.0-rc.4, DSH's latest release and its alpha line. Install a
   compatible published version. A range is a declaration, not a test of every
   future release.
@@ -275,7 +275,7 @@ in the panel: its version runs in a sandboxed frame this DSH serves, two
 versions can be set side by side, and below it are who made each version (a
 person or their agent, on which computer), every version, who can read it and
 what was done to it. There you rename, share, restore and delete it as in the
-console; each change is yours, from this computer. **Ask the agent** starts a
+console; each change is yours, from this computer. **Ask DSH** starts a
 session in the team's workspace about the artifact, and a version your agent
 made in a session of this DSH links to that session.
 
@@ -288,14 +288,12 @@ exactly the web home's personal scope: your open requests, requests waiting
 for your next step and private drafts. It never requests the admin-only team
 list. One table merges overlapping requests and their reply drafts, puts
 waiting work and drafts first, and previews ten rows. Each row opens its
-request or draft directly in the panel. With no open work, three
-shortcuts replace the empty table: catch up on the team, review your next
+request or draft directly in the panel. Three shortcuts are always available: catch up on the team, review your next
 steps, or plan today. They append an unsent question without replacing an
 existing draft. No separate
 category counters appear above the table.
 
-On a request, **I'll handle it** starts an unsent session in the team's
-workspace. Review and send a draft, hand over, decline, follow up or close
+On a request, **Ask DSH** opens an unsent draft in the local team workspace. Choose **Claim request** separately to take it on. Review and send a draft, hand over, decline, follow up or close
 from its thread. Putting a request off keeps it under **Later** until its
 time arrives or another person takes a step. The sidebar’s **Loops** page keeps the
 whole thread in the panel, including replies, handovers and follow-ups. Its
@@ -393,13 +391,10 @@ whether an editor's agent changes it directly or proposes, and who reads and
 edits it. A team administrator makes new spaces. The editor loads the first time you open a document, and a diagram's
 drawing the first time one is shown.
 
-Your agent on this computer is one click away. **Ask the agent** on a document,
-a space or an artifact offers a few tasks (summarize it, find what is out of
-date, improve the writing; write an overview of a space, find its stale
-documents, suggest a structure; change, summarize or check an artifact) and
-**Something else**; each opens a session in the team's workspace, the
-subject cited and the task typed in, for you to send or change. The knowledge
-home's **Ask the knowledge base** box does the same with your question. A
+**Ask DSH** opens a draft in the current team's local workspace with a
+reference to the document, space or artifact. Choose a shortcut like
+**Summarize document** or **Explain this** to fill in an editable question.
+Choose a team workspace on Home first if it is missing. A
 change your agent made in a session of this DSH shows **this computer's
 session** and its title wherever the change is listed; click it to open that
 session. A change from another computer shows that computer's name.

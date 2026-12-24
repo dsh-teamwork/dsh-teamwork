@@ -2,7 +2,7 @@ import { mkdtemp, readFile, realpath, stat, symlink, mkdir } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
+import { workspaceRegistry, checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from '../src/team-workspaces.js';
 
 const store = async () => {
   const cachePath = join(await mkdtemp(join(tmpdir(), 'tw-workspaces-')), 'cache.json');
@@ -180,4 +180,22 @@ describe('where a session may start', () => {
     expect(startDirectories(started, [{ path: '/srv/a' }, { path: real }, { path: '/srv/b' }])).toEqual([real, '/srv/a', '/srv/b']);
     expect(startDirectories('/no/such/dir', [])).toEqual(['/no/such/dir']);
   });
+});
+
+it('resolves current DSH environments while retaining legacy paths and the workspace receiver', async () => {
+  const legacy = { id: 'old', title: 'Old', path: '/old', sessionIds: [] };
+  const current = { id: 'new', title: 'New', defaultEnvironmentId: 'env', sessionIds: [],
+    async setTitle(title: string) { this.title = title; } };
+  const mainDirectory = vi.fn(() => '/team');
+  const host = { list: () => [legacy, current], create: async () => current, insertBefore: vi.fn(),
+    pinnedSessionIds: [], archivedSessionIds: [], environments: { mainDirectory } };
+  const registry = workspaceRegistry(host);
+  expect(registry.list().map(w => w.path)).toEqual(['/old', '/team']);
+  expect(mainDirectory).toHaveBeenCalledWith('env');
+  await registry.list()[1]?.setTitle?.('Renamed');
+  expect(current.title).toBe('Renamed');
+  mainDirectory.mockReturnValue('/moved');
+  expect(registry.list()[1]?.path).toBe('/moved');
+  expect(await registry.create('/moved')).toEqual({ id: 'new', path: '/moved' });
+  expect(() => workspaceRegistry({ ...host, environments: undefined }).list()).toThrow();
 });

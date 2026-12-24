@@ -207,3 +207,34 @@ export class TeamWorkspaceProvisioner {
     return task;
   }
 }
+
+type HostWorkspace = { id: string; path?: string; defaultEnvironmentId?: string };
+export interface HostRegistry {
+  list(): (HostWorkspace & { title: string; sessionIds: readonly string[]; setTitle?(title: string): Promise<unknown> })[];
+  create(path: string, title?: string): Promise<HostWorkspace>;
+  insertBefore(id: string, beforeId?: string): Promise<unknown>;
+  readonly pinnedSessionIds: readonly string[];
+  readonly archivedSessionIds: readonly string[];
+  readonly environments?: { mainDirectory(id: string): string };
+}
+
+/** DSH 0.4 resolves the default environment on each read. Never substitute a session's cwd. */
+export function workspaceRegistry(host: HostRegistry) {
+  const directory = (item: HostWorkspace) => {
+    const path = item.defaultEnvironmentId === undefined ? item.path : host.environments?.mainDirectory(item.defaultEnvironmentId);
+    if (!path) throw new Error('Missing DSH workspace directory');
+    return path;
+  };
+  return {
+    list: () => host.list().map(item => ({
+      id: item.id, title: item.title, sessionIds: item.sessionIds, path: directory(item), setTitle: item.setTitle?.bind(item),
+    })),
+    async create(path: string, title?: string) {
+      const item = await host.create(path, title);
+      return { id: item.id, path: directory(item) };
+    },
+    insertBefore: (id: string, beforeId?: string) => host.insertBefore(id, beforeId),
+    get pinnedSessionIds() { return host.pinnedSessionIds; },
+    get archivedSessionIds() { return host.archivedSessionIds; },
+  };
+}

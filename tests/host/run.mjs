@@ -168,7 +168,7 @@ try {
   while (Date.now() < deadline) {
     try {
       const report = JSON.parse(await readFile(result, 'utf8'));
-      if (!report.passed) throw new Error(report.error);
+      if (!report.passed) throw new Error(report.stack ?? report.error);
       if (!desktopOnly && !cloudOnly && !downloads) throw new Error('Package manager did not download the fixture tarball');
       console.log(JSON.stringify({ ...report, pluginInstalled: true, tarballDownloads: downloads }, null, 2)); success = true; break;
     } catch (error) { if (error.code !== 'ENOENT') throw error; }

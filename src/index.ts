@@ -60,7 +60,7 @@ import { listenForCode, type LoginCallback } from './login-callback.js';
 import { offerSchema, pairingSchema, RelayError, RelayLink, relayClientIdPath } from './relay.js';
 import { watchTokenFile } from './token-file.js';
 import { PinStore, pinsPath } from './pin-lock.js';
-import { checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
+import { workspaceRegistry, type HostRegistry, checkScheduledWorkspace, checkSessionWorkspace, remoteTeamDirectories, startDirectories, TeamWorkspaceProvisioner, TeamWorkspaces, teamWorkspacesPath, WorkspaceTaken } from './team-workspaces.js';
 import { type McpHost, attachSessionTeam, inheritSessionTeam, knowledgeGuide, SessionTeamBound, SessionTeams, sessionTeamsPath, workspaceTeam } from './session-team.js';
 import { type Scope } from '@deepseek-ai/dsh-scope';
 import type { PanelPhone } from './panel.js';
@@ -70,14 +70,6 @@ import { controlSocketPath, serveControlSocket } from './control-socket.js';
 export const name = 'dsh-teamwork';
 export const inject = ['agentPresets', 'agents', 'llm', 'sessionProjections'];
 
-/** What the plugin reads of DSH's workspace registry: its workspaces, and its pin and archive sets (src/bridge.ts). */
-interface WorkspaceRegistry {
-  list(): { id: string; path: string; title: string; sessionIds: readonly string[] }[];
-  create(path: string, title?: string): Promise<{ id: string; path: string }>;
-  insertBefore(id: string, beforeId?: string): Promise<unknown>;
-  readonly pinnedSessionIds: readonly string[];
-  readonly archivedSessionIds: readonly string[];
-}
 /** Load the scope and MCP client from the same host as the agent. */
 async function hostMcp(ctx: Context): Promise<McpHost> {
   const tree = (ctx.fiber as unknown as { entry?: { parent?: { tree?: { import(name: string): Promise<unknown> } } } })?.entry?.parent?.tree;
@@ -304,10 +296,10 @@ export async function apply(ctx: Context, config: Config) {
    * Where a session may be started from a phone or the console: the directory DSH was started in, then DSH's own
    * workspaces. A new device with no session yet has no other way to name one.
    */
-  let workspaces: WorkspaceRegistry | undefined;
+  let workspaces: ReturnType<typeof workspaceRegistry> | undefined;
   ctx.inject(['workspaceRegistry'], (scoped) => {
     scoped.effect(() => {
-      workspaces = (scoped as unknown as { workspaceRegistry: WorkspaceRegistry }).workspaceRegistry;
+      workspaces = workspaceRegistry((scoped as unknown as { workspaceRegistry: HostRegistry }).workspaceRegistry);
       return () => { workspaces = undefined; };
     });
   });

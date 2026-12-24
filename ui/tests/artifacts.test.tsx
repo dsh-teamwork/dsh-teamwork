@@ -147,15 +147,15 @@ test('the detail stage reuses its view, opens the source session and folds the i
   await press('打开做出它的会话');
   expect(openSource).toHaveBeenCalledTimes(1);
 
-  const fab = document.querySelector<HTMLButtonElement>('.twui-artifact-page > .twui-kb-doc-ask')!;
-  expect(fab.textContent).toBe('让智能体处理');
+  const fab = document.querySelector<HTMLButtonElement>('.twui-artifact-page > .twui-kb-doc-ask button')!;
+  expect(fab.textContent).toBe('问 DSH');
   expect(fab.closest('.twui-artifact-actions')).toBeNull();
-  await press('让智能体处理');
+  await press('问 DSH');
   expect(agent.start).toHaveBeenCalledTimes(1);
   const prompt = vi.mocked(agent.start!).mock.calls[0]?.[0] ?? '';
   expect(prompt).toContain('Q4 report');
   expect(prompt).toContain('art_1');
-  expect(prompt).toContain('第 2 版');
+  expect(prompt).toContain('artifact:art_1@2');
   expect(prompt.endsWith('\n\n')).toBe(true);
   expect(document.querySelector('.twui-agent-menu')).toBeNull();
   expect(document.body.textContent).not.toContain('用团队助手开一个会话');

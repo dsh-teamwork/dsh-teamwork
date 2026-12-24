@@ -16,12 +16,14 @@ export function apply(ctx) {
    const snapshot = JSON.parse(await readFile(process.env.DSH_TEAMWORK_TEST_SNAPSHOT, 'utf8'));
    assert.equal(ctx.dshTeamwork.list(), undefined, 'Corrupt cache must not prevent host startup or authenticate');
    await syncTeams(ctx, [snapshot]);
+   const folder = w => w.defaultEnvironmentId === undefined ? w.path : ctx.workspaceRegistry.environments.mainDirectory(w.defaultEnvironmentId);
    const teamDir = ctx.workspaceRegistry.list().find(w => w.title === snapshot.teamName);
    // A new team folder takes the team's own name; only a name already taken gets the id suffix (0.33.0).
-   assert.equal(basename(teamDir?.path ?? ''), snapshot.teamName);
+   assert.equal(basename(folder(teamDir)), snapshot.teamName);
+   const teamPath = folder(teamDir);
    await syncTeams(ctx,[{...snapshot,teamName:'Renamed team'}]);
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'Renamed team');
-   assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.path,teamDir.path);
+   assert.equal(folder(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)),teamPath);
    await teamDir.setTitle('My team folder'); await syncTeams(ctx,[snapshot]);
    assert.equal(ctx.workspaceRegistry.list().find(w=>w.id===teamDir.id)?.title,'My team folder');
    // Desktop's proxy removes Origin and Sec-Fetch-Site and adds its local session cookie.
@@ -76,7 +78,7 @@ export function apply(ctx) {
    }
    // A session in the team's workspace works for that team (platform ADR 0112) and keeps the host's model.
    const id = `teamwork-host-${process.pid}`;
-   await ctx.agents.create({ sessionId: id, meta: { cwd: teamDir.path } });
+   await ctx.agents.create({ sessionId: id, meta: { cwd: teamPath } });
    const agent = ctx.agents.get(id);
    assert.deepEqual(ctx.commands.list(agent).map(c => c.name).filter(name => /^teamwork(?:-|$)/.test(name)), ['teamwork']);
    const hostModel = agent.model.current();
@@ -122,9 +124,9 @@ export function apply(ctx) {
    for (const before of originalPlugins) { const after = afterPlugins.find(p => p.entryId === before.entryId); assert.equal(after?.enabled, before.enabled, `Changed local plugin ${before.entryId}`); }
    await refuse('use',{sessionId:id,id:pin.id},/team model ID/);
    assert.deepEqual(agent.model.current(), hostModel);
-   const movedPath=join(process.env.DSH_TEAMWORK_TEST_CWD,'moved team'); await rename(teamDir.path,movedPath);
+   const movedPath=join(process.env.DSH_TEAMWORK_TEST_CWD,'moved team'); await rename(teamPath,movedPath);
    const moved=await ctx.workspaceRegistry.create(movedPath,'Moved team folder'); await syncTeams(ctx,[snapshot]);
-   await assert.rejects(stat(teamDir.path),{code:'ENOENT'});
+   await assert.rejects(stat(teamPath),{code:'ENOENT'});
    const change={teamId:snapshot.teamId,relocatedId:moved.id};
    assert.equal((await relayed('set-access',change)).status,403);
    const warning=(await teamworkRoute('access')).teams.find(t=>t.id===snapshot.teamId).relocated;
