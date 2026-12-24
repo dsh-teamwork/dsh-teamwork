@@ -317,13 +317,13 @@ function SampleStage({ back }: { back(): void }) {
   return <section className="twui-artifact-page" aria-label={t('artifacts.first.sample.title')}>
     <header className="twui-artifact-header">
       <div className="twui-artifact-heading">
-        <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>
+        <Button title={t('artifacts.title')} aria-label={t('artifacts.title')} size="sm" variant="ghost" icon="arrowLeft" onClick={back}><span className="twui-action-label">{t('artifacts.title')}</span></Button>
         <span className="twui-artifact-divider" aria-hidden="true" />
-        <h2 className="twui-artifact-title">{t('artifacts.first.sample.title')}</h2>
+        <h2 title={t('artifacts.first.sample.title')} className="twui-artifact-title">{t('artifacts.first.sample.title')}</h2>
         <Badge>{t('artifacts.first.sampleBadge')}</Badge>
       </div>
       <div className="twui-artifact-actions">
-        {agent.start && <Button size="sm" icon="messageSquare" onClick={() => agent.start!()}>{t('artifacts.first.newSession')}</Button>}
+        {agent.start && <Button title={t('artifacts.first.newSession')} aria-label={t('artifacts.first.newSession')} size="sm" icon="messageSquare" onClick={() => agent.start!()}><span className="twui-action-label">{t('artifacts.first.newSession')}</span></Button>}
         <RailButton rail={rail} setRail={setRail} />
       </div>
     </header>
@@ -490,7 +490,7 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
     }
   };
 
-  const backButton = loopBack ?? <Button size="sm" variant="ghost" icon="arrowLeft" onClick={back}>{t('artifacts.title')}</Button>;
+  const backButton = loopBack ?? <Button title={t('artifacts.title')} aria-label={t('artifacts.title')} size="sm" variant="ghost" icon="arrowLeft" onClick={back}><span className="twui-action-label">{t('artifacts.title')}</span></Button>;
   if (artifact === undefined) return <section className="twui-artifact-page twui-artifact-page-message">{backButton}<DocumentSkeleton /></section>;
   if (artifact === null || artifact === 'gone') {
     return <section className="twui-artifact-page twui-artifact-page-message">{backButton}
@@ -527,20 +527,20 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
         {backButton}
         <span className="twui-artifact-divider" aria-hidden="true" />
         {artifact.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
-        <h2 className="twui-artifact-title">
+        <h2 title={artifact.title} className="twui-artifact-title">
           {artifact.access === 'owner'
             ? <TitleEditor title={artifact.title} onSave={title => void act(() => api.team('PATCH', base, { body: { title } }))} />
             : artifact.title}
         </h2>
-        <span className="twui-muted twui-artifact-current-version">{shown === artifact.currentVersion ? t('artifacts.latest', { n: shown }) : t('artifacts.versionN', { n: shown })}</span>
+        {shown !== artifact.currentVersion && <span className="twui-muted twui-artifact-current-version">{t('artifacts.versionN', { n: shown })}</span>}
       </div>
       <div className="twui-artifact-actions">
         {artifact.access !== 'reader' && <Button size="sm" variant="secondary" icon={artifact.sharing === 'private' ? 'lock' : artifact.sharing === 'members' ? 'users' : 'usersRound'}
           trailingIcon="chevronDown" disabled={acting} title={artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}
-          aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}>{sharingNow}</Button>}
+          aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}><span className="twui-action-label">{sharingNow}</span></Button>}
         <Button size="sm" variant="secondary" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
           onClick={() => { if (typeof view === 'string') open(view); }} />
-        {against !== null && !rail && <Button size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}>{t('artifacts.stopCompare')}</Button>}
+        {against !== null && !rail && <Button title={t('artifacts.stopCompare')} aria-label={t('artifacts.stopCompare')} size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}><span className="twui-action-label">{t('artifacts.stopCompare')}</span></Button>}
         <RailButton rail={rail} setRail={setRail} />
         <ActionMenu label={t('kb.more')} disabled={acting} items={more} />
       </div>
@@ -610,7 +610,7 @@ function TitleEditor({ title, onSave }: { title: string; onSave(title: string): 
   const [draft, setDraft] = useState<string | null>(null);
   const keep = useRef(true);
   if (draft === null) {
-    return <button type="button" title={t('artifacts.rename')} aria-label={t('artifacts.renameTitle', { title })} onClick={() => { keep.current = true; setDraft(title); }}>{title}</button>;
+    return <button type="button" title={t('artifacts.renameTitle', { title })} aria-label={t('artifacts.renameTitle', { title })} onClick={() => { keep.current = true; setDraft(title); }}>{title}</button>;
   }
   const finish = () => {
     const next = draft.trim();

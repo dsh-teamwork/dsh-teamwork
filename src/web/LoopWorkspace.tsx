@@ -417,7 +417,17 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
   };
   const event = (e: Event) => <li id={`twlp-event-${e.id}`} key={e.id} className="twlp-event" data-first={e.id === l.events[0]?.id} data-last={e.id === l.events.at(-1)?.id}>{avatar(e.by)}<div><div className="twui-row"><strong>{personName(e.by)}</strong><span className="twui-muted">{t(`event.${e.type}`, { to: e.to ? personName(e.to) ?? '' : '' })}</span><span className="twui-muted">{ago(common, e.createdAt)}</span></div>{e.actor === 'agent' && <p className="twui-muted">{t('drafted')} <AgentSource sessionId={e.sessionId} computer={e.computer} /></p>}{e.body && <p className="twlp-text">{e.body}</p>}{e !== l.events[0] && <Sources refs={e.refs} />}</div></li>;
   return <>
-    <header><div className="twui-row"><h2>{l.title}</h2>{l.archived && <Badge outline>{common('artifacts.deletedTab')}</Badge>}<Badge outline dot tone={l.state === 'in_progress' ? 'accent' : 'neutral'}>{t(`state.${l.state}`)}</Badge>{l.dueAt && isOpen(l) && <Badge outline>{dueLabel(common, l.dueAt)}</Badge>}</div><p className="twui-muted">{t('line', { kind: t(`kind.${l.kind}`), owner: personName(l.owner) ?? '' })}</p></header>
+    <header>
+      <div className="twui-row twui-loop-heading">
+        <h2 title={l.title}>{l.title}</h2>
+        <Badge outline dot tone={l.state === 'in_progress' ? 'accent' : 'neutral'}>{t(`state.${l.state}`)}</Badge>
+      </div>
+      <p className="twui-row twui-muted">
+        {l.archived && <Badge outline>{common('artifacts.deletedTab')}</Badge>}
+        {l.dueAt && isOpen(l) && <Badge outline>{dueLabel(common, l.dueAt)}</Badge>}
+        {t('line', { kind: t(`kind.${l.kind}`), owner: personName(l.owner) ?? '' })}
+      </p>
+    </header>
     <Sources subject={l.subject} refs={l.events[0]?.refs} />
     <Warnings list={l.unreadable ?? []} />
     <div className="twlp-thread-grid">
