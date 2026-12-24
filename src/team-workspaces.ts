@@ -233,7 +233,7 @@ export function workspaceRegistry(host: HostRegistry) {
       const item = await host.create(path, title);
       return { id: item.id, path: directory(item) };
     },
-    insertBefore: host.insertBefore.bind(host),
+    insertBefore: (id: string, beforeId?: string) => host.insertBefore(id, beforeId),
     get pinnedSessionIds() { return host.pinnedSessionIds; },
     get archivedSessionIds() { return host.archivedSessionIds; },
   };
