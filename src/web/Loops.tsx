@@ -35,7 +35,7 @@ export type Draft = {
   actor: 'person' | 'agent'; unreadable: { ref: string; people: Person[] }[]; updatedAt: string;
 };
 type Detail = Summary & { assist?: boolean; events: { id: string; type: string; by: Person; body: string; refs?: string[] }[] };
-type HandoffSuggestion = { text: string; evidence: { eventId: string; quote: string }[] };
+export type HandoffSuggestion = { text: string; evidence: { eventId: string; quote: string }[] };
 type Proposal = { id: string; documentTitle: string; author: Person; actor: 'person' | 'agent'; canDecide: boolean; createdAt: string };
 
 const loopPath = (team: string, id = '') => `teams/${encodeURIComponent(team)}/loops${id ? `/${encodeURIComponent(id)}` : ''}`;

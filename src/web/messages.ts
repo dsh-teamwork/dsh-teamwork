@@ -8,6 +8,8 @@ import { createContext, useContext } from 'react';
 import { translator, type Locale } from '../locale.js';
 
 const en = {
+  'questions.plan': 'Suggest a first step',
+  'questions.noPlan': 'No suggestion available.',
   'questions.claim': 'Claim request',
   'questions.general': "What would you like to ask?",
   'questions.space': "What would you like to find in this space?",
@@ -1363,6 +1365,8 @@ const en = {
 export type PanelMessage = keyof typeof en;
 
 const zhCN: Record<PanelMessage, string> = {
+  'questions.plan': '查看起步建议',
+  'questions.noPlan': '暂时没有起步建议。',
   'questions.claim': '认领事项',
   'questions.general': "想问什么？",
   'questions.space': "想在这个空间里查什么？",

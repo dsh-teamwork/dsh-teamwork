@@ -8,7 +8,7 @@ import { api } from './api.js';
 import { refreshAttention } from './attention.js';
 import { ActionMenu, AgentSource, ago, personName, useAgent, useRead } from './common.js';
 import { PersonAvatar } from './PersonAvatar.js';
-import { dueLabel, later, loopQuestion, type Draft, type Person, type Summary } from './Loops.js';
+import { dueLabel, later, loopQuestion, type HandoffSuggestion, type Draft, type Person, type Summary } from './Loops.js';
 import { RowsSkeleton } from './Loading.js';
 import { useT, type PanelMessage } from './messages.js';
 
@@ -390,6 +390,7 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
   const [review, setReview] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const last = l.events[l.events.length - 1]?.id ?? '';
+  const [plan, setPlan] = useState<{ event: string; action: HandoffSuggestion | null }>();
   const reviewing = review === last;
   const text = texts[intent];
   const write = (v: string) => setTexts(old => ({ ...old, [intent]: v }));
@@ -423,6 +424,15 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
     </header>
     {asked && !l.archived && isOpen(l) && l.myState !== 'in_progress' &&
       <Button size="sm" disabled={busy} onClick={() => void run(() => api.team('POST', `${at}/claim`, { body: {} }))}>{common('questions.claim')}</Button>}
+    {asked && l.assist && !l.archived && isOpen(l) && <>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => {
+        const result = await api.team<{ basedOn: string; action: HandoffSuggestion | null }>('POST', `${at}/guidance`, { body: {} });
+        setPlan({ event: last, action: result.basedOn === last ? result.action : null });
+      })}>{common('questions.plan')}</Button>
+      {plan?.event === last && <div role="status" className="twlp-text">{plan.action
+        ? [t('handoff.suggested', { action: plan.action.text }), ...plan.action.evidence.map(e => e.quote)].join('\n')
+        : common('questions.noPlan')}</div>}
+    </>}
     {!l.archived && <AskActions reference={loopQuestion(common, l).trimEnd()} actions={['status']} />}
     <Sources subject={l.subject} refs={l.events[0]?.refs} />
     <Warnings list={l.unreadable ?? []} />
