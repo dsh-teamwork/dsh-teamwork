@@ -146,14 +146,14 @@ export function referenceTitle(title: string) {
 }
 
 export function AskActions({ reference, action }: {
-  reference: string; action: 'summary' | 'overview' | 'find' | 'status';
+  reference: string; action?: 'summary' | 'overview' | 'status';
 }) {
   const t = useT();
   const agent = useAgent();
   if (!agent.start) return null;
   return <div className="twui-row twui-kb-doc-ask">
     <Button size="sm" variant="primary" icon="bot" onClick={() => agent.start?.(reference + '\n\n')}>{t('questions.local')}</Button>
-    <Button size="sm" onClick={() => agent.start?.(reference + '\n\n' + t(`questions.${action}Prompt`))}>
-      {t(`questions.${action}Label`)}</Button>
+    {action && <Button size="sm" onClick={() => agent.start?.(reference + '\n\n' + t(`questions.${action}Prompt`))}>
+      {t(`questions.${action}Label`)}</Button>}
   </div>;
 }
