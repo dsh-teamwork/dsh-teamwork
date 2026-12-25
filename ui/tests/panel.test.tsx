@@ -217,8 +217,11 @@ test('retains revoke confirmation after a failure so the member can retry', asyn
   const phone = { id: 'phone', deviceName: 'Test phone', status: 'confirmed' as const, createdAt: new Date().toISOString(), lastUsedAt: null };
   vi.mocked(api.state).mockResolvedValue({ ...state, phones: [phone] });
   vi.mocked(api.revokePhone).mockRejectedValueOnce(new Error('Relay offline')).mockResolvedValueOnce(undefined);
-  await mount(); await settings('设备与远程访问'); await click('解除配对');
+  await mount(); await settings('设备与远程访问');
+  expect([...document.querySelectorAll('button')].find(b => b.textContent === '解除配对')?.dataset.variant).toBe('danger');
+  await click('解除配对');
   const confirm = () => document.querySelector<HTMLButtonElement>('.twui-confirm [data-variant="primary"]')!;
+  expect(confirm().classList.contains('twui-confirm-danger')).toBe(true);
   await act(async () => confirm().click());
   expect(document.querySelector('.twui-confirm')).not.toBeNull();
   await act(async () => confirm().click());

@@ -209,7 +209,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
         </li>)}
       </ul>}
       {listed.moreFailed && <p className="twui-muted" role="alert">{t('artifacts.failed')}</p>}
-      {listed.next && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={listed.loading} onClick={() => void listed.more()}>{t('artifacts.more')}</Button></div>}
+      {listed.next && <div className="twui-artifact-more"><Button size="sm" variant="ghost" busy={listed.loading} onClick={() => void listed.more()}>{t('artifacts.more')}</Button></div>}
     </>}
   </section>;
 }
@@ -393,8 +393,8 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
             ago(t, p.deletedAt),
           ].filter(Boolean).join(' · ')}</Byline>}
           trailing={<span className="twui-archive-actions">
-            <Button size="sm" variant="secondary" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
-            <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
+            <Button size="sm" variant="ghost" icon="restore" busy={busy === p.id && !purging} disabled={!!busy} onClick={() => void act(p, false)}>{t('artifacts.deleted.restore')}</Button>
+            <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setPurging(p)}>{t('artifacts.deleted.purge')}</Button>
           </span>} /></li>;
       })}
     </ul>}
@@ -539,7 +539,7 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
         {artifact.access !== 'reader' && <Button size="sm" variant="secondary" icon={artifact.sharing === 'private' ? 'lock' : artifact.sharing === 'members' ? 'users' : 'usersRound'}
           trailingIcon="chevronDown" disabled={acting} title={artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}
           aria-label={`${artifact.access === 'owner' ? t('artifacts.share') : t('artifacts.restrict')}: ${sharingNow}`} onClick={() => setSharing(true)}><span className="twui-action-label">{sharingNow}</span></Button>}
-        <Button size="sm" variant="secondary" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
+        <Button size="sm" variant="ghost" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
           onClick={() => { if (typeof view === 'string') open(view); }} />
         {against !== null && !rail && <Button title={t('artifacts.stopCompare')} aria-label={t('artifacts.stopCompare')} size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}><span className="twui-action-label">{t('artifacts.stopCompare')}</span></Button>}
         <RailButton rail={rail} setRail={setRail} />

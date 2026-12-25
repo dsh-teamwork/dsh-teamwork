@@ -532,7 +532,7 @@ function SearchResults({ ctx, query, spaceId = '' }: { ctx: Ctx; query: string; 
       time={ago(t, f.updatedAt)} /></li>)}
   </ul>}
   {failed && <p className="twui-muted" role="alert">{t('knowledge.searchFailed')}</p>}
-  {found.next && <div className="twui-artifact-more"><Button size="sm" variant="secondary" busy={loading} onClick={() => void more()}>{t('artifacts.more')}</Button></div>}
+  {found.next && <div className="twui-artifact-more"><Button size="sm" variant="ghost" busy={loading} onClick={() => void more()}>{t('artifacts.more')}</Button></div>}
   </>;
 }
 
@@ -575,7 +575,7 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
     <AskActions reference={t('agent.space', { name: referenceTitle(space.name), id })} actions={['find']} />
     {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
-      <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="secondary" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
+      <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="ghost" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
       <Button title={t('kb.manage.newFolder')} aria-label={t('kb.manage.newFolder')} size="sm" variant="ghost" icon="folderPlus" onClick={() => setMaking('folder')}><span className="twui-action-label">{t('kb.manage.newFolder')}</span></Button>
       {space.canManage && <Button title={t('kb.manage.settings')} aria-label={t('kb.manage.settings')} size="sm" variant="ghost" icon="settings" onClick={() => ctx.go({ kind: 'spaceSettings', id: space.id })}><span className="twui-action-label">{t('kb.manage.settings')}</span></Button>}
     </Portal>}
@@ -801,7 +801,7 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
         {editingNow === 'edit' && <span ref={setSlot} className="twui-kb-slot" />}
         {view.version && <Button title={t('kb.backToLatest')} aria-label={t('kb.backToLatest')} size="sm" variant="ghost" icon="arrowLeft" onClick={() => set({ version: undefined })}><span className="twui-action-label">{t('kb.backToLatest')}</span></Button>}
         {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&
-          <Button title={t('kb.edit.suggest')} aria-label={t('kb.edit.suggest')} size="sm" variant="secondary" icon="pullRequest" onClick={() => setEditing('propose')}><span className="twui-action-label">{t('kb.edit.suggest')}</span></Button>}
+          <Button title={t('kb.edit.suggest')} aria-label={t('kb.edit.suggest')} size="sm" variant="ghost" icon="pullRequest" onClick={() => setEditing('propose')}><span className="twui-action-label">{t('kb.edit.suggest')}</span></Button>}
         {tab === 'history' && <Button title={t('artifacts.stopCompare')} aria-label={t('artifacts.stopCompare')} size="sm" variant="ghost" icon="columns" onClick={() => selectVersion()}><span className="twui-action-label">{t('artifacts.stopCompare')}</span></Button>}
         {hasDetails && <Button size="sm" variant="ghost" icon={rail ? 'panelRightClose' : 'panelRightOpen'} aria-pressed={rail}
           aria-label={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} title={t(rail ? 'kb.hideDetails' : 'kb.showDetails')} onClick={() => setDetails(!rail)} />}
@@ -872,7 +872,7 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
       <MoveDocument space={space} folderId={doc.folderId} busy={busy === 'move'}
         onMove={folderId => void act('move', () => api.team('PATCH', path, { body: { folderId } }).then(() => { setMoving(false); reload(); ctx.reloadTree(); }), t('kb.manage.moved'))} />
     </Confirm>}
-    {deleting && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title })} description={t('kb.manage.purgeNote')}
+    {deleting && <Confirm tone="warning" confirmDanger title={t('kb.manage.purgeTitle', { title })} description={t('kb.manage.purgeNote')}
       confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === 'delete'}
       onConfirm={() => void act('delete', () => api.team('DELETE', `${path}/permanent`, {query: {revision: deleting.revision ?? ''}}), t('kb.manage.purged', {title})).then(ok => {
         setDeleting(undefined);
@@ -991,8 +991,8 @@ function ProposalDetailView({ ctx, id }: { ctx: Ctx; id: string }) {
         <div className="twui-kb-meta"><ProposalBadges p={p} /><span className="twui-subtle">{[t('kb.onVersion', { n: p.baseVersion }), ago(t, p.createdAt)].join(' · ')}</span></div>
       </div>
       <div className="twui-kb-editbar-actions">
-        {pending && mine && <Button size="sm" variant="ghost" icon="restore" busy={busy === 'withdraw'} disabled={!!busy} onClick={() => void decide('withdraw', 'kb.decide.withdrawn')}>{t('kb.decide.withdraw')}</Button>}
-        {pending && p.canDecide && <Button size="sm" variant="secondary" icon="close" disabled={!!busy} onClick={() => setDeclining(true)}>{t('kb.decide.decline')}</Button>}
+        {pending && mine && <Button size="sm" variant="danger" busy={busy === 'withdraw'} disabled={!!busy} onClick={() => void decide('withdraw', 'kb.decide.withdrawn')}>{t('kb.decide.withdraw')}</Button>}
+        {pending && p.canDecide && <Button size="sm" variant="ghost" icon="close" disabled={!!busy} onClick={() => setDeclining(true)}>{t('kb.decide.decline')}</Button>}
         {pending && p.canDecide && <Button size="sm" variant="primary" icon="check" busy={busy === 'accept'} disabled={!!busy || p.stale} onClick={() => void decide('accept', 'kb.decide.accepted')}>{t('kb.decide.accept')}</Button>}
         <ActionMenu label={t('kb.more')} items={consoleLink ? [{ label: t('knowledge.console'), icon: 'external', onSelect: () => open(consoleLink) }] : []} />
       </div>
@@ -1087,8 +1087,8 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
             place(spaces.get(d.spaceId), d.folderId).join(' / '),
           ].filter(Boolean).join(' · ')}</Byline>}
           trailing={<span className="twui-archive-actions">
-            <Button size="sm" variant="secondary" icon="restore" busy={busy === d.id && !purging} disabled={!!busy || missing && destinations[d.id] === undefined} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
-            <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
+            <Button size="sm" variant="ghost" icon="restore" busy={busy === d.id && !purging} disabled={!!busy || missing && destinations[d.id] === undefined} onClick={() => void restore(d)}>{t('kb.manage.restore')}</Button>
+            <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setPurging(d)}>{t('kb.manage.purge')}</Button>
           </span>} />
           {missing && <div className="twui-archive-destination">
             <label htmlFor={`twui-restore-folder-${d.id}`}>{t('resource.destination')}</label>
@@ -1102,7 +1102,7 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
         </li>;
       })}
     </ul>}
-    {purging && <Confirm tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}
+    {purging && <Confirm confirmDanger tone="warning" title={t('kb.manage.purgeTitle', { title: purging.title })} description={t('kb.manage.purgeNote')}
       confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
       onConfirm={() => void purge(purging).then(() => setPurging(null))} onCancel={() => setPurging(null)} />}
   </section>;

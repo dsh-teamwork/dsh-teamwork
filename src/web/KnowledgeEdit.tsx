@@ -378,7 +378,7 @@ export function DocumentEditor(props: EditorProps) {
   const state = <span className="twui-kb-savestate" role="status">
     {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
     {status === 'dirty' && !conflict
-      ? <Button size="sm" variant="secondary" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">
+      ? <Button size="sm" variant="ghost" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">
           {t('kb.edit.save')}<kbd className="twui-kbd">{SAVE_KEYS}</kbd></Button>
       : <span className="twui-subtle">{conflict ? t('kb.edit.unsaved') : status === 'saving' ? t('kb.edit.saving') : t('kb.edit.saved')}</span>}
   </span>;
@@ -394,7 +394,7 @@ export function DocumentEditor(props: EditorProps) {
       {start.restored && <span className="twui-subtle">{t('kb.edit.restored')}</span>}
       {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
       <span className="twui-kb-editbar-actions">
-        {!proposing && <Button size="sm" variant="secondary" busy={status === 'saving'} disabled={status === 'saved' || !!conflict} onClick={() => void commit()}>{t('kb.edit.saveNow')}</Button>}
+        {!proposing && <Button size="sm" variant="ghost" busy={status === 'saving'} disabled={status === 'saved' || !!conflict} onClick={() => void commit()}>{t('kb.edit.saveNow')}</Button>}
         {proposing && <Button size="sm" variant="ghost" onClick={done}>{t('common.cancel')}</Button>}
       </span>
     </div>}
@@ -404,7 +404,7 @@ export function DocumentEditor(props: EditorProps) {
       <div className="twui-kb-editbar-actions">
         <Button size="sm" variant="ghost" aria-pressed={comparing} onClick={() => setComparing(v => !v)}>{t('kb.edit.compare')}</Button>
         <Button size="sm" variant="primary" onClick={rebase}>{t(proposing ? 'kb.edit.rebasePropose' : 'kb.edit.rebase')}</Button>
-        <Button size="sm" variant="ghost" onClick={discard}>{t('kb.edit.discard')}</Button>
+        <Button size="sm" variant="danger" onClick={discard}>{t('kb.edit.discard')}</Button>
       </div>
       {comparing && theirs !== null && <kui.Diff locale={locale} before={theirs} after={partsOf(mine(), doc.title).body}
         beforeLabel={t('kb.versionN', { n: conflict.current.version })} afterLabel={t('kb.edit.mine')} />}
@@ -419,7 +419,7 @@ export function DocumentEditor(props: EditorProps) {
       <Input value={note} maxLength={200} placeholder={t('kb.edit.notePlaceholder')} aria-label={t('kb.edit.note')} onChange={e => setNote(e.target.value)} />
       <Button size="sm" variant="primary" busy={sending} disabled={!note.trim() || !!conflict} onClick={() => void propose()}>{t('kb.edit.send')}</Button>
     </div>}
-    {giving && <Confirm tone="warning" title={t('kb.edit.giveUpTitle')} description={t('kb.edit.giveUpNote')} confirmLabel={t('kb.edit.discard')}
+    {giving && <Confirm tone="warning" confirmDanger title={t('kb.edit.giveUpTitle')} description={t('kb.edit.giveUpNote')} confirmLabel={t('kb.edit.discard')}
       cancelLabel={t('kb.edit.keepEditing')} onConfirm={() => { setGiving(false); discard(); }} onCancel={() => setGiving(false)} />}
   </div>;
 }
@@ -521,7 +521,7 @@ export function DeleteFolder({ base, folderId, name, notify, onDone, onClose }: 
 }) {
   const t = useT();
   const { busy, act } = useAct(notify);
-  return <Confirm tone="warning" title={t('kb.manage.deleteFolderTitle', { name })} description={t('kb.manage.deleteFolderNote')}
+  return <Confirm tone="warning" confirmDanger title={t('kb.manage.deleteFolderTitle', { name })} description={t('kb.manage.deleteFolderNote')}
     confirmLabel={t('kb.manage.deleteFolder')} cancelLabel={t('common.cancel')} busy={busy === 'delete'} onCancel={onClose}
     onConfirm={() => void act('delete', () => api.team('DELETE', `${base}/folders/${encodeURIComponent(folderId)}`)).then(ok => { if (ok) onDone(); })} />;
 }
@@ -608,7 +608,7 @@ export function SpaceSettings({ base, space, members, notify, onChanged, onDelet
       </fieldset>
     </>}
     <div className="twui-kb-settings-footer">
-      <Button size="sm" variant="danger" icon="trash" disabled={busy === 'save'} onClick={() => setDeleting(true)}>{t('kb.manage.deleteSpace')}</Button>
+      <Button size="sm" variant="danger" disabled={busy === 'save'} onClick={() => setDeleting(true)}>{t('kb.manage.deleteSpace')}</Button>
       <div className="twui-kb-editbar-actions">
         <Button size="sm" variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
         <Button size="sm" variant="primary" busy={busy === 'save'} disabled={!draft || !name.trim()} onClick={() => void save()}>{t('kb.manage.save')}</Button>

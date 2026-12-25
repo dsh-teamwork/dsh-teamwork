@@ -41,6 +41,7 @@ export const css = String.raw`
   --twui-success: var(--dsw-alias-state-success-primary, #15803d);
   --twui-warning: var(--dsw-alias-state-warn-primary, #a16207);
   --twui-danger: var(--dsw-alias-state-error-primary, #c2261d);
+  --twui-danger-fill: #c2261d;
   --twui-warning-label: var(--dsw-alias-state-warn-label, #b45309);
   --twui-warning-fill: var(--dsw-alias-state-warn-tertiary, #fef3c7);
   --twui-skeleton: var(--dsw-alias-bg-skeleton, rgba(0, 0, 0, 0.04));
@@ -157,12 +158,12 @@ export const css = String.raw`
 .twui-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .twui-stack { display: grid; gap: 12px; }
 
-/* Buttons, as DSH's settings draw theirs: 36px (32px compact), a hairline outline, the primary filled and unbordered. */
+/* Tools are bare. Only secondary controls carry a hairline. */
 .twui-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box;
   height: 36px; padding: 0 14px; border-radius: var(--twui-radius-md);
   font: inherit; font-size: 14px; font-weight: 400; line-height: 22px; white-space: nowrap; cursor: pointer;
-  border: 0.5px solid var(--dsw-alias-border-l3, var(--twui-border-strong)); background: transparent; color: var(--twui-fg);
+  border: 0.5px solid transparent; background: transparent; color: var(--twui-fg);
   transition: background-color .12s ease, border-color .12s ease, color .12s ease;
 }
 @media (hover: hover) {
@@ -175,6 +176,7 @@ export const css = String.raw`
 .twui-btn[data-variant="primary"] { background: var(--twui-primary); color: var(--twui-primary-fg); border-color: transparent; font-weight: 500; }
 .twui-btn[data-variant="primary"]:active:not(:disabled) { background: var(--twui-primary-hover); }
 .twui-btn[data-variant="ghost"] { background: transparent; border-color: transparent; color: var(--twui-fg-muted); }
+.twui-btn[data-variant="secondary"] { border-color: var(--dsw-alias-border-l3, var(--twui-border-strong)); }
 .twui-btn[data-variant="danger"] { color: var(--twui-danger); }
 .twui-btn[data-size="sm"] { height: 32px; padding: 0 12px; font-size: 13px; line-height: 20px; }
 .twui-btn[data-size="lg"] { height: 40px; padding: 0 16px; }
@@ -182,8 +184,12 @@ export const css = String.raw`
 .twui-btn[data-icon-only] { width: 36px; padding: 0; }
 /* A compact icon button is DSH's 28px toolbar icon: no outline, the caption colour until hovered. */
 .twui-btn[data-icon-only][data-size="sm"] { width: 28px; height: 28px; border-radius: var(--twui-radius-sm); }
-.twui-btn[data-icon-only][data-variant="ghost"] { color: var(--dsw-alias-label-caption, var(--twui-fg-subtle)); }
-@media (hover: hover) { .twui-btn[data-icon-only][data-variant="ghost"]:hover:not(:disabled) { color: var(--twui-fg-muted); } }
+.twui-usage-period[aria-pressed="true"], .twui-usage-metric[aria-pressed="true"],
+.twui-artifact-layout .twui-btn[aria-checked="true"],
+.twui-btn[data-variant="ghost"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--twui-accent) 12%, transparent); color: var(--twui-accent);
+}
+.twui-btn[data-variant="ghost"]:active:not(:disabled) { background: var(--twui-active); }
 /* Links, as DSH draws them: its link blue at weight 500, no underline at
    rest, a dotted one on hover and keyboard focus. */
 .twui-link, .twui a:not([class]) { font: inherit; font-weight: 500; padding: 0; border: 0; background: none; color: var(--twui-link); cursor: pointer; text-decoration: none; }
@@ -283,7 +289,7 @@ export const css = String.raw`
 .twui-group-note { flex: 1; min-width: 200px; color: var(--twui-fg-muted); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .twui-group-more { flex: none; display: flex; align-items: center; gap: 4px; margin-inline-end: -8px; }
 .twui-group-more .twui-btn[data-variant="ghost"] { padding: 0 8px; font-weight: 400; color: color-mix(in srgb, var(--twui-fg-muted) 60%, var(--twui-fg-subtle)); }
-@media (hover: hover) { .twui-group-more .twui-btn[data-variant="ghost"]:hover { color: var(--twui-fg-muted); background: transparent; } }
+@media (hover: hover) { .twui-group-more .twui-btn[data-variant="ghost"]:hover { color: var(--twui-fg); background: var(--twui-hover); } }
 .twui-group-more .twui-btn[data-variant="ghost"]:focus-visible { color: var(--twui-fg-muted); }
 
 /* Detail pages, as DSH's plugin page: tile and actions, a 20px name, then sections 32px apart. */
@@ -418,8 +424,8 @@ export const css = String.raw`
 .twui-confirm-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 20px; padding: 0 24px; }
 .twui-confirm[data-tone="warning"] .twui-confirm-description + .twui-confirm-body { margin-top: 12px; }
 .twui-confirm-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 24px; }
-.twui .twui-btn.twui-confirm-danger { border-color: transparent; background: var(--twui-danger); color: #fff; }
-.twui .twui-btn.twui-confirm-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--twui-danger) 88%, #000); }
+.twui .twui-btn.twui-confirm-danger { border-color: transparent; background: var(--twui-danger-fill); color: #fff; }
+.twui .twui-btn.twui-confirm-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--twui-danger-fill) 88%, #000); }
 @media (prefers-reduced-motion: reduce) { .twui-modal-mask::after, .twui-confirm { animation: none; } }
 
 /* Form fields */
@@ -538,7 +544,7 @@ export const css = String.raw`
 .twui-usage-periods { display: flex; width: fit-content; padding: 2px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-lg); }
 .twui-usage-period, .twui-usage-metric { min-height: 28px; padding: 4px 12px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg-muted); font: inherit; font-size: 14px; line-height: 20px; cursor: pointer; }
 .twui-usage-period:hover, .twui-usage-metric:hover { background: var(--twui-hover); color: var(--twui-fg); }
-.twui-usage-period[aria-pressed="true"], .twui-usage-metric[aria-pressed="true"] { background: var(--twui-surface-muted); color: var(--twui-fg); font-weight: 500; }
+.twui-usage-period[aria-pressed="true"], .twui-usage-metric[aria-pressed="true"] { font-weight: 500; }
 .twui-usage-period:focus-visible, .twui-usage-metric:focus-visible { outline: var(--twui-focus-width) solid var(--twui-focus); outline-offset: 1px; }
 .twui-usage-daily { padding: 24px; }
 .twui-usage-daily-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
@@ -831,7 +837,7 @@ export const css = String.raw`
 .twui-footer-connection > svg { flex-shrink: 0; }
 .twui-footer-actions { margin-left: auto; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .twui-footer-actions .twui-badge { background: transparent; font-size: 11px; height: 20px; padding: 0 4px; }
-.twui-footer-actions .twui-btn { font-size: 11px; height: 24px; padding-inline: 6px; }
+.twui-footer-actions .twui-btn { font-size: 13px; height: 28px; padding-inline: 6px; }
 .twui-footer-actions .twui-update { border-radius: 99px; font-variant-numeric: tabular-nums; gap: 5px; }
 .twui-footer-actions .twui-update:is([data-state="available"],[data-state="restart"],[data-state="applied"]) { background: var(--twui-brand); color: var(--twui-brand-fg); padding-inline: 10px; font-weight: 600; }
 .twui-footer-actions .twui-update[data-state="available"]:hover { background: var(--twui-link); }
@@ -862,8 +868,8 @@ export const css = String.raw`
 .twui-artifact-tabs { display: flex; align-items: flex-end; gap: 12px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-artifact-tabs > .twui-tabs { flex: 1; min-width: 0; gap: 24px; border-bottom: 0; }
 .twui-artifact-layout { display: flex; flex: none; gap: 2px; width: max-content; padding: 2px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-md); }
-.twui-artifact-layout .twui-btn { width: 26px; height: 26px; min-height: 26px; padding: 0; color: var(--twui-fg-muted); }
-.twui-artifact-layout .twui-btn[aria-checked="true"] { background: var(--twui-fill); color: var(--twui-fg); }
+.twui-artifact-layout .twui-btn { width: 28px; height: 28px; min-height: 28px; padding: 0; color: var(--twui-fg-muted); }
+
 .twui-artifact-list, .twui-artifact-grid { margin: 0; padding: 0; list-style: none; transition: opacity .15s; }
 .twui-artifact-list[data-stale], .twui-artifact-grid[data-stale] { opacity: .5; }
 .twui-artifact-row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 8px; border: 0; border-radius: var(--twui-radius-md); background: transparent; color: var(--twui-fg); font: inherit; text-align: start; cursor: pointer; }
@@ -1264,7 +1270,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-archive-list .twui-artifact-row { flex-wrap: wrap; }
 .twui-archive-list .twui-artifact-row-main { flex-basis: min(200px, 65%); }
 .twui-archive-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
-.twui-archive-actions .twui-btn[data-variant="ghost"] { color: var(--twui-danger); }
 .twui-archive-destination { display: grid; gap: 6px; margin: 0 16px 16px; padding: 12px; background: var(--twui-hover); border-radius: var(--twui-radius-md); }
 .twui-archive-destination select { width: min(100%, 320px); min-height: 36px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-sm); padding-inline: 8px; background: var(--twui-surface); color: inherit; font: inherit; }
 .twui-archive-destination small { color: var(--twui-fg-muted); }

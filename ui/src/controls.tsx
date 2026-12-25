@@ -19,10 +19,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', icon, trailingIcon, block = false, busy = false, disabled, className, children, type = 'button', title, ...props },
+  { variant = 'ghost', size = 'md', icon, trailingIcon, block = false, busy = false, disabled, className, children, type = 'button', title, ...props },
   ref,
 ) {
-  const iconSize = size === 'sm' ? 14 : 16;
+  const iconSize = size === 'lg' ? 18 : 16;
+  const tooltip = title ?? (!children ? props['aria-label'] : undefined);
   // A `title` is shown as DSH's tooltip bubble rather than the browser's.
   const button = (
     <button
@@ -42,7 +43,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {trailingIcon && <Icon name={trailingIcon} size={iconSize - 2} />}
     </button>
   );
-  return title ? <Tooltip label={title}>{button}</Tooltip> : button;
+  return tooltip ? <Tooltip label={tooltip}>{button}</Tooltip> : button;
 });
 
 /**
