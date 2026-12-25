@@ -864,7 +864,16 @@ export const css = String.raw`
 .twui-artifact-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 24px; }
 .twui-artifact-list-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
 .twui-artifact-list-actions > .twui-input { width: 240px; height: 36px; }
-.twui-header-search { width: 220px; max-width: 30cqw; height: 32px; }
+.twui-header-search { flex: none; width: clamp(108px, 30cqw, 220px); height: 32px; }
+.twui-loop-actions { flex-wrap: nowrap; }
+.twui-shell-header:has(.twui-header-search) .twui-shell-title { overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 580px) {
+  .twui-shell-header:has(.twui-header-search) .twui-shell-meta { display: none; }
+  .twui-shell-header:has(.twui-header-search:focus-within) .twui-shell-heading { display: none; }
+  .twui-shell-header:has(.twui-header-search:focus-within) .twui-shell-actions,
+  .twui-shell-actions > :is(.twui-loop-actions,.twui-kb-space-actions):has(.twui-header-search:focus-within),
+  .twui-shell-actions .twui-header-search:focus-within { flex: 1; min-width: 0; }
+}
 .twui-artifact-tabs { display: flex; align-items: flex-end; gap: 12px; border-bottom: 0.5px solid var(--twui-border); }
 .twui-artifact-tabs > .twui-tabs { flex: 1; min-width: 0; gap: 24px; border-bottom: 0; }
 .twui-artifact-layout { display: flex; flex: none; gap: 2px; width: max-content; padding: 2px; border: 0.5px solid var(--twui-border); border-radius: var(--twui-radius-md); }
@@ -1264,9 +1273,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-resource-list .twui-item-trigger::after { border-radius: var(--twui-radius-xl); }
 @media (hover: hover) { .twui-resource-list > .twui-item[data-clickable]:hover { background: var(--twui-hover); } }
 .twui-resource-list > .twui-item[data-clickable]:active { background: var(--dsw-alias-interactive-bg-active, var(--twui-hover)); }
-.twui-archive-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-.twui-archive-toolbar p { margin: 0; }
-.twui-archive-toolbar > .twui-input { width: min(100%, 320px); }
 .twui-archive-list .twui-artifact-row { flex-wrap: wrap; }
 .twui-archive-list .twui-artifact-row-main { flex-basis: min(200px, 65%); }
 .twui-archive-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-inline-start: auto; }
@@ -1274,7 +1280,6 @@ fieldset.twui-kb-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .twui-archive-destination select { width: min(100%, 320px); min-height: 36px; border: 1px solid var(--twui-border); border-radius: var(--twui-radius-sm); padding-inline: 8px; background: var(--twui-surface); color: inherit; font: inherit; }
 .twui-archive-destination small { color: var(--twui-fg-muted); }
 @container (max-width: 560px) {
-  .twui-archive-toolbar > .twui-input { width: 100%; }
 }
 /* A group of the list after the first, as DSH's plugin groups: a head, then its cards. */
 .twui-resource-group { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }

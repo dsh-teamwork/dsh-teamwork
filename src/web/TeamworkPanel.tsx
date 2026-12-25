@@ -13,7 +13,7 @@ import { currentSessionTracker, PANEL_ID, workspaceAt, openTeamDraft, type Host 
 import { TeamDirectoryPicker } from './TeamDirectoryPicker.js';
 import { LocalDirectoryPath } from './LocalDirectoryPath.js';
 import { useT, Words, words, type PanelMessage, type Translate } from './messages.js';
-import { ActionMenu, Agent, ago, Byline, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
+import { ActionMenu, Agent, ago, Byline, HeaderSearch, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
 import { HomeKnowledge, useKnowledgeDirectory, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
@@ -417,10 +417,10 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
         meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : knowledgeHere ? (loadingSpace ? <span className="twui-kb-space-meta" aria-hidden="true"><Skeleton width={68} height={12} /><Skeleton width={104} height={12} /></span> : spacePage ? <SpaceHeaderMeta space={spacePage} /> : t('knowledge.lead')) : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
         actions={spaceLanding ? (loadingSpace ? <div className="twui-row twui-kb-space-actions" aria-hidden="true">
           <Skeleton width={84} height={32} /><Skeleton width={96} height={32} /><Skeleton width={56} height={32} />
-        </div> : spacePage?.canEdit ? <div className="twui-row twui-kb-space-actions" ref={setSpaceActions} /> : undefined) : shown === 'loops' ? <div ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
+        </div> : spacePage ? <div className="twui-row twui-kb-space-actions" ref={setSpaceActions} /> : undefined) : shown === 'loops' ? <div className="twui-row twui-loop-actions" ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
           {browsed && <Button size="sm" variant="ghost" trailingIcon="external" onClick={() => open(`${browsed.consoleUrl}/overview`)}>{t(browsed.role === 'admin' ? 'teams.manage' : 'teams.view')}</Button>}
-        </> : shown === 'artifacts' && artifactView.kind === 'list' && !!state.teams.length ? <><Input className="twui-header-search" icon="search" type="search" value={artifactQuery} onChange={e => setArtifactQuery(e.target.value)} placeholder={t('artifacts.filter')} aria-label={t('artifacts.filter')} /><div ref={setArtifactLayoutTarget} /></>
+        </> : shown === 'artifacts' && (artifactView.kind === 'list' || artifactView.kind === 'deleted') && !!state.teams.length ? <><HeaderSearch label={t(artifactView.kind === 'deleted' ? 'resource.search' : 'artifacts.filter')} value={artifactQuery} onChange={setArtifactQuery} /><div ref={setArtifactLayoutTarget} /></>
           : isTab(shown) && !!state.teams.length ? <Input className="twui-header-search" icon="search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} aria-label={t('search.label')} /> : undefined}
         navHead={<TeamSwitcher state={state} team={team} waiting={state.teams.filter(x => waitsOn(attention.get(x.id))).map(x => x.id)} selectTeam={selectTeam} collapse={() => changeNav(true)} expand={() => changeNav(false)} />}
         // The web console's Workspace group, in its order (Home, Loops, Artifacts, Knowledge, My usage), then below a

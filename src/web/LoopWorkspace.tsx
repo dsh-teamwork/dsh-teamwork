@@ -5,7 +5,7 @@ import type { PanelState } from '../panel.js';
 import { accountImage } from '../team-icon.js';
 import { api } from './api.js';
 import { refreshAttention } from './attention.js';
-import { ActionMenu, AgentSource, ago, personName, useAgent, useRead } from './common.js';
+import { ActionMenu, AgentSource, ago, HeaderSearch, personName, useAgent, useRead } from './common.js';
 import { PersonAvatar } from './PersonAvatar.js';
 import { dueLabel, later, loopQuestion, type HandoffSuggestion, type Draft, type Person, type Summary } from './Loops.js';
 import { RowsSkeleton } from './Loading.js';
@@ -142,6 +142,26 @@ export function LoopWorkspace({ titles, visit, state, team, me, notify, actionsT
   const [failure, setFailure] = useState(false);
   const [members, reloadMembers] = useRead(() => api.team<{ members: { userId: string; handle: string; name?: string; image: string | null }[] }>('GET', base).then(x => x.members.map(m => ({ ...m, id: m.userId, name: m.name ?? null }))), [team]);
   const [list, reloadList] = useRead(() => api.team<{ loops: Summary[]; assist: boolean; counts: Partial<Record<Box, number>> }>('GET', `${base}/loops`, { query: { box } }), [team, box]);
+  // The list endpoint caps each response at 100, including archived items.
+  const pageSize = 100;
+  const searchAll = !!query.trim() && list?.loops.length === pageSize;
+  const [extra, setExtra] = useState<Summary[] | null>();
+  useEffect(() => {
+    setExtra(undefined);
+    if (!searchAll || !list) return;
+    let active = true;
+    const load = async () => {
+      const rows = new Map(list.loops.map(item => [item.id, item]));
+      for (let offset = pageSize; active; offset += pageSize) {
+        const { loops } = await api.team<{ loops: Summary[] }>('GET', `${base}/loops`, { query: { box, offset: String(offset) } });
+        if (!active) return;
+        for (const item of loops) rows.set(item.id, item);
+        if (loops.length < pageSize) { setExtra([...rows.values()]); return; }
+      }
+    };
+    void load().catch(() => { if (active) setExtra(null); });
+    return () => { active = false; };
+  }, [base, box, searchAll, list]);
   const [drafts, reloadDrafts] = useRead(() => api.team<{ drafts: Draft[] }>('GET', `${base}/loop-drafts`).then(x => x.drafts), [team]);
   const [detail, reloadDetail] = useRead(() => view.kind === 'loop' ? api.team<Detail>('GET', `${base}/loops/${encoded(view.id)}`) : Promise.resolve(null), [team, view.kind === 'loop' ? view.id : '']);
   const [counts, setCounts] = useState<Partial<Record<Box, number>>>();
@@ -217,38 +237,46 @@ export function LoopWorkspace({ titles, visit, state, team, me, notify, actionsT
     const actions = box === 'waiting' || rows.some(canManage);
     return rows.length > 0 && table(title, rows.map(l => row(l, actions)), actions);
   };
-  const tiers = loopTiers(list?.loops ?? []);
+  const words = query.trim().toLocaleLowerCase();
+  const matches = (...fields: (string | undefined | null)[]) => fields.some(field => field?.toLocaleLowerCase().includes(words));
+  const shownLoops = words && list ? (extra ?? list.loops).filter(l => matches(l.title, personName(l.owner), l.owner.handle)) : list?.loops;
+  const shownDrafts = box !== 'waiting' ? [] : words ? drafts?.filter(d => matches(d.title, d.loop?.title, d.body)) : drafts;
+  const hasRows = !!shownLoops?.length || !!shownDrafts?.length;
+  const tiers = loopTiers(shownLoops ?? []);
   const tier = (title: string, rows: Summary[]) => rows.length > 0 && <section className="twlp-tier"><h2>{title}</h2>{loopTable(title, rows)}</section>;
-  const draftTitle = t('tier.drafts', { count: drafts?.length ?? 0 });
+  const draftTitle = t('tier.drafts', { count: shownDrafts?.length ?? 0 });
   const laterTitle = t('tier.later', { count: tiers.deferred.length });
   const solo = !!members && others.length === 0;
   const draft = view.kind === 'draft' ? drafts?.find(d => d.id === view.id) : undefined;
   const archived = box === 'archived';
-  const shownLoops = archived ? list?.loops.filter(item => item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) : list?.loops;
   return <div className="twlp">
     <style>{styles}</style>
     {deleting && <Confirm confirmDanger title={common('artifacts.deleted.purgeTitle', {title: deleting.title})} confirmLabel={common('artifacts.deleted.purge')} cancelLabel={common('common.cancel')} busy={busy} onCancel={() => setDeleting(undefined)} onConfirm={() => void run(async () => { await api.team('DELETE', `${base}/loops/${encoded(deleting.id)}`, {query:{revision:deleting.revision ?? ''}}); setDeleting(undefined); })} />}
     {view.kind === 'list' ? <>
-      {!solo && <Portal into={actionsTarget}><Button variant="ghost" icon="plus" onClick={() => setView({ kind: 'new' })}>{t('new')}</Button></Portal>}
+      <Portal into={actionsTarget}>
+        <HeaderSearch label={common(archived ? 'resource.search' : 'loops.search')} value={query} onChange={setQuery} />
+        {!solo && <Button variant="ghost" icon="plus" aria-label={t('new')} title={t('new')} onClick={() => setView({ kind: 'new' })}><span className="twui-action-label">{t('new')}</span></Button>}
+      </Portal>
       {members === null && error}
-      {solo && !archived && <section className="twlp-guide twlp-solo"><h2>{t('solo.title')}</h2><p className="twui-muted">{t('solo.lead')}</p>{steps}<div className="twlp-note"><h3>{t('solo.start')}</h3><p>{t('solo.invite')}</p>{invite}</div></section>}
-      {(!solo || archived || !!list?.loops.length || !!drafts?.length) && <div className="twlp-grid" data-solo={solo || archived || undefined}><div className="twlp-main">
+      {solo && !archived && !words && <section className="twlp-guide twlp-solo"><h2>{t('solo.title')}</h2><p className="twui-muted">{t('solo.lead')}</p>{steps}<div className="twlp-note"><h3>{t('solo.start')}</h3><p>{t('solo.invite')}</p>{invite}</div></section>}
+      {(words || !solo || archived || !!list?.loops.length || !!drafts?.length) && <div className="twlp-grid" data-solo={solo || archived || undefined}><div className="twlp-main">
         <Tabs<Box> endAligned="archived" label={t('title')} value={box} onChange={setBox} items={LOOP_BOXES.map(id => ({ id, label: id === 'archived' ? <><Icon name="archive" size={14} />{common('artifacts.deletedTab')}</> : t(`box.${id}`), count: counts?.[id] }))} />
-        {archived && <div className="twui-archive-toolbar"><Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={common('resource.search')} placeholder={common('resource.search')} /></div>}
         {(list === null || (box === 'waiting' && drafts === null)) && error}
         {(list === undefined || (box === 'waiting' && drafts === undefined)) && <RowsSkeleton count={3} />}
-        {archived && shownLoops?.length === 0 && <p className="twui-muted">{common(query.trim() ? 'empty.noMatch' : 'resource.archiveEmpty')}</p>}
-        {!archived && list && drafts && list.loops.length === 0 && (box !== 'waiting' || drafts.length === 0) && <section className="twlp-guide" aria-label={t('guide.label')}><h2>{t(`empty.${box}`)}</h2><p className="twui-muted">{t('guide.lead')}</p>{steps}<h3>{t('guide.try')}</h3><div className="twlp-examples">{kinds.map(kind => <button key={kind} className="twlp-example" onClick={() => setView({ kind: 'new', example: kind })}><strong>{t(`guide.examples.${kind}.title`)}</strong><span className="twui-muted">{t(`guide.examples.${kind}.hint`)}</span></button>)}</div><p className="twui-muted">{t('guide.unsent')}</p></section>}
-        {list && (list.loops.length > 0 || (box === 'waiting' && !!drafts?.length)) && <>
-          {box === 'waiting' && <header><h2>{t(tiers.soon.length + tiers.rest.length + (drafts?.length ?? 0) ? 'workspace.needsYou' : 'workspace.caughtUp')}</h2><p className="twui-muted">{t(tiers.soon.length + tiers.rest.length ? 'workspace.next' : 'workspace.laterHint')}</p></header>}
-          {box === 'waiting' && !!drafts?.length && <section className="twlp-tier"><h2>{draftTitle}</h2>{table(draftTitle, drafts.map(d => {
+        {searchAll && extra === null && <Button size="sm" onClick={reloadList}>{common('common.retry')}</Button>}
+        {searchAll && extra === undefined && <RowsSkeleton count={1} />}
+        {(archived || words) && list && shownDrafts && (!searchAll || extra) && !hasRows && <p className="twui-muted" role="status">{common(words ? 'empty.noMatch' : 'resource.archiveEmpty')}</p>}
+        {!words && !archived && list && drafts && list.loops.length === 0 && (box !== 'waiting' || drafts.length === 0) && <section className="twlp-guide" aria-label={t('guide.label')}><h2>{t(`empty.${box}`)}</h2><p className="twui-muted">{t('guide.lead')}</p>{steps}<h3>{t('guide.try')}</h3><div className="twlp-examples">{kinds.map(kind => <button key={kind} className="twlp-example" onClick={() => setView({ kind: 'new', example: kind })}><strong>{t(`guide.examples.${kind}.title`)}</strong><span className="twui-muted">{t(`guide.examples.${kind}.hint`)}</span></button>)}</div><p className="twui-muted">{t('guide.unsent')}</p></section>}
+        {list && hasRows && <>
+          {!words && box === 'waiting' && <header><h2>{t(tiers.soon.length + tiers.rest.length + (shownDrafts?.length ?? 0) ? 'workspace.needsYou' : 'workspace.caughtUp')}</h2><p className="twui-muted">{t(tiers.soon.length + tiers.rest.length ? 'workspace.next' : 'workspace.laterHint')}</p></header>}
+          {box === 'waiting' && !!shownDrafts?.length && <section className="twlp-tier"><h2>{draftTitle}</h2>{table(draftTitle, shownDrafts.map(d => {
             const title = d.loop ? t('draft.replyTo', { title: d.loop.title }) : d.title;
             return <tr key={d.id}>
               <td><button className="twlp-home-title" title={title} onClick={() => setView({ kind: 'draft', id: d.id })}><span className="twlp-row-copy"><strong>{title}</strong><span>{d.body}</span></span></button></td>
               <td>{t(d.actor === 'agent' ? 'draft.byAgent' : 'draft.byYou')}</td>{updated(d.updatedAt)}
             </tr>;
           }), false, true)}</section>}
-          {box !== 'waiting' ? loopTable(archived ? common('artifacts.deletedTab') : t(`box.${box}`), shownLoops ?? []) : <>{tier(t('tier.soon'), tiers.soon)}{loopTable(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details><summary>{laterTitle}</summary>{loopTable(laterTitle, tiers.deferred)}</details>}</>}
+          {box !== 'waiting' ? loopTable(archived ? common('artifacts.deletedTab') : t(`box.${box}`), shownLoops ?? []) : <>{tier(t('tier.soon'), tiers.soon)}{loopTable(t('tier.rest'), tiers.rest)}{tiers.deferred.length > 0 && <details key={words} open={!!words}><summary>{laterTitle}</summary>{loopTable(laterTitle, tiers.deferred)}</details>}</>}
         </>}
       </div>{!solo && !archived && <aside id="twlp-members" className="twlp-members" aria-label={t('members.title')}><header><h2>{t('members.title')}</h2><p className="twui-muted">{t('members.hint')}</p></header>
         <label className="twlp-members-search"><Icon name="search" size={14} /><input type="search" value={memberQuery} aria-label={t('members.search')} placeholder={t('members.search')} onChange={e => setMemberQuery(e.target.value)} /></label>

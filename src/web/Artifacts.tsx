@@ -149,6 +149,11 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
   const words = query.trim().toLocaleLowerCase();
   const matching = words ? items.filter(a => a.title.toLocaleLowerCase().includes(words)) : items;
   const deleted = view.kind === 'deleted';
+  useEffect(() => {
+    if (!words || deleted || !listed.next || listed.loading || listed.moreFailed) return;
+    const timer = setTimeout(() => void listed.more(), 200);
+    return () => clearTimeout(timer);
+  }, [words, deleted, listed.next, listed.loading, listed.moreFailed, list]);
   const tab = deleted ? 'deleted' : list;
   const fresh = useAttention().get(team)?.fresh.artifactShares;
   const shared = tab === 'shared' && !listed.stale && !!listed.items && !listed.error;
@@ -183,7 +188,7 @@ function ArtifactList({ state, team, view, setView, query, layoutTarget, person,
       ]} />
     </div>
     {layoutTarget === undefined ? layoutControl : <Portal into={layoutTarget}>{layoutControl}</Portal>}
-    {deleted ? <DeletedArtifacts team={team} person={person} notify={notify} onChanged={onChanged} /> : <>
+    {deleted ? <DeletedArtifacts query={query} team={team} person={person} notify={notify} onChanged={onChanged} /> : <>
       {!!summary.count && <span ref={summary.ref} className="twui-subtle">{t('nav.shared', { count: summary.count })}</span>}
       {!listed.items && !listed.error && (layout === 'grid' ? <CardsSkeleton /> : <RowsSkeleton />)}
       {listed.error !== undefined && <p className="twui-muted" role="alert">{t('artifacts.failed')} <Button size="sm" variant="ghost" onClick={() => void listed.reload()}>{t('common.retry')}</Button></p>}
@@ -351,12 +356,11 @@ function sampleArtifact(t: Translate) {
 }
 
 /** The archive: what the member owns, newest first; an admin's too (platform ADR 0106). */
-function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; person(p: Person): PanelPerson; notify: Notify; onChanged(): void }) {
+function DeletedArtifacts({ query, team, person, notify, onChanged }: { query: string; team: string; person(p: Person): PanelPerson; notify: Notify; onChanged(): void }) {
   const t = useT();
   const base = `${teamPath(team)}/artifacts/deleted`;
   const [data, reload] = useRead(() => api.team<{ artifacts: Deleted[] }>('GET', base), [base]);
   const [busy, setBusy] = useState('');
-  const [query, setQuery] = useState('');
   const matches = data?.artifacts.filter(row => row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) ?? [];
   useResourceRefresh(reload);
   const [purging, setPurging] = useState<Deleted>();
@@ -376,10 +380,7 @@ function DeletedArtifacts({ team, person, notify, onChanged }: { team: string; p
     }
   };
   return <>
-    <div className="twui-archive-toolbar">
-      <p className="twui-muted">{t('artifacts.deleted.note')}</p>
-      <Input icon="search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('resource.search')} placeholder={t('resource.search')} />
-    </div>
+    <p className="twui-muted">{t('artifacts.deleted.note')}</p>
     {data === undefined && <RowsSkeleton count={2} />}
     {data === null && <p className="twui-muted">{t('artifacts.loadFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></p>}
     {data && !matches.length && <p className="twui-muted">{t(query.trim() ? 'empty.noMatch' : 'artifacts.deleted.none')}</p>}

@@ -65,14 +65,14 @@ afterEach(() => {
 });
 
 async function flush() { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); }
-function ControlledArtifacts() {
+function ControlledArtifacts({ query }: { query?: string }) {
   const [view, setView] = useState<ArtifactView>({ kind: 'list', list: 'mine' });
-  return <TeamArtifacts state={state} team="a" notify={notify} view={view} onView={setView} />;
+  return <TeamArtifacts query={query} state={state} team="a" notify={notify} view={view} onView={setView} />;
 }
-async function renderArtifacts() {
+async function renderArtifacts(query?: string) {
   const container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => root.render(<Words.Provider value={words('zh-CN')}><Agent.Provider value={agent}>
-    <ControlledArtifacts />
+    <ControlledArtifacts query={query} />
   </Agent.Provider></Words.Provider>));
   await flush();
 }
@@ -82,6 +82,19 @@ async function press(label: string) {
   await act(async () => { button!.click(); await Promise.resolve(); });
   await flush();
 }
+
+test('search includes titles beyond the first page without a manual load', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(api.artifacts).mockResolvedValueOnce({ ...mine, next: 'cursor' })
+      .mockResolvedValueOnce({ ...mine, artifacts: [{ ...mine.artifacts[0], id: 'older', title: 'Annual review' }] });
+    await renderArtifacts(' ANNUAL ');
+    await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+    expect(api.artifacts).toHaveBeenCalledWith('a', 'mine', 'cursor');
+    expect(document.body.textContent).toContain('Annual review');
+    expect(document.body.textContent).not.toContain('Q4 report');
+  } finally { vi.useRealTimers(); }
+});
 
 test('list rows name the last editor and grid cards lazily draw the current version', async () => {
   await renderArtifacts();

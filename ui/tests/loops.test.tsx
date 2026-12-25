@@ -47,6 +47,40 @@ async function input(label: string, value: string) {
   expect(field, label).toBeTruthy();
   await act(async () => { Object.getOwnPropertyDescriptor(field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })); });
 }
+test('header search filters waiting, mine and archived loops independently of the member rail', async () => {
+  await mount();
+  const field = document.querySelector<HTMLInputElement>('#loop-actions .twui-header-search input')!;
+  await input('Search loops', 'missing');
+  expect(document.body.textContent).not.toContain(summary.title);
+  expect(document.body.textContent).toContain('Nothing matches');
+  await input('Search loops', ' PROPOSAL ');
+  expect(document.body.textContent).toContain(summary.title);
+  await click('Opened by me0');
+  await input('Search loops', 'kim');
+  expect(document.body.textContent).toContain(summary.title);
+  await click('Archived');
+  await input('Search archived items', 'missing');
+  expect(document.body.textContent).not.toContain(summary.title);
+  await act(async () => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(field.value).toBe('');
+  expect(document.body.textContent).toContain(summary.title);
+});
+
+test('search finds older items past the first 100 and filters drafts by body', async () => {
+  const original = vi.mocked(api.team).getMockImplementation()!;
+  vi.mocked(api.team).mockImplementation(async (method, path, options) => {
+    if (path === 'teams/a/loops') return { counts: { waiting: 101 }, loops: options?.query?.offset === '100'
+      ? [{ ...summary, title: 'Old invoice' }] : Array.from({ length: 100 }, (_, i) => ({ ...summary, id: `first-${i}` })) };
+    if (path === 'teams/a/loop-drafts') return { drafts: [{ id: 'draft', title: 'Billing', body: 'Attach invoice', updatedAt: summary.updatedAt }] };
+    return original(method, path, options);
+  });
+  await mount();
+  await input('Search loops', 'Invoice');
+  expect(document.body.textContent).toContain('Old invoice');
+  expect(document.body.textContent).toContain('Billing');
+  expect(document.body.textContent).not.toContain(summary.title);
+});
+
 test('uses full tab counts including zero and shows the searchable people rail', async () => {
   await mount();
   expect(document.querySelector('#loop-actions button')?.textContent).toBe('New loop');

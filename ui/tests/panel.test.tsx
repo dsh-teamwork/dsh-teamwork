@@ -560,7 +560,8 @@ test('knowledge space loads in the shell header and the space content grid', asy
 
   await act(async () => { finish(); });
   expect(header.querySelector('.twui-shell-title')?.textContent).toBe('Handbook');
-  expect(header.querySelector('.twui-shell-actions')).toBeNull();
+  expect(header.querySelector('.twui-shell-actions input[type="search"]')).not.toBeNull();
+  expect(header.querySelector('.twui-shell-actions button')).toBeNull();
   expect(document.querySelector('.twui-kb-space-skeleton')).toBeNull();
 });
 
@@ -701,7 +702,8 @@ test('returns from a session to the last Teamwork page and knowledge location', 
 
   expect(document.querySelector('.twui-shell-meta')?.textContent).toContain('全团队可读');
   expect(document.querySelector('.twui-shell-meta')?.textContent).toContain('0 篇文档 · 0 个文件夹');
-  expect(document.querySelector('.twui-shell-actions')).toBeNull();
+  expect(document.querySelector('.twui-shell-actions input[type="search"]')).not.toBeNull();
+  expect(document.querySelector('.twui-shell-actions button')).toBeNull();
   expect(document.querySelector('.twui-kb-page h2')).toBeNull();
 
   act(() => root.unmount());
@@ -1258,11 +1260,9 @@ test('knowledge searches the selected team on the platform and hides the directo
   vi.mocked(api.searchKnowledge).mockResolvedValueOnce({ results: [{ ...hit, spaceId: 'other' }], next: 'cursor', total: 2 })
     .mockResolvedValueOnce({ results: [hit], next: null, total: 2 });
   await mount(); await pick(); await navTo('知识文档');
-  await input('input[type="search"]', 'release');
+  await input('.twui-shell-actions .twui-header-search input[type="search"]', 'release');
   await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'release');
-  expect(document.body.textContent).not.toContain('Release checklist');
-  await click('显示更多');
+  expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'release', undefined);
   expect(api.searchKnowledge).toHaveBeenCalledWith('a', 'release', 'cursor');
   expect(document.querySelector('.twui-artifact-more')).toBeNull();
   expect(document.body.textContent).toContain('Release checklist');
