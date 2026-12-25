@@ -1,4 +1,3 @@
-import { AskActions } from './common.js';
 /** The panel's Loops workspace: the console's list, people rail and reviewed, bounded composers, using host-held credentials. */
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Confirm, Icon, Input, Portal, SectionTitle, Tabs, UIRoot } from '@dsh-teamwork/ui';
@@ -433,7 +432,6 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
         ? [t('handoff.suggested', { action: plan.action.text }), ...plan.action.evidence.map(e => e.quote)].join('\n')
         : common('questions.noPlan')}</div>}
     </>}
-    {!l.archived && <AskActions reference={loopQuestion(common, l).trimEnd()} action="status" />}
     <Sources subject={l.subject} refs={l.events[0]?.refs} />
     <Warnings list={l.unreadable ?? []} />
     <div className="twlp-thread-grid">

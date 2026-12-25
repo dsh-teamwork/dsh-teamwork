@@ -572,7 +572,6 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
       {mentions > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.newMentions', { count: mentions })}</button>}
       {!!edits.count && <span ref={edits.ref}>{t('kb.newEdits', { count: edits.count })}</span>}
     </div>}
-    <AskActions reference={t('agent.space', { name: referenceTitle(space.name), id })} />
     {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
       <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="ghost" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
