@@ -572,7 +572,7 @@ function SpacePage({ ctx, id, headerActionsTarget }: { ctx: Ctx; id: string; hea
       {mentions > 0 && <button type="button" className="twui-link" onClick={() => ctx.go({ kind: 'mentions' })}>{t('kb.newMentions', { count: mentions })}</button>}
       {!!edits.count && <span ref={edits.ref}>{t('kb.newEdits', { count: edits.count })}</span>}
     </div>}
-    <AskActions reference={t('agent.space', { name: referenceTitle(space.name), id })} actions={['find']} />
+    <AskActions reference={t('agent.space', { name: referenceTitle(space.name), id })} action="find" />
     {space.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{space.description}</p>}
     {space.canEdit && <Portal into={headerActionsTarget}>
       <Button title={t('kb.manage.newDocument')} aria-label={t('kb.manage.newDocument')} size="sm" variant="ghost" icon="filePlus" onClick={() => setMaking('document')}><span className="twui-action-label">{t('kb.manage.newDocument')}</span></Button>
@@ -808,7 +808,7 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
         <ActionMenu label={t('kb.more')} items={more} />
       </div>
     </header>
-    {doc && shownVersion && tab === 'read' && <AskActions reference={t('agent.document', { title: referenceTitle(title), citation: `knowledge:${view.id}@${shownVersion}` })} actions={['summary', 'steps']} />}
+    {doc && shownVersion && tab === 'read' && <AskActions reference={t('agent.document', { title: referenceTitle(title), citation: `knowledge:${view.id}@${shownVersion}` })} action="summary" />}
     <div className="twui-kb-workspace" data-rail={rail ? '' : undefined}>
     <div className="twui-kb-content" ref={setScroller}>
     {latestShown && !!waiting.length && <div className="twui-kb-notice" role="status">

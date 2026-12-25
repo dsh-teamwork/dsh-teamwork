@@ -433,7 +433,7 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
         ? [t('handoff.suggested', { action: plan.action.text }), ...plan.action.evidence.map(e => e.quote)].join('\n')
         : common('questions.noPlan')}</div>}
     </>}
-    {!l.archived && <AskActions reference={loopQuestion(common, l).trimEnd()} actions={['status']} />}
+    {!l.archived && <AskActions reference={loopQuestion(common, l).trimEnd()} action="status" />}
     <Sources subject={l.subject} refs={l.events[0]?.refs} />
     <Warnings list={l.unreadable ?? []} />
     <div className="twlp-thread-grid">

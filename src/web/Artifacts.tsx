@@ -595,7 +595,7 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
         <ArtifactActivity key={`${artifact.title}/${artifact.sharing}/${artifact.members.length}/${artifact.currentVersion}`} base={base} person={person} />
       </aside>}
     </div>
-    {!artifact.archived && <AskActions reference={t('agent.artifact', { title: referenceTitle(artifact.title), id, version: shown })} actions={['overview', 'changes']} />}
+    {!artifact.archived && <AskActions reference={t('agent.artifact', { title: referenceTitle(artifact.title), id, version: shown })} action="overview" />}
     {sharing && <ShareDialog team={team} artifact={artifact} person={person} onClose={() => setSharing(false)}
       onSaved={() => { setSharing(false); reload(); onChanged(false); }} />}
     {deleting && <Confirm tone="warning" confirmDanger title={t('artifacts.deleted.purgeTitle', { title: artifact.title })} description={t('artifacts.deleted.purgeConfirm')}

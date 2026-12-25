@@ -145,15 +145,15 @@ export function referenceTitle(title: string) {
   return title.replace(/[\r\n]+/g, ' ').replaceAll('@', '\\u0040');
 }
 
-export function AskActions({ reference, actions }: {
-  reference: string; actions: readonly ('summary' | 'steps' | 'overview' | 'changes' | 'find' | 'status')[];
+export function AskActions({ reference, action }: {
+  reference: string; action: 'summary' | 'overview' | 'find' | 'status';
 }) {
   const t = useT();
   const agent = useAgent();
   if (!agent.start) return null;
   return <div className="twui-row twui-kb-doc-ask">
     <Button size="sm" variant="primary" icon="bot" onClick={() => agent.start?.(reference + '\n\n')}>{t('questions.local')}</Button>
-    {actions.map(action => <Button key={action} size="sm" onClick={() => agent.start?.(reference + '\n\n' + t(`questions.${action}Prompt`))}>
-      {t(`questions.${action}Label`)}</Button>)}
+    <Button size="sm" onClick={() => agent.start?.(reference + '\n\n' + t(`questions.${action}Prompt`))}>
+      {t(`questions.${action}Label`)}</Button>
   </div>;
 }
