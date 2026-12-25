@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.2
+
+- Shared-data pages now load their Teamwork data runtime inside the DSH panel, so dashboards can read and update shared page records as the signed-in viewer.
+
 ## 0.40.1
 
 - Fixed a “forbidden” error when opening shared pages in DeepSeek Harness Desktop.
