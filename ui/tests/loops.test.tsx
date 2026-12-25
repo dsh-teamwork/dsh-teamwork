@@ -9,7 +9,7 @@ import { Agent } from '../../src/web/common.js';
 import { Words, words } from '../../src/web/messages.js';
 import type { Summary } from '../../src/web/Loops.js';
 
-vi.mock('../../src/web/api.js', () => ({ api: { team: vi.fn() } }));
+vi.mock('../../src/web/api.js', () => ({ api: { team: vi.fn(), artifacts: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const me = { id: 'me', name: 'Ada', handle: 'ada', image: null };
 const kim = { id: 'kim', name: 'Kim', handle: 'kim', image: null };
@@ -199,7 +199,7 @@ test('new loop stays unsent until its preview is explicitly confirmed', async ()
   await act(async () => checkbox.click()); await click('Done'); await click('Edit request details'); await click('Preview sending');
   expect(api.team).not.toHaveBeenCalledWith('POST', 'teams/a/loops', expect.anything());
   await click('Confirm and send');
-  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/loops', { body: { kind: 'ask', title: 'Please review this.', body: 'Please review this.', to: ['kim'], everyone: false, dueAt: null } });
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/loops', { body: { kind: 'ask', title: 'Please review this.', body: 'Please review this.', to: ['kim'], everyone: false, dueAt: null, refs: [] } });
 });
 
 /** Opens a home row by its title, which follows its owner's avatar. */
@@ -308,4 +308,36 @@ test('opens quoted versions and reply references inside the team, never via the 
   expect(cards[2].textContent).not.toContain('restricted');
   cards.forEach(card => card.click());
   expect(visit.mock.calls).toEqual([[subject], [{ type: 'artifact', id: 'report' }]]);
+});
+
+const quoted = { type: 'document' as const, id: 'doc', version: 2, quote: 'Decide by Friday', anchor: '{"offset":4}' };
+
+test('one picker adds links without replacing the selected passage through review and send', async () => {
+  vi.mocked(api.artifacts).mockImplementation(async (_, list) => ({ artifacts: list === 'mine' ? [] : [{ id: 'report', title: 'Quarterly review', owner: me, kind: 'html', sharing: 'team', updatedAt: summary.updatedAt, currentVersion: 1, via: 'team' as const }], counts: { mine: 0, shared: 1 }, next: null }));
+  await mount({ kind: 'new', subject: quoted, to: 'kim' });
+  await click('Add reference');
+  expect(document.querySelector('.twlp-picker')?.textContent).not.toContain('Operations guide');
+  await click('Quarterly review');
+  expect(document.querySelectorAll('.twlp-reference')).toHaveLength(2);
+  await input('Describe your request', 'Check the plan');
+  await click('Edit request details'); await click('Preview sending'); await click('Confirm and send');
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/loops', { body: expect.objectContaining({ subject: quoted, refs: ['artifact:report'] }) });
+});
+
+test('removing a mirrored draft source removes both copies without dropping other links', async () => {
+  const draft = { id: 'draft', title: 'Review', kind: 'ask', body: 'Check', to: [kim], subject: quoted, refs: ['document:doc', 'artifact:report'], unreadable: [], updatedAt: summary.updatedAt };
+  const original = vi.mocked(api.team).getMockImplementation()!;
+  vi.mocked(api.team).mockImplementation(async (...args) => {
+    if (args[1] === 'teams/a/loop-drafts') return { drafts: [draft] };
+    if (args[0] === 'PUT') return draft;
+    return original(...args);
+  });
+  await mount({ kind: 'draft', id: 'draft' });
+  expect(document.querySelectorAll('.twlp-reference')).toHaveLength(2);
+  await click('Remove');
+  expect(document.body.textContent).not.toContain(quoted.quote);
+  await click('Preview sending'); await click('Confirm and send');
+  const update = vi.mocked(api.team).mock.calls.find(([method]) => method === 'PUT')?.[2]?.body;
+  expect(update).toMatchObject({ refs: ['artifact:report'] });
+  expect(update).not.toHaveProperty('subject');
 });
