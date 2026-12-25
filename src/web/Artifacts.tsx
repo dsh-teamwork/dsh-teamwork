@@ -19,7 +19,7 @@ import { useAttention, useSeenSummary } from './attention.js';
 import { isNew } from './attention-rules.js';
 import { AgentSource, ago, Byline, open, personName, servedAddress, useAgent, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
-import { artifactInitialize, artifactInitialization, artifactPageRequest, artifactRuntime, artifactStateRoute } from './artifact-runtime.js';
+import { artifactInitialize, artifactInitialization, artifactPageRequest, artifactStateDictionary, artifactStateRoute } from './artifact-runtime.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>) => void;
 type Sharing = 'private' | 'members' | 'team';
@@ -471,13 +471,13 @@ function useArtifactBridge(frame: { current: HTMLIFrameElement | null }, team: s
           .then(result => answer({ jsonrpc: '2.0', id: request.id, result }), failed(request.id));
       };
       const opened = latest.current;
-      void api.team<unknown>('GET', `${artifactPath(opened.team, opened.id)}/runtime`)
-        .then(artifactRuntime, () => null)
-        .then(runtime => {
+      void api.team<unknown>('GET', `${artifactPath(opened.team, opened.id)}/state:dictionary`, { query: { version: String(opened.version) } })
+        .then(artifactStateDictionary, () => null)
+        .then(dictionary => {
           if (port.current !== taken) return;
           const now = latest.current;
           if (now.team !== opened.team || now.id !== opened.id || now.version !== opened.version) return;
-          const result = artifactInitialization(runtime, opened.version);
+          const result = artifactInitialization(dictionary, opened.version);
           granted.current = result.capabilities;
           taken.postMessage({ jsonrpc: '2.0', id: init.id, result });
         });

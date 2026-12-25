@@ -260,7 +260,7 @@ test('a loop reference replaces the ordinary artifact back action in the page he
 test('a data-backed page brokers shared state on its private port as the displayed version', async () => {
   const data = { docs: [{ path: 'daily/2026-12-24', data: { day: '2026-12-24', orders: 42 }, rev: 1 }], total: 1, next: null };
   vi.mocked(api.team).mockImplementation(async (method, path, options) => {
-    if (path.endsWith('/runtime')) return { level: 'owner', capabilities: ['selection', 'state', 'live', 'who'], version: 2 };
+    if (path.endsWith('/state:dictionary')) return { version: 2, level: 'owner', legacy: false, rules: [] };
     if (path.endsWith('/state:query')) return data;
     if (path.endsWith('/activity')) return { entries: [] };
     return detail;
@@ -280,7 +280,7 @@ test('a data-backed page brokers shared state on its private port as the display
     window.dispatchEvent(message);
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   });
-  expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/artifacts/art_1/runtime');
+  expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/artifacts/art_1/state:dictionary', { query: { version: '2' } });
   expect(port.postMessage).toHaveBeenCalledWith({
     jsonrpc: '2.0', id: 1,
     result: { protocolVersion: 'dsh/1', version: 2, capabilities: ['state'], words: {}, me: null, level: 'owner' },
@@ -302,9 +302,9 @@ test('a data-backed page brokers shared state on its private port as the display
   expect(port.postMessage).toHaveBeenLastCalledWith({ jsonrpc: '2.0', id: 2, result: data });
 });
 
-test('a runtime for another page version grants no state and cannot reach the host route', async () => {
+test('a dictionary for another page version grants no state and cannot reach the host route', async () => {
   vi.mocked(api.team).mockImplementation(async (method, path) => {
-    if (path.endsWith('/runtime')) return { level: 'owner', capabilities: ['state'], version: 3 };
+    if (path.endsWith('/state:dictionary')) return { version: 3, level: 'owner', legacy: false, rules: [] };
     if (path.endsWith('/activity')) return { entries: [] };
     return detail;
   });

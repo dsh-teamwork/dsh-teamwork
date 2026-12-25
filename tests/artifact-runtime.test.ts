@@ -1,31 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARTIFACT_PROTOCOL, artifactCapabilities, artifactInitialize, artifactInitialization, artifactPageRequest,
-  artifactRuntime, artifactStateRoute,
+  ARTIFACT_PROTOCOL, artifactInitialize, artifactInitialization, artifactPageRequest, artifactStateDictionary,
+  artifactStateRoute,
 } from '../src/web/artifact-runtime.js';
 
 describe('artifact runtime bridge', () => {
-  it('accepts only this protocol and the runtime shape the platform returns', () => {
+  it('accepts only this protocol and the state-dictionary shape the platform returns', () => {
     expect(artifactInitialize({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { protocolVersion: ARTIFACT_PROTOCOL } }))
       .toEqual({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { protocolVersion: ARTIFACT_PROTOCOL } });
     expect(artifactInitialize({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { protocolVersion: 'dsh/9' } })).toBeNull();
     expect(artifactInitialize({ jsonrpc: '2.0', id: '1', method: 'ui/initialize', params: { protocolVersion: ARTIFACT_PROTOCOL } })).toBeNull();
-    expect(artifactRuntime({ level: 'owner', capabilities: ['state'], version: 2, extra: true }))
-      .toEqual({ level: 'owner', capabilities: ['state'], version: 2 });
-    expect(artifactRuntime({ level: 'owner', capabilities: 'state', version: 2 })).toBeNull();
-    expect(artifactRuntime({ capabilities: ['state'], version: 2.5 })).toBeNull();
+    expect(artifactStateDictionary({ level: 'owner', version: 2, legacy: false, rules: [], extra: true }))
+      .toEqual({ level: 'owner', version: 2 });
+    expect(artifactStateDictionary({ level: 'owner', version: 2, legacy: false, rules: 'state' })).toBeNull();
+    expect(artifactStateDictionary({ level: 'owner', version: 2, legacy: false })).toBeNull();
+    expect(artifactStateDictionary({ legacy: false, rules: [], version: 2.5 })).toBeNull();
   });
 
   it('grants state only for the version the panel is showing', () => {
-    const runtime = { level: 'reader', capabilities: ['selection', 'state', 'live', 'who'], version: 3 };
-    expect(artifactCapabilities(runtime, 3)).toEqual(['state']);
-    expect(artifactCapabilities(runtime, 2)).toEqual([]);
-    expect(artifactCapabilities({ ...runtime, capabilities: ['live'] }, 3)).toEqual([]);
-    expect(artifactCapabilities(null, 3)).toEqual([]);
-    expect(artifactInitialization(runtime, 3)).toEqual({
+    const dictionary = { level: 'reader', version: 3 };
+    expect(artifactInitialization(dictionary, 3)).toEqual({
       protocolVersion: 'dsh/1', version: 3, capabilities: ['state'],
       words: {}, me: null, level: 'reader',
     });
+    expect(artifactInitialization(dictionary, 2).capabilities).toEqual([]);
+    expect(artifactInitialization(null, 3).capabilities).toEqual([]);
   });
 
   it('checks and rebuilds page calls and rejects paths that escape the artifact', () => {

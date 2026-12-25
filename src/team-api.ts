@@ -15,7 +15,6 @@
 
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { Writable } from 'node:stream';
 import { hostname } from 'node:os';
 import type { TeamworkClient } from './client.js';
 import type { PanelOps } from './panel.js';
@@ -36,6 +35,7 @@ const allowed: Array<[TeamApiMethod[], RegExp]> = [
   [['GET'], new RegExp(`^${team}/artifacts$`)],
   [['GET'], new RegExp(`^${team}/artifacts/deleted$`)],
   [['GET'], new RegExp(`^${team}/artifacts/${segment}/runtime$`)],
+  [['GET'], new RegExp(`^${team}/artifacts/${segment}/state:dictionary$`)],
   [['GET', 'PUT', 'DELETE'], new RegExp(`^${team}/artifacts/${segment}/state/${stateSegment}(?:/${stateSegment}){0,7}$`)],
   [['POST'], new RegExp(`^${team}/artifacts/${segment}/state:query$`)],
   [['POST'], new RegExp(`^${team}/artifacts/${segment}/archive$`)],
@@ -225,6 +225,7 @@ export function desktopPreview(views: ArtifactViews) {
   const server = createServer(async (req, res) => {
     const abort = new AbortController();
     res.on('close', () => abort.abort());
+    res.on('error', () => abort.abort());
     try {
       const host = `127.0.0.1:${req.socket.localPort}`;
       if (req.headers.host !== host || !req.url?.startsWith(`${VIEW_PREFIX}/`) || !['GET', 'HEAD'].includes(req.method ?? '')) {
@@ -237,8 +238,29 @@ export function desktopPreview(views: ArtifactViews) {
       const response = await views.serve(new Request(url, { method: req.method, signal: abort.signal, headers: tag ? { 'if-none-match': tag } : {} }), origin);
       response.headers.forEach((value, name) => res.setHeader(name, value));
       res.writeHead(response.status);
-      if (response.body) await response.body.pipeTo(Writable.toWeb(res) as WritableStream<Uint8Array>);
-      else res.end();
+      if (!response.body) { res.end(); return; }
+      const reader = response.body.getReader();
+      try {
+        while (!abort.signal.aborted && !res.destroyed) {
+          const { done, value } = await reader.read();
+          if (done || abort.signal.aborted || res.destroyed) break;
+          if (res.write(value)) continue;
+          await new Promise<void>((resolve) => {
+            const wake = () => {
+              res.off('drain', wake); res.off('close', wake); res.off('error', wake);
+              abort.signal.removeEventListener('abort', wake);
+              resolve();
+            };
+            res.once('drain', wake); res.once('close', wake); res.once('error', wake);
+            abort.signal.addEventListener('abort', wake, { once: true });
+          });
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+        if (abort.signal.aborted || res.destroyed) res.destroy();
+        else if (!res.writableEnded) res.end();
+      }
     } catch { res.destroy(); }
   });
   return {

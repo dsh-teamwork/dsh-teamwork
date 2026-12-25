@@ -9,9 +9,8 @@
 
 export const ARTIFACT_PROTOCOL = 'dsh/1';
 
-export interface ArtifactRuntime {
+export interface ArtifactDictionary {
   level: string | null;
-  capabilities: string[];
   version: number;
 }
 
@@ -65,32 +64,32 @@ export function artifactInitialize(data: unknown): ArtifactInitialize | null {
   return { jsonrpc: '2.0', id: value.id as number, method: 'ui/initialize', params: { protocolVersion: ARTIFACT_PROTOCOL } };
 }
 
-/** The runtime's answer to GET …/runtime, or null when an older server or another route did not give one. */
-export function artifactRuntime(value: unknown): ArtifactRuntime | null {
+/**
+ * The state dictionary's answer to GET …/state:dictionary?version=N, or null when this page has no shared state
+ * (or an older server has no such route). The plugin token may read this route; the console-only `/runtime` route
+ * refuses it as `person_required`, which is why the panel probes shared state through the dictionary instead.
+ */
+export function artifactStateDictionary(value: unknown): ArtifactDictionary | null {
   if (!value || typeof value !== 'object') return null;
   const got = value as Record<string, unknown>;
-  if (!Array.isArray(got.capabilities) || !got.capabilities.every(name => typeof name === 'string')
+  if (!Array.isArray(got.rules) || typeof got.legacy !== 'boolean'
     || typeof got.version !== 'number' || !Number.isInteger(got.version)) return null;
   return {
     level: typeof got.level === 'string' ? got.level : null,
-    capabilities: [...got.capabilities],
     version: got.version,
   };
 }
 
 /** Only shared state is bridged here, and only for the version the panel is actually showing. */
-export function artifactCapabilities(runtime: ArtifactRuntime | null, shown: number): string[] {
-  return runtime?.version === shown && runtime.capabilities.includes('state') ? ['state'] : [];
-}
-
-export function artifactInitialization(runtime: ArtifactRuntime | null, shown: number): ArtifactInitializeResult {
+export function artifactInitialization(dictionary: ArtifactDictionary | null, shown: number): ArtifactInitializeResult {
+  const state = dictionary?.version === shown;
   return {
     protocolVersion: ARTIFACT_PROTOCOL,
     version: shown,
-    capabilities: artifactCapabilities(runtime, shown),
+    capabilities: state ? ['state'] : [],
     words: {},
     me: null,
-    level: runtime?.level ?? null,
+    level: dictionary?.level ?? null,
   };
 }
 

@@ -19,6 +19,7 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions/3/restore')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/activity')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/runtime')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state:dictionary')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
     expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
     expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
@@ -161,6 +162,34 @@ describe('ArtifactViews', () => {
     upstream.mockClear();
     await views.serve(new Request(`http://127.0.0.1:4000${path}_rt/other.js`));
     expect(upstream).toHaveBeenLastCalledWith('https://content.example/a/tok/_rt/other.js', expect.anything());
+  });
+
+  it('stops streaming a desktop preview when the client closes it and stays available', async () => {
+    const { views, fetch: upstream } = setup();
+    const server = desktopPreview(views);
+    let cancelled = false;
+    try {
+      const origin = await server.origin('dsh-app://app/');
+      const { path } = await views.open('t1', 'a1', 2, 'dsh-app://app/');
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const chunks = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+          timer = setInterval(() => { if (controller.desiredSize !== null) controller.enqueue(new Uint8Array(4096)); }, 5);
+        },
+        cancel() { cancelled = true; if (timer) clearInterval(timer); },
+      });
+      upstream.mockResolvedValueOnce(new Response(chunks, { status: 200, headers: { 'content-type': 'application/octet-stream' } }));
+      const close = new AbortController();
+      const page = await fetch(origin + path + 'large.bin', { signal: close.signal });
+      await page.body!.getReader().read();
+      close.abort();
+      for (let i = 0; i < 40 && !cancelled; i++) await new Promise(resolve => setTimeout(resolve, 25));
+      expect(cancelled).toBe(true);
+
+      upstream.mockResolvedValueOnce(new Response('still here', { status: 200, headers: { 'content-type': 'text/plain' } }));
+      expect(await (await fetch(origin + path + 'next.txt')).text()).toBe('still here');
+    } finally { server.close(); }
   });
 
   it('admits the desktop app as the frame parent, and no other non-web page', async () => {

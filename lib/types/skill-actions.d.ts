@@ -217,7 +217,7 @@ export declare const skillActionParameters: (admin: boolean) => {
         };
         box: {
             type: string;
-            enum: ("mine" | "archived" | "done" | "waiting")[];
+            enum: ("mine" | "done" | "archived" | "waiting")[];
             description: string;
         };
         loopId: {
