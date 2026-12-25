@@ -375,7 +375,7 @@ export function DocumentEditor(props: EditorProps) {
   const statusWord = proposing ? t('kb.edit.proposing') : status === 'saving' ? t('kb.edit.saving') : status === 'dirty' ? t('kb.edit.unsaved') : t('kb.edit.saved');
   const theirs = conflict && partsOf(conflict.current.text, doc.title).body;
   // In place, the bar of the page says how the save stands, as the console's header: unsaved is the way to save now.
-  const state = <span className="twui-kb-savestate" role="status">
+  const state = <span className="twui-kb-savestate" role="status" data-saved={status === 'saved' && !conflict && !uploading || undefined}>
     {!!uploading && <span className="twui-subtle">{t('kb.attach.uploading')}</span>}
     {status === 'dirty' && !conflict
       ? <Button size="sm" variant="ghost" onClick={() => void commit()} title={t('kb.edit.saveNow')} aria-keyshortcuts="Control+S Meta+S">

@@ -809,7 +809,7 @@ function DocumentPage({ loopBack, ctx, view }: { loopBack?: ReactNode; ctx: Ctx;
       {view.version && <span className="twui-kb-version twui-subtle">{t('kb.versionN', { n: view.version })}</span>}
       {doc?.archived && <Badge outline>{t('artifacts.deletedTab')}</Badge>}
       {doc && !doc.canEdit && <Badge outline>{t('kb.readOnly')}</Badge>}
-      <div className="twui-kb-doc-actions">
+      <div className="twui-kb-doc-actions twui-detail-tools">
         {editingNow === 'edit' && <span ref={setSlot} className="twui-kb-slot" />}
         {view.version && <Button title={t('kb.backToLatest')} aria-label={t('kb.backToLatest')} size="sm" variant="ghost" icon="arrowLeft" onClick={() => set({ version: undefined })}><span className="twui-action-label">{t('kb.backToLatest')}</span></Button>}
         {latestShown && reading && kui && doc && !doc.archived && !doc.canEdit &&

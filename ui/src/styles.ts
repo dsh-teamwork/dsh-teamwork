@@ -1095,7 +1095,8 @@ export const css = String.raw`
 .twui-loop-heading { flex-wrap: nowrap; }
 .twui-loop-heading > :not(h2) { flex: none; }
 .twui-kb-version { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-.twui-kb-doc-actions { display: flex; flex: none; align-items: center; gap: 2px; margin-inline-start: auto; }
+.twui-kb-doc-actions { margin-inline-start: auto; }
+.twui-detail-tools { display: flex; flex: none; align-items: center; gap: 4px; }
 /* The reading action stays near the reader's pointer instead of competing with the document's edit toolbar. */
 .twui-kb-doc-ask { position: fixed; right: 28px; bottom: 28px; z-index: 4; max-width: calc(100vw - 48px); padding: 5px; background: var(--twui-bg); border-radius: 20px; box-shadow: 0 4px 16px color-mix(in srgb, var(--twui-fg) 18%, transparent); }
 .twui-kb-doc-body { display: flow-root; }
@@ -1199,7 +1200,10 @@ export const css = String.raw`
 .twui-kb-proposer > div { display: grid; min-width: 0; }
 /* Editing in place: how the save stands, in the page's bar; a heading's link, passage actions. */
 .twui-kb-slot { display: contents; }
-.twui-kb-savestate { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 4px; font-size: 12px; }
+.twui-kb-savestate { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.twui-kb-savestate::after { content: ''; height: 14px; border-inline-end: 1px solid var(--twui-border); margin-inline: 6px 4px; }
+.twui-kb-savestate[data-saved] .twui-subtle { font-size: 11px; color: var(--twui-fg-subtle); }
+.twui-kb-savestate:not([data-saved]) .twui-subtle { color: var(--twui-fg-muted); }
 .twui-kb-savestate .twui-kbd { margin-inline-start: 6px; }
 .twui-kb-anchor { position: fixed; z-index: 4; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; transform: translate(-130%, -50%); border: 0; border-radius: var(--twui-radius-sm); background: var(--twui-bg); color: var(--twui-fg-subtle); cursor: pointer; }
 .twui-kb-anchor:hover { background: var(--twui-hover); color: var(--twui-fg); }

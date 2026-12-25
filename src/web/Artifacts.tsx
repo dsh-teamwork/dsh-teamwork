@@ -543,8 +543,10 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
         <Button size="sm" variant="ghost" icon="external" aria-label={t('artifacts.openTab')} title={t('artifacts.openTab')} disabled={typeof view !== 'string'}
           onClick={() => { if (typeof view === 'string') open(view); }} />
         {against !== null && !rail && <Button title={t('artifacts.stopCompare')} aria-label={t('artifacts.stopCompare')} size="sm" variant="ghost" icon="columns" onClick={() => setAgainst(null)}><span className="twui-action-label">{t('artifacts.stopCompare')}</span></Button>}
-        <RailButton rail={rail} setRail={setRail} />
-        <ActionMenu label={t('kb.more')} disabled={acting} items={more} />
+        <div className="twui-detail-tools">
+          <RailButton rail={rail} setRail={setRail} />
+          <ActionMenu label={t('kb.more')} disabled={acting} items={more} />
+        </div>
       </div>
     </header>
     <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>
