@@ -6,7 +6,7 @@
  * and what waits on the member with their seen marks, pass (`teamApiAllowed`), each by its method; anything else, and
  * the artifact view address, is refused before it leaves this computer.
  *
- * An artifact is shown the way the console shows it, in a sandboxed frame, but from this DSH's own web server: the
+ * An artifact is shown in a sandboxed frame from the plugin on desktop or DSH on the web: the
  * platform admits only the console as a frame's parent. `ArtifactViews` mints the platform's view address for a
  * version, keeps it under a random key, and serves its files at `/teamwork-a/{key}/{path}` with the platform's own
  * sandbox, so a page that is served here runs in an opaque origin and cannot reach DSH. The key is the capability: it
@@ -60,6 +60,10 @@ export declare class ArtifactViews {
     clear(): void;
     private forget;
     /** Answers `GET /teamwork-a/{key}/{path}`: the file through the platform, with its sandbox, or a 404 that says nothing. */
-    serve(request: Request): Promise<Response>;
+    serve(request: Request, desktopOrigin?: string): Promise<Response>;
 }
+export declare function desktopPreview(views: ArtifactViews): {
+    origin(parent?: string): Promise<string> | undefined;
+    close(): void;
+};
 //# sourceMappingURL=team-api.d.ts.map

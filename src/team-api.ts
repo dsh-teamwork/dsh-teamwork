@@ -6,7 +6,7 @@
  * and what waits on the member with their seen marks, pass (`teamApiAllowed`), each by its method; anything else, and
  * the artifact view address, is refused before it leaves this computer.
  *
- * An artifact is shown the way the console shows it, in a sandboxed frame, but from this DSH's own web server: the
+ * An artifact is shown in a sandboxed frame from the plugin on desktop or DSH on the web: the
  * platform admits only the console as a frame's parent. `ArtifactViews` mints the platform's view address for a
  * version, keeps it under a random key, and serves its files at `/teamwork-a/{key}/{path}` with the platform's own
  * sandbox, so a page that is served here runs in an opaque origin and cannot reach DSH. The key is the capability: it
@@ -14,6 +14,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import { Writable } from 'node:stream';
 import { hostname } from 'node:os';
 import type { TeamworkClient } from './client.js';
 import type { PanelOps } from './panel.js';
@@ -150,7 +152,7 @@ export class ArtifactViews {
   }
 
   /** Answers `GET /teamwork-a/{key}/{path}`: the file through the platform, with its sandbox, or a 404 that says nothing. */
-  async serve(request: Request): Promise<Response> {
+  async serve(request: Request, desktopOrigin?: string): Promise<Response> {
     const pathname = new URL(request.url).pathname;
     const rest = pathname.slice(VIEW_PREFIX.length + 1);
     const slash = rest.indexOf('/');
@@ -158,6 +160,7 @@ export class ArtifactViews {
     const held = this.held.get(key);
     const active = () => !!held && this.held.get(key) === held && this.now() < held.until && this.source.allowed(held.teamId);
     if (!held || !active()) return gone();
+    if (desktopOrigin && held.parent !== DESKTOP_ORIGIN) return gone();
     const signal = AbortSignal.any([this.lifetime.signal, request.signal, AbortSignal.timeout(60000)]);
     // Relative addresses in the page resolve under the key only with the slash.
     if (slash < 0) return new Response(null, { status: 302, headers: { location: `${VIEW_PREFIX}/${key}/`, 'cache-control': 'no-store' } });
@@ -179,7 +182,9 @@ export class ArtifactViews {
       if (!active() || (got.status !== 200 && got.status !== 304)) { await got.body?.cancel(); return gone(); }
       const headers = new Headers();
       for (const name of ['content-type', 'content-length', 'etag']) { const value = got.headers.get(name); if (value) headers.set(name, value); }
-      sandbox(headers, got.headers.get('content-security-policy'), held.parent);
+      const policy = got.headers.get('content-security-policy');
+      sandbox(headers, desktopOrigin && policy ? policy.replaceAll(held.upstream.url, `${desktopOrigin}${VIEW_PREFIX}/${key}/`) : policy, held.parent);
+      if (desktopOrigin) headers.set('access-control-allow-origin', 'null');
       if (request.method === 'HEAD' || got.status === 304) { await got.body?.cancel(); return new Response(null, { status: got.status, headers }); }
       return new Response(got.body, { status: got.status, headers });
     } catch {
@@ -189,11 +194,50 @@ export class ArtifactViews {
 }
 
 /**
- * The desktop app's own pages. Its panel frames `/teamwork-a/` on this DSH's web server from here, so without it in
+ * The desktop app's own pages. Its panel frames `/teamwork-a/` from here, so without it in
  * `frame-ancestors` the browser refuses every artifact and the frame stays blank. `URL.origin` is `null` for this
  * scheme, so it is named whole.
  */
 const DESKTOP_ORIGIN = 'dsh-app://app';
+
+// DSH rejects cross-site iframe requests before invoking registered resources. Only
+// desktop frames use this loopback origin; it exposes no DSH routes or credentials.
+export function desktopPreview(views: ArtifactViews) {
+  let ready: Promise<string> | undefined;
+  const server = createServer(async (req, res) => {
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
+    try {
+      const host = `127.0.0.1:${req.socket.localPort}`;
+      if (req.headers.host !== host || !req.url?.startsWith(`${VIEW_PREFIX}/`) || !['GET', 'HEAD'].includes(req.method ?? '')) {
+        res.writeHead(404).end(); return;
+      }
+      const origin = `http://${host}`;
+      const url = new URL(origin + req.url);
+      if (!url.pathname.startsWith(`${VIEW_PREFIX}/`)) { res.writeHead(404).end(); return; }
+      const tag = req.headers['if-none-match'];
+      const response = await views.serve(new Request(url, { method: req.method, signal: abort.signal, headers: tag ? { 'if-none-match': tag } : {} }), origin);
+      response.headers.forEach((value, name) => res.setHeader(name, value));
+      res.writeHead(response.status);
+      if (response.body) await response.body.pipeTo(Writable.toWeb(res) as WritableStream<Uint8Array>);
+      else res.end();
+    } catch { res.destroy(); }
+  });
+  return {
+    origin(parent?: string) {
+      if (webOrigin(parent) !== DESKTOP_ORIGIN) return undefined;
+      return ready ??= new Promise<string>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+          const addr = server.address();
+          if (addr && typeof addr !== 'string') resolve(`http://127.0.0.1:${addr.port}`);
+          else reject(new Error('Preview unavailable'));
+        }).unref();
+      });
+    },
+    close() { server.close(); server.closeAllConnections(); },
+  };
+}
 
 /** The origin of the page that frames a view: a web page's, the desktop app's, or nothing for any other address. */
 function webOrigin(address: string | undefined) {

@@ -32,7 +32,7 @@ import { capabilitySummary } from './client.js';
 import { taskProjection, stepProjection } from './task-session.js';
 import { pluginState, stateText, type PluginState } from './plugin-status.js';
 import { installFailureMessage } from './install-error.js';
-import { ArtifactViews, panelTeamRequests, VIEW_PREFIX } from './team-api.js';
+import { ArtifactViews, desktopPreview, panelTeamRequests, VIEW_PREFIX } from './team-api.js';
 import { FILES_PREFIX, KnowledgeFiles } from './knowledge-files.js';
 import { desktopWindowRequest, panelRoutes, type FetchRoute, type PanelSignOutPreview, type PanelCatalogItem, type PanelLocalPlugin, type PanelOps, type PanelConfigTarget, type PanelSharePreview, type PanelShareTarget, type PanelLocalSkill, type PanelSkillPreview } from './panel.js';
 import { preparePackage, type PreparedPlugin } from './local-share.js';
@@ -133,6 +133,8 @@ export async function apply(ctx: Context, config: Config) {
     fetch: (teamId, documentId, name, init) => client.knowledgeAttachment(teamId, documentId, name, init),
   });
   let servingViews: (() => string | null) | undefined;
+  const previewServer = desktopPreview(views);
+  ctx.effect(() => () => previewServer.close());
   const providers = teamRoutes(ctx.llm, client, platformAdapter(client, ctx));
   ctx.effect(() => () => providers.dispose());
   const taskState = await ctx.sessionProjections.register(taskProjection);
@@ -1094,9 +1096,11 @@ export async function apply(ctx: Context, config: Config) {
     ...panelTeamRequests(client, teamEnabled),
     async artifactView(teamId, artifactId, version, parent) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));
-      if (!servingViews) throw new Error(say('artifacts.noView'));
+      const desktop = previewServer.origin(parent);
+      if (!desktop && !servingViews) throw new Error(say('artifacts.noView'));
+      const origin = desktop ? await desktop : servingViews!();
       const view = await views.open(teamId, artifactId, version, parent);
-      return { ...view, origin: servingViews() };
+      return { ...view, origin };
     },
     async knowledgeFiles(teamId, documentId) {
       if (!client.current()?.teams.some(team => team.teamId === teamId)) throw new Error(say('summary.team'));

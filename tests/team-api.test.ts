@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ArtifactViews, teamApiAllowed, teamApiTeam, visibleAttention, VIEW_PREFIX } from '../src/team-api.js';
+import { ArtifactViews, desktopPreview, teamApiAllowed, teamApiTeam, visibleAttention, VIEW_PREFIX } from '../src/team-api.js';
 
 describe('teamApiTeam', () => {
   it('names the team a path acts in, and none for the read of every team', () => {
@@ -98,6 +98,33 @@ describe('ArtifactViews', () => {
     expect(csp).not.toContain('app.example');
     expect(got.headers.get('set-cookie')).toBeNull();
     expect(got.headers.get('etag')).toBe('"e1"');
+  });
+
+  it('isolates desktop frames and their relative resources from DSH admission and web keys', async () => {
+    const { views, fetch: upstream } = setup();
+    const server = desktopPreview(views);
+    try {
+      const parent = 'dsh-app://app/';
+      expect(server.origin('https://example.org')).toBeUndefined();
+      const origin = await server.origin(parent);
+      expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      const { path } = await views.open('t1', 'a1', 2, parent);
+      const url = origin + path;
+      upstream.mockResolvedValueOnce(new Response('page', { headers: { 'content-security-policy': upstreamPolicy + '; connect-src https://content.example/a/tok/' } }));
+      const page = await fetch(url, { headers: { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'iframe' } });
+      expect(await page.text()).toBe('page');
+      expect(page.headers.get('content-security-policy')).toContain(`connect-src ${url}`);
+      expect(page.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+      const file = await fetch(url + 'data/chart.json');
+      expect(file.headers.get('access-control-allow-origin')).toBe('null');
+      expect(await file.text()).toContain('/a/tok/data/chart.json');
+      const web = await views.open('t1', 'a1', 2, 'https://example.org');
+      for (const target of [origin + web.path, origin + '/api', url + '../unknown/']) expect((await fetch(target)).status).toBe(404);
+      expect((await fetch(url, { method: 'POST' })).status).toBe(404);
+      views.clear();
+      expect((await fetch(url)).status).toBe(404);
+      expect(upstream).toHaveBeenCalledTimes(2);
+    } finally { server.close(); }
   });
 
   it('admits the desktop app as the frame parent, and no other non-web page', async () => {
