@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.40.3
+
+- Shared-data pages in the DSH panel now detect their declared state through the artifact's state dictionary. The console-only runtime route refused the plugin token, so 0.40.2 still showed a data read error.
+- Shared-page previews no longer use the Node 24.22 stream pipe path that could stop the DSH host with an internal assertion when a preview closed.
+
 ## 0.40.2
 
 - Shared-data pages now load their Teamwork data runtime inside the DSH panel, so dashboards can read and update shared page records as the signed-in viewer.
