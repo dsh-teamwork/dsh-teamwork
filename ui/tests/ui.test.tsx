@@ -108,6 +108,18 @@ describe('@dsh-teamwork/ui', () => {
     expect(css).toContain('--twui-fg: var(--dsw-alias-label-primary,');
   });
 
+  it('keeps tools bare and reserves the outline for an explicit secondary control', () => {
+    const { container } = render(<>
+      <Button icon="search" aria-label="Search" size="sm" />
+      <Button icon="messageSquare">Ask</Button>
+      <Button variant="secondary" trailingIcon="chevronDown">Team</Button>
+      <Button variant="primary">Publish</Button>
+    </>);
+    const buttons = [...container.querySelectorAll('button')];
+    expect(buttons.map(button => button.dataset.variant)).toEqual(['ghost', 'ghost', 'secondary', 'primary']);
+    expect(buttons.map(button => button.hasAttribute('data-icon-only'))).toEqual([true, false, false, false]);
+  });
+
   it('disables a busy button so an action cannot run twice', () => {
     const { container } = render(<Button busy onClick={() => { throw new Error('clicked'); }}>Save</Button>);
     const button = container.querySelector('button')!;

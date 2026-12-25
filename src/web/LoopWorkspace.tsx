@@ -230,7 +230,7 @@ export function LoopWorkspace({ titles, visit, state, team, me, notify, actionsT
     <style>{styles}</style>
     {deleting && <Confirm confirmDanger title={common('artifacts.deleted.purgeTitle', {title: deleting.title})} confirmLabel={common('artifacts.deleted.purge')} cancelLabel={common('common.cancel')} busy={busy} onCancel={() => setDeleting(undefined)} onConfirm={() => void run(async () => { await api.team('DELETE', `${base}/loops/${encoded(deleting.id)}`, {query:{revision:deleting.revision ?? ''}}); setDeleting(undefined); })} />}
     {view.kind === 'list' ? <>
-      {!solo && <Portal into={actionsTarget}><Button variant="secondary" icon="plus" onClick={() => setView({ kind: 'new' })}>{t('new')}</Button></Portal>}
+      {!solo && <Portal into={actionsTarget}><Button variant="ghost" icon="plus" onClick={() => setView({ kind: 'new' })}>{t('new')}</Button></Portal>}
       {members === null && error}
       {solo && !archived && <section className="twlp-guide twlp-solo"><h2>{t('solo.title')}</h2><p className="twui-muted">{t('solo.lead')}</p>{steps}<div className="twlp-note"><h3>{t('solo.start')}</h3><p>{t('solo.invite')}</p>{invite}</div></section>}
       {(!solo || archived || !!list?.loops.length || !!drafts?.length) && <div className="twlp-grid" data-solo={solo || archived || undefined}><div className="twlp-main">
@@ -364,7 +364,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
       {review && !draft?.loop && <details><summary>{t('compose.settings')}</summary><div className="twui-row"><label>{t('kindLabel')}<select className="twui-input" value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as Fields['kind'] })}>{kinds.map(k => <option key={k} value={k}>{t(`kind.${k}`)}</option>)}</select></label><label>{t('dueLabel')}<Input type="datetime-local" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} /></label></div></details>}
     </fieldset><Warnings list={warnings} />
     {!members.length && !draft?.loop && <p className="twui-muted">{t('compose.noPeople')}</p>}
-    <div className="twlp-heading"><div className="twui-row">{draft ? <Button variant="ghost" disabled={busy} onClick={() => setDiscarding(true)}>{t('draft.discard')}</Button> : review ? <Button variant="ghost" disabled={busy} onClick={() => setReview(false)}>{t('compose.back')}</Button> : assist && <Button variant="ghost" disabled={busy || !f.body.trim()} onClick={preview}>{t('compose.manual')}</Button>}</div>
+    <div className="twlp-heading"><div className="twui-row">{draft ? <Button variant="danger" disabled={busy} onClick={() => setDiscarding(true)}>{t('draft.discard')}</Button> : review ? <Button variant="ghost" disabled={busy} onClick={() => setReview(false)}>{t('compose.back')}</Button> : assist && <Button variant="ghost" disabled={busy || !f.body.trim()} onClick={preview}>{t('compose.manual')}</Button>}</div>
       <Button variant="primary" busy={busy} disabled={review ? draft?.loop ? !f.body.trim() : !ready(f) || !members.length : !f.body.trim() || (assist && (Array.from(f.body.trim()).length > 2000 || !members.length))} onClick={() => review ? setConfirming(true) : assist ? void shape() : preview()}>{t(review ? 'compose.previewSend' : assist ? 'compose.organize' : 'compose.preview')}</Button></div>
     {!review && <p className="twui-muted twlp-send-hint">{t('compose.hint')}</p>}
     {confirming && <Confirm title={t('compose.reviewing')} description={t('compose.sendHint')}
@@ -375,7 +375,7 @@ function Composer({ members, assist, busy, initial, draft, run, base, opened, di
       <div className="twlp-review-text">{!draft?.loop && <p><strong>{f.title.trim()}</strong></p>}<p className="twlp-text">{f.body.trim()}</p></div>
       <Warnings list={warnings} />
     </Confirm>}
-    {discarding && draft && <Confirm title={t('draft.discard')} description={t('lifecycle.discardHint')} confirmLabel={t('lifecycle.confirmDiscard')} cancelLabel={t('cancel')} busy={busy} onCancel={() => setDiscarding(false)} onConfirm={() => void run(async () => { await api.team('DELETE', at); discarded?.(); return true; })} />}
+    {discarding && draft && <Confirm confirmDanger title={t('draft.discard')} description={t('lifecycle.discardHint')} confirmLabel={t('lifecycle.confirmDiscard')} cancelLabel={t('cancel')} busy={busy} onCancel={() => setDiscarding(false)} onConfirm={() => void run(async () => { await api.team('DELETE', at); discarded?.(); return true; })} />}
   </section>;
 }
 
@@ -445,19 +445,19 @@ function LoopThread({ l, me, members, base, busy, run, handle, draft, draftsLoad
       </div>
       {isOpen(l) && (owner || asked) && <section className="twlp-compose" aria-label={t('lifecycle.next')}><div className="twlp-heading"><h3>{t(owner ? 'workspace.ownerAction' : 'workspace.responderAction')}</h3>{owner && l.state === 'awaiting' && agent.start && <Button disabled={busy} icon="bot" onClick={() => agent.start?.(loopQuestion(common, l, 'bring'))}>{common('questions.bringLabel')}</Button>}</div>
 
-        <div className="twui-row" role="group" aria-label={t('lifecycle.next')}>{(owner ? l.state === 'awaiting' ? ['complete', 'follow-up'] as const : ['complete'] as const : l.audience === 'members' ? ['reply', 'forward', 'decline'] as const : ['reply', 'decline'] as const).map(mode => <Button key={mode} variant={intent === mode ? 'secondary' : 'ghost'} disabled={busy} aria-pressed={intent === mode} onClick={() => select(mode)}>{t(`lifecycle.mode.${mode}`)}</Button>)}</div>
+        <div className="twui-row" role="group" aria-label={t('lifecycle.next')}>{(owner ? l.state === 'awaiting' ? ['complete', 'follow-up'] as const : ['complete'] as const : l.audience === 'members' ? ['reply', 'forward', 'decline'] as const : ['reply', 'decline'] as const).map(mode => <Button key={mode} variant="ghost" disabled={busy} aria-pressed={intent === mode} onClick={() => select(mode)}>{t(`lifecycle.mode.${mode}`)}</Button>)}</div>
         <fieldset disabled={busy || !draftsLoaded} className="twlp-editor">{intent === 'reply' && <Sources refs={draft?.refs} />}{intent === 'reply' && draft?.actor === 'agent' && <p className="twui-muted">{t('draft.inReply')}</p>}
           {intent === 'forward' && <label>{t('forwardTo')}<select className="twui-input" value={to} onChange={e => { setTo(e.target.value); setReview(null); }}><option value="">{t('compose.choose')}</option>{members.filter(m => m.userId !== l.owner.id && !l.participants.some(p => p.person.id === m.userId && p.role === 'responder')).map(m => <option value={m.userId} key={m.userId}>{personName(m)}</option>)}</select></label>}
           <textarea className="twui-input" rows={5} maxLength={20000} value={text} aria-label={t(`lifecycle.mode.${intent}`)} placeholder={t(`lifecycle.placeholder.${intent}`)} onChange={e => write(e.target.value)} />
         </fieldset>
-        <div className="twlp-heading"><div className="twui-row">{asked && agent.start && <Button disabled={busy} icon="bot" onClick={handle}>{common(`questions.${l.kind}Label`)}</Button>}{intent === 'reply' && draft && <Button variant="ghost" disabled={busy} onClick={() => setDiscarding(true)}>{t('draft.discard')}</Button>}</div><Button variant="primary" busy={busy} disabled={!canAct || !draftsLoaded} onClick={() => setReview(last)}>{t(`lifecycle.preview.${intent}`)}</Button></div>
+        <div className="twlp-heading"><div className="twui-row">{asked && agent.start && <Button disabled={busy} icon="bot" onClick={handle}>{common(`questions.${l.kind}Label`)}</Button>}{intent === 'reply' && draft && <Button variant="danger" disabled={busy} onClick={() => setDiscarding(true)}>{t('draft.discard')}</Button>}</div><Button variant="primary" busy={busy} disabled={!canAct || !draftsLoaded} onClick={() => setReview(last)}>{t(`lifecycle.preview.${intent}`)}</Button></div>
         {reviewing && <Confirm
           title={t(`lifecycle.preview.${intent}`)} description={t(`lifecycle.effect.${intent}`, { name: personName(members.find(m => m.userId === to) ?? { id: '', name: null, handle: '', image: null }) ?? '' })}
           confirmLabel={t(`lifecycle.confirm.${intent}`)} cancelLabel={t('compose.back')}
           busy={busy} confirmDisabled={!canAct || !draftsLoaded} onCancel={() => setReview(null)} onConfirm={() => void send()}>
           {text.trim() && <div className="twlp-review-text twlp-text">{text.trim()}</div>}
         </Confirm>}
-        {discarding && draft && <Confirm title={t('draft.discard')} description={t('lifecycle.discardHint')} confirmLabel={t('lifecycle.confirmDiscard')} cancelLabel={t('cancel')} busy={busy} onCancel={() => setDiscarding(false)} onConfirm={() => void run(async () => { await api.team('DELETE', `${base}/loop-drafts/${encoded(draft.id)}`); setTexts(old => ({ ...old, reply: '' })); setDiscarding(false); setReview(null); return true; })} />}
+        {discarding && draft && <Confirm confirmDanger title={t('draft.discard')} description={t('lifecycle.discardHint')} confirmLabel={t('lifecycle.confirmDiscard')} cancelLabel={t('cancel')} busy={busy} onCancel={() => setDiscarding(false)} onConfirm={() => void run(async () => { await api.team('DELETE', `${base}/loop-drafts/${encoded(draft.id)}`); setTexts(old => ({ ...old, reply: '' })); setDiscarding(false); setReview(null); return true; })} />}
       </section>}
 
     </div>
@@ -488,7 +488,7 @@ function InvitationDialog({ state, team, me, close }: { state: PanelState; team:
       <p className="twui-muted">{t('invitation.oneUse')}</p>
     </section> : <Button busy={busy} onClick={() => void run(async () => { setCreated(await api.team<Invitation & { token: string }>('POST', path, { body: {} })); })}>{t('invitation.create')}</Button>}
     {(failed || invites === null) && <p role="alert">{common('loops.failed')} <Button onClick={reload}>{common('common.retry')}</Button></p>}
-    {own.length > 0 && <details className="twlp-invite-history"><summary>{t('invitation.mine', { count: own.length })}</summary><ul>{own.map(i => <li key={i.id} className="twlp-heading"><span>{t('invites.expires', { at: new Date(i.expiresAt).toLocaleString(common.locale) })}</span><Button variant="ghost" disabled={busy} onClick={() => void run(async () => { await api.team('DELETE', `${path}/${encoded(i.id)}`); if (created?.id === i.id) setCreated(undefined); })}>{t('invites.revoke')}</Button></li>)}</ul></details>}
+    {own.length > 0 && <details className="twlp-invite-history"><summary>{t('invitation.mine', { count: own.length })}</summary><ul>{own.map(i => <li key={i.id} className="twlp-heading"><span>{t('invites.expires', { at: new Date(i.expiresAt).toLocaleString(common.locale) })}</span><Button variant="danger" disabled={busy} onClick={() => void run(async () => { await api.team('DELETE', `${path}/${encoded(i.id)}`); if (created?.id === i.id) setCreated(undefined); })}>{t('invites.revoke')}</Button></li>)}</ul></details>}
     <p className="twui-muted">{t('invitation.private')}</p>
   </Confirm>;
 }

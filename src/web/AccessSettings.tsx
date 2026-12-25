@@ -60,6 +60,6 @@ function RemoteSettings({ remote, busy, save }: { remote: Remote; busy: boolean;
       options={(['team','selected','all'] as const).map(value => ({value, label: t(`access.${value}`)}))} />
     {mode === 'selected' && (!remote.workspaces.length ? <p className="twui-muted">{t('access.empty')}</p> : <ul className="twui-setting-rows">{remote.workspaces.map(w =>
       <SettingRow key={w.id} title={w.title} description={w.path}><Switch label={`${w.title} · ${w.path}`} disabled={busy} checked={ids.includes(w.id)} onChange={checked => setIds(checked ? [...ids,w.id] : ids.filter(id => id !== w.id))} /></SettingRow>)}</ul>)}
-    <div><Button size="sm" disabled={busy || !dirty} onClick={() => void save({ mode, workspaceIds: mode === 'selected' ? ids : [] })}>{t('access.save')}</Button></div>
+    <div><Button variant="primary" size="sm" disabled={busy || !dirty} onClick={() => void save({ mode, workspaceIds: mode === 'selected' ? ids : [] })}>{t('access.save')}</Button></div>
   </div>;
 }

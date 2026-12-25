@@ -997,10 +997,10 @@ function SignOutAction({ run }: { run: Run }) {
     setBusy(false);
   };
   return <div className="twui-stack twui-sign-out">
-    <div className="twui-sign-out-actions"><Button variant="danger" icon="logout" disabled={busy} aria-expanded={confirm} onClick={() => setConfirm(open => !open)}>
+    <div className="twui-sign-out-actions"><Button variant="danger" disabled={busy} aria-expanded={confirm} onClick={() => setConfirm(open => !open)}>
       {t('account.signOut')}
     </Button></div>
-    {confirm && <Confirm
+    {confirm && <Confirm confirmDanger
       tone="warning"
       title={t('account.signOutTitle')}
       description={t('account.signOutBody')}
@@ -1656,7 +1656,7 @@ function PluginCard({ item, local, team, teamName, server, run }: {
           : <Badge tone="success" dot>{t('catalog.installed')}</Badge>
         : item.installed && <Badge tone="warning" dot>{t('plugins.added')}</Badge>}
       primary={!local && !item.withdrawn ? <Button size="sm" icon="plus" onClick={() => setStep('install')}>{t('more.install')}</Button>
-        : replaceable ? <Button size="sm" onClick={() => setStep('replace')}>{t('plugins.replace')}</Button>
+        : replaceable ? <Button size="sm" variant="danger" onClick={() => setStep('replace')}>{t('plugins.replace')}</Button>
         : actionButton(shared.follow)}
       menu={[
         ...(!local || replaceable) && shared.follow ? [shared.follow] : [],
@@ -1727,7 +1727,7 @@ function LocalPluginRow({ local, item, state, team, teamName, run }: {
       </>}
       actions={!step && <>
         {offer && <Button size="sm" icon="plus" disabled={!local.shareable} onClick={() => setStep('share')}>{t(offer)}</Button>}
-        <Button variant="ghost" size="sm" onClick={() => setStep('uninstall')}>{t('catalog.uninstall')}</Button>
+        <Button variant="danger" size="sm" onClick={() => setStep('uninstall')}>{t('catalog.uninstall')}</Button>
         <Switch checked={local.enabled} label={t('plugins.enabled', { name: local.title })} disabled={toggling}
           onChange={enabled => { setToggling(true); void run(() => api.setPluginEnabled(local.name, enabled), result => result.message).finally(() => setToggling(false)); }} />
       </>}
@@ -1986,7 +1986,7 @@ function NativeWeb({ state, busy, perform }: {
       below={confirming && <Confirm title={t('phones.webEnableTitle')} description={t('phones.webEnableBody')} confirmLabel={t('phones.webEnable')} cancelLabel={t('common.cancel')}
           busy={busy === 'native-web'} onConfirm={() => set(true)} onCancel={() => setConfirming(false)} />}
       >
-      {enabled && <Button size="sm" disabled={!!busy} busy={busy === 'native-web-disconnect'} onClick={disconnect}>{t('phones.webDisconnect')}</Button>}
+      {enabled && <Button variant="danger" size="sm" disabled={!!busy} busy={busy === 'native-web-disconnect'} onClick={disconnect}>{t('phones.webDisconnect')}</Button>}
       {/* On asks first, so the switch stays off until that is confirmed; off takes effect at once. */}
       <Switch checked={enabled} label={t('phones.webTitle')} disabled={!!busy || confirming || (!enabled && !!blocked)}
         onChange={on => { if (on) setConfirming(true); else set(false); }} />
@@ -2033,7 +2033,7 @@ function OwnerPin({ enabled, busy, perform }: {
         </form>
         <p className="twui-setting-desc" style={{ marginTop: 8 }}>{t('phones.pinChangeNote')}</p>
       </>}
-      {turningOff && <Confirm tone="warning" title={t('phones.pinDisableTitle')} description={t('phones.pinDisableBody')} confirmLabel={t('phones.pinDisable')} cancelLabel={t('phones.pinCancel')}
+      {turningOff && <Confirm confirmDanger tone="warning" title={t('phones.pinDisableTitle')} description={t('phones.pinDisableBody')} confirmLabel={t('phones.pinDisable')} cancelLabel={t('phones.pinCancel')}
           busy={busy === 'pin'} onConfirm={off} onCancel={() => setTurningOff(false)} />}
       </>}
       >
@@ -2041,7 +2041,7 @@ function OwnerPin({ enabled, busy, perform }: {
         <Button size="sm" variant={enabled ? 'secondary' : 'primary'} disabled={!!busy} onClick={() => setEditing(true)}>
           {t(enabled ? 'phones.pinChange' : 'phones.pinEnable')}
         </Button>
-        {enabled && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setTurningOff(true)}>{t('phones.pinDisable')}</Button>}
+        {enabled && <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setTurningOff(true)}>{t('phones.pinDisable')}</Button>}
       </>}
     </SettingRow>
   );
@@ -2177,7 +2177,7 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
                 <td className="twui-device-activity">{deviceLine(t, phone, phone.lastUsedAt ? t('phones.lastUsed', { time: shortTime(t, phone.lastUsedAt) }) : t('phones.pairedAt', { time: shortTime(t, phone.createdAt) }))}</td>
                 <td><div className="twui-device-actions">{connected && <>
                   {!phone.verified && <Button size="sm" disabled={!!busy || pairing} onClick={() => void pair()}>{t('phones.repairAction')}</Button>}
-                  <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => setRevoking(phone)}>{t('phones.unpair')}</Button>
+                  <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setRevoking(phone)}>{t('phones.unpair')}</Button>
                 </>}</div></td>
               </tr>
             ))}</tbody>
@@ -2185,7 +2185,7 @@ function Phones({ state, run }: { state: PanelState; run: Run }) {
         </div>
       </DetailSection>}
       {revoking && (
-        <Confirm tone="warning" title={t('phones.unpairTitle', { device: revoking.deviceName })} description={t('phones.unpairBody')}
+        <Confirm confirmDanger tone="warning" title={t('phones.unpairTitle', { device: revoking.deviceName })} description={t('phones.unpairBody')}
           confirmLabel={t('phones.unpair')} cancelLabel={t('common.cancel')}
           busy={!!busy}
           onCancel={() => setRevoking(undefined)}

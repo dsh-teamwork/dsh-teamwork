@@ -339,7 +339,7 @@ export function Confirm({ title, description, children, confirmLabel, cancelLabe
   wide?: boolean;
   /** Disables the primary action while a required field is empty or invalid. */
   confirmDisabled?: boolean;
-  /** A solid danger action for irreversible deletion. */
+  /** Solid red only for the final step of a destructive action. */
   confirmDanger?: boolean;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
