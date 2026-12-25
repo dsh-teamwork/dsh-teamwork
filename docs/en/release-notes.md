@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.40.1
+
+- Fixed a “forbidden” error when opening shared pages in DeepSeek Harness Desktop.
+- Search from the top right of shared pages, knowledge spaces and loops. Results now include matches beyond the first page, and read-only spaces have search too.
+- Floating actions now appear only on documents and shared pages, with just Ask DSH and Summarize. The header separates save status from the details and more buttons.
+
 ## 0.40.0
 
 - Ask questions in your local team workspace. When a knowledge page is pinned to a version, answers use that version. You can still request a cited reply through Loop separately.
