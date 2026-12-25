@@ -8,7 +8,7 @@ import { ActionMenu, type MenuAction, useResourceRefresh } from './common.js';
  * this computer (platform ADR 0090).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Confirm, EntityRow, Icon, Input, Portal, SectionTitle, Tabs } from '@dsh-teamwork/ui';
 import { RowsSkeleton, DocumentSkeleton, CardsSkeleton } from './Loading.js';
 import { PersonAvatar } from './PersonAvatar.js';
@@ -19,6 +19,7 @@ import { useAttention, useSeenSummary } from './attention.js';
 import { isNew } from './attention-rules.js';
 import { AgentSource, ago, Byline, open, personName, servedAddress, useAgent, useRead } from './common.js';
 import { useT, type Translate } from './messages.js';
+import { artifactInitialize, artifactInitialization, artifactPageRequest, artifactRuntime, artifactStateRoute } from './artifact-runtime.js';
 
 type Notify = (message: string, tone?: 'neutral' | 'danger', undo?: () => Promise<void>) => void;
 type Sharing = 'private' | 'members' | 'team';
@@ -240,6 +241,7 @@ function useFitScale(width: number) {
 /** A real, inert page preview minted only when the card approaches the viewport. */
 function Preview({ team, artifact }: { team: string; artifact: Summary }) {
   const { ref, box, scale } = useFitScale(PAGE_WIDTH);
+  const frame = useRef<HTMLIFrameElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
     if (!box || near) return;
@@ -251,8 +253,9 @@ function Preview({ team, artifact }: { team: string; artifact: Summary }) {
     return () => observer.disconnect();
   }, [box, near]);
   const url = useArtifactFrame(team, artifact.id, near ? artifact.currentVersion : undefined);
+  useArtifactBridge(frame, team, artifact.id, artifact.currentVersion, typeof url === 'string' ? url : '');
   return <span ref={ref} className="twui-artifact-preview">
-    {typeof url === 'string' && scale > 0 ? <iframe title={artifact.title} src={url} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy"
+    {typeof url === 'string' && scale > 0 ? <iframe ref={frame} title={artifact.title} src={url} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy"
       tabIndex={-1} aria-hidden className="twui-artifact-preview-frame"
       style={{ width: PAGE_WIDTH + 20, height: PAGE_WIDTH / 1.6, transform: `scale(${scale})` }} />
       : <span className="twui-artifact-preview-empty"><Icon name="shapes" size={32} /></span>}
@@ -431,22 +434,82 @@ function useArtifactFrame(team: string, id: string, n: number | undefined) {
   return frame && frame.n === n ? frame.url : null;
 }
 
-function ArtifactFrame({ title, url }: { title: string; url: string }) {
+/**
+ * The parent side of the Teamwork page runtime's private port. The artifact may ask for its declared shared state
+ * (`window.dsh.use('state')`); the panel sends those checked calls through this DSH to the platform as the viewer,
+ * pinned to the version it is showing. The page never gets the host's token or another host route.
+ */
+function useArtifactBridge(frame: { current: HTMLIFrameElement | null }, team: string, id: string, version: number, url: string) {
+  const port = useRef<MessagePort | null>(null);
+  const granted = useRef<string[]>([]);
+  const latest = useRef({ team, id, version });
+  useLayoutEffect(() => { latest.current = { team, id, version }; });
+  useLayoutEffect(() => {
+    const take = (event: MessageEvent) => {
+      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow) return;
+      const init = artifactInitialize(event.data);
+      const taken = event.ports[0];
+      if (!init || !taken) return;
+      port.current?.close();
+      port.current = taken;
+      granted.current = [];
+      const answer = (reply: unknown) => { if (port.current === taken) taken.postMessage(reply); };
+      const failed = (id: number) => (error: unknown) => answer({
+        jsonrpc: '2.0', id, error: { code: -32000, message: error instanceof TeamApiError ? error.code : 'unavailable' },
+      });
+      taken.onmessage = (message: MessageEvent) => {
+        if (port.current !== taken) return;
+        const request = artifactPageRequest(message.data);
+        if (!request) {
+          if (Number.isInteger(message.data?.id)) failed(message.data.id)(null);
+          return;
+        }
+        if (!granted.current.includes('state')) return failed(request.id)(null);
+        const { team: teamId, id: artifactId, version: shown } = latest.current;
+        const route = artifactStateRoute(artifactPath(teamId, artifactId), request.params, shown);
+        void api.team(route.method, route.path, { query: route.query, ...(route.body === undefined ? {} : { body: route.body }) })
+          .then(result => answer({ jsonrpc: '2.0', id: request.id, result }), failed(request.id));
+      };
+      const opened = latest.current;
+      void api.team<unknown>('GET', `${artifactPath(opened.team, opened.id)}/runtime`)
+        .then(artifactRuntime, () => null)
+        .then(runtime => {
+          if (port.current !== taken) return;
+          const now = latest.current;
+          if (now.team !== opened.team || now.id !== opened.id || now.version !== opened.version) return;
+          const result = artifactInitialization(runtime, opened.version);
+          granted.current = result.capabilities;
+          taken.postMessage({ jsonrpc: '2.0', id: init.id, result });
+        });
+    };
+    window.addEventListener('message', take);
+    return () => {
+      window.removeEventListener('message', take);
+      port.current?.close();
+      port.current = null;
+      granted.current = [];
+    };
+  }, [frame, team, id, version, url]);
+}
+
+function ArtifactFrame({ title, url, team, id, version }: { title: string; url: string; team: string; id: string; version: number }) {
   // The platform's sandbox, without same-origin: the page runs in an opaque origin and cannot reach DSH.
-  return <iframe key={url} className="twui-artifact-frame" title={title} src={url} referrerPolicy="no-referrer" allow="fullscreen"
+  const frame = useRef<HTMLIFrameElement>(null);
+  useArtifactBridge(frame, team, id, version, url);
+  return <iframe ref={frame} key={url} className="twui-artifact-frame" title={title} src={url} referrerPolicy="no-referrer" allow="fullscreen"
     sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads" />;
 }
 
-function Stage({ title, url }: { title: string; url: string | false | null }) {
+function Stage({ title, url, team, id, version }: { title: string; url: string | false | null; team: string; id: string; version: number }) {
   const t = useT();
   if (url === null) return <div className="twui-artifact-stage-loading"><DocumentSkeleton /></div>;
   if (url === false) return <p className="twui-muted twui-artifact-stage-message" role="alert">{t('artifacts.noView')}</p>;
-  return <ArtifactFrame title={title} url={url} />;
+  return <ArtifactFrame title={title} url={url} team={team} id={id} version={version} />;
 }
 
 /** The left side of a comparison has its own address; the right side reuses the stage's current one. */
 function AgainstStage({ team, id, title, n }: { team: string; id: string; title: string; n: number }) {
-  return <Stage title={title} url={useArtifactFrame(team, id, n)} />;
+  return <Stage title={title} url={useArtifactFrame(team, id, n)} team={team} id={id} version={n} />;
 }
 
 function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person, notify, back, onChanged }: {
@@ -551,14 +614,14 @@ function ArtifactStage({ loopBack, initialVersion, team, id, consoleUrl, person,
     </header>
     <div className="twui-artifact-workspace" data-rail={rail ? '' : undefined}>
       <div className="twui-artifact-stage" data-compare={against !== null ? '' : undefined}>
-        {against === null ? <Stage title={artifact.title} url={view} />
+        {against === null ? <Stage title={artifact.title} url={view} team={team} id={id} version={shown} />
           : [against, shown].map((n, side) => <div key={side} className="twui-artifact-compare-pane">
             <select className="twui-input" aria-label={t(side === 0 ? 'artifacts.compareLeft' : 'artifacts.compareRight')} value={n}
               onChange={e => (side === 0 ? setAgainst(Number(e.target.value)) : setChosen(Number(e.target.value)))}>
               {artifact.versions.map(v => <option key={v.number} value={v.number}>{t('artifacts.versionN', { n: v.number })}</option>)}
             </select>
             {side === 0 ? <AgainstStage team={team} id={id} title={artifact.title} n={n} />
-              : <Stage title={artifact.title} url={view} />}
+              : <Stage title={artifact.title} url={view} team={team} id={id} version={shown} />}
           </div>)}
       </div>
       {rail && <aside className="twui-artifact-rail" aria-label={t('artifacts.provenance')}>

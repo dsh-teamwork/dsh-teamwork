@@ -24,6 +24,7 @@ import { say } from './messages.js';
 export type TeamApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const segment = '(?!\\.{1,2}(?:/|$))[A-Za-z0-9._~-]{1,100}';
+const stateSegment = '(?!\\.{1,2}(?:/|$))[A-Za-z0-9_.-]{1,64}';
 const team = `teams/${segment}`;
 const allowed: Array<[TeamApiMethod[], RegExp]> = [
   // What waits on the member in every team, and the mark that says they looked (the amber dots, platform ADR 0107).
@@ -34,6 +35,9 @@ const allowed: Array<[TeamApiMethod[], RegExp]> = [
   [['GET'], new RegExp(`^${team}/configs$`)],
   [['GET'], new RegExp(`^${team}/artifacts$`)],
   [['GET'], new RegExp(`^${team}/artifacts/deleted$`)],
+  [['GET'], new RegExp(`^${team}/artifacts/${segment}/runtime$`)],
+  [['GET', 'PUT', 'DELETE'], new RegExp(`^${team}/artifacts/${segment}/state/${stateSegment}(?:/${stateSegment}){0,7}$`)],
+  [['POST'], new RegExp(`^${team}/artifacts/${segment}/state:query$`)],
   [['POST'], new RegExp(`^${team}/artifacts/${segment}/archive$`)],
   [['DELETE'], new RegExp(`^${team}/artifacts/permanent/${segment}$`)],
   [['POST'], new RegExp(`^${team}/artifacts/deleted/${segment}/restore$`)],
@@ -176,8 +180,11 @@ export class ArtifactViews {
       const ask: Record<string, string> = {};
       const tag = request.headers.get('if-none-match');
       if (tag) ask['if-none-match'] = tag;
-      const target = new URL(file, held.upstream.url).href;
-      if (!target.startsWith(held.upstream.url)) return gone();
+      // The page runtime the platform injects is served at the origin root (`/_rt/{digest}.js`), beside rather
+      // than inside the view address. Fetch that one kind of root file, and keep every artifact file under its view.
+      const runtime = /^_rt\/[0-9a-f]{64}\.js$/.test(file);
+      const target = runtime ? new URL('/' + file, held.upstream.url).href : new URL(file, held.upstream.url).href;
+      if (!runtime && !target.startsWith(held.upstream.url)) return gone();
       const got = await this.source.fetch(target, { headers: ask, signal });
       if (!active() || (got.status !== 200 && got.status !== 304)) { await got.body?.cancel(); return gone(); }
       const headers = new Headers();
@@ -186,7 +193,18 @@ export class ArtifactViews {
       sandbox(headers, desktopOrigin && policy ? policy.replaceAll(held.upstream.url, `${desktopOrigin}${VIEW_PREFIX}/${key}/`) : policy, held.parent);
       if (desktopOrigin) headers.set('access-control-allow-origin', 'null');
       if (request.method === 'HEAD' || got.status === 304) { await got.body?.cancel(); return new Response(null, { status: got.status, headers }); }
-      return new Response(got.body, { status: got.status, headers });
+      const html = (got.headers.get('content-type') ?? '').toLowerCase().startsWith('text/html');
+      if (!html) return new Response(got.body, { status: got.status, headers });
+      // The platform puts its runtime script at the origin root. Inside this DSH's view it has to stay under the
+      // view's key, where this route can fetch it and the profile can run the page's data bridge.
+      const page = Buffer.from(await got.arrayBuffer());
+      const original = page.toString('latin1');
+      const rewritten = original.replace(/(<script\b[^>]*\bsrc=)(["'])\/_rt\/([^"'\s>]+)\2/gi,
+        (_tag, head, quote, file) => `${head}${quote}_rt/${file}${quote}`);
+      if (rewritten === original) return new Response(page, { status: got.status, headers });
+      headers.delete('content-length');
+      headers.set('content-length', String(Buffer.byteLength(rewritten, 'latin1')));
+      return new Response(Buffer.from(rewritten, 'latin1'), { status: got.status, headers });
     } catch {
       return gone();
     }

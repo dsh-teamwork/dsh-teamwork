@@ -10,6 +10,7 @@ import { Words, words } from '../../src/web/messages.js';
 
 vi.mock('../../src/web/api.js', async original => ({
   HostUnreachable: (await original<typeof import('../../src/web/api.js')>()).HostUnreachable,
+  TeamApiError: (await original<typeof import('../../src/web/api.js')>()).TeamApiError,
   setRequestLocale: vi.fn(),
   api: { artifacts: vi.fn(), artifactView: vi.fn(), team: vi.fn() },
 }));
@@ -254,4 +255,85 @@ test('a loop reference replaces the ordinary artifact back action in the page he
   expect(buttons.filter(text => text === '返回协作事项' || text === '共享页面')).toEqual(['返回协作事项']);
   await press('返回协作事项');
   expect(back).toHaveBeenCalledOnce();
+});
+
+test('a data-backed page brokers shared state on its private port as the displayed version', async () => {
+  const data = { docs: [{ path: 'daily/2026-12-24', data: { day: '2026-12-24', orders: 42 }, rev: 1 }], total: 1, next: null };
+  vi.mocked(api.team).mockImplementation(async (method, path, options) => {
+    if (path.endsWith('/runtime')) return { level: 'owner', capabilities: ['selection', 'state', 'live', 'who'], version: 2 };
+    if (path.endsWith('/state:query')) return data;
+    if (path.endsWith('/activity')) return { entries: [] };
+    return detail;
+  });
+  await renderArtifacts();
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
+  await flush();
+  const frame = document.querySelector<HTMLIFrameElement>('.twui-artifact-frame')!;
+  expect(frame).not.toBeNull();
+  const port = { postMessage: vi.fn(), close: vi.fn(), onmessage: null as ((event: MessageEvent) => void) | null };
+  const message = new MessageEvent('message', {
+    source: frame.contentWindow,
+    data: { jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { protocolVersion: 'dsh/1' } },
+  });
+  Object.defineProperty(message, 'ports', { value: [port] });
+  await act(async () => {
+    window.dispatchEvent(message);
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  });
+  expect(api.team).toHaveBeenCalledWith('GET', 'teams/a/artifacts/art_1/runtime');
+  expect(port.postMessage).toHaveBeenCalledWith({
+    jsonrpc: '2.0', id: 1,
+    result: { protocolVersion: 'dsh/1', version: 2, capabilities: ['state'], words: {}, me: null, level: 'owner' },
+  });
+
+  await act(async () => {
+    port.onmessage!(new MessageEvent('message', {
+      data: {
+        jsonrpc: '2.0', id: 2, method: 'dsh/state',
+        params: { op: 'query', collection: 'daily', orderBy: [{ field: 'day', dir: 'desc' }], limit: 30, version: 99 },
+      },
+    }));
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  });
+  expect(api.team).toHaveBeenCalledWith('POST', 'teams/a/artifacts/art_1/state:query', {
+    query: { version: '2' },
+    body: { collection: 'daily', where: [], orderBy: [{ field: 'day', dir: 'desc' }], limit: 30 },
+  });
+  expect(port.postMessage).toHaveBeenLastCalledWith({ jsonrpc: '2.0', id: 2, result: data });
+});
+
+test('a runtime for another page version grants no state and cannot reach the host route', async () => {
+  vi.mocked(api.team).mockImplementation(async (method, path) => {
+    if (path.endsWith('/runtime')) return { level: 'owner', capabilities: ['state'], version: 3 };
+    if (path.endsWith('/activity')) return { entries: [] };
+    return detail;
+  });
+  await renderArtifacts();
+  await act(async () => { document.querySelector<HTMLButtonElement>('.twui-artifact-row')!.click(); await Promise.resolve(); });
+  await flush();
+  const frame = document.querySelector<HTMLIFrameElement>('.twui-artifact-frame')!;
+  const port = { postMessage: vi.fn(), close: vi.fn(), onmessage: null as ((event: MessageEvent) => void) | null };
+  const message = new MessageEvent('message', {
+    source: frame.contentWindow,
+    data: { jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: { protocolVersion: 'dsh/1' } },
+  });
+  Object.defineProperty(message, 'ports', { value: [port] });
+  await act(async () => {
+    window.dispatchEvent(message);
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  });
+  expect(port.postMessage).toHaveBeenLastCalledWith({
+    jsonrpc: '2.0', id: 1,
+    result: { protocolVersion: 'dsh/1', version: 2, capabilities: [], words: {}, me: null, level: 'owner' },
+  });
+  await act(async () => {
+    port.onmessage!(new MessageEvent('message', {
+      data: { jsonrpc: '2.0', id: 2, method: 'dsh/state', params: { op: 'get', path: 'daily/2026-12-24' } },
+    }));
+    await Promise.resolve();
+  });
+  expect(port.postMessage).toHaveBeenLastCalledWith({
+    jsonrpc: '2.0', id: 2, error: { code: -32000, message: 'unavailable' },
+  });
+  expect(vi.mocked(api.team).mock.calls.some(([, path]) => path.includes('/state/'))).toBe(false);
 });

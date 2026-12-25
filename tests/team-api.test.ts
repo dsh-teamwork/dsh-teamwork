@@ -18,6 +18,11 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1/sharing')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/versions/3/restore')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/activity')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/runtime')).toBe(true);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
+    expect(teamApiAllowed('PUT', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
+    expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/a1/state/daily/2026-12-24')).toBe(true);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/state:query')).toBe(true);
     expect(teamApiAllowed('GET', 'teams/t1/artifacts/deleted')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/artifacts/deleted/a1/restore')).toBe(true);
     expect(teamApiAllowed('DELETE', 'teams/t1/artifacts/deleted/a1')).toBe(true);
@@ -70,6 +75,12 @@ describe('teamApiAllowed', () => {
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/delete')).toBe(false);
     expect(teamApiAllowed('DELETE', 'teams/t1/loops/l1')).toBe(true);
     expect(teamApiAllowed('POST', 'teams/t1/loops/l1/guidance/extra')).toBe(false);
+    expect(teamApiAllowed('POST', 'teams/t1/artifacts/a1/runtime')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state/../profile')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state/..%2Fprofile')).toBe(false);
+    expect(teamApiAllowed('GET', `teams/t1/artifacts/a1/state/${'a/'.repeat(9)}x`)).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/state:query')).toBe(false);
+    expect(teamApiAllowed('GET', 'teams/t1/artifacts/a1/live/socket')).toBe(false);
   });
 });
 
@@ -125,6 +136,31 @@ describe('ArtifactViews', () => {
       expect((await fetch(url)).status).toBe(404);
       expect(upstream).toHaveBeenCalledTimes(2);
     } finally { server.close(); }
+  });
+
+  it('keeps the injected page runtime under the view and fetches it from the platform root', async () => {
+    const { views, fetch: upstream } = setup();
+    const digest = 'a'.repeat(64);
+    upstream.mockResolvedValueOnce(new Response(
+      `<!doctype html><script src="/_rt/${digest}.js"></script><p>page</p>`,
+      { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-length': '90' } },
+    ));
+    const { path } = await views.open('t1', 'a1', 2, 'https://panel.example/page');
+    const index = await views.serve(new Request(`http://127.0.0.1:4000${path}`));
+    const page = `<!doctype html><script src="_rt/${digest}.js"></script><p>page</p>`;
+    expect(await index.text()).toBe(page);
+    expect(index.headers.get('content-length')).toBe(String(Buffer.byteLength(page)));
+    expect(upstream).toHaveBeenLastCalledWith('https://content.example/a/tok/', expect.anything());
+
+    upstream.mockResolvedValueOnce(new Response('window.dsh = {};', { status: 200, headers: { 'content-type': 'text/javascript' } }));
+    const runtime = await views.serve(new Request(`http://127.0.0.1:4000${path}_rt/${digest}.js`));
+    expect(runtime.status).toBe(200);
+    expect(await runtime.text()).toBe('window.dsh = {};');
+    expect(upstream).toHaveBeenLastCalledWith(`https://content.example/_rt/${digest}.js`, expect.anything());
+
+    upstream.mockClear();
+    await views.serve(new Request(`http://127.0.0.1:4000${path}_rt/other.js`));
+    expect(upstream).toHaveBeenLastCalledWith('https://content.example/a/tok/_rt/other.js', expect.anything());
   });
 
   it('admits the desktop app as the frame parent, and no other non-web page', async () => {
