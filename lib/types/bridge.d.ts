@@ -84,6 +84,7 @@ export interface BridgeOptions {
 }
 export declare class Bridge {
     private readonly options;
+    private readonly history;
     private links;
     private uploads;
     private promptCalls;

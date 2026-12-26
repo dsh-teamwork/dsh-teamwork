@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.4
+
+- Preview and jump to earlier conversation turns from Teamwork Web without changing the phone's history cursor. The plugin indexes turns incrementally and yields during long scans.
+
 ## 0.40.3
 
 - Shared-data pages in the DSH panel now detect their declared state through the artifact's state dictionary. The console-only runtime route refused the plugin token, so 0.40.2 still showed a data read error.

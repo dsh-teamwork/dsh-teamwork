@@ -10,6 +10,7 @@ const stopped=(why:WaitStop,dispatched=false)=>why==='denied'?denied():why==='ca
   {status:503,body:{error:'team_verification_pending',retryable:!dispatched}};
 const denied = () => ({ status: 403, body: { error: 'workspace_not_allowed' } });
 const scoped = new Set(['session/prompt','session/state','session/page','session/cancel','session/rename','session/updateQueue',
+  'teamwork/turnIndex','teamwork/sessionWindow',
   'workspace/pinSession','workspace/unpinSession','workspace/archiveSession','workspace/unarchiveSession',
   'teamwork/selectModel','teamwork/selectPermission','teamwork/listFiles','teamwork/searchFiles','teamwork/readFile',
   'teamwork/readDocument','teamwork/readAttachment','teamwork/statFile','teamwork/changes','teamwork/changeDiff','teamwork/uploadStart',
