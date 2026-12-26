@@ -41,16 +41,16 @@ function preview(event: Event) {
     text += (text ? ' ' : '') + block.text.slice(0, limit);
     if (text.length >= limit) break;
   }
-  // Detach the substring from a potentially large backing string.
-  return Buffer.from(text.slice(0, limit).trim()).toString();
+  return text.slice(0, limit).trim();
 }
 
 function remember(index: Directory, seq: number, text: string) {
   if (index.previews.size >= 512) index.previews.delete(index.previews.keys().next().value!);
-  index.previews.set(seq, text);
+  // Detach cached substrings from potentially large backing strings.
+  index.previews.set(seq, Buffer.from(text).toString());
 }
 
-function fold(index: Directory, event: Event) {
+function fold(index: Directory, event: Event, recent: boolean) {
   const { type, seq, data } = event;
   const current = index.turns.at(-1);
   if (type === 'user/message' && object(data.source) && data.source.kind === 'user') {
@@ -59,7 +59,7 @@ function fold(index: Directory, event: Event) {
       if (current.promptSeq !== current.startSeq || current.replySeq !== undefined) return;
       current.promptSeq = seq;
     } else index.pending = seq;
-    remember(index, seq, preview(event));
+    if (recent) remember(index, seq, preview(event));
   } else if (type === 'turn/start') {
     valid(integer(data.turn) && data.turn > (current?.turn ?? 0));
     index.turns.push({ turn: data.turn, startSeq: seq, promptSeq: index.pending ?? seq,
@@ -68,10 +68,11 @@ function fold(index: Directory, event: Event) {
   } else if (current && current.turn === data.turn) {
     if (type === 'turn/end') current.endSeq = seq;
     if (type === 'assistant/message') {
+      // Old replies need only a pointer. Avoid copying text that would be evicted before the first read.
       const text = preview(event);
       if (text) {
         current.replySeq = seq;
-        remember(index, seq, text);
+        if (recent) remember(index, seq, text);
       }
     }
   }
@@ -151,6 +152,13 @@ export function createTurnHistory() {
         if (!directory || directory.header.deref() !== cut.header || directory.cursor > cut.cursor) {
           directory = { header: new WeakRef(cut.header), cursor: -1, turns: [], previews: new Map() };
         }
+        // A time slice covers both the scan and preview cache misses, including incremental reads.
+        let deadline = performance.now() + 3;
+        const yieldToHost = async () => {
+          await new Promise<void>(resolve => setImmediate(resolve));
+          signal?.throwIfAborted();
+          deadline = performance.now() + 3;
+        };
         for (let from = directory.cursor + 1; from <= cut.cursor; from += 256) {
           signal?.throwIfAborted();
           const end = Math.min(cut.cursor + 1, from + 256);
@@ -158,15 +166,16 @@ export function createTurnHistory() {
           valid(events.length === end - from);
           for (const event of events) {
             valid(event.seq === directory.cursor + 1);
-            fold(directory, event);
+            fold(directory, event, event.seq > cut.cursor - 512);
             directory.cursor = event.seq;
+            if ((event.seq & 63) === 63 && performance.now() >= deadline) await yieldToHost();
           }
-          if (end % 4096 === 0) await new Promise<void>(resolve => setImmediate(resolve));
         }
         const totalTurns = directory.turns.length;
         const first = startTurn === 0 ? Math.max(0, totalTurns - limit) : startTurn - 1;
         const items = [];
         for (const { replySeq, ...turn } of directory.turns.slice(first, first + limit)) {
+          if (performance.now() >= deadline) await yieldToHost();
           const prompt = turn.promptSeq === turn.startSeq ? '' : await readPreview(directory, cut, turn.promptSeq, signal);
           const response = replySeq === undefined ? '' : await readPreview(directory, cut, replySeq, signal);
           items.push({ ...turn, prompt, response });

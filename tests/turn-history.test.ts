@@ -52,6 +52,19 @@ describe('turn directory', () => {
     expect(query.dispose).toHaveBeenCalledTimes(4);
   });
 
+  it('yields to cancellation inside a slow batch and releases the observation', async () => {
+    const history = createTurnHistory();
+    const query = source(Array.from({ length: 256 }, (_, i) => start(i + 1)));
+    const abort = new AbortController();
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(5);
+    try {
+      setImmediate(() => abort.abort());
+      await expect(history.index(query, 's', 0, 1, abort.signal)).rejects.toMatchObject({ name: 'AbortError' });
+      expect(query.dispose).toHaveBeenCalledOnce();
+    } finally { clock.mockRestore(); }
+    expect((await history.index(query, 's', 0, 1)).totalTurns).toBe(256);
+  });
+
   it('rejects incomplete old hosts, releases leases and never reuses previews from another header', async () => {
     const history = createTurnHistory();
     await expect(history.index({}, 's', 0, 10)).rejects.toThrow();
