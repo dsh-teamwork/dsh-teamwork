@@ -38,7 +38,8 @@ describe('local workspace grants', () => {
   it('denies unchecked targets without connecting to DSH, including an old session and global subscriptions', async () => {
     const sent: unknown[] = [];
     const bridge = new WorkspaceBridge({ launchUrl:()=>{throw Error('unexpected host access');},send:v=>sent.push(v),remoteWorkspaces:base });
-    for (const [method,body] of [['session/state',call({sessionId:'s-b'})],['session/create',call({cwd:'/unknown'})],['schedule/run',{}],['session/page',call({sessionId:'s-personal'})],['teamwork/uploadStart',call({sessionId:'s-b'})]] as const) {
+    for (const [method,body] of [['teamwork/turnIndex',call({sessionId:'s-b',startTurn:0,limit:20})],['teamwork/sessionWindow',call({sessionId:'s-b',anchorSeq:1,before:1,after:1})],
+      ['session/state',call({sessionId:'s-b'})],['session/create',call({cwd:'/unknown'})],['schedule/run',{}],['session/page',call({sessionId:'s-personal'})],['teamwork/uploadStart',call({sessionId:'s-b'})]] as const) {
       expect((await bridge.answer('p','one',method,body)).status).toBe(403);
     }
     for (const endpoint of ['workspace/follow','$events','session/follow']) bridge.handle({t:'mux',pairingId:'p',body:{type:'open',streamId:endpoint,endpoint,payload:call({sessionId:'s-b'})}});

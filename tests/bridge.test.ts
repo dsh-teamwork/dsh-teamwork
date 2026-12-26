@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ALLOWED_CALLS, ALLOWED_STREAMS, Bridge, bridgeRoute, fitFrame, SNAPSHOT_BYTES, sizeBound } from '../src/bridge';
 import { readDocument, type AttachmentStoreReader } from '../src/phone-files';
 import { MAX_MESSAGE } from '../src/secure-channel';
@@ -102,6 +102,40 @@ describe('the phone bridge', () => {
         : String(url).endsWith('/session/state') ? Response.json({ result: { ok: true } }) : new Response(null, { status: 404 }) });
     expect(await b.answer('p', 'x', 'fileReferences/list', { args: { agentId: 's', query: '' } })).toEqual({ status: 503, body: { error: 'configuration_unsupported' } });
   });
+  it('keeps phone paging and indexed web reads on the same authorized session address', async () => {
+    const events = [
+      { type: 'user/message', seq: 0, data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'Start here' }] } },
+      { type: 'turn/start', seq: 1, data: { turn: 1 } },
+    ];
+    const readEvents = vi.fn(async (from: number, to: number) => events.slice(from, to));
+    let deny = true;
+    const requests: unknown[] = [];
+    const b = new Bridge({ launchUrl: () => 'http://localhost:3080/?token=test', send: () => {},
+      session: { configuration: async()=>({}), fileRoot:async()=>'', selectModel:async()=>({}), selectPermission:async()=>({}), accepted:()=>false, check:async()=>{} },
+      sessionHistory: () => ({ observeSession: async id => ({ header: { id }, data: { readEvents }, cursor: 1, events, [Symbol.dispose]() {} }) }),
+      request: async (url, init) => {
+        if (String(url).includes('/connect?')) return new Response(null, { headers: { 'set-cookie': 'dsh=test' } });
+        if (String(url).endsWith('/session/state')) return Response.json({ result: { ok: true } });
+        expect(String(url)).toMatch(/session\/page$/);
+        const request = JSON.parse(String(init!.body)).payload.args.request;
+        requests.push(request);
+        if (deny) return Response.json({ result: { ok: false } });
+        return Response.json({ result: { ok: true, value: { records: events.slice(0, request.beforeSeq).map(event => ({ type: 'event', event })), hasMore: false } } });
+      },
+    });
+    const index = (limit: number) => b.answer('p', 'index', 'teamwork/turnIndex', { args: { request: { sessionId: 's', startTurn: 0, limit } } });
+    expect((await index(51)).body).toMatchObject({ result: { ok: false } });
+    expect((await index(1)).body).toMatchObject({ result: { ok: false } });
+    expect(readEvents).not.toHaveBeenCalled();
+    deny = false;
+    expect((await index(1)).body).toMatchObject({ result: { ok: true, value: { totalTurns: 1, items: [{ prompt: 'Start here' }] } } });
+    const window = await b.answer('p', 'w', 'teamwork/sessionWindow', { args: { request: { sessionId: 's', anchorSeq: 0, before: 0, after: 1 } } });
+    expect(window.body).toMatchObject({ result: { ok: true, value: { firstSeq: 0, lastSeq: 1 } } });
+    const phone = { address: { kind: 'session', sessionId: 's' }, beforeSeq: 1, maxMessages: 50 };
+    expect((await b.answer('p', 'old', 'session/page', { args: { request: phone } })).status).toBe(200);
+    expect(requests.at(-1)).toEqual(phone);
+  });
+
   it('holds the allow-list', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
       '$events/result', 'fileReferences/list', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
@@ -109,7 +143,7 @@ describe('the phone bridge', () => {
       'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
       'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'sessionReferenceResolver/candidates', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
       'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
-      'teamwork/selectSkillTeam', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
+      'teamwork/selectSkillTeam', 'teamwork/sessionWindow', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/turnIndex', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
     expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);

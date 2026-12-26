@@ -20,6 +20,7 @@ import { type AttachmentClaim, type AttachmentHistory, resolveSessionAttachment,
  * this bridge through `bridgeRoute`, behind DSH's own sign-in.
  */
 import { z } from 'zod';
+import { createTurnHistory } from './turn-history.js';
 import { phoneFailure, PhoneSessionError, type PhoneSessionOps } from './phone-session.js';
 import { PRESET_NAME } from './phone-permission.js';
 import { commandCatalog, executeCommand } from './phone-commands.js';
@@ -50,7 +51,7 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
   'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
   'session/modelCatalog', 'teamwork/configuration', 'teamwork/selectModel', 'teamwork/selectPermission',
   'teamwork/listFiles', 'teamwork/searchFiles', 'teamwork/readFile', 'teamwork/readDocument', 'teamwork/readAttachment', 'teamwork/statFile',
-  'teamwork/changes', 'teamwork/changeDiff',
+  'teamwork/changes', 'teamwork/changeDiff', 'teamwork/turnIndex', 'teamwork/sessionWindow',
   'teamwork/uploadStart', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadCancel',
   'userQuestions/answer',
   '$events/result',
@@ -183,6 +184,7 @@ interface Link {
 }
 
 export class Bridge {
+  private readonly history = createTurnHistory();
   private links = new Map<string, Link>();
   private uploads = new PhoneUploads();
   private promptCalls = new Map<string, Promise<{ status: number; body: unknown }>>();
@@ -364,6 +366,8 @@ export class Bridge {
         const sessionId = z.string().min(1).max(256);
         const id = z.string().min(1).max(64);
         const schemas: Record<string, z.ZodType> = {
+          'teamwork/turnIndex': z.object({ sessionId, startTurn: z.number().int().nonnegative(), limit: z.number().int().min(1).max(50) }).strict(),
+          'teamwork/sessionWindow': z.object({ sessionId, anchorSeq: z.number().int().nonnegative(), before: z.number().int().min(0).max(50), after: z.number().int().min(0).max(50) }).strict(),
           'teamwork/commandCatalog': commandCatalog,
           'teamwork/executeCommand': executeCommand,
           'teamwork/configuration': z.object({ sessionId: sessionId.optional() }).strict(),
@@ -398,6 +402,34 @@ export class Bridge {
           if (denied) return answer(denied.status, denied.body);
         }
         if (this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+        if (frame.method === 'teamwork/turnIndex' || frame.method === 'teamwork/sessionWindow') {
+          const id = input.data.sessionId!;
+          const query = this.options.sessionHistory?.();
+          if (!query) return answer(503, { error: 'configuration_unsupported' });
+          const readPage = async (beforeSeq: number, maxMessages: number) => {
+            const address = { kind: 'session', sessionId: id };
+            const response = await post('session/page', { args: { request: { address, beforeSeq, maxMessages } } });
+            const reply = await response.json() as { result?: { ok?: boolean; value?: unknown } };
+            if (!response.ok || !reply.result?.ok) throw new PhoneSessionError('unavailable');
+            return reply.result.value;
+          };
+          try {
+            let value: unknown;
+            if (frame.method === 'teamwork/turnIndex') {
+              // State access alone does not grant permission to inspect event bodies.
+              await readPage(1, 1);
+              const { startTurn, limit } = input.data as { startTurn: number; limit: number };
+              value = await this.history.index(query, id, startTurn, limit, signal);
+            } else {
+              const { anchorSeq, before, after } = input.data as { anchorSeq: number; before: number; after: number };
+              value = await this.history.window(readPage, id, anchorSeq, before, after, signal);
+            }
+            if (signal?.aborted || this.links.get(frame.pairingId) !== link) throw new PhoneSessionError('not_found');
+            return answer(200, { result: { ok: true, value } });
+          } catch (error) {
+            throw error instanceof PhoneSessionError ? error : new PhoneSessionError('unavailable');
+          }
+        }
         if (COMPOSER_CALLS.includes(frame.method)) {
           const id = input.data.sessionId!;
           const admitted = () => !signal?.aborted && this.links.get(frame.pairingId) === link && this.composerAllowed(id);
