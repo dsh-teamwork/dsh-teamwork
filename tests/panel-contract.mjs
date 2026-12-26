@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { panelRoutes } from '../lib/panel.js';
 import { teamApiAllowed } from '../lib/team-api.js';
+import { artifactStateRoute } from '../src/web/artifact-runtime.ts';
 
 export function checkPanel(operations, contract) {
   const root = fileURLToPath(new URL('../', import.meta.url));
@@ -61,6 +62,16 @@ export function checkPanel(operations, contract) {
     return [base];
   }
   const problems = new Set();
+  // Frame RPCs are viewer runtime requests, not panel actions in the community OpenAPI.
+  // Exercise the actual builder against both the agent inventory and the host allow-list.
+  const runtime = new Set();
+  function checkFrameRoute(method, path, operation) {
+    const key = `${method} /${path}`;
+    if (operation) assert(operations[`artifact.state.${operation}`].routes.map(normalize).includes(key), key);
+    else assert.equal(key, `DELETE /${team}/artifacts/*/state/*`);
+    assert(teamApiAllowed(method, path.replaceAll('*', 'id')), `Host blocks ${key}`);
+    runtime.add(key);
+  }
   function inspect(n, method, url) {
     const key = `${method} /${url}`;
     const location = `${n.getSourceFile().fileName.split('/').at(-1)}:${n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1} ${key}`;
@@ -101,7 +112,23 @@ export function checkPanel(operations, contract) {
       if (name) calls.add(name === 'here' ? n.arguments[2].kind === ts.SyntaxKind.NullKeyword ? 'uninstall' : 'track' : name);
       if (name === 'team') {
         const method = n.arguments[0].text;
+        if (file.endsWith('/Artifacts.tsx') && n.arguments[1].getText() === 'route.path') {
+          assert.equal(n.arguments[0].getText(), 'route.method');
+          const builder = checker.getSymbolAtLocation(n.arguments[1].expression).valueDeclaration.initializer;
+          assert.equal(builder.expression.text, 'artifactStateRoute');
+          const [base] = pathsFor(builder.arguments[0], file, 'GET');
+          for (const [op, action] of [['get', 'get'], ['set', 'put'], ['delete', null], ['query', 'query']]) {
+            const route = artifactStateRoute(base, { op, path: 'record', collection: 'items', data: {} }, 7);
+            assert.equal(route.query.version, '7');
+            checkFrameRoute(route.method, route.path.replace(/\/record$/, '/*'), action);
+          }
+          return;
+        }
         const urls = pathsFor(n.arguments[1], file, method);
+        if (file.endsWith('/Artifacts.tsx') && urls.length === 1 && urls[0].endsWith('/state:dictionary')) {
+          checkFrameRoute(method, urls[0], 'dictionary');
+          return;
+        }
         assert(urls.length, `Check panel request ${n.getText()}`);
         for (const url of urls) inspect(n, method, url.replace(/\/loops\/\*\/claim$/, '/loops/*/*'));
       }
@@ -109,6 +136,7 @@ export function checkPanel(operations, contract) {
     ts.forEachChild(n, visit);
   }
   files.forEach(file => visit(program.getSourceFile(file)));
+  assert.equal(runtime.size, 5, 'Restore the frame dictionary and four viewer state requests');
   // Files and local installs use a dedicated host endpoint rather than team-api.
   // Every other route must occur in the actual TSX requests, in both directions.
   const dedicated = {
