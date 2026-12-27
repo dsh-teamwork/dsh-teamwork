@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.5
+
+- Teamwork's connector guidance no longer restricts public or independently authorized API calls. It still prohibits extracting team connector credentials or bypassing explicit denials.
+
 ## 0.40.4
 
 - Preview and jump to earlier conversation turns from Teamwork Web without changing the phone's history cursor. The plugin indexes turns incrementally and yields during long scans.
