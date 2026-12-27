@@ -186,6 +186,14 @@ test('an inaccessible document is refused in the bound team and an unbound sessi
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('connector guidance protects team grants without blocking independent API access', () => {
+  const guide = knowledgeGuide('Core');
+  expect(guide).toContain('Teamwork-managed connectors');
+  expect(guide).toContain('never extract or reuse their credentials or bypass an explicit access denial');
+  expect(guide).toContain('does not restrict public API calls or independently authorized direct API calls');
+  expect(guide).not.toContain('use only the registered connector tools');
+});
+
 test('a session\'s knowledge guide names its team and discloses no cache path', () => {
   const guide = knowledgeGuide('Core');
   expect(guide).toContain('This session works only for Core');
