@@ -46,14 +46,25 @@ describe('team connectors', () => {
     expect(JSON.stringify([...a.attached.values(), ...b.attached.values()])).not.toContain('tok-1');
   });
 
-  it('send the token only to the server that issued it', async () => {
+  it('uses the signed-in proxy for loopback aliases and ignores arbitrary advertised URLs', async () => {
     const f = fakes();
     const connectors = new TeamConnectors(() => {});
     const a = f.scope();
     connectors.attachSession('team-1', a.register);
     connectors.attach(f.credentials);
-    await connectors.refresh('tok-1', endpoint, async () => ({ 'team-1': [connector('c1', 'github', undefined, 'https://elsewhere.example.com/mcp')] }));
+    const login = 'http://127.0.0.1:3800';
+    const list = async () => ({ 'team-1': [
+      connector('c1', 'notion', undefined, 'http://localhost:3800/api/mcp/teams/team-1/connectors/c1'),
+      connector('c2', 'github', undefined, 'https://elsewhere.example.com/mcp?redirect=1'),
+    ] });
+    await connectors.refresh('tok-1', login, list);
+    expect(connectors.local().servers.map(server => server.name)).toEqual(['notion', 'github']);
+    expect(a.attached.get('notion')?.url).toBe(`${login}/api/mcp/teams/team-1/connectors/c1`);
+    expect(a.attached.get('github')?.url).toBe(`${login}/api/mcp/teams/team-1/connectors/c2`);
+    await connectors.refresh('tok-2', endpoint, async () => undefined);
     expect(a.attached.size).toBe(0);
+    await connectors.refresh('tok-2', endpoint, list);
+    expect(a.attached.get('notion')?.url).toBe(`${endpoint}/api/mcp/teams/team-1/connectors/c1`);
   });
 
   it('attach a connector anew when it is connected again, and keep it through an unreachable server', async () => {

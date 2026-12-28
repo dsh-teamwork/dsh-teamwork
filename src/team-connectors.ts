@@ -42,6 +42,7 @@ interface Scope {
 export class TeamConnectors {
   private credentials?: Credentials;
   private manager?: McpManager;
+  private endpoint?: string;
   private teams: Record<string, TeamConnector[]> = {};
   /** Whether the signed-in server runs connectors at all: it answered `GET /api/connectors` rather than 404. */
   private served = false;
@@ -77,10 +78,14 @@ export class TeamConnectors {
   refresh(token: string | undefined, endpoint: string, list: () => Promise<Record<string, TeamConnector[]> | null | undefined>) {
     const work = this.operations.then(async () => {
       const store = this.credentials;
-      if (!token) {
+      // Detach old proxies before replacing the shared credential, even if the new server is offline.
+      if (!token || this.endpoint !== endpoint) {
         this.teams = {};
         this.served = false;
         this.detachAll();
+        this.endpoint = endpoint;
+      }
+      if (!token) {
         if (store && this.written !== null) { await store.unset(TOKEN_CREDENTIAL); this.written = null; }
         return;
       }
@@ -89,10 +94,12 @@ export class TeamConnectors {
       if (found !== undefined) this.served = found !== null;
       if (found === null) this.teams = {};
       if (found) {
-        // The bearer goes only to the server that issued it.
-        const origin = new URL(endpoint).origin;
+        // Never let an advertised URL choose the bearer destination or proxy path.
         this.teams = Object.fromEntries(Object.entries(found).map(([team, connectors]) =>
-          [team, connectors.filter(connector => new URL(connector.url).origin === origin)]));
+          [team, connectors.map(connector => ({
+            ...connector,
+            url: `${endpoint}/api/mcp/teams/${encodeURIComponent(team)}/connectors/${encodeURIComponent(connector.id)}`,
+          }))]));
       }
       this.reconcile();
     });

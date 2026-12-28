@@ -50,6 +50,7 @@ export declare class TeamConnectors {
     private warn;
     private credentials?;
     private manager?;
+    private endpoint?;
     private teams;
     /** Whether the signed-in server runs connectors at all: it answered `GET /api/connectors` rather than 404. */
     private served;
