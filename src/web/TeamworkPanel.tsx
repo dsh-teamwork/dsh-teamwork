@@ -1553,13 +1553,13 @@ function ConnectorDirectory({ page, query }: { page: string; query: string }) {
   return <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-connector-directory">
     <SectionTitle id="teamwork-connector-directory" title={t('connectors.directory')} />
     {!shown.length ? <p className="twui-status-line">{t('empty.noMatch')}</p> :
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gridAutoRows: '1fr', gap: 12 }}>
         {shown.map(entry => <a key={entry.id} className="twui-item" data-clickable="" href={`${page}?entry=${encodeURIComponent(entry.id)}`} target="_blank" rel="noopener noreferrer"
           style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 16, color: 'inherit', textDecoration: 'none' }}>
           {entry.icon && <img width={28} height={28} src={entry.icon} alt="" style={{ objectFit: 'contain' }} />}
-          <span style={{ display: 'grid', gap: 4, overflowWrap: 'anywhere' }}>
-            <strong>{entry.title}</strong>
-            <span style={{ color: 'var(--twui-fg-muted)', fontSize: 13 }}>{entry.description}</span>
+          <span style={{ display: 'grid', minWidth: 0, gap: 4, overflowWrap: 'anywhere' }}>
+            <strong title={entry.title} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{entry.title}</strong>
+            <span title={entry.description} style={{ color: 'var(--twui-fg-muted)', fontSize: 13, lineHeight: '20px', height: 40, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden' }}>{entry.description}</span>
           </span>
         </a>)}
       </div>}
