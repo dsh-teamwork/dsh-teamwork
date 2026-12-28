@@ -1,7 +1,7 @@
 {
   "name": "@dsh-teamwork/dsh-teamwork",
   "version": "0.40.6",
-  "description": "Shared team models, plugins and skills for DeepSeek Harness",
+  "description": "Connect DeepSeek Harness to your team’s AI workspace. Use shared models, cite team knowledge, publish reports and follow sessions across devices.",
   "icon": "icon.svg",
   "license": "Apache-2.0",
   "repository": {

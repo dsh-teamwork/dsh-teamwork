@@ -1,7 +1,7 @@
 {
   "name": "@dsh-teamwork/cli",
   "version": "0.40.6",
-  "description": "The Teamwork CLI: a coding agent's way into its DSH Teamwork team's knowledge, artifacts and models",
+  "description": "Bring your coding agent into the DSH Teamwork AI workspace to cite team knowledge, publish reports and draft replies.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

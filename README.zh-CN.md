@@ -4,7 +4,11 @@
 
 # DSH Teamwork
 
-**手机上接着用你的 DSH。<br>团队的模型、插件和技能，一次发布、全员同步。**
+**从一个人的 DSH，到整个团队的 AI 工作空间。**
+
+既要商业 AI 产品的完整体验，也要开源生态的自由与掌控。
+
+**模型自己选，数据自己管，成果留给团队。**
 
 [![npm](https://badgen.net/npm/v/@dsh-teamwork/dsh-teamwork)](https://www.npmjs.com/package/@dsh-teamwork/dsh-teamwork)
 [![CI](https://github.com/dsh-teamwork/dsh-teamwork/actions/workflows/ci.yml/badge.svg)](https://github.com/dsh-teamwork/dsh-teamwork/actions/workflows/ci.yml)
@@ -16,9 +20,9 @@
 
 </div>
 
-DSH Teamwork 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的一个插件，连接
-[DSH Teamwork 托管服务](https://www.dshteamwork.com)，或团队用 `docker compose` 自建的[开源社区版服务器](https://github.com/dsh-teamwork/dsh-teamwork-platform)（Apache-2.0）。
-装上以后，你的 DSH 能在手机和浏览器上接着用；团队配置发布一次，成员同步到各自的 DSH。
+DSH Teamwork 基于 DeepSeek Harness（DSH）开源生态构建。在桌面或终端开始工作，用网页或手机跟进进度，把报告分享给同事审阅。团队可以自主选择模型，统一管理权限和预算，也可以在自己的服务器上部署开源社区版。
+
+本仓库提供 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件。可连接 [托管服务](https://www.dshteamwork.com)，也可用 `docker compose` 部署[开源社区版服务器](https://github.com/dsh-teamwork/dsh-teamwork-platform)（Apache-2.0）。
 
 ![成员在桌面、终端、手机和网页上的 DSH 都接到 Teamwork，再接到各家模型](https://raw.githubusercontent.com/dsh-teamwork/dsh-teamwork/main/assets/readme/overview.zh-CN.gif)
 
