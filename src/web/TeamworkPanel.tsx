@@ -1538,7 +1538,7 @@ function ConnectorsPage({ team, server, query }: { team: string; server: string;
     {list === null && <Notice tone="warning">{t('mcpLocal.failed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></Notice>}
     {waiting > 0 && <Notice tone="warning">{t('connectors.waiting', { count: waiting })}</Notice>}
     <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-team-connectors">
-      <SectionTitle id="teamwork-team-connectors" title={t('connectors.title')} action={manage}>{t(list?.connectors ? 'connectors.hint' : 'connectors.unserved')}</SectionTitle>
+      <SectionTitle id="teamwork-team-connectors" title={t('connectors.title')} action={manage}>{!list?.connectors && t('connectors.unserved')}</SectionTitle>
       {list?.connectors && (!connectors.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'connectors.empty')}</p>
         : <Table label={t('connectors.title')} columns={[t('local.column.name'), t('connectors.column.owner'), t('local.column.status')]}>
           {connectors.map(item => <TableRow key={item.id ?? item.name} icon="mcp" title={item.title ?? item.name}
