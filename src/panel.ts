@@ -116,18 +116,9 @@ export interface PanelConfigTarget {
   description: string;
 }
 
-/** A skill of this computer's DSH: a folder in the shared agents root's `skills/`, named by that folder, never by a path. */
-/**
- * An MCP server as the panel's MCP page lists it (src/team-connectors.ts): one in DSH's own MCP settings on this
- * computer, with its address or command, or a team connector the service runs, with its team. No header is read:
- * a server's secrets stay in DSH.
- */
+export interface PanelConnectorEntry { id: string; title: string; description: string; icon?: string }
 export interface PanelLocalMcp {
   name: string;
-  transport: 'stdio' | 'streamable-http';
-  url: string;
-  /** A local (stdio) server's command and arguments. */
-  command: string;
   state: 'connected' | 'connecting' | 'disabled' | 'failed' | 'closed';
   /** A connector's team, and whether the team's admin added it or the member did. */
   team?: string;
@@ -461,7 +452,7 @@ export interface PanelOps {
   /** Uploads a prepared skill and publishes it in the member's name, then syncs. It installs nowhere. */
   shareSkill(input: PanelSkillShareInput): Promise<PanelShareResult>;
   discardSkillShare(previewId: string): Promise<void>;
-  /** The servers in DSH's own MCP settings on this computer, then the team connectors the service lists. */
+  connectorDirectory(): Promise<PanelConnectorEntry[]>;
   localMcp(): Promise<PanelMcpList>;
   /** The team's skills and plugins, each with how this computer has it. */
   catalog(teamId: string): Promise<PanelCatalogItem[]>;
@@ -719,6 +710,7 @@ export function panelRoutes(ops: PanelOps, voice: RouteVoice, hostOrigin?: () =>
     }),
     post('discard-share', (body) => ops.discardPluginShare(text(body.previewId, 'field.plugin'))),
     post('local-skills', () => ops.localSkills()),
+    post('connector-directory', () => ops.connectorDirectory()),
     post('local-mcp', () => ops.localMcp()),
     post('prepare-skill-share', (body) => ops.prepareSkillShare(text(body.teamId, 'field.team'), text(body.localId, 'field.config'))),
     post('share-skill', (body) => {

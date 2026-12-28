@@ -1,4 +1,4 @@
-import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
+import { ROUTE_PREFIX, type PanelCatalogItem, type PanelKeep, type PanelLocalPlugin, type PanelPairingOffer, type PanelShareInput, type PanelSharePreview, type PanelShareResult, type PanelSignOutPreview, type PanelConnectorEntry, type PanelMcpList, type PanelLocalSkill, type PanelSkillPreview, type PanelSkillShareInput, type PanelState, type PanelProfile, type PanelSummary, type PanelTeamUsage, type PanelArtifactList, type PanelArtifactListName, type PanelArtifactView, type PanelKnowledgeAttached, type PanelKnowledgeFiles, type PanelTeamApiAnswer } from '../panel.js';
 import type { PanelAccess, PanelAccessChange } from '../panel.js';
 import type { Locale } from '../locale.js';
 
@@ -115,6 +115,7 @@ export const api = {
   sharePlugin: (input: PanelShareInput) => call<PanelShareResult>('share-plugin', { ...input }),
   discardShare: (previewId: string) => call<void>('discard-share', { previewId }),
   localSkills: () => call<PanelLocalSkill[]>('local-skills'),
+  connectorDirectory: () => call<PanelConnectorEntry[]>('connector-directory'),
   localMcp: () => call<PanelMcpList>('local-mcp'),
   prepareSkillShare: (teamId: string, localId: string) => call<PanelSkillPreview>('prepare-skill-share', { teamId, localId }),
   shareSkill: (input: PanelSkillShareInput) => call<PanelShareResult>('share-skill', { ...input }),

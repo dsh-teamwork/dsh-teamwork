@@ -369,6 +369,13 @@ export declare class TeamworkClient {
      * not be asked.
      */
     connectors(signal?: AbortSignal): Promise<Record<string, TeamConnector[]> | null | undefined>;
+    /** Read catalog metadata on demand, never vendor links or credentials. */
+    connectorDirectory(): Promise<{
+        id: string;
+        title: string;
+        description: string;
+        icon?: string | undefined;
+    }[]>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */
     webSearch(query: string, count: number | undefined, signal?: AbortSignal): Promise<{
         url: string;

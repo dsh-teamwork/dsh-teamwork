@@ -14,15 +14,6 @@ import type { PanelLocalMcp } from './panel.js';
 
 /** How a team session scope mounts a remote MCP server (src/session-team.ts); the returned function removes it. */
 export type SessionMcpRegister = (name: string, entry: { transport: 'streamable-http'; url: string; headers: Record<string, string> }) => () => void;
-/** What the plugin reads of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`): the member's own servers. */
-export interface McpManager {
-  list(): Array<{ name: string; status?: unknown }>;
-  /**
-   * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
-   * current snapshot; registered ones are not among them.
-   */
-  config?: { servers?: { get(): Readonly<Record<string, { transport?: string; url?: string; headers?: Readonly<Record<string, string>>; command?: string; args?: readonly string[] }>> | undefined } };
-}
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
   set(ref: string, value: string): Promise<void>;
@@ -41,7 +32,6 @@ interface Scope {
 
 export class TeamConnectors {
   private credentials?: Credentials;
-  private manager?: McpManager;
   private endpoint?: string;
   private teams: Record<string, TeamConnector[]> = {};
   /** Whether the signed-in server runs connectors at all: it answered `GET /api/connectors` rather than 404. */
@@ -59,9 +49,6 @@ export class TeamConnectors {
     this.reconcile();
     return () => { this.scopes.delete(scope); for (const entry of scope.registrations.values()) entry.dispose(); scope.registrations.clear(); };
   }
-
-  /** DSH's MCP manager arrived, or left with undefined: only the panel's list of the member's own servers reads it. */
-  attachManager(manager: McpManager | undefined) { this.manager = manager; }
 
   /** DSH's credential store arrived, or left with undefined: the token is written again before anything attaches. */
   attach(credentials: Credentials | undefined) {
@@ -107,27 +94,15 @@ export class TeamConnectors {
     return work.catch((error: unknown) => this.warn(`Could not bring the team connectors up to date: ${(error as Error).message}`));
   }
 
-  /**
-   * The panel's Connectors page: the servers in DSH's own MCP settings, the member's own, then every connector the
-   * service lists for a team with the member's state in it and, once connected, whether this DSH has it attached; and
-   * whether the server runs connectors, so the page links to where they are connected only where there is such a page.
-   */
+  /** Show only Teamwork connectors, never the host's own MCP configuration. */
   local(): { servers: PanelLocalMcp[]; connectors: boolean } {
-    const states = new Map((this.manager?.list() ?? []).map(view => [view.name, view.status]));
-    const own = Object.entries(this.manager?.config?.servers?.get() ?? {}).map(([name, entry]): PanelLocalMcp => ({
-      name,
-      transport: entry.transport === 'stdio' ? 'stdio' : 'streamable-http',
-      url: entry.url ?? '',
-      command: [entry.command ?? '', ...(entry.args ?? [])].filter(Boolean).join(' '),
-      state: stateOf(states.get(name)),
-    }));
     const team = Object.entries(this.teams).flatMap(([teamId, connectors]) => connectors.map((connector): PanelLocalMcp => {
       const scope = [...this.scopes].find(scope => scope.teamId === teamId && scope.registrations.has(connector.id));
-      return { name: connector.name, transport: 'streamable-http', url: '', command: '', team: teamId, owner: connector.owner,
+      return { name: connector.name, team: teamId, owner: connector.owner,
         id: connector.id, title: connector.title, access: connector.state, icon: connector.icon,
         state: scope ? stateOf(scope.status?.(connector.name)) : 'closed' };
     }));
-    return { servers: [...own, ...team], connectors: this.served };
+    return { servers: team, connectors: this.served };
   }
 
   /** The connectors a team's session scope attaches: those the member has connected in that team. */

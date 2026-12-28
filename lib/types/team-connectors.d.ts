@@ -17,28 +17,6 @@ export type SessionMcpRegister = (name: string, entry: {
     url: string;
     headers: Record<string, string>;
 }) => () => void;
-/** What the plugin reads of DSH's MCP manager (`@deepseek-ai/dsh-mcp-manager`): the member's own servers. */
-export interface McpManager {
-    list(): Array<{
-        name: string;
-        status?: unknown;
-    }>;
-    /**
-     * The servers configured in DSH's own MCP settings, by name, behind a cordis `Volatile` whose `get()` is the
-     * current snapshot; registered ones are not among them.
-     */
-    config?: {
-        servers?: {
-            get(): Readonly<Record<string, {
-                transport?: string;
-                url?: string;
-                headers?: Readonly<Record<string, string>>;
-                command?: string;
-                args?: readonly string[];
-            }>> | undefined;
-        };
-    };
-}
 /** What the plugin uses of DSH's credential store (`@deepseek-ai/dsh-credentials`). */
 export interface Credentials {
     set(ref: string, value: string): Promise<void>;
@@ -49,7 +27,6 @@ export declare const TOKEN_CREDENTIAL = "TEAMWORK_TOKEN";
 export declare class TeamConnectors {
     private warn;
     private credentials?;
-    private manager?;
     private endpoint?;
     private teams;
     /** Whether the signed-in server runs connectors at all: it answered `GET /api/connectors` rather than 404. */
@@ -61,8 +38,6 @@ export declare class TeamConnectors {
     constructor(warn: (message: string) => void);
     /** Mount in an authenticated team session scope, never through DSH's profile-wide MCP manager. */
     attachSession(teamId: string, register: SessionMcpRegister, status?: (name: string) => unknown): () => void;
-    /** DSH's MCP manager arrived, or left with undefined: only the panel's list of the member's own servers reads it. */
-    attachManager(manager: McpManager | undefined): void;
     /** DSH's credential store arrived, or left with undefined: the token is written again before anything attaches. */
     attach(credentials: Credentials | undefined): void;
     /**
@@ -71,11 +46,7 @@ export declare class TeamConnectors {
      * DSH's store and every connector detaches.
      */
     refresh(token: string | undefined, endpoint: string, list: () => Promise<Record<string, TeamConnector[]> | null | undefined>): Promise<void>;
-    /**
-     * The panel's Connectors page: the servers in DSH's own MCP settings, the member's own, then every connector the
-     * service lists for a team with the member's state in it and, once connected, whether this DSH has it attached; and
-     * whether the server runs connectors, so the page links to where they are connected only where there is such a page.
-     */
+    /** Show only Teamwork connectors, never the host's own MCP configuration. */
     local(): {
         servers: PanelLocalMcp[];
         connectors: boolean;

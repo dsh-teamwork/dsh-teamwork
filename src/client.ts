@@ -333,6 +333,17 @@ export class TeamworkClient {
       return connectorsSchema.parse(await response.json()).teams;
     }catch{return undefined;}
   }
+  /** Read catalog metadata on demand, never vendor links or credentials. */
+  async connectorDirectory() {
+    if (!this.token) return [];
+    const response = await this.request(`${this.endpoint}/api/connectors/directory`, {
+      headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(10000), redirect: 'error',
+    });
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(`Connector directory: HTTP ${response.status}`);
+    const entry = z.object({ id: z.string().min(1), title: z.string(), description: z.string(), icon });
+    return z.object({ entries: z.array(entry) }).parse(await response.json()).entries;
+  }
   /** One web search through the signed-in server; only the query and the count leave this computer. */
   async webSearch(query:string,count:number|undefined,signal?:AbortSignal) {
     if(!this.token)throw new Error('Teamwork search needs a Teamwork sign-in: sign in in the Teamwork panel, or choose another search provider in DSH settings.');

@@ -1510,18 +1510,11 @@ function SkillCard({ item, server, team, teamName, run }: { item: PanelCatalogIt
 /** An optional first sign-in is not an outage. Only expired access and name conflicts warn. */
 const waitingConnector = (item: PanelLocalMcp) => item.access === 'reconnect' || item.access === 'held_out';
 
-/**
- * The Connectors page (src/team-connectors.ts): every connector the member sees in this team, which the Teamwork
- * service runs with each member's own account and which reach sessions bound to this team, each with the member's
- * state and, where something is theirs to do, a link to that connector on the service's page; then the servers in this
- * DSH's own MCP settings.
- */
 function ConnectorsPage({ team, server, query }: { team: string; server: string; query: string }) {
   const t = useT();
   const [list, reload] = useRead(() => api.localMcp(), [team, server]);
   if (list === undefined) return <RowsSkeleton count={3} />;
-  const shown = (list?.servers ?? []).filter(item => found(query, item.title ?? item.name, item.name, item.url, item.command));
-  const connectors = shown.filter(item => item.team === team), own = shown.filter(item => !item.team);
+  const connectors = (list?.servers ?? []).filter(item => item.team === team && found(query, item.title, item.name));
   const page = `${server}/teams/${encodeURIComponent(team)}/connectors`;
   const manage = list?.connectors
     ? <a className="twui-btn" data-variant="ghost" data-size="sm" href={page} target="_blank" rel="noopener noreferrer">{t('connectors.manage')}</a>
@@ -1546,14 +1539,31 @@ function ConnectorsPage({ team, server, query }: { team: string; server: string;
             detail={<span>{t(item.owner === 'me' ? 'connectors.mine' : 'connectors.team')}</span>} status={status(item)} actions={action(item)} />)}
         </Table>)}
     </section>
-    <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-local-mcp">
-      <SectionTitle id="teamwork-local-mcp" title={t('mcpLocal.title')}>{t('mcpLocal.hint')}</SectionTitle>
-      {!own.length ? <p className="twui-status-line">{t(query ? 'empty.noMatch' : 'mcpLocal.empty')}</p>
-        : <LocalTable label={t('mcpLocal.title')}>{own.map(local => <TableRow key={local.name} icon="mcp" title={local.name}
-          detail={<span title={local.transport === 'stdio' ? local.command : local.url}>{local.transport === 'stdio' ? local.command : local.url}</span>}
-          status={<Badge tone={mcpLocalTone[local.state]} dot>{t(`mcpLocal.state.${local.state}`)}</Badge>} />)}</LocalTable>}
-    </section>
+    {list?.connectors && <ConnectorDirectory page={page} query={query} />}
   </>;
+}
+
+function ConnectorDirectory({ page, query }: { page: string; query: string }) {
+  const t = useT();
+  const [entries, reload] = useRead(() => api.connectorDirectory(), [page]);
+  if (entries === undefined) return <RowsSkeleton count={3} />;
+  if (entries === null) return <Notice tone="warning">{t('connectors.directoryFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></Notice>;
+  if (!entries.length) return null;
+  const shown = entries.filter(entry => found(query, entry.title, entry.description));
+  return <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-connector-directory">
+    <SectionTitle id="teamwork-connector-directory" title={t('connectors.directory')} />
+    {!shown.length ? <p className="twui-status-line">{t('empty.noMatch')}</p> :
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 12 }}>
+        {shown.map(entry => <a key={entry.id} className="twui-item" data-clickable="" href={`${page}?entry=${encodeURIComponent(entry.id)}`} target="_blank" rel="noopener noreferrer"
+          style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: 16, color: 'inherit', textDecoration: 'none' }}>
+          {entry.icon && <img width={28} height={28} src={entry.icon} alt="" style={{ objectFit: 'contain' }} />}
+          <span style={{ display: 'grid', gap: 4, overflowWrap: 'anywhere' }}>
+            <strong>{entry.title}</strong>
+            <span style={{ color: 'var(--twui-fg-muted)', fontSize: 13 }}>{entry.description}</span>
+          </span>
+        </a>)}
+      </div>}
+  </section>;
 }
 
 const mcpLocalTone: Record<PanelLocalMcp['state'], 'success' | 'warning' | 'danger' | 'neutral'> = {
