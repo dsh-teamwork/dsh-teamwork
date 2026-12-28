@@ -9,7 +9,7 @@ import { RemoteAccessSettings, accessSurface } from '../../src/web/AccessSetting
 import type { PanelState } from '../../src/panel.js';
 import type { Host } from '../../src/web/host.js';
 
-vi.mock('../../src/web/api.js', async (original) => ({ ...await original<typeof import('../../src/web/api.js')>(), setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), team: vi.fn(), searchKnowledge: vi.fn(), knowledgeFiles: vi.fn() } }));
+vi.mock('../../src/web/api.js', async (original) => ({ ...await original<typeof import('../../src/web/api.js')>(), setRequestLocale: vi.fn(), api: { selfUpdate: vi.fn().mockResolvedValue({ current: '1.0.0', status: 'current' }), readAccess: vi.fn(), setAccess: vi.fn(), summary: vi.fn().mockRejectedValue(new Error("Unavailable")), state: vi.fn(), profile: vi.fn(), logout: vi.fn(), signOutPreview: vi.fn(), artifacts: vi.fn(), artifactView: vi.fn(), sync: vi.fn(), use: vi.fn(), login: vi.fn(), authorize: vi.fn(), pairPhone: vi.fn(), decidePhone: vi.fn(), revokePhone: vi.fn(), setWorkspace: vi.fn(), teamUsage: vi.fn(), catalog: vi.fn().mockResolvedValue([]), localPlugins: vi.fn(), here: vi.fn(), replacePlugin: vi.fn(), withdraw: vi.fn(), localSkills: vi.fn(), localMcp: vi.fn(), connectorDirectory: vi.fn(), team: vi.fn(), searchKnowledge: vi.fn(), knowledgeFiles: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const profile = { id: 'user', name: 'Ada', handle: 'ada', email: 'ada@example.com', image: null, locale: 'zh-CN' as const };
 const state: PanelState = {
@@ -1011,14 +1011,14 @@ test('skills share the plugin cards: the author withdraws their own, a local ski
   expect(api.withdraw).toHaveBeenCalledWith('a', 'mine');
 });
 
-test('the Connectors page lists the team’s connectors, linked to the service’s page, then this DSH’s own servers, sharing none', async () => {
+test('the Connectors page lists the team’s connectors, linked to the service’s page, then the directory without exposing local servers', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
+  vi.mocked(api.connectorDirectory).mockResolvedValue([{ id: "cloud/docs", title: "Cloud Docs", description: "Search documents" }]);
   vi.mocked(api.localMcp).mockResolvedValue({ connectors: true, servers: [
-    { name: 'notes', transport: 'streamable-http', url: 'https://notes.example.com/mcp', command: '', state: 'connected' },
-    { name: 'files', transport: 'stdio', url: '', command: 'npx files-mcp', state: 'disabled' },
-    { name: 'github', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'team', state: 'connecting', access: 'reconnect', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
-    { name: 'linear', transport: 'streamable-http', url: '', command: '', team: 'a', owner: 'me', state: 'closed', access: 'connect' },
-    { name: 'sentry', transport: 'streamable-http', url: '', command: '', team: 'b', owner: 'team', state: 'connected' },
+    { name: 'notes', state: 'connected' },
+    { name: 'github', team: 'a', owner: 'team', state: 'connecting', access: 'reconnect', icon: 'data:image/svg+xml;base64,PHN2Zy8+' },
+    { name: 'linear', team: 'a', owner: 'me', state: 'closed', access: 'connect' },
+    { name: 'sentry', team: 'b', owner: 'team', state: 'connected' },
   ] });
   await mount(); await click('Choose'); await navTo('Connectors');
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -1035,12 +1035,11 @@ test('the Connectors page lists the team’s connectors, linked to the service�
   expect(document.body.textContent).toContain('Unavailable connectors: 1.');
   expect(connectors.textContent).not.toContain('sentry');
   expect(connectors.querySelector<HTMLAnchorElement>('a')!.href).toBe(`${state.server}/teams/a/connectors`);
-  const local = document.querySelector('section[aria-labelledby="teamwork-local-mcp"]')!;
-  expect(row(local, 'notes').textContent).toContain('Connected');
-  expect(row(local, 'files').textContent).toContain('npx files-mcp');
-  expect(local.textContent).not.toContain('github');
-  // Nothing on the page shares a server or asks for a credential.
-  expect(document.querySelectorAll('section[aria-labelledby="teamwork-local-mcp"] button, input[type="password"]')).toHaveLength(0);
+  const directory = document.querySelector('section[aria-labelledby="teamwork-connector-directory"]')!;
+  expect(directory.textContent).toContain('Cloud Docs');
+  expect(directory.querySelector('a')!.href).toBe(`${state.server}/teams/a/connectors?entry=cloud%2Fdocs`);
+  expect(connectors.textContent).not.toContain('notes');
+  expect(document.querySelector('#teamwork-local-mcp, input[type="password"]')).toBeNull();
 });
 
 test('a server that runs no connectors says where they are, with no link', async () => {

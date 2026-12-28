@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.40.6
+
+- Browse and search the Teamwork connector directory instead of the local MCP inventory. Connector links open on the signed-in service, and team proxy URLs follow the signed-in endpoint.
+- Toolbar hints stay within the plugin panel, away from the host title bar.
+
 ## 0.40.5
 
 - Teamwork's connector guidance no longer restricts public or independently authorized API calls. It still prohibits extracting team connector credentials or bypassing explicit denials.
