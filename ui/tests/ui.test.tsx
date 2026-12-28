@@ -202,6 +202,18 @@ describe('@dsh-teamwork/ui', () => {
     expect(container.querySelector<HTMLElement>('.twui-segmented-indicator')!.style.transform).toBe('translateX(100%)');
   });
 
+  it('keeps toolbar hints below the host title bar and inside the panel edge', () => {
+    const { container } = render(<div className="twui-shell"><Button title="Grid" icon="refresh" /></div>);
+    const button = container.querySelector('button')!;
+    button.parentElement!.closest('.twui-shell')!.getBoundingClientRect = () => new DOMRect(100, 60, 400, 300);
+    button.getBoundingClientRect = () => new DOMRect(478, 68, 20, 20);
+    act(() => button.dispatchEvent(pointer('pointerover', 'mouse')));
+    const hint = document.querySelector<HTMLElement>('[role="tooltip"]')!;
+    expect(hint.dataset.side).toBe('bottom');
+    expect(hint.style.top).toBe('96px');
+    expect(parseFloat(hint.style.left) + hint.getBoundingClientRect().width).toBeLessThanOrEqual(488);
+  });
+
   it('a title shows as a tooltip bubble on mouse hover and keyboard focus, never from touch, and describes its control', () => {
     const { container } = render(<><Button title="Refresh now" aria-label="Refresh" icon="refresh" /><Badge title="Older than the document">Stale</Badge></>);
     const button = container.querySelector('button')!;
