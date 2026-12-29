@@ -28,7 +28,22 @@ function fakes() {
   return { store, writes, credentials, scope };
 }
 
+import { directoryCards } from '../src/web/connector-directory.js';
+
 describe('team connectors', () => {
+  it('switches display language without refetching, searches both languages and falls back per field', async () => {
+    const entry = { id: 'docs', title: 'Docs', description: 'Documents' };
+    const client = new TeamworkClient(endpoint, '/unused/cache.json', async () => Response.json({ entries: [
+      { ...entry, i18n: { 'zh-CN': { title: '文档', description: '在线编辑', url: 'ignored' }, en: { title: 'Cloud Docs' } } },
+    ] }));
+    await client.useToken('token');
+    const rows = await client.connectorDirectory();
+    expect(rows[0]?.i18n?.['zh-CN']).toEqual({ title: '文档', description: '在线编辑' });
+    expect(directoryCards(rows, 'zh-CN', 'CLOUD')[0]).toMatchObject({ title: '文档', description: '在线编辑' });
+    expect(directoryCards(rows, 'en', '编辑')[0]).toMatchObject({ title: 'Cloud Docs', description: 'Documents' });
+    expect(directoryCards([entry], 'zh-CN', '')).toEqual([entry]);
+    expect(directoryCards(rows, 'en', 'missing')).toEqual([]);
+  });
   it('reads only directory display fields from the signed-in server without following redirects', async () => {
     const entry = { id: 'notion', title: 'Notion', description: 'Documents' };
     const client = new TeamworkClient(endpoint, '/unused/cache.json', async (url, init) => {

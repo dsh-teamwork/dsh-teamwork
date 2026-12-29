@@ -7,6 +7,7 @@ import { TeamIcon } from './TeamIcon.js';
 import { pickLocale, type Locale } from '../locale.js';
 import type { PanelCatalogItem, PanelLocalPlugin, PanelPairingOffer, PanelPerson, PanelPhone, PanelPlugin, PanelSharePreview, PanelLocalMcp, PanelLocalSkill, PanelSkillPreview, PanelSkill, PanelSignOutPreview, PanelState, PanelProfile, PanelSummary, PanelTeamUsage, PluginState } from '../panel.js';
 import { api, setRequestLocale } from './api.js';
+import { directoryCards } from './connector-directory.js';
 import { describe } from './request-error.js';
 import { knowledgeUpdates, navSignal, setAttentionIdentity, useAttention, waitsOn } from './attention.js';
 import { currentSessionTracker, PANEL_ID, workspaceAt, openTeamDraft, type Host } from './host.js';
@@ -1549,7 +1550,7 @@ function ConnectorDirectory({ page, query }: { page: string; query: string }) {
   if (entries === undefined) return <RowsSkeleton count={3} />;
   if (entries === null) return <Notice tone="warning">{t('connectors.directoryFailed')} <Button size="sm" variant="ghost" onClick={reload}>{t('common.retry')}</Button></Notice>;
   if (!entries.length) return null;
-  const shown = entries.filter(entry => found(query, entry.title, entry.description));
+  const shown = directoryCards(entries, t.locale, query);
   return <section className="twui-resource-list twui-resource-group" aria-labelledby="teamwork-connector-directory">
     <SectionTitle id="teamwork-connector-directory" title={t('connectors.directory')} />
     {!shown.length ? <p className="twui-status-line">{t('empty.noMatch')}</p> :

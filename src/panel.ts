@@ -116,7 +116,10 @@ export interface PanelConfigTarget {
   description: string;
 }
 
-export interface PanelConnectorEntry { id: string; title: string; description: string; icon?: string }
+export interface PanelConnectorEntry {
+  id: string; title: string; description: string; icon?: string;
+  i18n?: Record<string, { title?: string; description?: string }>;
+}
 export interface PanelLocalMcp {
   name: string;
   state: 'connected' | 'connecting' | 'disabled' | 'failed' | 'closed';
