@@ -110,6 +110,10 @@ export interface PanelConnectorEntry {
     title: string;
     description: string;
     icon?: string;
+    i18n?: Record<string, {
+        title?: string;
+        description?: string;
+    }>;
 }
 export interface PanelLocalMcp {
     name: string;

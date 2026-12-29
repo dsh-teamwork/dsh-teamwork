@@ -375,6 +375,10 @@ export declare class TeamworkClient {
         title: string;
         description: string;
         icon?: string | undefined;
+        i18n?: Record<string, {
+            title?: string | undefined;
+            description?: string | undefined;
+        }> | undefined;
     }[]>;
     /** One web search through the signed-in server; only the query and the count leave this computer. */
     webSearch(query: string, count: number | undefined, signal?: AbortSignal): Promise<{
