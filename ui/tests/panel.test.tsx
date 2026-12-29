@@ -241,7 +241,7 @@ test('explains the team value before asking for a browser sign-in', async () => 
   vi.mocked(api.state).mockResolvedValue({ ...state, authenticated: false, teams: [] });
   await mount();
   const onboarding = document.querySelector('.twui-onboarding')!;
-  expect(onboarding.querySelector('h1')?.textContent).toBe('DSH Teamwork 团队协作空间');
+  expect(onboarding.querySelector('h1')?.textContent).toBe('DSH Teamwork 团队 AI 工作空间');
   expect(onboarding.querySelector('.twui-onboarding-subtitle')).toBeNull();
   expect(onboarding.textContent).toContain('登录 / 注册 Teamwork');
   expect([...onboarding.querySelectorAll('.twui-onboarding-points strong')].map(point => point.textContent)).toEqual([
@@ -272,13 +272,13 @@ test('the team sidebar shows member count and the home title names the team spac
   expect(team.querySelector('small')?.textContent).toBe('2 人');
   expect(team.textContent).not.toContain('管理员');
   expect(team.textContent).not.toContain('2 个团队');
-  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - 团队协作空间');
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - 团队 AI 工作空间');
 });
 
-test('the English home title uses Teamwork Space', async () => {
+test('the English home title uses Team AI workspace', async () => {
   vi.mocked(api.state).mockResolvedValue({ ...state, locale: 'en' });
   await mount(); await pick();
-  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - Teamwork Space');
+  expect(document.querySelector('.twui-shell-title')?.textContent).toBe('Alpha - Team AI workspace');
 });
 
 test.each([0, 1, 2])('completes first sign-in and lands correctly with %i teams', async count => {

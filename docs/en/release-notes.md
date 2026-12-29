@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.7
+
+- Updated English and Chinese panel text, guides and package descriptions to explain how teams can use shared models, cite knowledge and share reports for review.
+
 ## 0.40.6
 
 - Browse and search the Teamwork connector directory instead of the local MCP inventory. Connector links open on the signed-in service, and team proxy URLs follow the signed-in endpoint.

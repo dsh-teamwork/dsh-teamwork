@@ -2,6 +2,8 @@
 
 [README](../../README.md) · [简体中文](../zh-CN/guide.md)
 
+DSH Teamwork builds on the DeepSeek Harness (DSH) ecosystem. Start on your desktop or in the terminal, follow up from a browser or phone, and share a report with teammates for review. Your team chooses the models, manages access and budgets, and can run the open-source community server on its own infrastructure.
+
 Connect a DSH host to your team's service, sync resources, then start a session
 in your team's workspace. Teamwork resources are additive: local configuration
 and local default models remain independent.

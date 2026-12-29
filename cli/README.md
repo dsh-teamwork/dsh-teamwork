@@ -1,5 +1,9 @@
 # Teamwork CLI
 
+Bring Claude Code, Codex or OpenCode into your team’s AI workspace. Cite team knowledge, publish reports and draft replies for your review.
+
+让 Claude Code、Codex 或 OpenCode 接入团队 AI 工作空间，引用团队知识、发布报告、起草协作回复，由你确认发送。
+
 `@dsh-teamwork/cli`, the `teamwork` command: how a coding agent other than
 DSH reaches its DSH Teamwork team. DSH itself uses the plugin at the root of
 this repository instead, and `teamwork dsh` drives that plugin from a shell:
