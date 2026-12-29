@@ -57,9 +57,9 @@ until `next` is null. If output is cut, reduce `limit` before continuing so no r
 
 ## Schedule only on explicit request
 
-Manual writes require confirmation. For explicitly authorized automatic refreshes use DSH's schedule
+Explicit member data requests naming the page can run directly. For explicitly authorized automatic refreshes use DSH's schedule
 tool with the exact page ID agreed with the member, in a session bound to the same team. Put this on
-the first line of the task prompt (replace the placeholder), followed by concrete instructions:
+a separate line of the task prompt (replace the placeholder), followed by concrete instructions:
 
 ```text
 Update page data: <id>

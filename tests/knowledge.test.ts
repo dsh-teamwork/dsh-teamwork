@@ -349,7 +349,7 @@ test('the tool proposes a new document, made at once where the space takes the c
 
 describe('the agent manages a document as its member', () => {
   /** The tool and its approval gate over a client whose platform answers `answer`, in team a. */
-  function managing(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {
+  function managing(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }, schedule?: unknown) {
     const asked: unknown[][] = [];
     const client = {
       endpoint: 'https://teamwork.example',
@@ -361,7 +361,7 @@ describe('the agent manages a document as its member', () => {
     };
     let tool: any, gate: any;
     const questions: string[] = [];
-    const get = (name: string) => name === 'approval' ? { overrideOf: () => 'ask' } : { ask: async ({ questions: [q] }: { questions: { id: string; detail: string }[] }) => {
+    const get = (name: string) => name === 'schedule' ? schedule : name === 'approval' ? { overrideOf: () => 'ask' } : { ask: async ({ questions: [q] }: { questions: { id: string; detail: string }[] }) => {
       questions.push(q.detail);
       return { answers: [{ id: q.id, selected: ['Allow this once'] }] };
     } };
@@ -371,7 +371,7 @@ describe('the agent manages a document as its member', () => {
     return { tool: () => tool, gate: () => gate, exec, asked, questions };
   }
   const doc = { title: 'Runbook', spaceId: 'sp', version: 3 };
-  it('reviews real content, preserves denial and prevents a scheduled direct save', async () => {
+  it('reviews real content, preserves denial and restricts legacy reminders without receipts to proposals', async () => {
     const sent: unknown[] = [];
     const { tool, gate, exec, questions } = managing((method, _path, body) => {
       if (method === 'GET') return { status: 200, body: tree };
@@ -384,9 +384,16 @@ describe('the agent manages a document as its member', () => {
     const pending = await gate()(call, async () => ({ kind: 'allow' }));
     expect(pending.kind).toBe('allow');
     expect(questions).toHaveLength(1);
-    expect(questions[0]).toContain('- "Price: 12"\n+ "Price: 18"');
+    expect(questions[0]).toContain('- Price: 12\n+ Price: 18');
     expect(sent).toEqual([]);
-    const scheduled = { ...call, arguments: { ...args }, agent: { session: { ...exec.agent.session, readEvents: async () => [{ type: 'user/message', data: { source: { kind: 'schedule' } } }] } } };
+    const scheduled = { ...call, arguments: { ...args } };
+    const reminder = { type: 'user/message', data: { source: { kind: 'schedule' } } };
+    const withNotice = { ...scheduled, arguments: { ...args } };
+    Object.assign(exec.agent.session, { readEvents: async () => [{ type: 'turn/start' }, reminder,
+      { type: 'user/message', data: { source: { kind: 'notice' } } }] });
+    expect((await gate()(withNotice, async () => ({ kind: 'allow' }))).kind).toBe('allow');
+    expect(questions).toHaveLength(2);
+    Object.assign(exec.agent.session, { readEvents: async () => [reminder] });
     expect((await gate()(scheduled, async () => ({ kind: 'allow' }))).kind).toBe('allow');
     await tool().execute(scheduled.arguments, scheduled);
     expect(sent[0]).toMatchObject({ reviewOnly: true });
@@ -394,7 +401,67 @@ describe('the agent manages a document as its member', () => {
     expect((await gate()(create, async () => ({ kind: 'allow' }))).kind).toBe('allow');
     await tool().execute(create.arguments, create);
     expect(sent[1]).toMatchObject({ spaceId: 'sp', reviewOnly: true });
+    expect(questions).toHaveLength(4);
+  });
+  it('uses only a current delivery for a named scheduled document', async () => {
+    const documentId = 'ABCdef0123456789_-XYZ';
+    const prompt = '更新文档 ' + documentId;
+    let current = prompt;
+    const sent: unknown[] = [];
+    const { tool, gate, exec, questions } = managing((_method, _path, body) => {
+      sent.push(body);
+      return { status: 200, body: { id: 'p', state: 'pending', documentTitle: 'Daily', baseVersion: 3 } };
+    }, {
+      history: async () => ({ records: [{ messageId: 'm', targetSessionId: 's1', prompt }] }),
+      view: async () => ({ prompt: current, status: 'active' }),
+    });
+    Object.assign(exec.agent.session, { readEvents: async () => [{ type: 'turn/start' }, { type: 'user/message',
+      data: { id: 'm', source: { kind: 'schedule' }, content: 'schedule_id_json: "daily"\nreminder_prompt_json: ' + JSON.stringify(prompt) } }] });
+    const args = { action: 'update', documentId, baseVersion: 3, note: 'New price', content: 'Price: 18' };
+    const call = { ...exec, name: 'teamwork_knowledge', arguments: args };
+    const allow = async () => ({ kind: 'allow' });
+    expect((await gate()(call, allow)).kind).toBe('allow');
+    expect(questions).toHaveLength(0);
+    await tool().execute(args, call);
+    expect(sent[0]).not.toHaveProperty('reviewOnly');
+    current = 'Read only';
+    await gate()({ ...call, arguments: { ...args } }, allow);
     expect(questions).toHaveLength(1);
+  });
+  it('submits an explicit ordinary edit under space policy and confirms unrelated or destructive actions', async () => {
+    const sent: unknown[] = [];
+    const { tool, gate, exec, questions } = managing((_method, _path, body) => {
+      sent.push(body);
+      return { status: 200, body: { id: 'p', state: 'pending', documentTitle: 'Runbook', baseVersion: 3 } };
+    });
+    const args = { action: 'update', documentId: 'd1', baseVersion: 3, note: 'New price', content: 'Price: 18' };
+    const call = { ...exec, name: 'teamwork_knowledge', arguments: args };
+    const allow = async () => ({ kind: 'allow' });
+    Object.assign(exec.agent.session, { readEvents: async () => [{type:'turn/start'}, {type:'user/message',
+      data:{source:{kind:'user'},content:'更新文档「Runbook」中的价格'}}] });
+    expect((await gate()(call, allow)).kind).toBe('allow');
+    expect(questions).toHaveLength(0);
+    await tool().execute(args, call);
+    expect(sent[0]).not.toHaveProperty('reviewOnly');
+    for (const action of [{action:'folder',op:'delete',folders:['Ops'],space:'sp'},
+      {action:'proposal_decide',decision:'decline',proposalId:'p'}]) {
+      expect((await gate()({...call,arguments:action},allow)).kind).toBe('ask');
+    }
+  });
+  it('keeps long reports out of the prompt and submits the original text', async () => {
+    const sent: unknown[] = [];
+    const { tool, gate, exec, questions } = managing((_method, _path, body) => {
+      sent.push(body);
+      return { status: 200, body: { id: 'p', state: 'pending', documentTitle: 'Runbook', baseVersion: 3 } };
+    });
+    const content = '# Report\n' + '| Daily | 834 |\n'.repeat(500) + 'End';
+    const args = { action: 'update', documentId: 'd1', baseVersion: 3, note: 'Daily report', content };
+    await gate()({ ...exec, name: 'teamwork_knowledge', arguments: args }, async () => ({ kind: 'allow' }));
+    expect(questions[0]).toContain('Daily report');
+    expect(questions[0]).not.toContain('\\n');
+    expect(questions[0].length).toBeLessThan(450);
+    await tool().execute(args, exec);
+    expect(sent[0]).toMatchObject({ text: content });
   });
   const tree = { spaces: [{ id: 'sp', name: 'Handbook', description: 'Operations', edits: 'direct', canEdit: true, canManage: false,
     folders: [{ id: 'f1', parentId: '', name: 'Ops' }, { id: 'f2', parentId: 'f1', name: 'On call' }],

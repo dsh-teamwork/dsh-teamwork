@@ -4,7 +4,7 @@
  * looks after it as the member could in the console: renames it, restores a version, shares it, deletes it (platform
  * ADR 0090: an agent acts as its member, and each change records that it did, from which computer and session).
  * Sharing it with anyone and deleting it wait for the member's approval in DSH, so nothing an agent reads can get an
- * artifact shared or removed by itself; making it private again does not. Its result carries no content, only the
+ * artifact shared or removed by itself; restoring a version also requires confirmation. Its result carries no content, only the
  * console link the agent gives the member; clients find the artifact through `presentationMeta`, which DSH keeps in
  * the session beside the model's text.
  */
@@ -25,11 +25,11 @@ declare const input: z.ZodObject<{
         state: "state";
         list: "list";
         read: "read";
+        rename: "rename";
         create: "create";
         update: "update";
         edit: "edit";
         open: "open";
-        rename: "rename";
         restore_version: "restore_version";
         set_sharing: "set_sharing";
         archive: "archive";
@@ -97,12 +97,9 @@ declare const input: z.ZodObject<{
     }, z.core.$strict>>>;
 }, z.core.$strict>;
 export type ArtifactInput = z.infer<typeof input>;
-/**
- * Check sharing, deletion and state writes (the gate checks explicit targets for the latter). Making it private
- * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
- */
 export declare function artifactNeedsApproval(raw: unknown): {
-    action: 'set_sharing' | 'archive' | 'state';
+    action: 'set_sharing' | 'archive' | 'state' | 'restore_version';
+    version?: number;
     artifactId: string;
     sharing?: string;
     members?: string[];

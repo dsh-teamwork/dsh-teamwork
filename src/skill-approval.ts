@@ -16,7 +16,8 @@ const update = z.strictObject({
 });
 const change = z.discriminatedUnion('action', adminChangeSchemas);
 const approve = 'Allow this once';
-const reject = 'Cancel';
+// The host localizes approve but has no display.reject field.
+const reject = 'Cancel / 取消';
 const answer = z.strictObject({ answers: z.tuple([z.strictObject({
   id: z.string(), selected: z.tuple([z.literal(approve)]), custom: z.literal('').optional(),
 })]) });
@@ -32,7 +33,7 @@ export const needsApproval = (input: unknown) => {
   return action === 'knowledge_create' || action === 'knowledge_update' || isAdminChange(action);
 };
 
-async function preview(teamId: string, input: unknown): Promise<{ data: unknown; en: string; zh: string; detail: string } | undefined> {
+async function preview(teamId: string, input: unknown): Promise<{ data: unknown; en: string; zh: string; detail: string; detailZh?: string } | undefined> {
   if ((input as { action?: unknown } | null)?.action === 'knowledge_create') {
     const data = knowledgeCreation.parse(input);
     const content = await newDocumentText(undefined, data.content, undefined);
@@ -73,13 +74,14 @@ export async function askChangeApproval(ctx: Context, agent: Agent, teamId: stri
     if (!shown || !permitsInteraction()) return false;
 
     const questionId = randomUUID();
-    const { data, en: question, zh, detail } = shown;
+    const { data, en: question, zh, detail, detailZh } = shown;
     const item = {
       id: questionId, question, detail, options: [{ label: reject }, { label: approve }],
       intent: {
         kind: 'approval', approve, reject, subject: { name: 'Teamwork' },
         display: {
           question: { en: question, 'zh-CN': zh },
+          ...(detailZh && { detail: { en: detail, 'zh-CN': detailZh } }),
           approve: { en: approve, 'zh-CN': '仅允许这一次' },
         },
       },

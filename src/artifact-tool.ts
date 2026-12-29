@@ -4,7 +4,7 @@
  * looks after it as the member could in the console: renames it, restores a version, shares it, deletes it (platform
  * ADR 0090: an agent acts as its member, and each change records that it did, from which computer and session).
  * Sharing it with anyone and deleting it wait for the member's approval in DSH, so nothing an agent reads can get an
- * artifact shared or removed by itself; making it private again does not. Its result carries no content, only the
+ * artifact shared or removed by itself; restoring a version also requires confirmation. Its result carries no content, only the
  * console link the agent gives the member; clients find the artifact through `presentationMeta`, which DSH keeps in
  * the session beside the model's text.
  */
@@ -16,9 +16,9 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { ArtifactError, type Snapshot, type TeamworkClient } from './client.js';
 import { say, teamMismatch } from './messages.js';
+import { originOf, targets, destructive, memberWrite } from './write-policy.js';
 import { artifactUrl } from './console-links.js';
 import { registerAgentTool } from './agent-tool.js';
-import { changeReview } from './change-review.js';
 
 /** The server's limits, checked here only so an artifact too large is not read and sent at all. */
 export const LIMITS = { files: 255, fileBytes: 32 << 20, versionBytes: 64 << 20 };
@@ -100,16 +100,13 @@ export type ArtifactInput = z.infer<typeof input>;
 /** The actions that change an artifact already published, as its member could in the console. */
 function managing(action: string) { return action === 'rename' || action === 'restore_version' || action === 'set_sharing' || action === 'archive'; }
 
-/**
- * Check sharing, deletion and state writes (the gate checks explicit targets for the latter). Making it private
- * and renaming or restoring a version do not, since each only narrows who reads it or keeps every version.
- */
-export function artifactNeedsApproval(raw: unknown): { action: 'set_sharing' | 'archive' | 'state'; artifactId: string; sharing?: string; members?: string[]; document?: string } | null {
+export function artifactNeedsApproval(raw: unknown): { action: 'set_sharing' | 'archive' | 'state' | 'restore_version'; version?: number; artifactId: string; sharing?: string; members?: string[]; document?: string } | null {
   const v = input.safeParse(raw);
   if (!v.success) return null;
   if (v.data.action === 'state' && v.data.rev !== undefined) return { action: 'state', artifactId: v.data.artifactId!, document: v.data.document };
   if (v.data.action === 'archive') return { action: 'archive', artifactId: v.data.artifactId! };
-  if (v.data.action === 'set_sharing' && v.data.sharing !== 'private') return { action: 'set_sharing', artifactId: v.data.artifactId!, sharing: v.data.sharing, members: v.data.members };
+  if (v.data.action === 'restore_version') return { action: 'restore_version', artifactId: v.data.artifactId!, version: v.data.version };
+  if (v.data.action === 'set_sharing') return { action: 'set_sharing', artifactId: v.data.artifactId!, sharing: v.data.sharing, members: v.data.members };
   return null;
 }
 
@@ -125,6 +122,12 @@ export function approvalText(ask: NonNullable<ReturnType<typeof artifactNeedsApp
   if (ask.action === 'archive') return {
     en: `Let the agent delete the artifact "${title}"? It moves to the archive: its readers can still open it, read-only, and you can restore it any time.`,
     zh: `允许智能体删除共享页面“${title}”？它会移到归档：读者仍可只读打开，你随时可以恢复。`,
+  };
+  if (ask.action === 'restore_version') return {
+    en: `Restore "${title}" to version ${ask.version}?`, zh: `确认将“${title}”恢复到第 ${ask.version} 版？`,
+  };
+  if (ask.sharing === 'private') return {
+    en: `Make "${title}" private and remove access for other readers?`, zh: `确认将“${title}”设为私有，取消其他人的访问权限？`,
   };
   const whom = ask.sharing === 'team' ? { en: 'everyone in the team', zh: '全队' } : { en: ask.members!.join(', '), zh: ask.members!.join('、') };
   return {
@@ -349,41 +352,6 @@ export interface ArtifactToolOptions {
   team: (agent: Agent, action?: ArtifactInput['action']) => string | undefined;
 }
 
-// Only the prompt inside a host-issued reminder can name the destination, not its metadata.
-function scheduledPromptTargets(text: string, id: string) {
-  function targets(prompt: unknown) {
-    if (typeof prompt !== 'string') return false;
-    const [header, ...instructions] = prompt.trim().split('\n');
-    const parsed = /^(?:Update page data|更新页面数据)(?:[:：]\s*|\s+)(?:artifact:)?([a-zA-Z0-9_-]{21})$/i.exec(header!.trim());
-    return parsed?.[1] === id && instructions.some(line => line.trim());
-  }
-  const match = /^(reminder_prompt_json|reminders_json): (.+)$/m.exec(text);
-  if (!match) return false;
-  try {
-    const payload: unknown = JSON.parse(match[2]!);
-    if (match[1] === 'reminder_prompt_json') return targets(payload);
-    return Array.isArray(payload) && payload.some(item => targets(item?.reminder_prompt));
-  } catch { return false; }
-}
-
-async function scheduledTarget(agent: Agent | undefined, id: string) {
-  if (!agent?.session.readEvents) return false;
-  const events = await agent.session.readEvents();
-  let authorized = false;
-  for (let i = events.length - 1; i >= 0; --i) {
-    const event = events[i]!;
-    if (event.type === 'turn/start') return authorized;
-    if (event.type === 'turn/end') return false;
-    if (event.type !== 'user/message') continue;
-    if (event.data.source.kind === 'user') return false;
-    if (String(event.data.source.kind) !== 'schedule') continue;
-    const content = event.data.content;
-    authorized ||= typeof content === 'string' ? scheduledPromptTargets(content, id)
-      : content.some(p => p.type === 'text' && scheduledPromptTargets(p.text, id));
-  }
-  return false;
-}
-
 const stateDoc = z.object({ version: z.number().int().positive().optional(), updatedAt: z.string().optional(), updatedBy: z.string().optional(), path: statePath, rev: z.number().int().nonnegative().safe(), data: z.unknown().refine(v => v !== undefined) });
 async function pageState(client: TeamworkClient, teamId: string, args: ArtifactInput, acting: Acting, signal: AbortSignal) {
   const artifactId = args.artifactId!;
@@ -419,14 +387,37 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
   // The dispatch uses the same frozen arguments. Publish exactly the directory shown, not a later disk read.
   const reviewed = new WeakMap<object, Awaited<ReturnType<typeof artifactFiles>>>();
   ctx.on('tools/pre-execute', async (exec, next) => {
+    if (exec.name === 'schedule_create' || exec.name === 'schedule_edit') {
+      if (!exec.agent || !sessionTeam(exec.agent)) return next();
+      const policy = await next();
+      if (policy.kind === 'deny' || policy.kind === 'cancel') return policy;
+      const args = exec.arguments as Record<string, unknown>;
+      if ((await originOf(ctx, exec.agent)).scheduled)
+        return { kind: 'deny' as const, reason: 'Scheduled tasks cannot create or modify tasks.' };
+      if (exec.name === 'schedule_edit' && args.action === 'update' && args.active === false &&
+          Object.keys(args).every(k => ['id','action','active','expectedUpdatedAt'].includes(k))) return policy;
+      const detail = [args.action, args.id, args.title, args.prompt, args.rrule, args.target, args.active === true ? 'Resume / 恢复' : ''].filter(Boolean).join('\n');
+      const en = `Confirm scheduled task changes? Named destinations may be updated automatically.\n${detail}`;
+      return { kind: 'ask' as const, reason: en, displayReason: { en, zh: `确认定时任务变更？任务可自动写入明确指定的目标。\n${detail}` } };
+    }
     if (exec.name !== 'teamwork_artifact') return next();
     const ask = artifactNeedsApproval(exec.arguments);
     const policy = await next();
     if (policy.kind === 'deny' || policy.kind === 'cancel') return policy;
     const parsed = input.safeParse(exec.arguments);
-    if (parsed.success && (parsed.data.action === 'edit' || parsed.data.action === 'update')) {
-      const args = parsed.data;
-      const team = artifactTeam(client.current(), exec.agent ? sessionTeam(exec.agent) : undefined, args.teamId);
+    if (!parsed.success) return policy;
+    const op = parsed.data;
+    if (!ask && !['update', 'edit', 'create', 'rename'].includes(op.action)) return policy;
+    const origin = await originOf(ctx, exec.agent);
+    const bound = artifactTeam(client.current(), exec.agent ? sessionTeam(exec.agent) : undefined, op.teamId);
+    if (op.action === 'create' || op.action === 'rename') {
+      if (origin.kind === 'member' && memberWrite(origin, op.action === 'rename' ? 'rename' : 'private', op.artifactId ?? '') || origin.kind === 'task' && targets(origin.text, op.action === 'create' ? 'private' : 'rename', op.artifactId ?? '', bound)) return policy;
+      const en = `Confirm ${op.action}: ${op.artifactId ?? ''} ${op.title}?`;
+      return { kind: 'ask' as const, reason: en, displayReason: { en, zh: `确认${op.action === 'create' ? '新建私有页面' : '重命名页面'}“${op.title}”？` } };
+    }
+    if (op.action === 'edit' || op.action === 'update') {
+      const args = op;
+      const team = bound;
       const id = args.artifactId!;
       const old = await client.readArtifact(team, id, args.baseVersion!, exec.signal).catch(error => {
         if (error instanceof ArtifactError && error.status === 404) throw new Error(`Artifact ${id} version ${args.baseVersion} is not one this member may read`);
@@ -438,17 +429,26 @@ export function registerArtifactTool(ctx: Context, options: ArtifactToolOptions)
       for (const name of new Set([...old, ...nextFiles].map(f => f.path))) {
         const a = old.find(f => f.path === name), b = nextFiles.find(f => f.path === name);
         if (a && b && Buffer.from(a.bytes).equals(b.bytes)) continue;
-        lines.push(`${!a ? '+' : !b ? '-' : '~'} ${JSON.stringify(name)} (${a?.bytes.length ?? 0} → ${b?.bytes.length ?? 0} B)`);
-        if (lines.join('\n').length < 3800 && /\.(html|svg|css|m?js|json|txt|md)$/i.test(name))
-          lines.push(changeReview(new TextDecoder().decode(a?.bytes), new TextDecoder().decode(b?.bytes)));
+        lines.push(`${!a ? '+' : !b ? '-' : '~'} ${name} (${a?.bytes.length ?? 0} → ${b?.bytes.length ?? 0} B)`);
       }
       reviewed.set(exec.arguments as object, nextFiles);
-      const diff = [args.title, args.note, ...lines].filter(Boolean).join('\n');
+      const removed = old.some(a => {
+        const b = nextFiles.find(f => f.path === a.path);
+        return !b || destructive(new TextDecoder().decode(a.bytes), new TextDecoder().decode(b.bytes));
+      });
+      const scheduled = origin.kind === 'task' && targets(origin.text, 'page', id, team);
+      if (!removed && (origin.kind === 'member' || scheduled)) {
+        const page = await client.teamApi('GET', `teams/${encodeURIComponent(team)}/artifacts/${encodeURIComponent(id)}`, '', undefined, { actor: 'agent' }, exec.signal);
+        const meta = page.body as { title?: string; sharing?: string; owner?: {id?: string} };
+        if (page.status === 200 && meta?.owner?.id && (scheduled || meta.sharing === 'private' && memberWrite(origin, 'page', id, meta.title)) &&
+            meta.owner.id === (await client.profile()).id) return policy;
+      }
+      const diff = [args.title, args.note, ...lines.slice(0, 5), lines.length > 5 && `… +${lines.length - 5}`].filter(Boolean).join('\n');
       const en = `Publish a new version of ${id} from version ${args.baseVersion}?\n${diff}`;
       return { kind: 'ask' as const, reason: en, displayReason: { en, zh: `基于页面 ${id} 第 ${args.baseVersion} 版发布新版本？\n${diff}` } };
     }
     if (!ask) return policy;
-    if (ask.action === 'state' && await scheduledTarget(exec.agent, ask.artifactId)) return policy;
+    if (ask.action === 'state' && (memberWrite(origin, 'data', ask.artifactId) || origin.kind === 'task' && targets(origin.text, 'data', ask.artifactId, bound))) return policy;
     let title = ask.artifactId;
     try {
       const teamId = artifactTeam(client.current(), exec.agent ? sessionTeam(exec.agent) : undefined, (exec.arguments as { teamId?: string }).teamId);
