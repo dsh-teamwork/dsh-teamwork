@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.8
+
+- Connector titles and descriptions follow the panel language when the server provides translations. Search in English or Chinese without switching languages.
+
 ## 0.40.7
 
 - Updated English and Chinese panel text, guides and package descriptions to explain how teams can use shared models, cite knowledge and share reports for review.
