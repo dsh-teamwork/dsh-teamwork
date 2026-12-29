@@ -14,6 +14,7 @@ declare function preview(teamId: string, input: unknown): Promise<{
     en: string;
     zh: string;
     detail: string;
+    detailZh?: string;
 } | undefined>;
 export declare function askSkillApproval(ctx: Context, agent: Agent, teamId: string, input: unknown, signal: AbortSignal): Promise<boolean>;
 /** A tool policy can auto-allow a call. Only the foreground member's exact answer approves publication. */

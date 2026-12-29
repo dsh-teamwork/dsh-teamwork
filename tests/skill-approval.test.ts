@@ -30,6 +30,7 @@ describe('Teamwork document approval', () => {
     expect(request).not.toHaveProperty('timeout');
     const [q] = request.questions;
     expect(q.intent).toMatchObject({kind:'approval'});
+    expect(q.intent.reject).toContain('取消');
     expect(q.intent).not.toHaveProperty('remember');
     expect(q.options.map(o=>o.label)).toEqual([q.intent.reject,q.intent.approve]);
     expect(q.question).toContain('team-1 / doc-1 · v7');

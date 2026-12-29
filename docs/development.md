@@ -170,9 +170,9 @@ bounded, untrusted entry text without opening a working copy. The CLI offers cre
 
 The dashboard guide covers shared data and scheduled refreshes. `state` reads
 one document or queries a collection and writes only with a revision. Data calls use the session team
-and agent identity; the server enforces the current page rules. Manual writes ask for confirmation.
-Only a host schedule message in the current turn with a dedicated page update header and instructions
-can omit that extra prompt. Host refusals stand. The plugin neither deletes records nor receives discussions.
+and agent identity; the server enforces the current page rules. Explicit member data requests and verified deliveries with a matching
+`Update page data: <id>` instruction can omit the plugin prompt. A data instruction never authorizes a page version.
+Host refusals stand. The plugin neither deletes records nor receives discussions.
 
 ## Team knowledge
 
@@ -193,7 +193,7 @@ When proposing an edit, use the document ID and base version returned by the pla
 `knowledge:` header must match both and is stripped before submission. New attachments
 come from the session workspace, not another team’s files. A name conflict requires renaming
 the attachment and updating its references. The service decides whether a change can be
-saved directly or must go to review; scheduled changes always require review. A stale base
+saved directly or must go to review; verified scheduled changes naming the exact document or creation space follow the same rules. A stale base
 version requires checking the current text before reapplying the change. Agents cannot
 change space permissions.
 

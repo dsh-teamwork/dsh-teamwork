@@ -99,14 +99,14 @@ test('list reads a page of the team\'s artifacts for the agent, and takes nothin
 });
 
 /** The tool and its approval gate over a client whose platform answers `answer`. */
-function managed(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }) {
+function managed(answer: (method: string, path: string, body: unknown) => { status: number; body: unknown }, schedule?: unknown) {
   const asked: unknown[][] = [];
   const client = {
     endpoint: 'https://t.example', current: () => ({ teams: [{ teamId: 'a', teamName: 'A' }] }),
     teamApi: async (method: string, path: string, _query: string, body: unknown, acting: unknown) => { asked.push([method, path, body, acting]); return answer(method, path, body); },
   };
   let tool: any, gate: any;
-  registerArtifactTool({ on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
+  registerArtifactTool({ get: () => schedule, on: (_: string, f: unknown) => { gate = f; return () => {}; }, effect: (f: () => unknown) => f(), tools: { register: (t: unknown) => { tool = t; return () => {}; } } } as never, { client: client as never, team: () => 'a' });
   const exec = { agent: { session: { header: { id: 's1', cwd: '/tmp' } } }, signal: new AbortController().signal };
   return { tool, gate, exec, asked };
 }
@@ -141,10 +141,11 @@ test('a refused change is told in words the agent can act on', async () => {
   await expect(tool.execute({ action: 'archive', artifactId: 'p' }, exec)).rejects.toThrow(/not one this member may read/);
 });
 
-test('sharing with anyone and deleting wait for the member; making it private and the rest do not', async () => {
+test('all sharing changes, restoring a version and archiving need confirmation', async () => {
   expect(artifactNeedsApproval({ action: 'archive', artifactId: 'p' })).toEqual({ action: 'archive', artifactId: 'p' });
   expect(artifactNeedsApproval({ action: 'set_sharing', artifactId: 'p', sharing: 'team' })).toMatchObject({ action: 'set_sharing', sharing: 'team' });
-  expect(artifactNeedsApproval({ action: 'set_sharing', artifactId: 'p', sharing: 'private' })).toBeNull();
+  expect(artifactNeedsApproval({ action: 'set_sharing', artifactId: 'p', sharing: 'private' })).toMatchObject({ action: 'set_sharing' });
+  expect(artifactNeedsApproval({action:'restore_version', artifactId:'p',version:2})).toMatchObject({action:'restore_version'});
   expect(artifactNeedsApproval({ action: 'rename', artifactId: 'p', title: 'x' })).toBeNull();
   expect(artifactNeedsApproval({ action: 'list' })).toBeNull();
   expect(approvalText({ action: 'set_sharing', artifactId: 'p', sharing: 'members', members: ['@ada', '@bo'] }, 'Q4').zh).toContain('@ada、@bo');
@@ -154,7 +155,7 @@ test('sharing with anyone and deleting wait for the member; making it private an
   const asked = await gate({ name: 'teamwork_artifact', arguments: { action: 'archive', artifactId: 'p' }, ...exec }, allow);
   expect(asked.kind).toBe('ask');
   expect(asked.displayReason.en).toContain('"Q4 report"');
-  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'set_sharing', artifactId: 'p', sharing: 'private' }, ...exec }, allow)).toEqual({ kind: 'allow' });
+  expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'set_sharing', artifactId: 'p', sharing: 'private' }, ...exec }, allow)).toMatchObject({ kind: 'ask' });
   expect(await gate({ name: 'teamwork_artifact', arguments: { action: 'archive', artifactId: 'p' }, ...exec }, async () => ({ kind: 'deny', reason: 'no' }))).toEqual({ kind: 'deny', reason: 'no' });
   expect(await gate({ name: 'other', arguments: {}, ...exec }, allow)).toEqual({ kind: 'allow' });
   expect(doneText({ done: 'deleted', artifactId: 'p', title: 'Q4' })).toMatch(/Archived/);
@@ -207,18 +208,29 @@ test('page data uses the session team and agent identity, not a version publicat
 });
 
 test('writes keep DSH decisions; only the current scheduled prompt can waive extra confirmation', async () => {
-  const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Daily' } }));
   const id = 'ABCdef0123456789_-XYZ';
+  const instruction = `Update page data: ${id}\nRefresh daily/today`;
+  const schedule = {
+    view: async () => ({ prompt: instruction }),
+    history: async () => ({ records: [{ messageId: 'm', targetSessionId: 's1', prompt: instruction }] }),
+  };
+  const { gate, exec } = managed(() => ({ status: 200, body: { title: 'Daily' } }), schedule);
   const args = { action: 'state', op: 'put', version: 1, artifactId: id, document: 'daily/today', data: false, rev: 3 };
   const run = (events: unknown[], kind = 'allow') => gate({ ...exec, name: 'teamwork_artifact', arguments: args,
     agent: { session: { ...exec.agent.session, readEvents: async () => [{ type: 'turn/start' }, ...events] } } }, async () => ({ kind }));
-  const msg = (kind: string, text: string) => ({ type: 'user/message', data: { source: { kind }, content: [{ type: 'text', text }] } });
-  const prompt = `reminder_prompt_json: ${JSON.stringify(`Update page data: ${id}\nRefresh daily/today`)}`;
+  const msg = (kind: string, text: string) => ({ type: 'user/message', data: { id: 'm', source: { kind }, content: [{ type: 'text', text }] } });
+  const prompt = `schedule_id_json: "task"\nreminder_prompt_json: ${JSON.stringify(`Update page data: ${id}\nRefresh daily/today`)}`;
   const task = msg('schedule', prompt);
   expect((await run([task])).kind).toBe('allow');
   expect((await run([task], 'deny')).kind).toBe('deny');
   expect((await run([task], 'ask')).kind).toBe('ask');
-  expect((await run([msg('schedule', `reminders_json: ${JSON.stringify([{ reminder_prompt: `更新页面数据：${id}\nRefresh daily/today` }])}`)])).kind).toBe('allow');
+  expect((await run([msg('schedule', `reminders_json: ${JSON.stringify([{ schedule_id: 'task', reminder_prompt: instruction }])}`)])).kind).toBe('allow');
+  expect((await run([msg('user', '更新看板数据 '+id)])).kind).toBe('allow');
+  expect((await run([task,task])).kind).toBe('ask');
+  expect((await run([msg('schedule', 'reminders_json: '+JSON.stringify([{},{}]))])).kind).toBe('ask');
+  schedule.view = async () => ({prompt:'Updated task'});
+  expect((await run([task])).kind).toBe('ask');
+  schedule.view = async () => ({prompt:instruction});
   for (const events of [[task, { type: 'turn/start' }], [task, { type: 'turn/end' }], [msg('user',id)], [msg('user',prompt)],
     [msg('schedule',prompt.replace(id,id.toLowerCase()))], [msg('schedule',`schedule_id_json: "${id}"`)],
     [msg('schedule',prompt.replace('Update page data','Read page data'))], [msg('schedule',prompt.replace('Refresh daily/today',''))],
@@ -257,7 +269,10 @@ test('edit publishes the base version with one file changed, on that version, an
 
   const tool = { async execute(args: object, context: object) {
     const result = await gate({ ...context, name: 'teamwork_artifact', arguments: args }, async () => ({ kind: 'allow' }));
-    if (result.kind === 'ask') expect(result.displayReason.zh).toContain('→');
+    if (result.kind === 'ask') {
+      expect(result.displayReason.zh).toContain('→');
+      expect(result.displayReason.zh).not.toMatch(/<h1>|x\(\)|y\(\)/);
+    }
     return registered.execute(args, context);
   } };
   await expect(registered.execute({ action: 'edit', artifactId: 'p', baseVersion: 2, edits: [{ old: '12%', new: '18%' }] }, exec)).rejects.toThrow(/Review/);
