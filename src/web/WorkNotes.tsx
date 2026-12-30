@@ -8,6 +8,15 @@ import { ActionMenu, ago } from './common.js';
 import { useT } from './messages.js';
 import { useKnowledge } from './knowledge/load.js';
 
+type PrivateRequest =
+  | { action: 'tree' | 'archived' }
+  | { action: 'read'; documentId: string; version?: number }
+  | { action: 'search'; query: string }
+  | { action: 'archive' | 'unarchive'; documentId: string }
+  | { action: 'create'; folderId?: string; title: string; text: string }
+  | { action: 'new_folder'; folderId?: string; title: string }
+  | { action: 'update'; documentId: string; baseVersion: number; text: string; note?: string };
+
 type Hit = { id: string; title: string; snippet?: string; folderPath?: string[] };
 type Note = EditableDoc & Hit & { versions: { number: number; note: string; actor: string; createdAt: string }[] };
 type Creation = { kind: 'document' | 'folder'; folderId?: string };
@@ -17,8 +26,8 @@ export function WorkNotes({ team, target, notify, onOpen }: {
   team: string; target: Element | null; notify: Notify; onOpen(open: boolean): void;
 }) {
   const t = useT(), kui = useKnowledge();
-  const path = 'teams/' + encodeURIComponent(team) + '/knowledge/my-notes';
-  const request = <T,>(body: unknown) => api.team<T>('POST', path, { body });
+  const path = `teams/${encodeURIComponent(team)}/knowledge/my-notes`;
+  const request = <T,>(body: PrivateRequest) => api.team('POST', path, { body }) as Promise<T>;
   const [space, setSpace] = useState<KnowledgeSpace>();
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState('');

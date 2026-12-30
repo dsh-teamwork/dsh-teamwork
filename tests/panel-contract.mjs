@@ -8,7 +8,7 @@ import { panelRoutes } from '../lib/panel.js';
 import { teamApiAllowed } from '../lib/team-api.js';
 import { artifactStateRoute } from '../src/web/artifact-runtime.ts';
 
-export function checkPanel(operations, contract) {
+export function checkPanel(operations, contract, privateNotes) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const generated = resolve(contract, '../../apps/web/src/lib/api.gen.ts');
   const files = ts.sys.readDirectory(resolve(root, 'src/web'), ['.ts', '.tsx']);
@@ -85,6 +85,9 @@ export function checkPanel(operations, contract) {
     for (const arg of ['query','body']) {
       const supplied = field(options, arg)?.getNonNullableType();
       const expected = arg === 'query' ? field(op,'parameters','query') : field(op,'requestBody','content','application/json');
+      if (arg === 'body' && key === normalize(privateNotes.route)) {
+        assert(supplied && expected && checker.isTypeAssignableTo(supplied, expected), 'Align private note actions with WorkNotesInput');
+      }
       for (const prop of expected?.getNonNullableType().getProperties() ?? []) {
         if (!(prop.flags & ts.SymbolFlags.Optional) && !supplied?.getProperty(prop.name)) problems.add(`${location}: missing ${arg}.${prop.name}`);
       }
@@ -153,7 +156,8 @@ export function checkPanel(operations, contract) {
   for (const id of ['admin.member.list', 'team.members', 'knowledge.move', 'knowledge.rename']) {
     assert.equal(operations[id]?.panel, id, `Declare panel ${id} even when another action shares its route`);
   }
-  const expected = new Set();
+  assert.equal(privateNotes.panel, "my-notes");
+  const expected = new Set([normalize(privateNotes.route)]);
   for (const [id, op] of Object.entries(operations)) {
     if (op.panel.startsWith('-')) continue;
     assert.equal(op.panel, id, `Use the operation id for panel ${id}`);
