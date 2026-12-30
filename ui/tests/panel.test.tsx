@@ -765,7 +765,7 @@ test('deleting a space refreshes the platform directory without a configuration 
   await input('.twui-confirm input[aria-label="空间名称"]', 'Handbook');
   await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.twui-confirm button')].find(button => button.textContent === '删除空间')!.click(); });
   expect(api.team).toHaveBeenCalledWith('DELETE', 'teams/a/knowledge/spaces/sp1');
-  expect(document.querySelector('.twui-nav-sub')).toBeNull();
+  expect([...document.querySelectorAll('.twui-nav-sub')].map(item => item.textContent)).toEqual(['我的工作笔记']);
   expect(api.sync).not.toHaveBeenCalled();
 });
 
@@ -1278,7 +1278,7 @@ test('knowledge retries the platform directory without a local fallback', async 
     ? { canCreateSpace: false, spaces: [{ id: 's', name: 'Handbook', folders: [], documents: [] }] }
     : { members: [], proposals: [], changes: [], entries: [], documents: [] });
   await click('重试');
-  expect(document.querySelector('.twui-nav-sub')?.textContent).toBe('Handbook');
+  expect([...document.querySelectorAll('.twui-nav-sub')].map(item => item.textContent)).toEqual(['我的工作笔记', 'Handbook']);
   expect(api.sync).not.toHaveBeenCalled();
 });
 
