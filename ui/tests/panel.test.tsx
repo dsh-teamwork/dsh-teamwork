@@ -1865,7 +1865,7 @@ test('private document uses Knowledge breadcrumbs and history without team comme
   });
   await mount(); await pick(); await click('我的工作笔记');
   vi.mocked(api.team).mockClear();
-  await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-document-row')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-document-tree .twui-artifact-row')!.click());
   expect(document.querySelector('.twui-kb-crumb')?.textContent).toBe('FolderOnly mine');
   expect(document.querySelector('.twui-kb-toggle, .twui-kb-doc-ask')).toBeNull();
   await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-doc-head [aria-label="历史版本"]')!.click());
@@ -1877,5 +1877,5 @@ test('private document uses Knowledge breadcrumbs and history without team comme
   expect(api.team).toHaveBeenLastCalledWith('POST', path, { body: {
     action: 'update', documentId: 'd', text: 'Old text', baseVersion: 2, note: '恢复版本 1',
   } });
-  expect(api.syncKnowledge).not.toHaveBeenCalled();
+  expect(vi.mocked(api.team).mock.calls.every(([,url]) => url === path)).toBe(true);
 });

@@ -278,7 +278,7 @@ export function SpaceTree({ space, ctx, open, actions }: {
     return <li key={d.id} style={indent(depth)}>
       <EntityRow media={<KnowledgeGlyph icon={d.icon} />} tooltip={d.title} title={<><DocumentDot level={ctx?.dots.get(d.id)} />{d.title}</>}
         onActivate={() => open(d.id)}
-        meta={!author ? t("kb.versionN", { n: d.currentVersion }) : <Byline person={author}>{personName(author) ?? t('inbox.someone')} · {t('kb.versionN', { n: d.currentVersion })}</Byline>}
+        meta={!author ? <>{'updatedActor' in d && d.updatedActor === 'agent' && <>{t(d.currentVersion === 1 ? 'notes.created' : 'notes.updated')} · </>}{t('kb.versionN', { n: d.currentVersion })}</> : <Byline person={author}>{personName(author) ?? t('inbox.someone')} · {t('kb.versionN', { n: d.currentVersion })}</Byline>}
         time={ago(t, d.updatedAt)} />
     </li>;
   };
