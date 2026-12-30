@@ -210,6 +210,7 @@ export class TeamWorkspaceProvisioner {
 
 type HostWorkspace = { id: string; path?: string; defaultEnvironmentId?: string };
 export interface HostRegistry {
+  resolveBySession?(sessionId:string):HostWorkspace|undefined;
   list(): (HostWorkspace & { title: string; sessionIds: readonly string[]; setTitle?(title: string): Promise<unknown> })[];
   create(path: string, title?: string): Promise<HostWorkspace>;
   insertBefore(id: string, beforeId?: string): Promise<unknown>;
@@ -226,6 +227,11 @@ export function workspaceRegistry(host: HostRegistry) {
     return path;
   };
   return {
+    matchesSession(sessionId:string,cwd:string) {
+      if (!host.environments) return true;
+      const owner=host.resolveBySession?.(sessionId);
+      return !!owner && sameWorkspace(directory(owner),cwd);
+    },
     list: () => host.list().map(item => ({
       id: item.id, title: item.title, sessionIds: item.sessionIds, path: directory(item), setTitle: item.setTitle?.bind(item),
     })),

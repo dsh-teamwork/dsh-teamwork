@@ -1531,7 +1531,7 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
     ? {...data, teams: data.teams.map(team => team.id === change.teamId ? {...team, enabled:change.enabled} : team)}
     : {...data, remote:{...remote,...change}});
   await mount(); await settings('账号与服务器');
-  const switches = () => [...document.querySelectorAll<HTMLButtonElement>('.twui-account-page button.twui-switch[role="switch"]')];
+  const switches = () => [...document.querySelectorAll<HTMLButtonElement>('.twui-account-page button.twui-switch[role="switch"][aria-label^="在这台 DSH 使用"]')];
   expect(switches().map(b => b.getAttribute('aria-label'))).toEqual([expect.stringContaining('Alpha'),expect.stringContaining('Beta')]);
   expect(document.querySelector('.twui-account-page input[type=checkbox], .twui-account-page select')).toBeNull();
   for (const enabled of [false,true]) {
@@ -1558,12 +1558,27 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
     expect(trigger().textContent).toContain(choices[index]);
   }
 });
+test('the private notes switch changes only the selected team notes grant', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'));
+  const team = {id:'a',name:'Alpha',enabled:true,notes:false};
+  const remote = {mode:'team' as const,workspaceIds:[],workspaces:[]};
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[team],remote});
+  vi.mocked(api.setAccess).mockResolvedValue({teams:[{...team,notes:true}],remote});
+  await mount(); await settings('账号与服务器');
+  const toggle = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="允许 Agent 使用Alpha的工作笔记"]')!;
+  expect(toggle().getAttribute('aria-checked')).toBe('false');
+  await act(async () => toggle().click());
+  expect(api.setAccess).toHaveBeenCalledWith({teamId:'a',notes:true});
+  expect(toggle().getAttribute('aria-checked')).toBe('true');
+  expect(document.querySelector('[aria-label="在这台 DSH 使用Alpha"]')?.getAttribute('aria-checked')).toBe('true');
+});
+
 test('a desktop write refusal keeps the last confirmed team setting and shows the reason', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'));
   vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a',name:'Alpha',enabled:true}],remote:{mode:'team',workspaceIds:[],workspaces:[]}});
   vi.mocked(api.setAccess).mockRejectedValue(new Error('Host declined this change'));
   await mount(); await settings('账号与服务器');
-  const teamSwitch = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label*="Alpha"]')!;
+  const teamSwitch = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="在这台 DSH 使用Alpha"]')!;
   await act(async () => teamSwitch().click());
   expect(teamSwitch().getAttribute('aria-checked')).toBe('true');
   expect(document.body.textContent).toContain('Host declined this change');
@@ -1572,7 +1587,7 @@ test('a desktop write refusal keeps the last confirmed team setting and shows th
 test('no remote controls are offered without a verified personal account', async () => {
   vi.mocked(api.readAccess).mockResolvedValue({teams:[{id:'a', name:'Alpha', enabled:true}], remote:null});
   await mount(); await settings('账号与服务器');
-  const teamSwitch = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label*="Alpha"]');
+  const teamSwitch = document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="在这台 DSH 使用Alpha"]');
   if (teamSwitch) { expect(teamSwitch.disabled).toBe(true); await act(async () => teamSwitch.click()); }
   await click('设备与远程访问');
   expect(document.body.textContent).not.toContain('保存工作区范围');
@@ -1793,4 +1808,74 @@ test.each([true, false])('loading chrome matches the loaded navigation with coll
   await act(async () => { loaded(state); });
   expect(document.querySelector('.twui-shell')?.getAttribute('data-nav-collapsed')).toBe(String(collapsed));
   expect(document.querySelectorAll('.twui-shell-nav .twui-loading-identity')).toHaveLength(0);
+});
+
+test('private notes replace the shared browser and never add private documents to the space navigation', async () => {
+  const path = 'teams/a/knowledge/my-notes';
+  vi.mocked(api.team).mockImplementation(async (_, url) => url === path ? { spaces: [{
+    id: 'private', name: 'internal', folders: [{ id: 'f', parentId: '', name: 'Only mine' }],
+    documents: [{ id: 'd', folderId: 'f', title: 'Private decision', updatedActor: 'agent', updatedAt: new Date().toISOString(), currentVersion: 2 }],
+  }] } : { spaces: [], members: [], proposals: [], documents: [] });
+  await mount(); await pick();
+  expect(document.body.textContent).not.toContain('Private decision');
+  await click('我的工作笔记');
+  expect(api.team).toHaveBeenCalledWith('POST', path, { body: { action: 'tree' } });
+  expect(document.body.textContent).toContain('Agent 更新');
+  expect(document.querySelector('nav')?.textContent).not.toContain('Private decision');
+  await click('Only mine');
+  expect(document.body.textContent).not.toContain('Private decision');
+  await click('Only mine');
+  expect(document.body.textContent).toContain('Private decision');
+  await navTo('知识文档');
+  expect(document.body.textContent).not.toContain('Private decision');
+});
+
+test('private Knowledge toolbar, archive and restore stay on the member endpoint', async () => {
+  const path = 'teams/a/knowledge/my-notes';
+  const actions: unknown[] = [];
+  vi.mocked(api.team).mockImplementation(async (method, url, options) => {
+    if (url !== path) return { spaces: [], members: [], proposals: [], documents: [] };
+    expect(method).toBe('POST');
+    const body = options?.body as { action: string };
+    actions.push(body);
+    if (body.action === 'archived') return { documents: [{ id: 'mine', title: 'Only mine' }] };
+    return { spaces: [] };
+  });
+  await mount(); await pick(); await click('我的工作笔记');
+  const header = document.querySelector('.twui-shell-header')!;
+  expect(header.textContent).toContain('新建文档');
+  expect(header.textContent).toContain('新建文件夹');
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-space-documents [aria-label="视图选项"]')!.click());
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')[1]!.click());
+  await click('恢复 · Only mine');
+  expect(actions).toEqual([{ action: 'tree' }, { action: 'archived' }, { action: 'unarchive', documentId: 'mine' }, { action: 'tree' }]);
+  expect(document.body.textContent).not.toContain('Only mine');
+});
+
+test('private document uses Knowledge breadcrumbs and history without team comments, proposals or shared reads', async () => {
+  const path = 'teams/a/knowledge/my-notes';
+  const doc = { id: 'd', title: 'Only mine', folderId: '', folderPath: ['Folder'], updatedAt: new Date().toISOString(),
+    version: 2, currentVersion: 2, text: '# Only mine', attachments: [], versions: [{ number: 2, createdAt: new Date().toISOString() }, { number: 1, createdAt: new Date().toISOString(), note: 'Private change' }] };
+  vi.mocked(api.team).mockImplementation(async (_, url, options) => {
+    if (url !== path) return { spaces: [], members: [], proposals: [], documents: [] };
+    const body = options?.body as { action: string; version?: number };
+    if (body.action === 'read') return body.version === 1 ? { ...doc, version: 1, text: 'Old text' } : doc;
+    if (body.action === 'update') return { ...doc, version: 3, currentVersion: 3, text: 'Old text' };
+    return { spaces: [{ id: 'mine', folders: [], documents: [doc] }] };
+  });
+  await mount(); await pick(); await click('我的工作笔记');
+  vi.mocked(api.team).mockClear();
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-document-row')!.click());
+  expect(document.querySelector('.twui-kb-crumb')?.textContent).toBe('FolderOnly mine');
+  expect(document.querySelector('.twui-kb-toggle, .twui-kb-doc-ask')).toBeNull();
+  await act(async () => document.querySelector<HTMLButtonElement>('.twui-kb-doc-head [aria-label="历史版本"]')!.click());
+  expect(document.querySelector('.twui-kb-history')?.textContent).toContain('Private change');
+  expect(api.team).toHaveBeenCalledTimes(1);
+  expect(api.team).toHaveBeenCalledWith('POST', path, { body: { action: 'read', documentId: 'd' } });
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('.twui-artifact-version')[1]!.click());
+  await click('恢复版本 1');
+  expect(api.team).toHaveBeenLastCalledWith('POST', path, { body: {
+    action: 'update', documentId: 'd', text: 'Old text', baseVersion: 2, note: '恢复版本 1',
+  } });
+  expect(api.syncKnowledge).not.toHaveBeenCalled();
 });

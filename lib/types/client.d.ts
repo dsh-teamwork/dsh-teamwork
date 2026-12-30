@@ -41,6 +41,8 @@ export type TeamConnector = z.infer<typeof connectorSchema>;
 /** `GET /api/configs`: every team the member is in, each with its configuration (platform ADR 0013). */
 export declare const snapshotSchema: z.ZodObject<{
     teams: z.ZodArray<z.ZodObject<{
+        computerMembership: z.ZodOptional<z.ZodString>;
+        cloudNotes: z.ZodOptional<z.ZodBoolean>;
         edition: z.ZodOptional<z.ZodEnum<{
             community: "community";
             premium: "premium";
@@ -240,6 +242,8 @@ export declare const teamOf: (snapshot: Snapshot | undefined, configId: string) 
         version: number;
         updatedAt?: string | undefined;
     })[];
+    computerMembership?: string | undefined;
+    cloudNotes?: boolean | undefined;
     edition?: "community" | "premium" | undefined;
     access?: "read" | "write" | undefined;
     capabilities?: {
@@ -614,6 +618,8 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            computerMembership?: string | undefined;
+            cloudNotes?: boolean | undefined;
             edition?: "community" | "premium" | undefined;
             access?: "read" | "write" | undefined;
             capabilities?: {
@@ -681,6 +687,8 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            computerMembership?: string | undefined;
+            cloudNotes?: boolean | undefined;
             edition?: "community" | "premium" | undefined;
             access?: "read" | "write" | undefined;
             capabilities?: {
@@ -760,6 +768,8 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            computerMembership?: string | undefined;
+            cloudNotes?: boolean | undefined;
             edition?: "community" | "premium" | undefined;
             access?: "read" | "write" | undefined;
             capabilities?: {
@@ -825,6 +835,8 @@ export declare class TeamworkClient {
                 version: number;
                 updatedAt?: string | undefined;
             })[];
+            computerMembership?: string | undefined;
+            cloudNotes?: boolean | undefined;
             edition?: "community" | "premium" | undefined;
             access?: "read" | "write" | undefined;
             capabilities?: {

@@ -11,6 +11,7 @@ export declare class LocalAccess {
     readonly cachePath: string;
     private confirmed;
     private managed;
+    private noteSignals;
     private signals;
     private owners;
     private data;
@@ -23,6 +24,9 @@ export declare class LocalAccess {
     bind(snapshot: Snapshot, server: string, account: string, onlineComputer?: boolean): void;
     private key;
     signal(s: Snapshot, id: string): AbortSignal;
+    private cloudMember;
+    private noteKey;
+    noteSignal(s: Snapshot, id: string): AbortSignal;
     invalidate(s: Snapshot): void;
     private enabled;
     private choice;
@@ -39,6 +43,9 @@ export declare class LocalAccess {
     /** An unowned or legacy managed directory must never become an extra grant. */
     private extras;
     private ordinary;
+    checkNoteSession(s: Snapshot | undefined, session: string, team: string, pin?: boolean): void;
+    notesTeam(s: Snapshot | undefined, ws: readonly Workspace[], cwd?: string, taskTeam?: string, boundTeam?: string): string | undefined;
+    private rows;
     isPersonalTeamOwner(s: Snapshot | undefined): boolean;
     private fingerprint;
     private matchesFolder;

@@ -507,6 +507,7 @@ export interface PanelAccess {
         id: string;
         name: string;
         enabled: boolean;
+        notes?: boolean;
         workspace?: string;
         relocated?: {
             previous: string;
@@ -528,6 +529,9 @@ export interface PanelAccess {
     } | null;
 }
 export type PanelAccessChange = {
+    teamId: string;
+    notes: boolean;
+} | {
     teamId: string;
     relocatedId: string;
 } | {

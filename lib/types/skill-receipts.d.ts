@@ -15,6 +15,7 @@ declare const reference: z.ZodObject<{
         admin: "admin";
         document: "document";
         artifact: "artifact";
+        folder: "folder";
         proposal: "proposal";
         loopDraft: "loopDraft";
     }>;

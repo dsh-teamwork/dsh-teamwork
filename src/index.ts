@@ -39,6 +39,7 @@ import { preparePackage, type PreparedPlugin } from './local-share.js';
 import { registerArtifactTool } from './artifact-tool.js';
 import { removeLegacyKnowledge } from './legacy-knowledge.js';
 import { registerKnowledgeTool, registerTeamTool } from './knowledge-tool.js';
+import { workNotes } from './work-notes.js';
 import { registerLoopTool } from './loop-tool.js';
 import { parseSkill } from './bundled-skills.js';
 import { packSkill, readSkillArchive } from './skill-archive.js';
@@ -165,6 +166,9 @@ export async function apply(ctx: Context, config: Config) {
   };
   const allowedModel = (provider:string, model?:string) => visibleModel(client.authenticated() ? client.current() : undefined, provider, model);
   const assertSessionAccess = (agent: Agent, selection = agent.model.current()) => {
+    const p = sessionTeam(agent);
+    if (p) localAccess.checkNoteSession(client.rawCurrent(),String(agent.id),p);
+    if (selection && isTeamProvider(selection.provider)) localAccess.checkNoteSession(client.rawCurrent(),String(agent.id),teamIdOf(selection.provider));
     if (selection && !allowedModel(selection.provider, selection.model)) {
       const item = client.authenticated() ? selectedModel(selection) : undefined;
       throw new PhoneSessionError('model_unavailable', (item && modelLimitProblem(item)) || say('access.modelTeam'), 'access.modelTeam');
@@ -368,10 +372,31 @@ export async function apply(ctx: Context, config: Config) {
     return remoteTeamDirectories(paths, (client.current()?.teams ?? []).map(t => t.teamId), owned,
       id => localAccess.workspacePath(client.rawCurrent(), id));
   };
+  const notes = workNotes(client,(agent,taskTeam)=>{
+    if (!agent || !client.authenticated() || !workspaces || agent.session.header.delegationDepth ||
+        agent.session.header.parentSession || (!taskTeam && skillService?.restricted(agent))) return;
+    const model=agent.model.current();
+    if(!model) return;
+    assertSessionAccess(agent);
+    const cwd = agent.session.header.cwd;
+    if (!cwd || !workspaces.matchesSession(String(agent.id), cwd)) return;
+    const team=localAccess.notesTeam(client.rawCurrent(),workspaces.list(),cwd,taskTeam,sessionTeam(agent));
+    const preset=sessionTeam(agent);
+    if(!team || (preset && preset!==team) || (isTeamProvider(model.provider) && teamIdOf(model.provider)!==team)) return;
+    localAccess.checkNoteSession(client.rawCurrent(),String(agent.id),team);
+    return team;
+  },(agent,team)=>{
+    const raw=client.rawCurrent();
+    if (!raw) throw new PhoneSessionError('not_authenticated');
+    localAccess.checkNoteSession(raw,String(agent.id),team,true);
+    return localAccess.noteSignal(raw,team);
+  },ctx);
   let skillService: ReturnType<typeof installSkillService> | undefined;
   ctx.inject(['tools'], child => {
     if (typeof child.tools.include !== 'function') return;
     const service = installSkillService(child, {
+      notes,
+      checkNotesTeam:(agent,team)=>localAccess.checkNoteSession(client.rawCurrent(),String(agent.id),team),
       client, directory: paths.skillService, lookup: id => sessionAgent(id),
       async ready(agent) { await adoptTeamModel(agent); await readiness(agent); },
       bind(sessionId, teamId) {
@@ -548,6 +573,7 @@ export async function apply(ctx: Context, config: Config) {
     if (skillService?.restricted(agent)) throw new PhoneSessionError('unavailable');
     return sessionTeam(agent);
   };
+  ctx.inject(['tools'],child=>notes.install(child));
   // Artifacts an agent publishes (src/artifact-tool.ts), for the signed-in member.
   ctx.inject(['tools'], child => registerArtifactTool(child, {
     client, team: (agent, action) => skillService?.restricted(agent) ? skillService.pageTeam(agent, action) : sessionTeam(agent),

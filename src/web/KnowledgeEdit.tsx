@@ -117,6 +117,12 @@ function partsOf(text: string, title: string) {
 }
 
 export interface EditorProps {
+  /** Private documents never enter the shared draft store, attachment service or synced copy. */
+  privateNote?: {
+    save(baseVersion: number, text: string, note: string): Promise<EditableDoc>;
+    read(): Promise<EditableDoc>;
+    onPending(pending: boolean): void;
+  };
   team: string;
   kui: Chunk;
   doc: EditableDoc;
@@ -152,15 +158,17 @@ export interface EditorProps {
 
 /** One document in the editor, saved as the console saves it: see the file's comment. */
 export function DocumentEditor(props: EditorProps) {
-  const { team, kui, doc, path, proposing, notify, onSaved, onClose } = props;
+  const { team, kui, doc, path, proposing, notify, onSaved, onClose, privateNote } = props;
+  const clearDraft = () => { if (!privateNote) forgetDraft(team, doc.id); };
+  const storeDraft = (draft: Draft) => { if (!privateNote) keepDraft(team, doc.id, draft); };
   const t = useT();
   const editor = useRef<EditorHandle>(null);
   // What the editor opened with: this panel's draft of the document when it kept one, else the text as stored. A
   // draft on an older version opens as a conflict, so the member sees what changed before saving theirs on top.
   const [start] = useState(() => {
-    let draft = readDraft(team, doc.id);
+    let draft = privateNote ? null : readDraft(team, doc.id);
     // A draft the document already holds (its save landed though the answer was lost) is done with.
-    if (draft && draft.text === doc.text) { forgetDraft(team, doc.id); draft = null; }
+    if (draft && draft.text === doc.text) { clearDraft(); draft = null; }
     const text = draft && draft.text !== doc.text ? draft.text : doc.text;
     return { parts: partsOf(text, doc.title), restored: text !== doc.text, conflict: !!draft && draft.text !== doc.text && draft.base !== doc.version, base: draft?.base ?? doc.version };
   });
@@ -190,13 +198,14 @@ export function DocumentEditor(props: EditorProps) {
     return frontNow.current + start.parts.lead + (last.current ?? start.parts.body);
   };
   const unchanged = (text: string) => text === saved.current.stored || text === saved.current.normalised;
+  useLayoutEffect(() => { privateNote?.onPending(status !== 'saved' || !!conflict); }, [status, conflict, privateNote]);
   const writeDraft = () => {
     const text = mine();
     if (unchanged(text)) {
-      forgetDraft(team, doc.id);
+      clearDraft();
       if (!committing.current) setStatus('saved');
     } else {
-      keepDraft(team, doc.id, { base: saved.current.base, text, proposing });
+      storeDraft({ base: saved.current.base, text, proposing });
     }
   };
 
@@ -209,7 +218,7 @@ export function DocumentEditor(props: EditorProps) {
     drafting.current = setTimeout(writeDraft, DRAFT_AFTER);
     if (proposing) return;
     clearTimeout(idle.current);
-    idle.current = setTimeout(() => void commit(), SAVE_AFTER);
+    idle.current = setTimeout(() => void commit(), privateNote ? 1500 : SAVE_AFTER);
   };
 
   // An editor's change as versions; resolves whether the text on screen is now saved: false while a conflict waits
@@ -221,7 +230,7 @@ export function DocumentEditor(props: EditorProps) {
       if (proposing || conflictNow.current) return false;
       const edited = mine();
       if (unchanged(edited)) {
-        forgetDraft(team, doc.id);
+        clearDraft();
         setStatus('saved');
         return true;
       }
@@ -230,16 +239,17 @@ export function DocumentEditor(props: EditorProps) {
         const now = saved.current;
         let base = now.base;
         for (const step of planSave(now.stored, now.normalised ?? now.stored, edited, t('kb.edit.autoNote')))
-          base = (await api.team<{ currentVersion: number }>('POST', `${path}/versions`, { body: { baseVersion: base, text: step.text, note: step.note } })).currentVersion;
+          base = privateNote ? (await privateNote.save(base, step.text, step.note)).currentVersion
+            : (await api.team<{ currentVersion: number }>('POST', `${path}/versions`, { body: { baseVersion: base, text: step.text, note: step.note } })).currentVersion;
         saved.current = { base, stored: edited, normalised: edited };
-        forgetDraft(team, doc.id);
+        clearDraft();
         setStatus(mine() === edited ? 'saved' : 'dirty');
         onSaved();
         return true;
       } catch (error) {
         setStatus('dirty');
-        keepDraft(team, doc.id, { base: saved.current.base, text: edited, proposing });
-        if (error instanceof TeamApiError && error.code === 'knowledge_stale') await showConflict(edited);
+        storeDraft({ base: saved.current.base, text: edited, proposing });
+        if (error instanceof TeamApiError && (error.code === 'knowledge_stale' || (privateNote && error.status === 409))) await showConflict(edited);
         else notify(failure(t, error), 'danger');
         return false;
       }
@@ -250,7 +260,7 @@ export function DocumentEditor(props: EditorProps) {
 
   async function showConflict(edited: string) {
     try {
-      const latest = await api.team<EditableDoc>('GET', path);
+      const latest = privateNote ? await privateNote.read() : await api.team<EditableDoc>('GET', path);
       setConflict({ current: latest, mine: edited });
       setComparing(false);
     } catch (error) {
@@ -265,13 +275,13 @@ export function DocumentEditor(props: EditorProps) {
     setSending(true);
     try {
       await api.team('POST', `${path}/proposals`, { body: { baseVersion: saved.current.base, text: edited, note: note.trim() } });
-      forgetDraft(team, doc.id);
+      clearDraft();
       notify(t('kb.edit.proposed'));
       onSaved();
       onClose();
     } catch (error) {
-      keepDraft(team, doc.id, { base: saved.current.base, text: edited, proposing });
-      if (error instanceof TeamApiError && error.code === 'knowledge_stale') await showConflict(edited);
+      storeDraft({ base: saved.current.base, text: edited, proposing });
+      if (error instanceof TeamApiError && (error.code === 'knowledge_stale' || (privateNote && error.status === 409))) await showConflict(edited);
       else notify(failure(t, error), 'danger');
     } finally {
       setSending(false);
@@ -284,13 +294,13 @@ export function DocumentEditor(props: EditorProps) {
     saved.current = { base: conflict.current.version, stored: conflict.current.text, normalised: undefined };
     conflictNow.current = null;
     setConflict(null);
-    keepDraft(team, doc.id, { base: conflict.current.version, text: mine(), proposing });
+    storeDraft({ base: conflict.current.version, text: mine(), proposing });
     if (!proposing) void commit();
   }
   function discard() {
     clearTimeout(idle.current);
     clearTimeout(drafting.current);
-    forgetDraft(team, doc.id);
+    clearDraft();
     saved.current = { ...saved.current, stored: mine() };
     onSaved();
     onClose();
@@ -320,16 +330,17 @@ export function DocumentEditor(props: EditorProps) {
     clearTimeout(drafting.current);
     const text = mine();
     if (unchanged(text)) {
-      if (!committing.current) forgetDraft(team, doc.id);
+      if (!committing.current) clearDraft();
       return;
     }
-    keepDraft(team, doc.id, { base: saved.current.base, text, proposing });
+    storeDraft({ base: saved.current.base, text, proposing });
     if (!proposing) void commit();
   }, []);
 
   // Files pasted, dropped or picked: each uploaded under a name the document holds for no other bytes, then named
   // in the text where the cursor is.
   async function attach(files: File[], pasted: boolean, place = true) {
+    if (privateNote) return [] as string[];
     const names: string[] = [];
     setUploading(n => n + files.length);
     try {
@@ -383,10 +394,10 @@ export function DocumentEditor(props: EditorProps) {
       : <span className="twui-subtle">{conflict ? t('kb.edit.unsaved') : status === 'saving' ? t('kb.edit.saving') : t('kb.edit.saved')}</span>}
   </span>;
   return <div className="twui-stack">
-    <Portal into={props.topSlot}>
+    {privateNote ? <Portal into={props.topSlot}>{props.heading}</Portal> : <Portal into={props.topSlot}>
       <kui.EditTop locale={locale} frontMatter={front} coverImage={props.coverImage} members={props.members}
         uploading={!!uploading} onChange={setFrontMatter} onUpload={uploadCover}>{props.heading}</kui.EditTop>
-    </Portal>
+    </Portal>}
     {props.inPlace && <Portal into={props.statusSlot}>{state}</Portal>}
     {start.restored && props.inPlace && <p className="twui-subtle">{t('kb.edit.restored')}</p>}
     {!props.inPlace && <div className="twui-kb-editbar" role="status">
@@ -413,7 +424,7 @@ export function DocumentEditor(props: EditorProps) {
       <kui.Editor ref={editor} locale={locale} body={start.parts.body} resolve={props.resolve} attachment={props.attachment} member={props.member}
         onNavigate={props.onNavigate} label={doc.title} members={mentionable} documents={props.documents}
         onReady={normalised => { saved.current.normalised ??= start.restored ? undefined : start.parts.frontMatter + start.parts.lead + normalised; }}
-        onChange={changed} onFiles={(files, pasted) => void attach(files, pasted)} onAttach={() => picker.current?.click()} sourceOffset={start.parts.frontMatter.length + start.parts.lead.length} selectionActions={status === 'saved' && doc.version === saved.current.base && !conflict ? props.selectionActions : undefined} onCopyHeading={props.onCopyHeading} />
+        onChange={changed} onFiles={privateNote ? undefined : (files, pasted) => void attach(files, pasted)} onAttach={privateNote ? undefined : () => picker.current?.click()} sourceOffset={start.parts.frontMatter.length + start.parts.lead.length} selectionActions={status === 'saved' && doc.version === saved.current.base && !conflict ? props.selectionActions : undefined} onCopyHeading={props.onCopyHeading} />
     </div>
     {proposing && <div className="twui-kb-propose">
       <Input value={note} maxLength={200} placeholder={t('kb.edit.notePlaceholder')} aria-label={t('kb.edit.note')} onChange={e => setNote(e.target.value)} />
@@ -461,7 +472,8 @@ export function NameEditor({ value, label, onSave, children }: { value: string; 
  * A new document or folder in a space: its name and where it goes; a document may start from a template, a document
  * in the templates folder of any space the member reads (the console's choice), `{{title}}` and `{{date}}` filled.
  */
-export function NewInSpace({ base, space, spaces = [], kind, folderId, notify, onMade, onClose }: {
+export function NewInSpace({ createPrivate, base, space, spaces = [], kind, folderId, notify, onMade, onClose }: {
+  createPrivate?(title: string, folderId: string): Promise<string>;
   base: string; space: KnowledgeSpace; spaces?: KnowledgeSpace[]; kind: 'document' | 'folder'; folderId?: string; notify: Notify; onMade(id: string): void; onClose(): void;
 }) {
   const t = useT();
@@ -469,10 +481,11 @@ export function NewInSpace({ base, space, spaces = [], kind, folderId, notify, o
   const [where, setWhere] = useState(folderId ?? '');
   const [template, setTemplate] = useState('');
   const { busy, act } = useAct(notify);
-  const templates = kind === 'document' ? [space, ...spaces.filter(s => s.id !== space.id)].filter(s => s.templatesFolderId)
+  const templates = !createPrivate && kind === 'document' ? [space, ...spaces.filter(s => s.id !== space.id)].filter(s => s.templatesFolderId)
     .flatMap(s => s.documents.filter(d => d.folderId === s.templatesFolderId).map(d => ({ value: d.id, label: s.id === space.id ? d.title : `${s.name} / ${d.title}` }))) : [];
   const make = () => act('make', async () => {
     const title = name.trim();
+    if (createPrivate) return onMade(await createPrivate(title, where));
     const text = template ? fillTemplate((await api.team<{ text: string }>('GET', `${base}/documents/${encodeURIComponent(template)}`)).text, title, new Date()) : '';
     const made = kind === 'document'
       ? await api.team<{ id: string }>('POST', `${base}/documents`, { body: { spaceId: space.id, folderId: where, title, text, note: t('kb.manage.createdNote') } })

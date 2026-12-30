@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { type TeamworkClient } from './client.js';
+import { type workNotes } from './work-notes.js';
 import { type SkillScope } from './skill-binding.js';
 type Grant = {
     accountId: string;
@@ -13,6 +14,8 @@ type Grant = {
     page?: 'content' | 'live';
 };
 interface Options {
+    notes?: ReturnType<typeof workNotes>;
+    checkNotesTeam?(agent: Agent, team: string): void;
     directory: string;
     client: TeamworkClient;
     lookup(id: string): Agent | undefined;

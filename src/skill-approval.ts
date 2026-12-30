@@ -96,3 +96,7 @@ export async function askChangeApproval(ctx: Context, agent: Agent, teamId: stri
     return false;
   }
 }
+
+export function askNoteMove(ctx:Context,agent:Agent,teamId:string,detail:string,signal:AbortSignal){
+  return askChangeApproval(ctx,agent,teamId,async()=>({data:detail,en:'Move this private work note to the selected folder?',zh:'确认将这篇私人工作笔记移动到指定目录？',detail}),signal);
+}
