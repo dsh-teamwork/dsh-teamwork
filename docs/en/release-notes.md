@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.11
+
+- Manage agent access to private work notes in a dedicated card below Team workspace on each team’s home page. The card explains how agents can reuse notes across authorized devices.
+
 ## 0.40.10
 
 - Opt in to private work notes and manage them in the Knowledge panel. Agents can use note tools within their authorized task scope.
