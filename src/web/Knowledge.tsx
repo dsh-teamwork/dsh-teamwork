@@ -265,19 +265,20 @@ type TreeDialog =
   | { kind: 'delete'; space: KnowledgeSpace; folderId: string; name: string };
 
 /** The space page's complete document hierarchy, formerly the second navigation column. */
-function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
+export function SpaceTree({ space, ctx, open, actions }: {
+  space: KnowledgeSpace; ctx?: Ctx; open(id: string): void; actions(id: string, name: string): ReactNode;
+}) {
   const t = useT();
-  const kui = useKnowledge();
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<TreeDialog | null>(null);
+
   const toggle = (id: string) => setFolded(was => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
   const indent = (depth: number) => ({ '--tree-indent': `min(${depth * 26}px, 25cqi)` } as import('react').CSSProperties);
   const documentRow = (d: KnowledgeDocumentSummary, depth: number) => {
-    const author = ctx.person(d.updatedBy);
+    const author = ctx?.person(d.updatedBy);
     return <li key={d.id} style={indent(depth)}>
-      <EntityRow media={<KnowledgeGlyph icon={d.icon} />} tooltip={d.title} title={<><DocumentDot level={ctx.dots.get(d.id)} />{d.title}</>}
-        onActivate={() => ctx.go({ kind: 'document', id: d.id })}
-        meta={<Byline person={author}>{personName(author) ?? t('inbox.someone')} · {t('kb.versionN', { n: d.currentVersion })}</Byline>}
+      <EntityRow media={<KnowledgeGlyph icon={d.icon} />} tooltip={d.title} title={<><DocumentDot level={ctx?.dots.get(d.id)} />{d.title}</>}
+        onActivate={() => open(d.id)}
+        meta={!author ? <>{'updatedActor' in d && d.updatedActor === 'agent' && <>{t(d.currentVersion === 1 ? 'notes.created' : 'notes.updated')} · </>}{t('kb.versionN', { n: d.currentVersion })}</> : <Byline person={author}>{personName(author) ?? t('inbox.someone')} · {t('kb.versionN', { n: d.currentVersion })}</Byline>}
         time={ago(t, d.updatedAt)} />
     </li>;
   };
@@ -291,17 +292,19 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
           <span className="twui-kb-label">{name}</span>
           <span className="twui-kb-glyph" aria-hidden="true"><Icon name={shut ? 'chevronRight' : 'chevronDown'} size={14} /></span>
         </button>
-        <ActionMenu label={t('kb.folderActions', { name })} items={space.canEdit ? [
-          { label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: id }) },
-          { label: t('kb.manage.newFolder'), icon: 'folderPlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'folder', space, folderId: id }) },
-          { label: t('kb.manage.rename'), icon: 'pencil' as const, onSelect: () => setDialog({ kind: 'rename', space, folderId: id, name }) },
-          { label: t('kb.manage.deleteFolder'), icon: 'trash' as const, danger: true, onSelect: () => setDialog({ kind: 'delete', space, folderId: id, name }) },
-        ] : []} />
+        {actions(id, name)}
       </div>
       {!shut && <ul>{node.folders.map(f => folderRows(f, depth + 1))}{node.documents.map(d => documentRow(d, depth + 1))}</ul>}
     </li>;
   };
   const node = nestSpace(space);
+  return <ul className="twui-home-table twui-kb-table twui-document-tree">{node.folders.map(f => folderRows(f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>;
+}
+
+function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
+  const t = useT();
+  const kui = useKnowledge();
+  const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const changed = () => ctx.reloadTree();
   return <section className="twui-stack twui-kb-space-documents" aria-label={t('kb.documentList')}>
     <div className="twui-kb-head">
@@ -311,7 +314,14 @@ function SpaceDocuments({ ctx, space }: { ctx: Ctx; space: KnowledgeSpace }) {
         ...(space.canEdit ? [{ label: t('kb.deleted'), checked: false, onSelect: () => ctx.go({ kind: 'deleted', spaceId: space.id }) }] : []),
       ]} />
     </div>
-    <ul className="twui-home-table twui-kb-table twui-document-tree">{node.folders.map(f => folderRows(f, 0))}{node.documents.map(d => documentRow(d, 0))}</ul>
+    <SpaceTree space={space} ctx={ctx} open={id => ctx.go({ kind: 'document', id })} actions={(id, name) =>
+        <ActionMenu label={t('kb.folderActions', { name })} items={space.canEdit ? [
+          { label: t('kb.manage.newDocument'), icon: 'filePlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'document', space, folderId: id }) },
+          { label: t('kb.manage.newFolder'), icon: 'folderPlus' as const, onSelect: () => setDialog({ kind: 'new', what: 'folder', space, folderId: id }) },
+          { label: t('kb.manage.rename'), icon: 'pencil' as const, onSelect: () => setDialog({ kind: 'rename', space, folderId: id, name }) },
+          { label: t('kb.manage.deleteFolder'), icon: 'trash' as const, danger: true, onSelect: () => setDialog({ kind: 'delete', space, folderId: id, name }) },
+        ] : []} />
+    } />
     {dialog?.kind === 'new' && <NewInSpace base={ctx.base} space={dialog.space} spaces={ctx.tree.spaces} kind={dialog.what} folderId={dialog.folderId} notify={ctx.notify}
       onClose={() => setDialog(null)} onMade={made => {
         const document = dialog.what === 'document';
@@ -1119,4 +1129,24 @@ function DeletedList({ ctx, spaceId }: { ctx: Ctx; spaceId?: string }) {
       confirmLabel={t('kb.manage.purge')} cancelLabel={t('common.cancel')} busy={busy === purging.id}
       onConfirm={() => void purge(purging).then(() => setPurging(null))} onCancel={() => setPurging(null)} />}
   </section>;
+}
+
+export function DocumentCrumb({ space, disabled, back, folders, title, version, current }: {
+  space?: string; disabled?: boolean; back(): void; folders: string[]; title: string; version: number | string;
+  current?: { createdAt: string; actor?: string };
+}) {
+  const t = useT();
+  return <>
+      {space && <><button type="button" className="twui-kb-back" disabled={disabled} onClick={back}>
+        <Icon name="arrowLeft" size={14} /><span>{space}</span></button><span className="twui-kb-sep" aria-hidden="true" /></>}
+      <div className="twui-kb-crumb">
+        {folders.map((name, i) => <span key={i} className="twui-subtle">{name}<Icon name="chevronRight" size={12} /></span>)}
+        <strong>{title}</strong>
+      </div>
+      <span className="twui-kb-version twui-subtle">
+        {t('kb.versionN', { n: version })}
+        {current && <> · {ago(t, current.createdAt)}</>}
+        {current?.actor === 'agent' && <Icon name="bot" size={14} label={t('kb.agent')} />}
+      </span>
+  </>;
 }

@@ -17,6 +17,7 @@ import { useT, Words, words, type PanelMessage, type Translate } from './message
 import { ActionMenu, Agent, ago, Byline, HeaderSearch, open, personName, useRead, type AgentEntry, type MenuAction } from './common.js';
 import { RowsSkeleton, DocumentSkeleton, TeamIdentitySkeleton, NavAccountSkeleton, NavItemsSkeleton } from './Loading.js';
 import { HomeArtifacts, TeamArtifacts, type ArtifactView } from './Artifacts.js';
+import { WorkNotes } from './WorkNotes.js';
 import { HomeKnowledge, useKnowledgeDirectory, SpaceHeaderMeta, TeamKnowledgeBrowser, type KnowledgePlace, type KnowledgeView } from './Knowledge.js';
 import { NewSpace } from './KnowledgeEdit.js';
 import { HomeCollaboration, LoopWorkspace, type LoopView } from './LoopWorkspace.js';
@@ -28,7 +29,7 @@ type Tab = 'plugins' | 'skills' | 'connectors';
 const TABS: { id: Tab; icon: IconName }[] = [{ id: 'plugins', icon: 'plugin' }, { id: 'skills', icon: 'skill' }, { id: 'connectors', icon: 'mcp' }];
 const isTab = (page: string): page is Tab => TABS.some(x => x.id === page);
 /** The panel's pages in its navigation, its own settings (when DSH's settings window has none), or the first pick of a team. */
-type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | Tab | 'usage' | 'settings' | 'choose';
+type Page = 'home' | 'loops' | 'artifacts' | 'knowledge' | 'notes' | Tab | 'usage' | 'settings' | 'choose';
 type Section = 'account' | 'devices' | 'sidebar';
 type Run = (action: () => Promise<unknown>, done?: string | ((result: any) => string)) => Promise<boolean>;
 
@@ -313,6 +314,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   };
   // The knowledge page's own page, which the side navigation opens; another team starts at its home.
   const [knowledgePlace, setPlace] = useState<KnowledgePlace>();
+  const [noteOpen, setNoteOpen] = useState(false);
   const [spaceActions, setSpaceActions] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const restore = restoringKnowledge.current;
@@ -408,15 +410,15 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
   const here = attention.get(team);
   const updatedSpaces = new Set(knowledgeUpdates(here?.fresh).map(d => d.spaceId));
   const title: Record<Page, string> = {
-    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'),
+    loops: t('loopPage.title'), home: browsed ? t('home.title', { team: browsed.name }) : t('page.home'), artifacts: t('artifacts.title'), knowledge: t('knowledge.title'), notes: t('notes.title'),
     plugins: t('tabs.plugins'), skills: t('tabs.skills'), connectors: t('tabs.connectors'),
     usage: t('page.usage'), settings: t('settings.title'), choose: t('choose.title'),
   };
   return (
     <Words.Provider value={t}>
-      <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={loadingSpace ? <><span className="twui-sr-only">{title[shown]}</span><Skeleton width={112} height={18} /></> : spacePage?.name ?? title[shown]} bare={(shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (knowledgeHere && !!state.teams.length && !spaceLanding)}
+      <Shell label="Teamwork" navLabel={t('nav.label')} navCollapsed={navCollapsed} title={loadingSpace ? <><span className="twui-sr-only">{title[shown]}</span><Skeleton width={112} height={18} /></> : spacePage?.name ?? title[shown]} bare={(shown === 'notes' && noteOpen) || (shown === 'artifacts' && (artifactView.kind === 'artifact' || artifactView.kind === 'sample') && !!state.teams.length) || (knowledgeHere && !!state.teams.length && !spaceLanding)}
         meta={shown === 'loops' ? t('loopPage.solo.description') : shown === 'usage' ? t('team.usageScope') : shown === 'artifacts' ? t('artifacts.lead') : knowledgeHere ? (loadingSpace ? <span className="twui-kb-space-meta" aria-hidden="true"><Skeleton width={68} height={12} /><Skeleton width={104} height={12} /></span> : spacePage ? <SpaceHeaderMeta space={spacePage} /> : t('knowledge.lead')) : isTab(shown) ? t(`resources.lead.${shown}`) : shown === 'home' ? t('home.description') : shown === 'settings' || shown === 'choose' ? undefined : browsed?.name}
-        actions={spaceLanding ? (loadingSpace ? <div className="twui-row twui-kb-space-actions" aria-hidden="true">
+        actions={shown === 'notes' ? <div className="twui-row twui-kb-space-actions" ref={setSpaceActions} /> : spaceLanding ? (loadingSpace ? <div className="twui-row twui-kb-space-actions" aria-hidden="true">
           <Skeleton width={84} height={32} /><Skeleton width={96} height={32} /><Skeleton width={56} height={32} />
         </div> : spacePage ? <div className="twui-row twui-kb-space-actions" ref={setSpaceActions} /> : undefined) : shown === 'loops' ? <div className="twui-row twui-loop-actions" ref={setLoopActions} /> : shown === 'usage' ? <Button size="sm" variant="ghost" icon="refresh" onClick={() => setUsageRevision(n => n + 1)}>{t('sync.refresh')}</Button> : shown === 'home' ? <>
           <Button size="sm" variant="ghost" icon="smartphone" onClick={() => { if (!settingsWindow.open('devices')) openSettings('devices'); }}>{t('home.remoteAccess')}</Button>
@@ -433,7 +435,8 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           <NavItem icon="library" label={t('knowledge.title')} current={knowledgeHere && !place?.spaceId}
             signal={navSignal(here, 'knowledge', t)} onClick={() => openKnowledge({ kind: 'home' })}
             action={tree?.canCreateSpace ? { label: t('kb.manage.newSpace'), text: t('kb.manage.space'), onClick: () => setCreatingSpace({ team, server: state.server }) } : undefined} />
-          {!!spaces.length && <div className="twui-nav-children">{spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
+          {!!browsed && <div className="twui-nav-children">            <NavSubItem icon="lock" label={t('notes.nav')} current={shown === 'notes'} onClick={() => navigate('notes')} />
+            {spaces.map(space => <NavSubItem key={space.id} label={space.name} current={knowledgeHere && place?.spaceId === space.id}
             update={updatedSpaces.has(space.id) ? t('kb.newUpdate') : undefined}
             onClick={() => openKnowledge({ kind: 'space', id: space.id })} />)}</div>}
           <NavItem icon="chartColumn" label={t('page.usage')} current={shown === 'usage'} onClick={() => navigate('usage')} />
@@ -480,6 +483,7 @@ export function TeamworkPanel({ host: dsh, initialTeamId }: { host: Host; initia
           </>)
           : !state.teams.length ? noTeam
           : isTab(shown) ? <Resources state={state} team={team} dsh={dsh} run={run} tab={shown} query={query} />
+          : shown === 'notes' ? <WorkNotes onOpen={setNoteOpen} target={spaceActions} notify={notify} key={JSON.stringify([state.server,state.authRevision,team])} team={team}/>
           : shown === 'knowledge' ? <Agent.Provider value={agent}><TeamKnowledgeBrowser loopBack={loopBack} openLoops={openLoops} key={`knowledge:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify}
             view={knowledgeView} onView={setKnowledgeView} onPlace={setPlace} headerActionsTarget={spaceActions} tree={tree} reloadTree={reloadTree} onNewSpace={() => setCreatingSpace({ team, server: state.server })} /></Agent.Provider>
           : shown === 'artifacts' ? <Agent.Provider value={agent}><TeamArtifacts loopBack={loopBack} key={`artifacts:${state.server}:${team}:${state.authRevision}`} state={state} team={team} notify={notify} view={artifactView} onView={setArtifactView} query={artifactQuery} layoutTarget={artifactLayoutTarget} /></Agent.Provider>
@@ -745,6 +749,12 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
         <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
           {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
           {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal')}</span>}
+          {local?.enabled && access.data?.remote && <label className="twui-row">
+            <Switch checked={!!local.notes} disabled={access.busy} label={t('notes.allow',{team:x.name})}
+              onChange={notes => void access.save({teamId:x.id,notes})} />
+            <span>{t('notes.allow',{team:x.name})}</span>
+          </label>}
+          {local?.enabled && access.data?.remote && <small className="twui-muted">{t('notes.hint')}</small>}
         </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
         {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}

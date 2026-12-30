@@ -8,6 +8,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent';
 import { z } from 'zod';
 import { capabilitySummary, type TeamworkClient } from './client.js';
 import { PhoneSessionError } from './phone-session.js';
+import { guide, noteFolderParameter, taskNoteActions, type workNotes } from './work-notes.js';
 import { isTeamAdmin, skillAction, skillActionParameters } from './skill-actions.js';
 import { SkillBindings, type SkillScope } from './skill-binding.js';
 import { SkillReceipts } from './skill-receipts.js';
@@ -30,6 +31,8 @@ type Definition = Parameters<Context['tools']['register']>[0];
 type Grant = { accountId:string; teamId:string; requestId:string; revision:string; invocationId:string; state:string; lifetime:AbortController;
   page?: 'content' | 'live' };
 interface Options {
+  notes?:ReturnType<typeof workNotes>;
+  checkNotesTeam?(agent:Agent,team:string):void;
   directory:string;
   client:TeamworkClient;
   lookup(id:string):Agent | undefined;
@@ -78,10 +81,13 @@ export function installSkillService(ctx:Context, options:Options) {
     },
   });
 
-  function definition(agent:Agent, grant:Grant):Definition {
+  const noteTools = new WeakSet<Definition>();
+  function definition(agent:Agent, grant:Grant, withNotes = options.notes?.team(agent,grant.teamId)===grant.teamId):Definition {
+    const schema=skillActionParameters(isTeamAdmin(options.client,grant.teamId)); const properties=schema.properties;
     const tool:Definition = {
-      name:'teamwork_task', description:`Work in the selected team for this explicit Teamwork request only. ${capabilitySummary(options.client.teamStatus(grant.teamId))}`,
-      parameters:skillActionParameters(isTeamAdmin(options.client,grant.teamId)),
+      name:'teamwork_task', description:`Work in the selected team for this explicit Teamwork request only. ${capabilitySummary(options.client.teamStatus(grant.teamId))}` + (withNotes?' For notes_* only: '+guide+' Prefix every note action with notes_ (for example, notes_search).':''),
+      parameters:withNotes ? {...schema,properties:{...properties,folderId:noteFolderParameter,
+        action:{...properties.action,description:properties.action.description+' Private notes_* permit proactive writes only for confirmed, necessary, durable decisions or preferences. Skip logs and equivalent updates.',enum:[...properties.action.enum,...taskNoteActions]}}} : schema,
       output:{schema:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false},
         render:(_args,value)=>[{type:'text',text:(value as {text:string}).text}]},
       async execute(input, exec) {
@@ -90,6 +96,12 @@ export function installSkillService(ctx:Context, options:Options) {
         if (!allowed()) throw new Error('No active Teamwork request');
         const signal = AbortSignal.any([exec.signal, grant.lifetime.signal]);
         const args = structuredClone(input);
+        const action=(args as {action?:unknown}|null)?.action;
+        if(withNotes && options.notes && typeof action==='string' && taskNoteActions.includes(action)){
+          const text=await options.notes.run(agent,{...args as object,action:action.slice(6)},signal,
+            {teamId:grant.teamId,requestId:grant.requestId,receipts,valid:allowed});
+          return {text};
+        }
         const approved = needsApproval(args) && await askSkillApproval(ctx,agent,grant.teamId,args,signal);
         if (!allowed()) throw new Error('The Teamwork request ended');
         const text = await skillAction({client:options.client,agent,teamId:grant.teamId,accountId:grant.accountId,
@@ -100,12 +112,32 @@ export function installSkillService(ctx:Context, options:Options) {
         return {text};
       },
     };
+    // DSH captures declarations and assembles the system prompt after the
+    // inbox claim, before pre-step authorizes the first execution.
+    if (withNotes) noteTools.add(tool);
+    if (withNotes) options.notes?.bindTask(tool, candidate =>
+      candidate === agent && turns.claimed(agent) === grant && tools.get(agent) === tool &&
+      options.notes?.team(agent, grant.teamId) === grant.teamId);
+    return tool;
+  }
+
+  function offered(agent: Agent) {
+    const tool = tools.get(agent);
+    if (!tool) return;
+    const grant = turns.claimed(agent);
+    if (!grant) return;
+    if (noteTools.has(tool) && options.notes?.team(agent, grant.teamId) !== grant.teamId) {
+      // Revocation also removes the notes_* schema from subsequent model steps.
+      const reduced = definition(agent, grant, false);
+      tools.set(agent, reduced);
+      return reduced;
+    }
     return tool;
   }
 
   ctx.effect(() => ctx.tools.include({
-    get(name,scope) { return name === 'teamwork_task' ? tools.get(scope as Agent) : undefined; },
-    getAll(scope) { const tool = tools.get(scope as Agent); return tool ? [tool] : []; },
+    get(name,scope) { return name === 'teamwork_task' ? offered(scope as Agent) : undefined; },
+    getAll(scope) { const tool = offered(scope as Agent); return tool ? [tool] : []; },
   }));
   function pageTeam(agent: Agent, action?: string) {
     const grant = turns.current(agent);
@@ -168,6 +200,7 @@ export function installSkillService(ctx:Context, options:Options) {
       return found;
     }
     const action = invoke.parse(raw);
+    options.checkNotesTeam?.(agent,action.teamId);
     const digest = hash(action.teamId,action.bindingRevision,action.prompt);
     const previous = prior(agent,scope,action.requestId,digest);
     if (previous) return previous;

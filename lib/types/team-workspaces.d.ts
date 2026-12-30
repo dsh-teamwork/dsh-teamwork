@@ -81,6 +81,7 @@ type HostWorkspace = {
     defaultEnvironmentId?: string;
 };
 export interface HostRegistry {
+    resolveBySession?(sessionId: string): HostWorkspace | undefined;
     list(): (HostWorkspace & {
         title: string;
         sessionIds: readonly string[];
@@ -96,6 +97,7 @@ export interface HostRegistry {
 }
 /** DSH 0.4 resolves the default environment on each read. Never substitute a session's cwd. */
 export declare function workspaceRegistry(host: HostRegistry): {
+    matchesSession(sessionId: string, cwd: string): boolean;
     list: () => {
         id: string;
         title: string;

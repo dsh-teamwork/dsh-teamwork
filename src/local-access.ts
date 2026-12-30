@@ -19,7 +19,7 @@ const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/);
 const remote = z.object({ mode: z.enum(['team', 'selected', 'all']), workspaceIds: z.array(z.string()) }).strict();
 const legacy = z.record(keySchema, remote.extend({ enabled: z.boolean() }).strict());
-const store = z.object({ version: z.literal(1), teams: z.record(keySchema, z.boolean()), owners: z.record(keySchema, remote.extend({ explicit: z.boolean() }).strict()), pending: legacy, workspaceConsent: z.record(keySchema, keySchema).optional(), directories: z.record(keySchema, z.object({ leaf: z.string(), absolute: z.string().optional(), identity: z.string().optional(), marker: z.string().uuid().optional(), title: z.string().nullable() }).strict()).optional() }).strict();
+const store = z.object({ version: z.literal(1), notes:z.record(keySchema,z.boolean()).optional(), noteSessions:z.record(keySchema,keySchema).optional(), teams: z.record(keySchema, z.boolean()), owners: z.record(keySchema, remote.extend({ explicit: z.boolean() }).strict()), pending: legacy, workspaceConsent: z.record(keySchema, keySchema).optional(), directories: z.record(keySchema, z.object({ leaf: z.string(), absolute: z.string().optional(), identity: z.string().optional(), marker: z.string().uuid().optional(), title: z.string().nullable() }).strict()).optional() }).strict();
 type Store = z.infer<typeof store>;
 function directoryIdentity(path: string | undefined) {
   if (!path) return undefined;
@@ -42,6 +42,7 @@ type Workspace = {
 export class LocalAccess {
   private confirmed = new WeakSet<Snapshot>();
   private managed = new WeakSet<Snapshot>();
+  private noteSignals = new Map<string, AbortController>();
   private signals = new Map<string, AbortController>();
   private owners = new WeakMap<Snapshot, string>();
   private data = empty();
@@ -94,6 +95,34 @@ export class LocalAccess {
       this.signals.set(k, controller);
     }
     return controller.signal;
+  }
+  // A supervisor path identifies an installation, not its current member.
+  // Never inherit a previous member's consent or history on the same VM.
+  private cloudMember(s:Snapshot,id:string) {
+    if (!this.confirmed.has(s) || this.damaged || s.teams.length!==1) return;
+    const t=s.teams[0]!;
+    return t.teamId===id ? t.computerMembership : undefined;
+  }
+  private noteKey(s:Snapshot,id:string) {
+    const key=this.key(s,id);
+    if (!this.managed.has(s)) return key;
+    const member=this.cloudMember(s,id);
+    if (!member) throw Error('Unverified cloud membership');
+    return digest(JSON.stringify([key,member]));
+  }
+  noteSignal(s:Snapshot, id:string) {
+    if(this.managed.has(s)){
+      if(!this.cloudMember(s,id) || !s.teams[0]?.cloudNotes) throw Error('Cloud notes disabled');
+      return this.signal(s,id);
+    }
+    const key = this.key(s,id);
+    if (!this.data.notes?.[key]) throw Error('Notes disabled');
+    let controller = this.noteSignals.get(key);
+    if (!controller) {
+      controller = new AbortController();
+      this.noteSignals.set(key,controller);
+    }
+    return AbortSignal.any([this.signal(s,id),controller.signal]);
   }
   invalidate(s: Snapshot) {
     this.confirmed.delete(s);
@@ -213,6 +242,43 @@ export class LocalAccess {
     const paths = Object.values(owned ?? {});
     return this.extras(ws).filter(w=>!paths.some(path=>sameWorkspace(path,w.path)));
   }
+  // A durable fence, never an access grant. It contains no note content.
+  checkNoteSession(s:Snapshot|undefined, session:string, team:string, pin=false) {
+    const id=digest(session), existing=this.data.noteSessions?.[id];
+    if (!existing && !pin) return;
+    if (!s || this.damaged || (existing && existing!==this.noteKey(s,team)))
+      throw Error('Private notes from another team or account. Start a new session.');
+    if (!existing) this.persist({...this.data,noteSessions:{...this.data.noteSessions,[id]:this.noteKey(s,team)}});
+  }
+  // Only an exact registered root can select a notebook. Never use the
+  // preferred launch directory, which can be shared by multiple teams.
+  notesTeam(s: Snapshot | undefined, ws: readonly Workspace[], cwd?: string, taskTeam?: string, boundTeam?:string) {
+    if (!s || !cwd || !this.owners.has(s) || this.damaged || !directoryIdentity(cwd)) return;
+    const matches = ws.filter(w => sameWorkspace(w.path,cwd));
+    if (matches.length !== 1) return;
+    const owners = this.rows(s, ws).filter(t => t.workspaceId === matches[0]!.id);
+    if (owners.length > 1) return;
+    const owner = owners[0]?.id;
+    if (owner && taskTeam && owner !== taskTeam) return;
+    if (!owner && (!taskTeam || !this.extras(matches).length)) return;
+    const id = owner ?? taskTeam;
+    if (!id || !s.teams.some(t=>t.teamId===id) || !this.enabled(s,id)) return;
+    if (this.managed.has(s)) {
+      const t=s.teams[0];
+      if (!owner || !this.cloudMember(s,id) || !t?.cloudNotes || boundTeam!==id) return;
+      return id;
+    }
+    if (!this.data.notes?.[this.key(s,id)]) return;
+    return id;
+  }
+  private rows(snapshot: Snapshot | undefined, workspaces: readonly Workspace[]) {
+    if (!snapshot) return [];
+    return snapshot.teams.map(team => {
+      const path = this.workspacePath(snapshot, team.teamId);
+      const owner = path && workspaces.find(w => sameWorkspace(w.path, path));
+      return { enabled: this.enabled(snapshot, team.teamId), id: team.teamId, name: team.teamName, workspaceId: owner ? owner.id : undefined };
+    });
+  }
   isPersonalTeamOwner(s: Snapshot | undefined): boolean {
     return !!s?.teams.length && !this.damaged && this.owners.has(s) && !this.managed.has(s);
   }
@@ -289,7 +355,7 @@ export class LocalAccess {
   }
   read(s: Snapshot | undefined, ws: readonly Workspace[], owned?: Readonly<Record<string,string>>): PanelAccess {
     if (!s || !this.owners.has(s) || this.damaged) return { teams: [], remote: null };
-    const teams = s.teams.map(t => ({ id: t.teamId, name: t.teamName, enabled: this.enabled(s, t.teamId), ...(!this.managed.has(s) && { relocated:this.relocated(s,t.teamId,ws) }) }));
+    const teams = s.teams.map(t => ({ id: t.teamId, name: t.teamName, enabled: this.enabled(s, t.teamId), ...(this.data.notes?.[this.key(s,t.teamId)] && {notes:true}), ...(!this.managed.has(s) && { relocated:this.relocated(s,t.teamId,ws) }) }));
     if (this.managed.has(s)) return { teams, remote: null };
     const workspaces = this.ordinary(ws,owned).map(({ id, title, path }) => ({ id, title, path }));
     const ids = new Set(workspaces.map(w => w.id));
@@ -299,6 +365,16 @@ export class LocalAccess {
   async set(s: Snapshot | undefined, ws: readonly Workspace[], change: PanelAccessChange, owned?: Readonly<Record<string,string>>) {
     const access = this.read(s, ws, owned);
     if (!s || !access.remote) throw Error('Access settings require a verified member identity');
+    if ('notes' in change) {
+      if (!access.teams.some(t => t.id === change.teamId && t.enabled)) throw Error('Team unavailable');
+      const key = this.key(s,change.teamId);
+      this.persist({...this.data,notes:{...this.data.notes,[key]:change.notes}});
+      if (!change.notes) {
+        this.noteSignals.get(key)?.abort();
+        this.noteSignals.delete(key);
+      }
+      return;
+    }
     if ('relocatedId' in change) {
       const moved = this.relocated(s,change.teamId,ws), target = moved?.candidates.find(w=>w.id === change.relocatedId);
       if (!target) throw Error('Select the original team directory at its new location');

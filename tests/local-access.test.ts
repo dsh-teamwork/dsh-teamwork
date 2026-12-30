@@ -365,3 +365,77 @@ describe('local team access', () => {
   });
 
 });
+
+it('routes private notes only to enabled owned roots or the current explicitly authorized task', async()=>{
+  const {client,access,login}=setup('one','first');
+  await login();
+  const s=client.rawCurrent()!;
+  const a=access.workspacePath(s,'a')!, b=access.workspacePath(s,'b')!, personal=join(dir,'personal');
+  const ws=[a,b,personal].map((path,i)=>({id:String(i),path,title:'same',sessionIds:[]}));
+  for(const w of ws) await mkdir(w.path,{recursive:true});
+  const route=(cwd:string,task?:string)=>access.notesTeam(s,ws,cwd,task);
+  expect(route(a)).toBeUndefined();
+  await access.set(s,ws,{teamId:'a',notes:true});
+  await access.set(s,ws,{teamId:'b',notes:true});
+  expect(route(a)).toBe('a');
+  expect(route(b,'b')).toBe('b');
+  expect(route(a,'b')).toBeUndefined();
+  expect(route(personal)).toBeUndefined();
+  expect(route(personal,'a')).toBe('a');
+  expect(route(personal)).toBeUndefined();
+  expect(route(join(dir,'unregistered'),'b')).toBeUndefined();
+  expect(access.notesTeam(s,[...ws,{...ws[0]!,id:'duplicate'}],a)).toBeUndefined();
+  await access.set(s,ws,{teamId:'b',enabled:false});
+  expect(route(b,'a')).toBeUndefined();
+  expect(route(b)).toBeUndefined();
+  expect(route(personal,'b')).toBeUndefined();
+  const other=setup('two','second');
+  await other.login();
+  expect(other.access.notesTeam(other.client.rawCurrent(),ws,personal,'a')).toBeUndefined();
+  const signal=access.noteSignal(s,'a');
+  await access.set(s,ws,{teamId:'a',notes:false});
+  expect(signal.aborted).toBe(true);
+  expect(route(a)).toBeUndefined();
+});
+
+it('a session fence survives restart but never grants access or follows another account',async()=>{
+  const a=setup('one','first'); await a.login();
+  a.access.checkNoteSession(a.client.rawCurrent(),'s','a',true);
+  const again=setup('one','second'); await again.login();
+  expect(()=>again.access.checkNoteSession(again.client.rawCurrent(),'s','a')).not.toThrow();
+  expect(()=>again.access.checkNoteSession(again.client.rawCurrent(),'s','b')).toThrow('new session');
+  expect(()=>again.access.checkNoteSession(again.client.rawCurrent(),'other','b')).not.toThrow();
+  const other=setup('two','third');await other.login();
+  expect(()=>other.access.checkNoteSession(other.client.rawCurrent(),'s','a')).toThrow('new session');
+});
+
+it('cloud notes require live membership, a matching session team and its owned workspace',async()=>{
+  const access=new LocalAccess(path);
+  const preset='a';
+  const team={...snap.teams[0]!,computerMembership:'member-a',cloudNotes:false,configs:[]};
+  const client=new TeamworkClient(server,path,async()=>Response.json({teams:[team]}),access);
+  await client.useToken('machine'); await client.sync();
+  const own=access.workspacePath(client.rawCurrent(),'a')!,other=join(dir,'personal');
+  const ws=[own,other].map((path,i)=>({id:String(i),title:'',path,sessionIds:[]}));
+  for(const w of ws)await mkdir(w.path,{recursive:true});
+  const resolve=()=>access.notesTeam(client.rawCurrent(),ws,own,undefined,preset);
+  expect(resolve()).toBeUndefined();
+  team.cloudNotes=true; await client.sync();
+  const s=client.rawCurrent()!;
+  expect(resolve()).toBe('a');
+  expect(access.notesTeam(s,ws,own)).toBeUndefined();
+  expect(access.notesTeam(s,ws,own,undefined,'other')).toBeUndefined();
+  expect(access.notesTeam(s,ws,other,'a',preset)).toBeUndefined();
+  expect(access.notesTeam(s,ws,own,'b',preset)).toBeUndefined();
+  expect(access.noteSignal(s,'a').aborted).toBe(false);
+  access.checkNoteSession(s,'pinned','a',true);
+  await client.restore();expect(resolve()).toBeUndefined();
+  await client.useToken('renewed');await client.sync();
+  expect(resolve()).toBe('a');
+  expect(()=>access.checkNoteSession(client.rawCurrent(),'pinned','a')).not.toThrow();
+  team.cloudNotes=false; await client.sync();
+  expect(resolve()).toBeUndefined();
+  team.computerMembership='member-b';team.cloudNotes=true;
+  await client.useToken('different');await client.sync();
+  expect(()=>access.checkNoteSession(client.rawCurrent(),'pinned','a')).toThrow('new session');
+});

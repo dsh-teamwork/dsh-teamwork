@@ -162,8 +162,8 @@ for (const path of ['src/team-commands.ts', 'cli/src/main.ts']) {
 compare('CLI dispatch vs help', sorted(dispatched), sorted(Object.keys(cli)));
 
 assert(process.argv[2], 'Pass the path to platform/api/agent-operations.json after pnpm build');
-const { operations, pluginInputs, taskGuides, policy, mcpInputs } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-checkPanel(operations, process.argv[2]);
+const { privateNotes, operations, pluginInputs, taskGuides, policy, mcpInputs } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+checkPanel(operations, process.argv[2], privateNotes);
 const exposed = key => sorted(Object.values(operations).map(op => op[key]).filter(name => !name.startsWith('-')));
 compare('native actions', sorted(nativeActions), exposed('native'));
 const direct = exposed('task').filter(name => !name.includes('.'));
