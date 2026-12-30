@@ -222,7 +222,7 @@ test('a team model without its context window is shown as not ready and stops a 
     expect(state.models.find(m => m.id === 'unsized')?.contextWindowMissing).toBe(true);
 
     const request = listeners.get('agent/request')!;
-    const agent = (model: string) => ({ id: 's', model: { current: () => ({ provider: 'teamwork-platform-team', model }) }, session: {} });
+    const agent = (model: string) => ({ id: 's', model: { current: () => ({ provider: 'teamwork-platform-team', model }) }, session: { header: {} } });
     const next = vi.fn(async () => 'config');
     await expect(request({ agent: agent('unsized') }, next)).rejects.toThrow('“DeepSeek Flash” has no context window');
     expect(next).not.toHaveBeenCalled();
