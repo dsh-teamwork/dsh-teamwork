@@ -1,7 +1,7 @@
 import { sessionAllowed, type RemoteWorkspacePolicy } from './remote-workspaces.js';
 const obj = (v: unknown): Record<string,unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string,unknown> : {};
 const ids = (v:unknown, ok:(s:string)=>boolean) => Array.isArray(v) ? v.filter((s):s is string=>typeof s==='string' && ok(s)) : [];
-export type StreamGrant = {kind:'session';id:string} | {kind:'workspace';seen:Set<string>} | {kind:'events';client?:string;events:Map<string,string>};
+export type StreamGrant = {kind:'session';id:string} | {kind:'search';filtered:boolean} | {kind:'workspace';seen:Set<string>} | {kind:'events';client?:string;events:Map<string,string>};
 /** Only one root target, accepting both the host address contract and the older direct sessionId. */
 export function rootSession(request:Record<string,unknown>) {
   if (['subagent','subagentAddress','target'].some(k=>k in request)) return;
@@ -13,6 +13,7 @@ export function rootSession(request:Record<string,unknown>) {
 export function streamGrant(endpoint: unknown, payload: unknown, policy: RemoteWorkspacePolicy): StreamGrant | undefined {
   const args = obj(obj(payload).args), req=obj(args.request);
   const id=rootSession(req);
+  if (endpoint==='session/searchStream') return {kind:'search',filtered:false}; // Bridge validates the strict payload.
   if (endpoint==='session/follow' && id && sessionAllowed(policy,id)) return {kind:'session',id};
   if (Object.keys(args).length || Object.keys(obj(payload)).some(k=>k!=='args')) return;
   if (endpoint === '$events') return {kind:'events',events:new Map()};
@@ -27,7 +28,17 @@ export function visibleFrame(p:RemoteWorkspacePolicy,g:StreamGrant,input:unknown
   if(f.type!=='item') return;
   let value:unknown;
   const sid=(id:string)=>sessionAllowed(p,id), wid=(id:string)=>p.allowed.has(id);
-  if(g.kind==='events') {
+  if(g.kind==='search') {
+    if(v.type==='matches' && Array.isArray(v.items)) {
+      const items=v.items.filter(row=>sessionAllowed(p,obj(row).sessionId));
+      if(items.length!==v.items.length)g.filtered=true;
+      if(items.length)value={type:'matches',items};
+    } else if(v.type==='done') {
+      const state=obj(v.progress).state;
+      value={type:'done',available:v.available===true,complete:v.complete===true,hasMore:!g.filtered&&v.hasMore===true,
+        ...(typeof state==='string'?{progress:{state}}:{})};
+    }
+  } else if(g.kind==='events') {
     if(v.type==='ready' && typeof v.clientId==='string') {g.client=v.clientId; g.events.clear();value={type:'ready',clientId:v.clientId,host:{home:''}};}
     else if(v.type==='waterfall' && g.client && typeof v.eventId==='string') {
       if ((v.event==='approval/request'||v.event==='user-questions/request') && typeof v.agentId==='string' && sid(v.agentId)) {g.events.set(v.eventId,v.agentId);value=v;}

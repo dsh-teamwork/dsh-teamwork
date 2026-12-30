@@ -114,6 +114,10 @@ export declare class Bridge {
      * sessions, both DSH's own order) or null when DSH lists it under Ungrouped.
      */
     private marked;
+    /** An old client expects one response. Keep the authenticated host stream private so no
+     * batch goes to the relay before WorkspaceBridge has filtered the complete reply. */
+    private legacySearch;
+    private hostSocket;
     private mux;
     private openMux;
     /**

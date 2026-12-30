@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.40.9
+
+- Restore remote history paging and turn navigation on DSH 0.4 while retaining support for older hosts.
+- Stream session search results to compatible clients, check workspace access for each batch, and return a single result set to older clients.
+- Verify scheduled Teamwork write destinations and simplify approval for routine writes.
+
 ## 0.40.8
 
 - Connector titles and descriptions follow the panel language when the server provides translations. Search in English or Chinese without switching languages.

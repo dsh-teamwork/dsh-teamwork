@@ -48,7 +48,7 @@ const referenceQuery = z.object({ args: z.object({ agentId: z.string().min(1).ma
 
 /** Unary methods a phone may call. A test holds this list. */
 export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
-  'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/cancel',
+  'session/list', 'session/search', 'session/create', 'session/prompt', 'session/state', 'session/page', 'session/events', 'session/cancel',
   'session/modelCatalog', 'teamwork/configuration', 'teamwork/selectModel', 'teamwork/selectPermission',
   'teamwork/listFiles', 'teamwork/searchFiles', 'teamwork/readFile', 'teamwork/readDocument', 'teamwork/readAttachment', 'teamwork/statFile',
   'teamwork/changes', 'teamwork/changeDiff', 'teamwork/turnIndex', 'teamwork/sessionWindow',
@@ -65,10 +65,17 @@ export const ALLOWED_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Streams a phone may open on the mux. A test holds this list. */
-export const ALLOWED_STREAMS: ReadonlySet<string> = new Set(['session/follow', 'workspace/follow', '$events']);
+export const ALLOWED_STREAMS: ReadonlySet<string> = new Set(['session/follow', 'session/searchStream', 'workspace/follow', '$events']);
 
 const MUX_PATH = '/api/remote.mux';
 const SESSION_SEARCH = z.object({ query: z.string().trim().min(1).max(500) }).strict();
+const SEARCH_PAYLOAD = z.object({ args: z.object({ request: SESSION_SEARCH.extend({
+  archived: z.enum(['exclude', 'include', 'only']).optional(),
+}) }).strict() }).strict();
+const SEARCH_FRAME = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('matches'), items: z.array(z.object({ sessionId: z.string(), snippet: z.string() })) }),
+  z.object({ type: z.literal('done'), hasMore: z.boolean(), available: z.boolean(), complete: z.boolean() }),
+]);
 
 /**
  * What a phone may do to a session from its list, as DSH's own sidebar does: rename it, pin it, archive it. Each is
@@ -171,6 +178,7 @@ export interface BridgeOptions {
 }
 
 interface Link {
+  searches?: Set<AbortController>;
   /** At most one active ranged preview per connection. Never grants workspace/session access. */
   preview?: {session:string; key:string; owned:MessageAttachment};
   /** This pairing's answering identity at DSH, minted on first use. */
@@ -221,6 +229,7 @@ export class Bridge {
     if (!link) return;
     this.links.delete(pairingId);
     for (const admission of link.admissions.values()) admission.controller.abort();
+    for (const search of link.searches ?? []) search.abort();
     this.uploads.drop(pairingId);
     link.mux?.close(1000, 'phone left');
   }
@@ -270,15 +279,21 @@ export class Bridge {
       redirect: 'manual',
     });};
     const post = async (method = frame.method, body = frame.body, requestSignal = signal) => {
-      // DSH 0.2.3-alpha.4 moved this parameterless read to models/catalog. Keep the paired client contract.
-      let response = await send(method, body, requestSignal);
-      if (method === 'session/modelCatalog' && response.status === 404) {
-        method = 'models/catalog';
-        response = await send(method, body, requestSignal);
+      // Keep the paired client contract across DSH route renames (including internal window reads).
+      if (method === 'session/page') method = 'session/events';
+      const fallback = method === 'session/events' ? 'session/page'
+        : method === 'session/modelCatalog' ? 'models/catalog' : undefined;
+      let renewed = false;
+      for (;;) {
+        const response = await send(method, body, requestSignal);
+        if (response.status === 401 && !renewed) {
+          link.cookie = undefined;
+          renewed = true;
+        } else if (response.status === 404 && fallback && method !== fallback) {
+          method = fallback;
+        } else return response;
+        await response.body?.cancel().catch(() => {});
       }
-      // Admission checks and forwarded calls renew a stale identity once.
-      if (response.status === 401) { link.cookie = undefined; response = await send(method, body, requestSignal); }
-      return response;
     };
     const admit = async (sessionId: string) => {
       const read = async (requestSignal?: AbortSignal) => {
@@ -330,7 +345,15 @@ export class Bridge {
         return answer(response.status, parseJson(await response.text()));
       }
       if (Object.hasOwn(SESSION_ACTIONS, frame.method) && !SESSION_ACTIONS[frame.method]!.safeParse(request).success) throw new PhoneSessionError('invalid_request');
-      if (frame.method === 'session/search' && !SESSION_SEARCH.safeParse(request).success) throw new PhoneSessionError('invalid_request');
+      if (frame.method === 'session/search') {
+        const input = SESSION_SEARCH.safeParse(request);
+        if (!input.success) throw new PhoneSessionError('invalid_request');
+        const response = await post(frame.method, { args: { request: input.data } });
+        if (response.status !== 404) return answer(response.status, parseJson(await response.text()));
+        await response.body?.cancel().catch(() => {});
+        const value = await this.legacySearch(frame.pairingId, link, origin, input.data.query, signal);
+        return answer(200, { type: 'client-response', rpcId: frame.id, result: { ok: true, value } });
+      }
       if (Object.hasOwn(uploadSchemas, frame.method)) {
         if (!operations) return answer(503, { error: 'configuration_unsupported' });
         const input = uploadSchemas[frame.method as keyof typeof uploadSchemas].safeParse(request);
@@ -408,7 +431,7 @@ export class Bridge {
           if (!query) return answer(503, { error: 'configuration_unsupported' });
           const readPage = async (beforeSeq: number, maxMessages: number) => {
             const address = { kind: 'session', sessionId: id };
-            const response = await post('session/page', { args: { request: { address, beforeSeq, maxMessages } } });
+            const response = await post('session/events', { args: { request: { address, beforeSeq, maxMessages } } });
             const reply = await response.json() as { result?: { ok?: boolean; value?: unknown } };
             if (!response.ok || !reply.result?.ok) throw new PhoneSessionError('unavailable');
             return reply.result.value;
@@ -574,6 +597,59 @@ export class Bridge {
     return { ...wire, result: { ...wire.result, value: { ...wire.result.value, items: items.map(mark) } } };
   }
 
+  /** An old client expects one response. Keep the authenticated host stream private so no
+   * batch goes to the relay before WorkspaceBridge has filtered the complete reply. */
+  private async legacySearch(pair: string, link: Link, origin: string, query: string, signal?: AbortSignal) {
+    const cookie = await this.cookie(link, origin);
+    const searches = link.searches ??= new Set<AbortController>();
+    if (this.links.get(pair) !== link || searches.size >= 4) throw new PhoneSessionError('unavailable');
+    const controller = new AbortController();
+    searches.add(controller);
+    const cancel = () => controller.abort();
+    const timer = setTimeout(cancel, 15_000);
+    signal?.addEventListener('abort', cancel, { once: true });
+    let socket: WebSocket | undefined;
+    try {
+      signal?.throwIfAborted();
+      const mux = socket = this.hostSocket(origin, cookie);
+      const items: { sessionId: string; snippet: string }[] = [];
+      return await new Promise<{ items: typeof items; hasMore: boolean }>((resolve, reject) => {
+        const fail = () => reject(new PhoneSessionError('unavailable'));
+        controller.signal.addEventListener('abort', fail, { once: true });
+        mux.addEventListener('error', fail);
+        mux.addEventListener('close', fail);
+        mux.addEventListener('open', () => {
+          if (controller.signal.aborted) return;
+          mux.send(JSON.stringify({ type: 'open', streamId: 'search', endpoint: 'session/searchStream',
+            payload: { args: { request: { query, archived: 'include' } } } }));
+        });
+        mux.addEventListener('message', event => {
+          const message = serverMuxSchema.safeParse(parseJson(String(event.data)));
+          if (!message.success || message.data.streamId !== 'search' || message.data.type !== 'item') return fail();
+          const frame = SEARCH_FRAME.safeParse(message.data.value);
+          if (!frame.success) return fail();
+          if (frame.data.type === 'done') {
+            if (!frame.data.available) return fail();
+            return resolve({ items, hasMore: frame.data.hasMore });
+          }
+          if (items.length + frame.data.items.length > 20) return fail();
+          items.push(...frame.data.items);
+        });
+      });
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      searches.delete(controller);
+      socket?.close();
+    }
+  }
+
+  private hostSocket(origin: string, cookie: string) {
+    // Node's WebSocket accepts headers as a non-standard option.
+    const Socket = this.options.WebSocket ?? globalThis.WebSocket;
+    return new (Socket as unknown as new (url: string, init: unknown) => WebSocket)(origin.replace(/^http/, 'ws') + MUX_PATH, { headers: { cookie, origin } });
+  }
+
   private mux(pairingId: string, body: unknown) {
     const parsed = clientMuxSchema.safeParse(body);
     if (!parsed.success) return;
@@ -581,6 +657,11 @@ export class Bridge {
     if (message.type === 'open') {
       if (!ALLOWED_STREAMS.has(message.endpoint)) return this.fail(pairingId, message.streamId, 'stream_not_allowed');
       if (link.streams.has(message.streamId)) return this.fail(pairingId, message.streamId, 'stream_exists');
+      if (message.endpoint === 'session/searchStream') {
+        const payload = SEARCH_PAYLOAD.safeParse(message.payload);
+        if (!payload.success) return this.fail(pairingId, message.streamId, 'invalid_request');
+        message.payload = payload.data;
+      }
       link.streams.add(message.streamId);
     } else if (!link.streams.has(message.streamId)) {
       // Not a stream this pairing opened: it reaches nothing.
@@ -606,8 +687,7 @@ export class Bridge {
       return this.closeStreams(pairingId, link, 'dsh_unreachable');
     }
     if (this.links.get(pairingId) !== link || link.mux) return;
-    // Node's WebSocket takes headers as a non-standard option; a browser's would not.
-    const mux = new (Socket as unknown as new (url: string, init: unknown) => WebSocket)(origin.replace(/^http/, 'ws') + MUX_PATH, { headers: { cookie, origin } });
+    const mux = this.hostSocket(origin, cookie);
     link.mux = mux;
     mux.addEventListener('open', () => {
       for (const text of link.queued.splice(0)) mux.send(text);
