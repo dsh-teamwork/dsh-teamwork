@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.40.10
+
+- Opt in to private work notes and manage them in the Knowledge panel. Agents can use note tools within their authorized task scope.
+- Add support for DSH 0.4.0-rc.2 while retaining compatibility with earlier supported hosts.
+
 ## 0.40.9
 
 - Restore remote history paging and turn navigation on DSH 0.4 while retaining support for older hosts.
