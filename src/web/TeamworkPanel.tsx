@@ -749,12 +749,6 @@ function AccountTeams({ state, browse, run }: { state: PanelState; browse(id: st
         <div className="twui-account-team-details"><div className="twui-account-team-identity"><strong className="twui-item-title">{x.name}</strong>{detail && <Badge tone={detail.role === 'admin' ? 'brand' : 'neutral'}>{role(t, detail.role)}</Badge>}</div>
           {path ? <div className="twui-account-team-path"><LocalDirectoryPath path={path}/><LocalPathCopy path={path} label={t('teams.workspaceCopy')} run={run} /></div> : <span className="twui-muted">{t('teams.workspaceUnset')}</span>}
           {path && detail?.localOnly && local?.enabled && <span className="twui-muted">{t('teams.workspaceLocal')}</span>}
-          {local?.enabled && access.data?.remote && <label className="twui-row">
-            <Switch checked={!!local.notes} disabled={access.busy} label={t('notes.allow',{team:x.name})}
-              onChange={notes => void access.save({teamId:x.id,notes})} />
-            <span>{t('notes.allow',{team:x.name})}</span>
-          </label>}
-          {local?.enabled && access.data?.remote && <small className="twui-muted">{t('notes.hint')}</small>}
         </div>
         {detail && local?.enabled !== false && <Button size="sm" variant="ghost" onClick={() => browse(x.id)}>{t('teams.browse')}</Button>}
         {local && <Switch checked={local.enabled} disabled={access.busy || !access.data?.remote} label={t('access.enabled', {team:x.name})}
@@ -784,12 +778,19 @@ function TeamHomeSettings({ team, dsh, saveWorkspace, run }: {
   dsh: Host;
   team: PanelState['teams'][number]; run: Run;
 }) {
-  const t = useT();
+  const t = useT(), access = useLocalAccess(run);
+  const local = access.data?.teams.find(item => item.id === team.id);
   return <section className="twui-stack twui-home-team-settings" aria-label={t('home.teamSettings')}>
     <SectionTitle id="teamwork-home-settings" title={t('home.teamSettings')} />
     <Card><div className="twui-home-settings-sections">
       <TeamWorkspace saveWorkspace={saveWorkspace} team={team} path={team.workspace ?? ''} dsh={dsh} run={run} />
     </div></Card>
+    {local?.enabled && access.data?.remote && <Card>
+      <DetailSection title={t('notes.setting')} description={t('notes.hint')}
+        action={<Switch checked={!!local.notes} disabled={access.busy} label={t('notes.allow', { team: team.name })}
+          onChange={notes => void access.save({ teamId: team.id, notes })} />} />
+    </Card>}
+    <AccessNotice access={access} />
   </section>;
 }
 

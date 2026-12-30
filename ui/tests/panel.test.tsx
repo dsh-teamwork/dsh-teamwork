@@ -1561,15 +1561,24 @@ test.each(['http://127.0.0.1:6000/', 'dsh-app://app/'])('%s saves one workspace 
 test('the private notes switch changes only the selected team notes grant', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/'));
   const team = {id:'a',name:'Alpha',enabled:true,notes:false};
+  const beta = {id:'b',name:'Beta',enabled:true,notes:false};
   const remote = {mode:'team' as const,workspaceIds:[],workspaces:[]};
-  vi.mocked(api.readAccess).mockResolvedValue({teams:[team],remote});
-  vi.mocked(api.setAccess).mockResolvedValue({teams:[{...team,notes:true}],remote});
-  await mount(); await settings('账号与服务器');
+  vi.mocked(api.readAccess).mockResolvedValue({teams:[beta,team],remote});
+  vi.mocked(api.setAccess).mockResolvedValue({teams:[beta,{...team,notes:true}],remote});
+  await mount(); await pick();
   const toggle = () => document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="允许 Agent 使用Alpha的工作笔记"]')!;
+  const workspace = document.querySelector('.twui-home-team-settings .twui-workspace-section')!.closest('.twui-card')!;
+  expect(toggle().closest('.twui-card')).toBe(workspace.nextElementSibling);
+  expect(workspace.nextElementSibling?.querySelector('.twui-section-desc')?.textContent).toBe('让Agent记录任务执行到Teamwork个人工作笔记，成为跨设备可复用的Agent长期记忆');
   expect(toggle().getAttribute('aria-checked')).toBe('false');
   await act(async () => toggle().click());
   expect(api.setAccess).toHaveBeenCalledWith({teamId:'a',notes:true});
   expect(toggle().getAttribute('aria-checked')).toBe('true');
+  await settingsOf('Beta');
+  expect(toggle()).toBeNull();
+  expect(document.querySelector('[aria-label="允许 Agent 使用Beta的工作笔记"]')?.getAttribute('aria-checked')).toBe('false');
+  await settings('账号与服务器');
+  expect(document.querySelector('.twui-account-team-list [aria-label*="工作笔记"]')).toBeNull();
   expect(document.querySelector('[aria-label="在这台 DSH 使用Alpha"]')?.getAttribute('aria-checked')).toBe('true');
 });
 
