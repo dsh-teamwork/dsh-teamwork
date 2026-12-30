@@ -3,6 +3,9 @@ export type StreamGrant = {
     kind: 'session';
     id: string;
 } | {
+    kind: 'search';
+    filtered: boolean;
+} | {
     kind: 'workspace';
     seen: Set<string>;
 } | {

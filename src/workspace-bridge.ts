@@ -9,7 +9,7 @@ const object = (v: unknown): Record<string, unknown> => v !== null && typeof v =
 const stopped=(why:WaitStop,dispatched=false)=>why==='denied'?denied():why==='cancelled'?{status:499,body:{error:'request_cancelled'}}:
   {status:503,body:{error:'team_verification_pending',retryable:!dispatched}};
 const denied = () => ({ status: 403, body: { error: 'workspace_not_allowed' } });
-const scoped = new Set(['session/prompt','session/state','session/page','session/cancel','session/rename','session/updateQueue',
+const scoped = new Set(['session/prompt','session/state','session/page','session/events','session/cancel','session/rename','session/updateQueue',
   'teamwork/turnIndex','teamwork/sessionWindow',
   'workspace/pinSession','workspace/unpinSession','workspace/archiveSession','workspace/unarchiveSession',
   'teamwork/selectModel','teamwork/selectPermission','teamwork/listFiles','teamwork/searchFiles','teamwork/readFile',
@@ -18,7 +18,7 @@ const scoped = new Set(['session/prompt','session/state','session/page','session
 const goals = new Set(['goals/get','goals/edit','goals/resume','goals/pause','goals/clear']);
 function admitted(policy: RemoteWorkspacePolicy, method: string, body: unknown) {
   const args = object(object(body).args), req = object(args.request);
-  if (method === 'session/page') return sessionAllowed(policy,rootSession(req));
+  if (method === 'session/page' || method === 'session/events') return sessionAllowed(policy,rootSession(req));
   if (method === 'schedule/create') return scheduleLocation(policy, req.target);
   if (method === 'session/modelCatalog') return true;
   if (method === 'schedule/catalog') return true;

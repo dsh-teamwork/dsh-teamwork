@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorkspaceBridge } from '../src/workspace-bridge.js';
+import { streamGrant, visibleFrame } from '../src/workspace-feeds.js';
 import { nativeWebAvailable, remoteWorkspacePolicy } from '../src/workspace-access.js';
 import { creationWorkspace, sessionAllowed } from '../src/remote-workspaces.js';
 
@@ -8,6 +9,14 @@ const teams = [{ enabled: true, workspaceId: 'a' }, { enabled: false, workspaceI
 const base = () => remoteWorkspacePolicy(workspaces, teams);
 const call = (request: object) => ({ args: { request } });
 describe('local workspace grants', () => {
+  it('checks every search batch against current grants and suppresses hidden matches and counts', () => {
+    const grant = streamGrant('session/searchStream',call({query:'word'}),base())!;
+    const show = (value:unknown, policy=base()) => visibleFrame(policy,grant,{type:'item',streamId:'q',value},()=>{});
+    const items=[{sessionId:'s-a',snippet:'ok'},{sessionId:'s-b',snippet:'private'}];
+    expect(show({type:'matches',items})).toEqual({type:'item',streamId:'q',value:{type:'matches',items:[items[0]]}});
+    expect(show({type:'matches',items},{...base(),allowed:new Set()})).toBeUndefined();
+    expect(show({type:'done',hasMore:true,available:true,complete:false,progress:{state:'indexing',count:50}})).toEqual({type:'item',streamId:'q',value:{type:'done',hasMore:false,available:true,complete:false,progress:{state:'indexing'}}});
+  });
   it('limits discovery and pasted session snapshots to authorized workspaces', async () => {
     const bridge = new WorkspaceBridge({ remoteWorkspaces: base, send: () => {}, launchUrl: () => 'http://localhost:3080/?token=test',
       request: async url => String(url).includes('/connect?') ? new Response(null, { headers: { 'set-cookie': 'dsh=test' } })
@@ -39,6 +48,7 @@ describe('local workspace grants', () => {
     const sent: unknown[] = [];
     const bridge = new WorkspaceBridge({ launchUrl:()=>{throw Error('unexpected host access');},send:v=>sent.push(v),remoteWorkspaces:base });
     for (const [method,body] of [['teamwork/turnIndex',call({sessionId:'s-b',startTurn:0,limit:20})],['teamwork/sessionWindow',call({sessionId:'s-b',anchorSeq:1,before:1,after:1})],
+      ['session/events',call({address:{kind:'session',sessionId:'s-b'}})],
       ['session/state',call({sessionId:'s-b'})],['session/create',call({cwd:'/unknown'})],['schedule/run',{}],['session/page',call({sessionId:'s-personal'})],['teamwork/uploadStart',call({sessionId:'s-b'})]] as const) {
       expect((await bridge.answer('p','one',method,body)).status).toBe(403);
     }

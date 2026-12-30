@@ -26,6 +26,7 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
   const sent: any[] = [];
   const asked: Array<{ url: string; init?: RequestInit }> = [];
   let minted = 0;
+  const pageStatuses: number[] = [];
   let expireNext = options.expire ?? false;
   const request = (async (url: string, init?: RequestInit) => {
     asked.push({ url, init });
@@ -38,6 +39,7 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
     if (url.endsWith('/session/prompt') && options.waitPrompt) await options.waitPrompt;
     if (options.denied) return new Response(JSON.stringify({ result: { ok: false, error: { code: 'session/not-found' } } }));
     if (expireNext) { expireNext = false; return new Response('', { status: 401 }); }
+    if ((url.endsWith('/session/events') || url.endsWith('/session/search')) && pageStatuses.length) return new Response('', { status: pageStatuses.shift() });
     return new Response(JSON.stringify({ type: 'client-response', result: { ok: true, value: 'v' } }), { status: 200 });
   }) as typeof fetch;
   const b = new Bridge({
@@ -50,10 +52,60 @@ function bridge(options: { web?: boolean; failRequest?: () => boolean; expire?: 
     sessionHistory: () => ({ observeSession: async id => ({header:{id},events:options.sessionEvents?.(id) ?? [],[Symbol.dispose]() {}}) }),
     workspaceAt: options.workspaceAt,
   });
-  return { b, sent, asked };
+  return { b, sent, asked, pageStatuses };
 }
 
 describe('the phone bridge', () => {
+  it('keeps the page cursor and RPC identity on pre-events DSH after cookie renewal', async () => {
+    const { b, asked, pageStatuses } = bridge({ expire: true });
+    pageStatuses.push(404);
+    const payload = { args: { request: { address: { kind: 'session', sessionId: 's' }, beforeSeq: 182, maxMessages: 50 } } };
+    expect((await b.answer('p', 'older', 'session/page', payload)).status).toBe(200);
+    const calls = asked.filter(x => x.url.includes('/api/session/'));
+    expect(calls.map(x => new URL(x.url).pathname)).toEqual(['/api/session/events', '/api/session/events', '/api/session/page']);
+    expect(JSON.parse(String(calls.at(-1)!.init!.body))).toMatchObject({ method: 'session/page', rpcId: 'older', payload });
+    expect((await b.answer('p', 'direct', 'session/events', payload)).status).toBe(200);
+    expect(JSON.parse(String(asked.at(-1)!.init!.body))).toMatchObject({ method: 'session/events', rpcId: 'direct', payload });
+  });
+
+  it.each([200, 403, 500])('does not retry an existing page route returning %i', async status => {
+    const { b, asked, pageStatuses } = bridge();
+    pageStatuses.push(status);
+    expect((await b.answer('p', 'older', 'session/page', { args: { request: {} } })).status).toBe(status);
+    expect(asked.some(x => x.url.endsWith('/session/page'))).toBe(false);
+  });
+
+  it('returns one bounded response to old search clients and keeps intermediate frames private', async () => {
+    const { b, sent, pageStatuses } = bridge();
+    pageStatuses.push(404);
+    const result = b.answer('p', 'old', 'session/search', { args: { request: { query: 'word' } } });
+    await tick();
+    const mux = FakeSocket.made[0]!;
+    mux.emit('open');
+    expect(mux.sent[0]).toMatchObject({endpoint:'session/searchStream',payload:{args:{request:{query:'word',archived:'include'}}}});
+    const item = (value: unknown) => mux.emit('message', {data:JSON.stringify({type:'item',streamId:'search',value})});
+    for(const sessionId of ['a','b']) item({type:'matches',items:[{sessionId,snippet:'text',field:'content'}]});
+    item({type:'done',available:true,complete:true,hasMore:true});
+    expect((await result).body).toMatchObject({result:{ok:true,value:{items:[{sessionId:'a'},{sessionId:'b'}],hasMore:true}}});
+    expect(mux.closed).toBe(true);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('cancels a legacy search on disconnect and rejects unbounded search options before opening a mux', async () => {
+    const { b, sent, pageStatuses } = bridge();
+    for(const request of [{query:' '},{query:'x',seen:['other']},{query:'x',archived:'bad'}]) {
+      b.handle({t:'mux',pairingId:'p',body:{type:'open',streamId:'bad',endpoint:'session/searchStream',payload:{args:{request}}}});
+    }
+    expect(sent.map(frame=>frame.body.error.code)).toEqual(Array(3).fill('invalid_request'));
+    expect(FakeSocket.made).toHaveLength(0);
+    pageStatuses.push(404);
+    const result=b.answer('p','search','session/search',{args:{request:{query:'word'}}});
+    await tick();
+    b.dropAll();
+    expect((await result).body).toMatchObject({result:{ok:false}});
+    expect(FakeSocket.made[0]!.closed).toBe(true);
+  });
+
   it('shares only concurrent picker admission per connection and session, not cancellation or results', async () => {
     const { b, asked } = bridge({ session: { skillRequest: async () => 'context' } as unknown as PhoneSessionOps });
     const states = () => asked.filter(item => item.url.endsWith('/session/state')).length;
@@ -116,7 +168,7 @@ describe('the phone bridge', () => {
       request: async (url, init) => {
         if (String(url).includes('/connect?')) return new Response(null, { headers: { 'set-cookie': 'dsh=test' } });
         if (String(url).endsWith('/session/state')) return Response.json({ result: { ok: true } });
-        expect(String(url)).toMatch(/session\/page$/);
+        expect(String(url)).toMatch(/session\/events$/);
         const request = JSON.parse(String(init!.body)).payload.args.request;
         requests.push(request);
         if (deny) return Response.json({ result: { ok: false } });
@@ -140,13 +192,13 @@ describe('the phone bridge', () => {
     expect([...ALLOWED_CALLS].sort()).toEqual([
       '$events/result', 'fileReferences/list', 'goals/clear', 'goals/edit', 'goals/get', 'goals/pause', 'goals/resume',
       'schedule/catalog', 'schedule/create', 'schedule/edit', 'schedule/history', 'schedule/run',
-      'session/cancel', 'session/create', 'session/list', 'session/modelCatalog', 'session/page',
+      'session/cancel', 'session/create', 'session/events', 'session/list', 'session/modelCatalog', 'session/page',
       'session/prompt', 'session/rename', 'session/search', 'session/state', 'session/updateQueue', 'sessionReferenceResolver/candidates', 'teamwork/catalogue', 'teamwork/changeDiff', 'teamwork/changes',
       'teamwork/commandCatalog', 'teamwork/configuration', 'teamwork/crossTeamTask', 'teamwork/executeCommand', 'teamwork/invokeSkill', 'teamwork/listFiles', 'teamwork/readAttachment', 'teamwork/readDocument', 'teamwork/readFile', 'teamwork/searchFiles', 'teamwork/selectModel', 'teamwork/selectPermission',
       'teamwork/selectSkillTeam', 'teamwork/sessionWindow', 'teamwork/skillContext', 'teamwork/skillStatus', 'teamwork/statFile', 'teamwork/turnIndex', 'teamwork/uploadCancel', 'teamwork/uploadChunk', 'teamwork/uploadFinish', 'teamwork/uploadStart', 'userQuestions/answer',
       'workspace/archiveSession', 'workspace/pinSession', 'workspace/unarchiveSession', 'workspace/unpinSession',
     ]);
-    expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'workspace/follow']);
+    expect([...ALLOWED_STREAMS].sort()).toEqual(['$events', 'session/follow', 'session/searchStream', 'workspace/follow']);
   });
 
   it('admits every composer RPC locally, applies readiness only to execution and never forwards raw inputs', async () => {
