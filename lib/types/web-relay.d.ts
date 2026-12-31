@@ -24,6 +24,7 @@ export declare class WebTunnels {
         tunnels: number;
         lastActivity?: string;
     };
+    private current?;
     /** The signal a new tunnel lives under: the control connection's, ended early by endAll. */
     signal(lifetime: AbortSignal): AbortSignal;
     opened(): void;
@@ -60,5 +61,5 @@ export declare class TunnelRequest {
     private body;
 }
 /** One HTTP connection, or one upgraded WebSocket, to the current DSH instance. */
-export declare function connectWebRelay(launchURL: string, dataURL: URL, id: string, lifetime: AbortSignal, tunnels?: WebTunnels): Promise<void>;
+export declare function connectWebRelay(launchURL: string, dataURL: URL, id: string, lifetime: AbortSignal, tunnels?: WebTunnels, trace?: (stage: string, ms: number) => void): Promise<void>;
 //# sourceMappingURL=web-relay.d.ts.map

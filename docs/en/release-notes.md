@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.40.12
+
+- Reuse one local DSH sign-in when remote Web assets load in parallel. Debug logs now distinguish sign-in wait time from WebSocket handshake time.
+- Copy revision and section citations from team knowledge into sessions.
+
 ## 0.40.11
 
 - Manage agent access to private work notes in a dedicated card below Team workspace on each team’s home page. The card explains how agents can reuse notes across authorized devices.
