@@ -159,6 +159,23 @@ describe('DSH page credential cache', () => {
     vi.useRealTimers();
   });
 
+  it('shares one sign-in across concurrent tunnels but not after disconnect or reconnect', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 303, headers: { 'Set-Cookie': 'dsh=local' } }));
+    vi.stubGlobal('fetch', fetch);
+    const tunnels = new WebTunnels();
+    const control = new AbortController();
+    const open = () => pageCookie(launch, tunnels.signal(control.signal));
+    await Promise.all(Array.from({ length: 9 }, open));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const old = tunnels.signal(control.signal);
+    tunnels.endAll();
+    expect(old.aborted).toBe(true);
+    await open();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await pageCookie(launch, tunnels.signal(new AbortController().signal));
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
     ['Max-Age=10', 9_000],
     ['Expires=Sun, 22 Nov 2026 00:00:10 GMT', 9_000],

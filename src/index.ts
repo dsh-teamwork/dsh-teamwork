@@ -638,7 +638,10 @@ export async function apply(ctx: Context, config: Config) {
     onWebDial: (url, id, signal) => {
       void (async () => {
         const launch = launchUrl?.();
-        if (launch && await nativeWeb.on() && !await nativeWebBlocked() && workspacePermitsNativeWeb()) await connectWebRelay(launch, url, id, signal, webTunnels);
+        if (launch && await nativeWeb.on() && !await nativeWebBlocked() && workspacePermitsNativeWeb()) {
+          await connectWebRelay(launch, url, id, signal, webTunnels,
+            (stage, ms) => ctx.logger.debug('desktop web relay: %s %dms', stage, ms));
+        }
       })().catch(() => ctx.logger.debug('desktop web relay connection failed'));
     },
     onStatus: (status) => {
