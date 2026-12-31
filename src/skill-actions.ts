@@ -1,3 +1,4 @@
+import { artifactCitation, documentCitation, documentReferences } from './citations.js';
 /** The explicit Teamwork task's restricted tools. The Host owns the binding, request and step identities. */
 import type { Agent } from '@deepseek-ai/dsh-agent';
 import { hostname } from 'node:os';
@@ -152,10 +153,15 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
     check();
     if (result.state === 'unknown') return 'Outcome unknown. Do not repeat the write; ask the member to check Teamwork.';
     const ref = result.ref;
+    // The isolated panel needs the team-qualified URL, not a chat-local reference.
+    const citation = ctx.isolatedOrigin || !ref.version ? '' : ref.kind === 'artifact'
+      ? artifactCitation(ref.id, ref.version).citation
+      : ref.kind === 'document' ? documentCitation(ref.id, ref.version).citation : '';
+    const suffix = citation ? '\ncitation: ' + citation : '';
     switch (ref.kind) {
       case 'folder': throw new Error('Unexpected private folder receipt');
-      case 'artifact': return `Created private artifact ${ref.id} (not shared), version ${ref.version}: ${artifactUrl(endpoint, teamId, ref.id)}`;
-      case 'document': return `Saved document ${ref.id}, version ${ref.version}: ${knowledgeDocumentUrl(endpoint, teamId, ref.id)}`;
+      case 'artifact': return `Created private artifact ${ref.id} (not shared), version ${ref.version}: ${artifactUrl(endpoint, teamId, ref.id)}${suffix}`;
+      case 'document': return `Saved document ${ref.id}, version ${ref.version}: ${knowledgeDocumentUrl(endpoint, teamId, ref.id)}${suffix}`;
       case 'proposal': return `Submitted proposal ${ref.id} for review, not a confirmed document: ${knowledgeProposalUrl(endpoint, teamId, ref.id)}`;
       case 'loopDraft': return `Kept draft ${ref.id}. Nothing was sent. The member reviews and sends it: ${loopDraftUrl(endpoint, teamId, ref.id)}`;
       case 'admin': return 'Already done earlier in this task; not repeated.';
@@ -199,12 +205,12 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
     case 'knowledge_tree': return JSON.stringify({ teamId, spaces: spaces.parse(await call('/knowledge')).spaces.map(s => ({ ...s, url: knowledgeSpaceUrl(endpoint, teamId, s.id) })) });
     case 'knowledge_search': {
       const found = docs.parse(await call('/knowledge/search', { q: args.query, ...(args.before ? { before: args.before } : {}) }));
-      return JSON.stringify({ teamId, ...found, results: found.results.map(d => ({ ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id) })) });
+      return JSON.stringify({ teamId, ...found, results: found.results.map(d => ({ ...d, ...documentCitation(d.id, d.version, d.heading ?? undefined), url: knowledgeDocumentUrl(endpoint, teamId, d.id) })) });
     }
     case 'knowledge_read': {
       const d = document.parse(await call(`/knowledge/documents/${args.documentId}`, args.version ? { version: String(args.version) } : undefined));
       if (d.id !== args.documentId || args.version && d.version !== args.version) throw new Error('Unexpected document');
-      return JSON.stringify({ teamId, ...d, url: knowledgeDocumentUrl(endpoint, teamId, d.id, args.version) });
+      return JSON.stringify({ teamId, ...d, ...documentReferences(d.id, d.version, d.text), url: knowledgeDocumentUrl(endpoint, teamId, d.id, args.version) });
     }
     case 'knowledge_create':
     case 'knowledge_update': {
@@ -232,7 +238,7 @@ export async function skillAction(ctx: SkillActionContext, input: unknown): Prom
         const page = artifacts.parse(await call('/artifacts', { list: args.list, ...(before ? { before } : {}) }));
         const matches = page.artifacts.filter(a => !needle || a.title.toLowerCase().includes(needle));
         if (!needle || matches.length || !page.next) return JSON.stringify({ teamId, list: args.list, next: page.next ?? null,
-          artifacts: matches.map(a => ({ ...a, url: artifactUrl(endpoint, teamId, a.id) })) });
+          artifacts: matches.map(a => ({ ...a, ...artifactCitation(a.id, a.currentVersion), url: artifactUrl(endpoint, teamId, a.id) })) });
         before = page.next;
       }
     }
