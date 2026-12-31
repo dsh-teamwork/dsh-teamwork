@@ -1,3 +1,4 @@
+import { CITATION_GUIDE } from './citations.js';
 /** Explicit Teamwork invocations. No model-visible argument, saved binding or message text grants access. */
 import { agentPolicy } from './agent-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -85,7 +86,7 @@ export function installSkillService(ctx:Context, options:Options) {
   function definition(agent:Agent, grant:Grant, withNotes = options.notes?.team(agent,grant.teamId)===grant.teamId):Definition {
     const schema=skillActionParameters(isTeamAdmin(options.client,grant.teamId)); const properties=schema.properties;
     const tool:Definition = {
-      name:'teamwork_task', description:`Work in the selected team for this explicit Teamwork request only. ${capabilitySummary(options.client.teamStatus(grant.teamId))}` + (withNotes?' For notes_* only: '+guide+' Prefix every note action with notes_ (for example, notes_search).':''),
+      name:'teamwork_task', description:`Work in the selected team for this explicit Teamwork request only. ${CITATION_GUIDE} ${capabilitySummary(options.client.teamStatus(grant.teamId))}` + (withNotes?' For notes_* only: '+guide+' Prefix every note action with notes_ (for example, notes_search).':''),
       parameters:withNotes ? {...schema,properties:{...properties,folderId:noteFolderParameter,
         action:{...properties.action,description:properties.action.description+' Private notes_* permit proactive writes only for confirmed, necessary, durable decisions or preferences. Skip logs and equivalent updates.',enum:[...properties.action.enum,...taskNoteActions]}}} : schema,
       output:{schema:{type:'object',properties:{text:{type:'string'}},required:['text'],additionalProperties:false},

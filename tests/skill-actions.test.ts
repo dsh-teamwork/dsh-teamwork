@@ -53,16 +53,17 @@ describe('explicit Teamwork action facade', () => {
   it('lists spaces and searches and reads only online knowledge for this team', async () => {
     const { client, call } = fixture(root);
     client.teamApi.mockResolvedValueOnce(ok({ spaces: [{ id: 'space', name: 'Tech', canEdit: true, canManage: false, description: 'Systems', documents: [doc] }] }))
-      .mockResolvedValueOnce(ok({ results: [{ ...doc, snippet: 'match' }], total: 15, next: 'cursor' }))
+      .mockResolvedValueOnce(ok({ results: [{ ...doc, heading: 'Release Notes', snippet: 'match' }], total: 15, next: 'cursor' }))
       .mockResolvedValueOnce(ok({ ...doc, currentVersion: 5, archived: true, canEdit: false }));
     expect(await call({ action: 'knowledge_tree' })).not.toContain('documents');
     const found = await call({ action: 'knowledge_search', query: 'x&team=2', before: 'a+b' });
     expect(JSON.parse(found)).toMatchObject({ total: 15, next: 'cursor', teamId: 'team1' });
     expect(found).toContain('match');
+    expect(JSON.parse(found).results[0].citation).toBe('knowledge:doc1@3#release-notes');
     expect(found).not.toContain('old');
     expect(client.teamApi.mock.calls[1]?.[2]).toBe('q=x%26team%3D2&before=a%2Bb');
     expect(JSON.parse(await call({ action: 'knowledge_read', documentId: doc.id, version: 3 }))).toMatchObject({
-      ...doc, currentVersion: 5, archived: true, canEdit: false, url: 'https://team.example/teams/team1/knowledge/doc1?version=3',
+      ...doc, citation: 'knowledge:doc1@3', currentVersion: 5, archived: true, canEdit: false, url: 'https://team.example/teams/team1/knowledge/doc1?version=3',
     });
   });
 
@@ -71,7 +72,7 @@ describe('explicit Teamwork action facade', () => {
     client.teamApi.mockResolvedValueOnce(ok({ artifacts: [{ id: 'a', title: 'One', kind: 'svg', currentVersion: 1, sharing: 'team' }], next: 'next' }))
       .mockResolvedValueOnce(ok({ artifacts: [{ id: 'b', title: 'Two', kind: 'svg', currentVersion: 1, sharing: 'team' }], next: 'end' }));
     expect(JSON.parse(await call({ action: 'artifact_list', query: 'Two', list: 'shared', before: '1' })))
-      .toMatchObject({ artifacts: [{ id: 'b', url: 'https://team.example/teams/team1/artifacts/b' }], next: 'end', list: 'shared', teamId: 'team1' });
+      .toMatchObject({ artifacts: [{ id: 'b', citation: 'artifact:b@1', url: 'https://team.example/teams/team1/artifacts/b' }], next: 'end', list: 'shared', teamId: 'team1' });
     expect(client.teamApi.mock.calls[0]?.[2]).toBe('list=shared&before=1');
     expect(client.teamApi.mock.calls[1]?.[2]).toBe('list=shared&before=next');
   });
