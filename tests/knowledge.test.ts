@@ -157,7 +157,7 @@ test('the tool proposes to the session\'s team without front matter, and answers
     // In a space that takes the editor's agent's changes directly, the server saves the version at once, and the answer says so.
     s.space.direct = true;
     const saved = await tool.execute({ action: 'update', documentId: 'd1', baseVersion: 2, note: 'Direct', content: '# v3' }, exec);
-    expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, url: `${client.endpoint}/teams/t1/knowledge/d1`, saved: true, version: 3 });
+    expect(saved).toEqual({ teamId: 't1', documentId: 'd1', title: 'T', proposalId: 'p1', baseVersion: 2, url: `${client.endpoint}/teams/t1/knowledge/d1`, saved: true, citation: 'knowledge:d1@3', version: 3 });
     expect(tool.output.render({}, saved)[0].text).toMatch(/as version 3[\s\S]*in the document now/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
