@@ -1,3 +1,4 @@
+import { documentReferences, documentCitation } from "./citations.js";
 /**
  * `teamwork_knowledge`: the platform authorizes each operation in the session's team. The `tree` action
  * lists readable documents without fetching their bodies. In a space that takes an editor's agent's changes
@@ -494,7 +495,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
             }, exec.signal);
             const saved = proposal.state === 'accepted';
             const url = saved ? knowledgeDocumentUrl(client.endpoint, currentTeam, proposal.documentId) : knowledgeProposalUrl(client.endpoint, currentTeam, proposal.id);
-            return { teamId: currentTeam, documentId: proposal.documentId, title: proposal.documentTitle, proposalId: proposal.id, created: true, url, ...(saved ? { saved, version: proposal.version } : {}) };
+            return { teamId: currentTeam, documentId: proposal.documentId, title: proposal.documentTitle, proposalId: proposal.id, created: true, url, ...(saved ? { saved, version: proposal.version, ...(proposal.version ? documentCitation(proposal.documentId, proposal.version) : {}) } : {}) };
           } catch (error) {
             if (!(error instanceof KnowledgeError)) throw error;
             if (error.code === 'knowledge_name_taken') throw new Error(`Not proposed: a document titled "${ask.title}" is already in that folder. Propose a change to it instead, or choose another title`);
@@ -514,7 +515,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           const teamId = currentTeam;
           if (ask.action === 'search') {
             const { results, total, next } = await client.searchKnowledgeOnline(teamId, ask.query, exec.signal, ask.before);
-            return { teamId, total, next, results: results.map(({ id, ...r }) => ({ ...r, documentId: id, url: knowledgeDocumentUrl(client.endpoint, teamId, id) })) };
+            return { teamId, total, next, results: results.map(({ id, ...r }) => ({ ...r, ...documentCitation(id, r.version, r.heading), documentId: id, url: knowledgeDocumentUrl(client.endpoint, teamId, id) })) };
           }
           const doc = await client.readKnowledge(teamId, ask.documentId, ask.version, exec.signal).catch((error: unknown) => {
             if (error instanceof KnowledgeError && (error.status === 404 || error.code === 'knowledge_not_found')) throw new Error(`Document ${ask.documentId} is not one this member may read in this team`);
@@ -523,7 +524,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           // Return the version so a later change starts from the version read.
           if (doc.id !== ask.documentId || (ask.version && doc.version !== ask.version)) throw new Error('Unexpected document or version');
           const { id, text, reviewBy, ...metadata } = doc;
-          return { teamId, documentId: id, ...metadata, read: true, url: knowledgeDocumentUrl(client.endpoint, teamId, id, ask.version), text: withFrontMatter(id, doc.version, text, reviewBy) };
+          return { teamId, documentId: id, ...metadata, ...documentReferences(id, doc.version, text), read: true, url: knowledgeDocumentUrl(client.endpoint, teamId, id, ask.version), text: withFrontMatter(id, doc.version, text, reviewBy) };
         }
         const args = input.parse(raw);
         const text = approved?.text ?? await proposalText(agent?.session.header.cwd, args.documentId, args.baseVersion, args.content, args.path);
@@ -546,7 +547,7 @@ export function registerKnowledgeTool(ctx: Context, options: KnowledgeToolOption
           }, exec.signal);
           const saved = proposal.state === 'accepted';
           const url = saved ? knowledgeDocumentUrl(client.endpoint, currentTeam, args.documentId) : knowledgeProposalUrl(client.endpoint, currentTeam, proposal.id);
-          return { teamId: currentTeam, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, url, ...(saved ? { saved, version: proposal.version } : {}), ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
+          return { teamId: currentTeam, documentId: args.documentId, title: proposal.documentTitle, proposalId: proposal.id, baseVersion: proposal.baseVersion, url, ...(saved ? { saved, version: proposal.version, ...(proposal.version ? documentCitation(proposal.documentId, proposal.version) : {}) } : {}), ...(files.length ? { attachments: files.map(file => file.name) } : {}) };
         } catch (error) {
           if (!(error instanceof KnowledgeError)) throw error;
           if (error.code === 'knowledge_stale') {

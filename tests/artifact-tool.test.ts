@@ -90,7 +90,7 @@ test('list reads a page of the team\'s artifacts for the agent, and takes nothin
   const exec = { agent: { session: { header: { id: 's', cwd: '/tmp' } } }, signal: new AbortController().signal };
   const page = await tool.execute({ action: 'list', list: 'shared' }, exec);
   expect(asked).toEqual([['a', 'shared', undefined]]);
-  expect(page).toEqual({ teamId: 'a', list: 'shared', total: 1, next: null, artifacts: [{ artifactId: 'art_1', title: 'Q4', kind: 'html', version: 2, owner: 'u', updatedAt: '2026-12-01T00:00:00Z', sharing: 'team', url: 'https://t.example/teams/a/artifacts/art_1' }] });
+  expect(page).toEqual({ teamId: 'a', list: 'shared', total: 1, next: null, artifacts: [{ artifactId: 'art_1', citation: 'artifact:art_1@2', title: 'Q4', kind: 'html', version: 2, owner: 'u', updatedAt: '2026-12-01T00:00:00Z', sharing: 'team', url: 'https://t.example/teams/a/artifacts/art_1' }] });
   expect(tool.output.presentationMeta({}, page)).toBeNull();
   await tool.execute({ action: 'list' }, exec);
   expect(asked[1]).toEqual(['a', 'mine', undefined]);
