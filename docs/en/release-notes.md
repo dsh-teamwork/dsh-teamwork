@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.13
+
+- Explicit Teamwork tasks now return citations for specific document and artifact revisions, including section references for knowledge documents.
+
 ## 0.40.12
 
 - Reuse one local DSH sign-in when remote Web assets load in parallel. Debug logs now distinguish sign-in wait time from WebSocket handshake time.
