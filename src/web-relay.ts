@@ -54,8 +54,15 @@ export class WebTunnels {
   get state(): { tunnels: number; lastActivity?: string } {
     return { tunnels: this.open, ...(this.last ? { lastActivity: new Date(this.last).toISOString() } : {}) };
   }
+  private current?: { control: AbortSignal; signal: AbortSignal };
   /** The signal a new tunnel lives under: the control connection's, ended early by endAll. */
-  signal(lifetime: AbortSignal) { return AbortSignal.any([lifetime, this.ended.signal]); }
+  signal(lifetime: AbortSignal) {
+    // The combined signal also keys the page credential cache for this control connection.
+    if (this.current?.control !== lifetime || this.current.signal.aborted) {
+      this.current = { control: lifetime, signal: AbortSignal.any([lifetime, this.ended.signal]) };
+    }
+    return this.current.signal;
+  }
   opened() { this.open++; this.moved(); }
   closed() { this.open--; }
   moved() { this.last = Date.now(); }
@@ -215,18 +222,29 @@ export class TunnelRequest {
 }
 
 /** One HTTP connection, or one upgraded WebSocket, to the current DSH instance. */
-export async function connectWebRelay(launchURL: string, dataURL: URL, id: string, lifetime: AbortSignal, tunnels?: WebTunnels) {
+export async function connectWebRelay(launchURL: string, dataURL: URL, id: string, lifetime: AbortSignal, tunnels?: WebTunnels,
+  trace?: (stage: string, ms: number) => void) {
   if (tunnels) lifetime = tunnels.signal(lifetime);
   const launch = new URL(launchURL);
   if (!loopbackWebURL(launch) || lifetime.aborted) return;
   if (dataURL.protocol !== 'wss:' && !(dataURL.protocol === 'ws:' && ['127.0.0.1', '[::1]', 'localhost'].includes(dataURL.hostname))) return;
-  const cookie = await pageCookie(launch, lifetime);
+  const start = performance.now();
+  const cookie = await pageCookie(launch, lifetime).finally(() => trace?.('credential wait', Math.round(performance.now() - start)));
   if (lifetime.aborted) return;
 
+  const dialing = performance.now();
   const ws = new RelayWebSocket(dataURL, {
     headers: { 'X-DSH-Web-Dial': id }, handshakeTimeout: 10_000,
     maxPayload: 1024 * 1024, followRedirects: false,
   });
+  if (trace) {
+    const failed = () => trace('closed before handshake', Math.round(performance.now() - dialing));
+    ws.once('close', failed);
+    ws.once('open', () => {
+      ws.off('close', failed);
+      trace('handshake complete', Math.round(performance.now() - dialing));
+    });
+  }
   const tunnel = createWebSocketStream(ws);
   const host = launch.hostname.replace(/^\[|\]$/g, '');
   const secure = launch.protocol === 'https:';
